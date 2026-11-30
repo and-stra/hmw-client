@@ -84,22 +84,6 @@ FARPROC load_binary(const launcher::mode mode, uint64_t* base_address)
 		if (library == "steam_api64.dll"
 			&& function != "SteamAPI_GetSteamInstallPath") // Arxan requires one valid steam api import - maybe SteamAPI_Shutdown is better?
 		{
-			static bool check_for_steam_install = false;
-			if (!check_for_steam_install && !utils::nt::is_wine())
-			{
-				HKEY key;
-				if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Valve\\Steam", 0, KEY_ALL_ACCESS, &key) == ERROR_SUCCESS)
-				{
-					RegCloseKey(key);
-				}
-				else
-				{
-					throw std::runtime_error("Could not find Steam in the registry. If Steam is not installed, you must install it for HorizonMW to work.");
-				}
-
-				check_for_steam_install = true;
-			}
-
 			return self.get_proc<FARPROC>(function);
 		}
 		else if (function == "ExitProcess")
