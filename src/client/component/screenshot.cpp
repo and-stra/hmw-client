@@ -16,6 +16,7 @@
 #include <dxgi1_2.h>
 
 #include <condition_variable>
+#include <atomic>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
@@ -51,6 +52,9 @@ namespace screenshot
 
 		utils::hook::detour present_hook;
 		utils::hook::detour present1_hook;
+
+		// diagnostics: how often the hooked Present(s) actually ran
+		std::atomic<unsigned> present_calls{0};
 
 		using present_t = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
 		using present1_t = HRESULT(WINAPI*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
@@ -119,33 +123,31 @@ namespace screenshot
 			return rgba;
 		}
 
-		bool capture_swapchain(IDXGISwapChain* swapchain)
+		void publish(nlohmann::json value)
 		{
-			if (swapchain == nullptr || *game::d3d11_device == nullptr)
+			std::lock_guard _(mutex);
+			result = std::move(value);
+			result_ready = true;
+			cv.notify_all();
+		}
+
+		// scaled/cropped copy of a texture, as RGBA (see transform above)
+		bool capture_texture(ID3D11Texture2D* texture)
+		{
+			if (texture == nullptr || *game::d3d11_device == nullptr)
 			{
 				return false;
 			}
-
-			ID3D11Texture2D* backbuffer = nullptr;
-			if (FAILED(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&backbuffer))) || !backbuffer)
-			{
-				return false;
-			}
-
-			const auto release_buffer = gsl::finally([&] { backbuffer->Release(); });
 
 			D3D11_TEXTURE2D_DESC desc{};
-			backbuffer->GetDesc(&desc);
+			texture->GetDesc(&desc);
 
 			// HDR / 10 bit formats: not supported, report it instead of writing a broken PNG
 			if (desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM && desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM_SRGB &&
 				desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB &&
 				desc.Format != DXGI_FORMAT_B8G8R8X8_UNORM)
 			{
-				std::lock_guard _(mutex);
-				result = nlohmann::json{{"error", utils::string::va("unsupported back buffer format %d", desc.Format)}};
-				result_ready = true;
-				cv.notify_all();
+				publish(nlohmann::json{{"error", utils::string::va("unsupported back buffer format %d", desc.Format)}});
 				return true;
 			}
 
@@ -177,7 +179,24 @@ namespace screenshot
 
 			const auto release_context = gsl::finally([&] { context->Release(); });
 
-			context->CopyResource(staging, backbuffer);
+			// a multisampled target cannot be copied: resolve it into a single-sample texture first
+			ID3D11Texture2D* resolve = nullptr;
+			if (desc.SampleDesc.Count > 1)
+			{
+				auto resolve_desc = staging_desc;
+				resolve_desc.Usage = D3D11_USAGE_DEFAULT;
+				resolve_desc.CPUAccessFlags = 0;
+				if (FAILED(device->CreateTexture2D(&resolve_desc, nullptr, &resolve)) || !resolve)
+				{
+					return false;
+				}
+
+				context->ResolveSubresource(resolve, 0, texture, 0, desc.Format);
+			}
+
+			const auto release_resolve = gsl::finally([&] { if (resolve) resolve->Release(); });
+
+			context->CopyResource(staging, resolve ? static_cast<ID3D11Resource*>(resolve) : texture);
 
 			D3D11_MAPPED_SUBRESOURCE mapped{};
 			if (FAILED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
@@ -229,13 +248,73 @@ namespace screenshot
 
 			console::info("[screenshot] %s (%ix%i)\n", path.data(), width, height);
 
-			{
-				std::lock_guard _(mutex);
-				result = std::move(value);
-				result_ready = true;
-			}
-			cv.notify_all();
+			publish(std::move(value));
 			return true;
+		}
+
+		bool capture_swapchain(IDXGISwapChain* swapchain)
+		{
+			if (swapchain == nullptr || *game::d3d11_device == nullptr)
+			{
+				return false;
+			}
+
+			ID3D11Texture2D* backbuffer = nullptr;
+			if (FAILED(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&backbuffer))) || !backbuffer)
+			{
+				return false;
+			}
+
+			const auto release_buffer = gsl::finally([&] { backbuffer->Release(); });
+			return capture_texture(backbuffer);
+		}
+
+		// Fallback for the case where the Present hook is bypassed: RTSS and the Steam overlay wrap
+		// the swapchain and re-patch its Present after we hooked it (only the first frame reaches
+		// us), so the game keeps presenting without our stub. Read whatever the renderer thread has
+		// bound as render target instead - that is the frame that is about to be presented.
+		bool capture_render_target()
+		{
+			if (*game::d3d11_device == nullptr)
+			{
+				return false;
+			}
+
+			ID3D11DeviceContext* context = nullptr;
+			(*game::d3d11_device)->GetImmediateContext(&context);
+			if (!context)
+			{
+				return false;
+			}
+
+			const auto release_context = gsl::finally([&] { context->Release(); });
+
+			ID3D11RenderTargetView* target = nullptr;
+			context->OMGetRenderTargets(1, &target, nullptr);
+			if (!target)
+			{
+				return false;
+			}
+
+			const auto release_target = gsl::finally([&] { target->Release(); });
+
+			ID3D11Resource* resource = nullptr;
+			target->GetResource(&resource);
+			if (!resource)
+			{
+				return false;
+			}
+
+			const auto release_resource = gsl::finally([&] { resource->Release(); });
+
+			ID3D11Texture2D* texture = nullptr;
+			if (FAILED(resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture))) || !texture)
+			{
+				return false;
+			}
+
+			const auto release_texture = gsl::finally([&] { texture->Release(); });
+			return capture_texture(texture);
 		}
 
 		void take_requested_frame(IDXGISwapChain* swapchain)
@@ -251,15 +330,31 @@ namespace screenshot
 
 			if (!capture_swapchain(swapchain))
 			{
+				publish(nlohmann::json{{"error", "could not copy the frame (device lost or no back buffer)"}});
+			}
+		}
+
+		// runs on the renderer pipeline (see capture())
+		void take_requested_frame_fallback()
+		{
+			{
 				std::lock_guard _(mutex);
-				result = nlohmann::json{{"error", "could not copy the frame (device lost or no back buffer)"}};
-				result_ready = true;
-				cv.notify_all();
+				if (!request.pending)
+				{
+					return;
+				}
+				request.pending = false;
+			}
+
+			if (!capture_render_target())
+			{
+				publish(nlohmann::json{{"error", "could not read the render target (no frame captured)"}});
 			}
 		}
 
 		HRESULT WINAPI present_stub(IDXGISwapChain* swapchain, const UINT sync_interval, const UINT flags)
 		{
+			++present_calls;
 			take_requested_frame(swapchain);
 			return present_hook.invoke<HRESULT>(swapchain, sync_interval, flags);
 		}
@@ -267,6 +362,7 @@ namespace screenshot
 		HRESULT WINAPI present1_stub(IDXGISwapChain1* swapchain, const UINT sync_interval, const UINT flags,
 			const DXGI_PRESENT_PARAMETERS* parameters)
 		{
+			++present_calls;
 			take_requested_frame(swapchain);
 			return present1_hook.invoke<HRESULT>(swapchain, sync_interval, flags, parameters);
 		}
@@ -380,6 +476,9 @@ namespace screenshot
 
 	nlohmann::json capture(const nlohmann::json& params)
 	{
+		// the MCP call can arrive without arguments (null), treat that as an empty object
+		const auto args = params.is_object() ? params : nlohmann::json::object();
+
 		if (!present_hook.get_place())
 		{
 			return nlohmann::json{{"error", "the screenshot hook is not installed (client only)"}};
@@ -389,12 +488,12 @@ namespace screenshot
 			std::lock_guard _(mutex);
 			request = {};
 			request.pending = true;
-			request.scale = params.value("scale", 1.0);
-			request.path = params.value("path", "");
+			request.scale = args.value("scale", 1.0);
+			request.path = args.value("path", "");
 
-			if (params.contains("region") && params["region"].is_object())
+			if (args.contains("region") && args["region"].is_object())
 			{
-				const auto& region = params["region"];
+				const auto& region = args["region"];
 				request.has_region = true;
 				request.x = region.value("x", 0);
 				request.y = region.value("y", 0);
@@ -406,13 +505,23 @@ namespace screenshot
 			result_ready = false;
 		}
 
-		// The next Present captures the frame (the render thread calls it even when the window is
-		// not focused). Give it a moment.
+		// The next Present captures the frame. If none arrives within a second, the hook is being
+		// bypassed (RTSS/Steam overlay wrap the swapchain); capture on the renderer thread instead.
 		std::unique_lock lock(mutex);
-		if (!cv.wait_for(lock, std::chrono::seconds(10), [] { return result_ready; }))
+		if (cv.wait_for(lock, std::chrono::seconds(1), [] { return result_ready; }))
+		{
+			return result;
+		}
+
+		lock.unlock();
+		scheduler::once([] { take_requested_frame_fallback(); }, scheduler::pipeline::renderer);
+		lock.lock();
+
+		if (!cv.wait_for(lock, std::chrono::seconds(9), [] { return result_ready; }))
 		{
 			request.pending = false;
-			return nlohmann::json{{"error", "timeout: no frame was presented within 10 s (is the game rendering?)"}};
+			return nlohmann::json{{"error", utils::string::va(
+				"timeout: no frame was presented within 10 s (present calls: %u)", present_calls.load())}};
 		}
 
 		return result;
