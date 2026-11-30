@@ -167,7 +167,10 @@ namespace mcp
 
 			const auto first = dedicated ? static_cast<std::uint16_t>(debug_server::default_server_port + 10)
 				: debug_server::default_client_port;
-			const auto limit = dedicated ? 27200 : 27100;
+			// Dedicated debug ports start at default_server_port + 10 (27108), so the client
+			// range stops at 27107: the two ranges must never overlap (a client debug port is
+			// also the base of its net port).
+			const auto limit = dedicated ? 27200 : 27107;
 
 			for (auto candidate = first; candidate <= limit; ++candidate)
 			{
@@ -220,6 +223,26 @@ namespace mcp
 			{
 				net_port = static_cast<std::uint16_t>(27016 + (port - (debug_server::default_server_port + 10)));
 				command_line += " +set net_port " + std::to_string(net_port);
+			}
+
+			// Clients: the default net_port is 27017, so a second client on this PC cannot connect.
+			// Give every client its own port, and the 2nd+ its own identity: the -guid seed goes
+			// into the auth key entropy, so the SteamID/xuid differs (one GUID per client).
+			// Clients listen on 27030 + index, a range no dedicated server uses (27016 + n).
+			// An explicit port below the client debug range gets neither (the caller asked for
+			// a specific debug port, so leave its net_port and identity alone).
+			if (!dedicated)
+			{
+				const auto index = static_cast<int>(port) - static_cast<int>(debug_server::default_client_port);
+				if (index >= 0)
+				{
+					net_port = static_cast<std::uint16_t>(27030 + index);
+					command_line += " +set net_port " + std::to_string(net_port);
+					if (index > 0)
+					{
+						command_line += " -guid " + quote_arg("client-" + std::to_string(port));
+					}
+				}
 			}
 
 			// test mode: windowed 960x540, muted, no mouse capture (see test_mode.cpp)

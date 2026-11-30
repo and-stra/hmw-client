@@ -6,11 +6,13 @@
 #include "command.hpp"
 #include "console.hpp"
 #include "network.hpp"
+#include "scheduler.hpp"
 
 #include "game/game.hpp"
 #include "steam/steam.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/flags.hpp>
 #include <utils/string.hpp>
 #include <utils/properties.hpp>
 #include <utils/smbios.hpp>
@@ -77,6 +79,13 @@ namespace auth
 			return result;
 		}
 
+		std::string get_guid_seed()
+		{
+			// -guid <seed>: lets several clients on one PC present different identities (LAN tests)
+			static const auto seed = utils::flags::get_flag("guid").value_or("");
+			return seed;
+		}
+
 		std::string get_key_entropy()
 		{
 			std::string entropy{};
@@ -84,6 +93,7 @@ namespace auth
 			entropy.append(get_hw_profile_guid());
 			entropy.append(get_protected_data());
 			entropy.append(get_hdd_serial());
+			entropy.append(get_guid_seed());
 
 			if (entropy.empty())
 			{
@@ -266,6 +276,15 @@ namespace auth
 
 			// Don't instantly timeout the connecting client ? not sure about this
 			utils::hook::set(0x12D93C_b, 0xC3);
+
+			// proof for the LAN identity test (docs/guides/testing.md): the -guid seed goes into
+			// the key entropy, so the key hash - and with it the SteamID/xuid - changes
+			scheduler::once([]
+			{
+				const auto seed = get_guid_seed();
+				console::info("auth: guid seed '%s' -> %016llX\n", seed.data(),
+					static_cast<unsigned long long>(get_key().get_hash()));
+			}, scheduler::pipeline::main);
 		}
 	};
 }
