@@ -428,6 +428,11 @@ namespace patches
 			// game folder, and its read fails the load; we have our own launcher.)
 			// (the rest of HMW's weapon/content zones that sit in hmw-mod/zone;
 			// each is loaded only if its file exists)
+			// HMW's six zones, the ported MWR weapons and the two DLC content zones = 9 startup
+			// zones, the limit at which a map still loads (docs/investigations/zone-load-stall.md;
+			// mp_crash verified 3x on this list). hmw_nightshade is NOT a startup zone: together
+			// with hmw_mwr_weapons it stalls the virtual-lobby load - it is loaded while
+			// Create-a-Class is open instead (component/cac_zones.cpp).
 			std::vector<std::string> zones
 			{
 				"hmw_killstreak",
@@ -436,7 +441,9 @@ namespace patches
 				"hmw_smg",
 				"hmw_shotgun",
 				"hmw_rangers",
-				"hmw_mwr_weapons"
+				"hmw_mwr_weapons",
+				"hmw_dlc_factions",
+				"hmw_dlc_killstreaks"
 			};
 
 			// MWX: the loaded mod's zone last, so it can reference HMW's assets (hands models, anims, ...) and
