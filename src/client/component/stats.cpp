@@ -712,11 +712,11 @@ namespace stats
 
 				dvars::register_bool("cg_xpbar", true, game::DVAR_FLAG_SAVED, "Show experience bar in ranked matches");
 
-				cg_unlock_all_items = dvars::register_bool("cg_unlockall_items", false, game::DVAR_FLAG_SAVED,
+				cg_unlock_all_items = dvars::register_bool("cg_unlockall_items", true, game::DVAR_FLAG_SAVED,
 					"Whether items should be locked based on the player's stats or always unlocked.");
-				dvars::register_bool("cg_unlockall_classes", false, game::DVAR_FLAG_SAVED,
+				dvars::register_bool("cg_unlockall_classes", true, game::DVAR_FLAG_SAVED,
 					"Whether classes should be locked based on the player's stats or always unlocked.");
-				cg_unlock_all_loot = dvars::register_bool("cg_unlockall_loot", false, game::DVAR_FLAG_SAVED,
+				cg_unlock_all_loot = dvars::register_bool("cg_unlockall_loot", true, game::DVAR_FLAG_SAVED,
 					"Whether loot should be locked based on the player's stats or always unlocked.");
 
 				// MWX: `unlockall` turns on all three unlock dvars (saved, so it sticks)
