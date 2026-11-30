@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """Write the CAC test manifest (ref, class, category tab) from stock_weapons_data.hpp.
 
-  py -3 tools/test/gen_cac_manifest.py > build/cac_manifest.json
+  <python> tools/test/gen_cac_manifest.py > build/cac_manifest.json
+
+The header is read from the repo this script lives in (tools/test/.. -> repo root);
+HMW_CLIENT_DIR overrides the repo root for a copy of the script outside the tree.
 """
 import json
+import os
 import re
 import sys
+from pathlib import Path
 
-HEADER = r"C:\Games\cod-hwm\cod-mwx\src\client\component\stock_weapons_data.hpp"
-src = open(HEADER, encoding="utf-8", errors="ignore").read()
+REPO = Path(os.environ.get("HMW_CLIENT_DIR") or Path(__file__).resolve().parents[2])
+HEADER = REPO / "src" / "client" / "component" / "stock_weapons_data.hpp"
+if not HEADER.is_file():
+    sys.exit(f"gen_cac_manifest: missing {HEADER}")
+src = HEADER.read_text(encoding="utf-8", errors="ignore")
 
 # rows are { id, id2, class, namekey, ref, ... }
 rows = re.findall(r'\{ "([^"]*)", "([^"]*)", "([^"]*)", "([^"]*)", "([^"]+)"', src)

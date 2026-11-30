@@ -1,4 +1,4 @@
-﻿# cac-match-smoke: a saved class with an AW weapon must spawn with it.
+# cac-match-smoke: a saved class with an AW weapon must spawn with it.
 #
 #   powershell -File tools\test\cac-match-smoke.ps1 [-Port 27270]
 #
@@ -8,10 +8,11 @@
 #          the saved class (iw5_dlcgun23_mp).
 # No sv_cheats / give: the weapon comes from the class, which is the thing under test.
 param(
-    [int]$Port = 27270
+    [int]$Port = 27270,
+    [string]$GameDir = $env:HMW_GAME_DIR
 )
 $ErrorActionPreference = "Stop"
-$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 $Exe = Join-Path $GameDir "mwx.exe"
 
 function Rpc([int]$p, [string]$method, $params = @{}, [int]$timeout = 30) {

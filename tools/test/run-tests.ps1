@@ -15,7 +15,8 @@
 #>
 param(
     [string]$Name = "all",
-    [string]$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered",
+    # default: the game folder from the host env (bin\env.ps1 sets HMW_GAME_DIR)
+    [string]$GameDir = $env:HMW_GAME_DIR,
     [string]$Manifest = "",
     [switch]$KeepServer,
     [int]$BasePort = 27200,
@@ -27,6 +28,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 if (-not $Manifest) { $Manifest = Join-Path $GameDir "mwx\tests\tests.json" }
 $exe = Join-Path $GameDir "mwx.exe"
 if (-not (Test-Path $exe)) { throw "missing $exe" }
@@ -336,6 +338,7 @@ if ($Parallel -gt 1 -and @($tests).Count -gt 1)
     }
 
     $workerArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+    $workerArgs += " -GameDir `"$GameDir`""
     if ($Manifest) { $workerArgs += " -Manifest `"$Manifest`"" }
 
     $running = @()

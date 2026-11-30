@@ -1,5 +1,6 @@
 $ErrorActionPreference = "Stop"
-$G = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+if (-not $env:HMW_GAME_DIR) { throw "HMW_GAME_DIR is not set (bin\env.ps1)" }
+$G = $env:HMW_GAME_DIR
 $exe = Join-Path $G "mwx.exe"
 $log = Join-Path $G "mwx-logs\load_times.log"
 $port = 27301
