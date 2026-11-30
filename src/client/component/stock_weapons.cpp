@@ -240,6 +240,13 @@ namespace stock_weapons
 					missing.push_back(ref); // the weapon id is already used by an HMW weapon
 					continue;
 				}
+				// HMW's own customweapons.csv already lists most of the MWR melee weapons and
+				// several stock guns; its rows carry the right preview model, ours carried a
+				// placeholder (the duplicated shovel icons). Keep HMW's row, drop ours.
+				if (!is_stats && id_exists(original, ref.c_str()))
+				{
+					continue;
+				}
 				if (weapon_loaded(ref))
 				{
 					add.push_back(i);
