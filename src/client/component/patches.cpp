@@ -436,14 +436,16 @@ namespace patches
 				"hmw_smg",
 				"hmw_shotgun",
 				"hmw_rangers",
-				// (hmw_nightshade, hmw_dlc_factions and hmw_dlc_killstreaks are not loaded at
-				// startup: HMW itself does not load them either, and a 10th startup zone makes
-				// the map's >2 GB imagefile load hang - docs/investigations/zone-load-stall.md)
-				// ported AW weapons (W1: the crossbow), loaded after every HMW zone and before the
-				// mod zone so it can use HMW hands/attachments/anims
-				"hmw_aw_weapons",
-				// ported MWR DLC + melee weapons (B); 8 startup zones in total
-				"hmw_mwr_weapons"
+				// HMW's own content zones (hmw-mod/zone): nightshade, the DLC factions and the
+				// DLC killstreaks carry the names, icons and preview models of HMW's DLC weapons
+				// (CM901, L118A, AS50, ...) and the team emblems. They are loaded at startup like
+				// in HMW itself (d698d8ca); together with HMW's six zones that is 9 zones, the
+				// limit at which a map still loads (docs/investigations/zone-load-stall.md).
+				// (hmw_aw_weapons / hmw_mwr_weapons are NOT loaded: 10 startup zones stall the
+				// map's imagefile load. The ported rows stay off, see hmw_mwr_weapons.)
+				"hmw_nightshade",
+				"hmw_dlc_factions",
+				"hmw_dlc_killstreaks"
 			};
 
 			// MWX: the loaded mod's zone last, so it can reference HMW's assets (hands models, anims, ...) and

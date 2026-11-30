@@ -91,7 +91,9 @@ namespace mwr_weapons
 			}
 
 			// bool, so it can be registered in post_unpack (string dvars cannot)
-			dvars::register_bool("hmw_mwr_weapons", true, game::DVAR_FLAG_NONE,
+			// (off by default: hmw_mwr_weapons.ff is not a startup zone - 10 zones stall the map
+			// load. The rows are hidden too when the switch is off, not only their stats.)
+			dvars::register_bool("hmw_mwr_weapons", false, game::DVAR_FLAG_NONE,
 				"Show the MWR DLC/CoD4 guns and melee weapons in Create-a-Class");
 		}
 	};

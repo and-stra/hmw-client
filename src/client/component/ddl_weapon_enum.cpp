@@ -305,7 +305,9 @@ namespace ddl_weapon_enum
 	public:
 		void post_unpack() override
 		{
-			dvars::register_bool("mwx_cac_enum", true, game::DVAR_FLAG_NONE,
+			// (off by default: the ported rows are off until hmw_mwr_weapons is on and the
+			// weapon zone is a startup zone - the enum extension is only needed for them)
+			dvars::register_bool("mwx_cac_enum", false, game::DVAR_FLAG_NONE,
 				"Add the ported weapon names to the playerdata Weapon enum (CAC storage)");
 
 			// The playerdata DDL only exists once the stats source is up (entering the
