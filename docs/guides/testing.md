@@ -43,6 +43,12 @@ flaked). This is fixed in two places:
 
 The parent also waits for a free net port before each start.
 
+`server exited (code )` in a parallel run is usually the known shutdown crash: every dedicated
+server dies with heap corruption (`0xC0000374` in `ntdll`) while it shuts down, and when that
+lands before the result is written the test counts as failed. A passing run leaves the same event
+in the Windows Application log. Rerun such a test alone (it passes) instead of chasing a per-test
+bug; details in `investigations/dedicated-shutdown-heap-corruption.md`.
+
 Measured full runs (26 tests, commit `1ca2854e` + the parallel runner):
 
 | N | wall time | green | notes |
