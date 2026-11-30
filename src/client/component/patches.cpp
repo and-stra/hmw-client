@@ -486,6 +486,10 @@ namespace patches
 			{
 				// Fix mouse lag
 				utils::hook::nop(0x5BFF89_b, 6);
+				// no "optimal settings" modal on a first start (H1's hardware-changed check asks
+				// "Optimale Einstellungen fuer Mehrspieler-Modus vornehmen?" and blocks unattended
+				// starts; the dedicated server patches the same function)
+				utils::hook::set<uint8_t>(0x5B7AF0_b, 0xC3); // recommended settings check
 				scheduler::loop([]()
 				{
 					SetThreadExecutionState(ES_DISPLAY_REQUIRED);
