@@ -27,6 +27,11 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | X2 | **Zone packs L + R.** Repack and load-time budget; keep the startup list at ≤9 zones (8 used), nothing named "mwx". | open | `guides/zones.md` |
 | X3 | **Player cards / callsigns.** The private-lobby card is white: patch/background come from the (stubbed) online party service; no snapshot field exists. Options and findings in the doc. | open | `features/callsigns.md` |
 | X4 | **Flaky tests.** `war_rust`/`war_terrace` occasionally, `ph_terminal` (N1), silent dedicated startup exits (retried once by the runner). Keep the list and evidence here, no product fix without a cause. | open | `guides/testing.md` |
+| X5 | **Rename `mwx` → `hmw`.** Artifacts, folders (`data\mwx`, `GAME\mwx`), dvars and the MCP server name are still `mwx`; rename in one pass after the host migration. | open | — |
+| X6 | **PATHS-1: host paths.** Replace the `C:\Games\cod-hwm` defaults in `tools/` and `docs/` with `F:\hmw-workspace\paths.json` values; remove or fix the stale repo `opencode.json` (OpenCode now uses `F:\opencode.json`). Found blockers: `menu-smoke.ps1:22` (hardcoded GameDir), `gen_cac_manifest.py` (`C:\Games\cod-hwm\cod-mwx\...`), and `run-tests.ps1` (stale default at line 18; parallel children do not inherit `-GameDir`). | open | `guides/building.md`, `guides/testing.md` |
+| X7 | **Full-suite failures after the host move.** MCP `run_all_tests` 39/52: `infect`, `ph`, `arena`, `ph_shipment`, `mwr_h1_mp44`, `mwr_h1_skorpion`, `mwr_h1_saw`, `mwr_h1_dragunov`, `mwr_h1_remington700`, `mwr_h1_xmlar`, `mwr_h1_febsmg`, `aw_knife` (plus `war`, N1). Mostly `0xC0000005`/`0xC0000374` server exits; `mwr_h1_febsmg` timed out at 300 s; `mwr_h1_xmlar` exited 0. | open | `guides/testing.md` |
+| X8 | **Two-client LAN check blocked by shared GUID.** Both clients report `43cc7df72ccf7d58`; the second join disconnects the first, so only one stays on the server. Separate `fs_homepath` did not change the GUID. | open | `guides/testing.md` |
+| X9 | **Workbench build script missing.** `hmw-workbench/tools/build/build.bat` is ignored by `build/` in `.gitignore` and never tracked; WB-1 built via `generate.bat` + `msbuild` (0/0, 23 MCP tools). Add/track the script or update the README. | open | `hmw-workbench/README.md` |
 
 ## LATER
 
