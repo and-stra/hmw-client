@@ -22,6 +22,9 @@ param(
     [int]$BasePort = 27200,
     [int]$BaseNetPort = 27016,
     [int]$Parallel = 4,
+    # hard cap for one child runner (startup + test). A child that hangs never writes its
+    # result file and used to stall the parallel parent forever.
+    [int]$ChildTimeoutSec = 360,
     # child-runner mode: write the summary here instead of the default location
     [string]$JsonOut = ""
 )
@@ -63,6 +66,15 @@ function Wait-NetPortFree([int]$netPort) {
         Start-Sleep -Seconds 1
     }
     return $false
+}
+
+function Stop-Tree([int]$rootPid)
+{
+    # kill a process and everything it started (the game and its helper processes), by PID only
+    foreach ($child in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$rootPid" -ErrorAction SilentlyContinue)) {
+        Stop-Tree ([int]$child.ProcessId)
+    }
+    Stop-Process -Id $rootPid -Force -ErrorAction SilentlyContinue
 }
 
 function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 5) {
@@ -118,6 +130,8 @@ function Run-TestOnce($test) {
     # output goes to files: no console window opens, so the run does not take the focus
     $process = Start-Process -FilePath $exe -ArgumentList $argList -WorkingDirectory $GameDir -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError $errLog
+    # the parallel parent reads this to kill exactly this game process when the child hangs
+    if ($JsonOut) { Set-Content -Path ($JsonOut + ".pid") -Value $process.Id -Encoding ASCII }
 
     $result = [ordered]@{
         test = $test.name
@@ -353,7 +367,7 @@ if ($Parallel -gt 1 -and @($tests).Count -gt 1)
         $a = $workerArgs + " -Name `"$($item.test.name)`" -BasePort $($item.port) -BaseNetPort $($item.netPort) -JsonOut `"$outJson`""
         $p = Start-Process -FilePath powershell.exe -ArgumentList $a -NoNewWindow -PassThru `
             -RedirectStandardOutput $outLog -RedirectStandardError ($outLog + ".err")
-        return [pscustomobject]@{ process = $p; item = $item; json = $outJson; log = $outLog }
+        return [pscustomobject]@{ process = $p; item = $item; json = $outJson; log = $outLog; start = (Get-Date) }
     }
 
     while ($queue.Count -gt 0 -or $running.Count -gt 0)
@@ -373,10 +387,42 @@ if ($Parallel -gt 1 -and @($tests).Count -gt 1)
                 {
                     $ready = Rpc $previous.item.port "status" @{} 1
                     if ($ready.result) { break }
+                    # a child that never answers is the watchdog's business: do not block here
+                    if (((Get-Date) - $previous.start).TotalSeconds -gt $ChildTimeoutSec) { break }
                     Start-Sleep -Milliseconds 500
                 }
             }
             $running += Start-Worker $queue.Dequeue()
+        }
+
+        # Per-child watchdog: a child that never writes its result file and never exits used to
+        # stall this parent forever (cranked, PATHS-1). Kill only that child's tree - the runner
+        # and the game/server it started, by PID - mark it FAIL "hung" and keep the other slots.
+        $hung = @($running | Where-Object { -not $_.process.HasExited -and ((Get-Date) - $_.start).TotalSeconds -gt $ChildTimeoutSec })
+        foreach ($w in $hung)
+        {
+            $running = @($running | Where-Object { $_.process.Id -ne $w.process.Id })
+            $gamePid = $null
+            $pidFile = $w.json + ".pid"
+            if (Test-Path $pidFile) { $gamePid = (Get-Content $pidFile -Raw).Trim() }
+            $what = if ($gamePid) { "child $($w.process.Id) and its game process $gamePid" } else { "child $($w.process.Id)" }
+            Write-Host ("  {0}: hung after {1}s, killing {2}" -f $w.item.test.name, $ChildTimeoutSec, $what)
+            if ($gamePid) { Stop-Tree ([int]$gamePid) }
+            Stop-Tree ([int]$w.process.Id)
+            $r = [ordered]@{
+                test = $w.item.test.name
+                error = "hung: killed after $ChildTimeoutSec s ($what)"
+                port = $w.item.port
+                net_port = $w.item.netPort
+                passed = 0
+                failed = 0
+                script_errors = 0
+                done = $false
+                failures = @()
+                total_s = $ChildTimeoutSec
+            }
+            $results[$w.item.index] = $r
+            Write-TestResult $r $w.item.test.name
         }
 
         $finished = @($running | Where-Object { $_.process.HasExited })
@@ -411,6 +457,14 @@ else
         [void]$all.Add($r)
         Write-TestResult $r $test.name
     }
+}
+
+# Which tests needed the startup-exit retry (silent exit before any console line).
+$retried = @($all | Where-Object { $_.retried_after_silent_exit })
+if ($retried.Count -gt 0) {
+    Write-Host ("retried after a silent startup exit: {0}" -f (($retried | ForEach-Object { $_.test }) -join ", "))
+} else {
+    Write-Host "retried after a silent startup exit: none"
 }
 
 $summary = Write-Summary $all

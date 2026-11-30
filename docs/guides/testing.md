@@ -36,6 +36,10 @@ flaked). This is fixed in two places:
   menu; the measured `---- startup lock acquired after N ms ----` lines show the queue.
 - `run-tests.ps1` starts the next parallel worker only after the previous game answers the debug
   RPC (no fixed sleep), and both this runner and `menu-smoke.ps1` retry a silent startup exit once.
+- Every parallel child has a hard watchdog (`-ChildTimeoutSec`, default 360 s = startup + the 300 s
+  test timeout). A child that never writes its result file is killed with its own game process
+  only (by PID, `Stop-Tree`) and reported as `FAIL hung`; the other slots keep running. The parent
+  prints at the end which tests needed the silent-startup retry.
 
 The parent also waits for a free net port before each start.
 
