@@ -1,7 +1,8 @@
 # Menu/LUI load crash 0xC0000005 at 0x1400BCB13 — regression analysis (27 Nov 2026)
 
-Status: **open, first item for the next session together with F2**. Not fixed in this run beyond
-removing one new load-time engine call (see below); the measurement on that build is at the bottom.
+Status: **open (watch), no longer reproducible on `mwx` `57919617`** (4/4 menu smokes clean,
+2026-11-30, see "Measurement 2026-11-30" at the bottom). The stack is still not symbolised, so the
+cause is not proven; the item stays open until a dump is resolved.
 
 ## Symptom
 
@@ -78,3 +79,28 @@ consistent with a regression but not a controlled measurement (different clients
    serialize now falls back to a flat JSON instead of leaving the child without a result file
    (`tools\test\run-tests.ps1`). A worker that hangs *before* writing anything still needs a watchdog
    (F2).
+
+## Measurement 2026-11-30 (QUEUE-3 N2)
+
+Build: `mwx` `57919617` (runner-1, firstrun-1, guid-2, ports-1 merged), deployed, PDB archived.
+
+- `test-client.ps1 -MenuSmoke -Runs 4` -> **4/4 pass, exit 0, 0 crashes**; `minidumps\` count
+  unchanged (2541 before and after, no new dump), so no crash at `0x1400BCB13`.
+- Because HEAD does not crash, the `573afae4` re-measurement and the bisect were not started
+  (the task only asks for them while HEAD still crashes).
+- Dumps of this crash do exist: 10 between 25 and 27 Nov (e.g.
+  `hmw-mod-crash-1-2026-11-27-17-22-37.zip`, version `67ba7852`, exception `0xC0000005`, address
+  `0x1400BCB13`). Their `info.txt` stack has 32 frames, **none** resolved, with the repeating
+  group `0x1408B2B0E / 0x14025D507 / 0x140253CA2 / 0x140230BCA` (the script/VM state machine seen
+  on 25 Nov).
+- Symbolisation is still blocked on this PC:
+  - no `cdb.exe`/`windbg` (no Debugging Tools for Windows installed);
+  - the DIA route (msdia140.dll from the VS 2022 BuildTools, loaded through `DllGetClassObject`)
+    loads the PDB but `IDiaDataSource::openSession` returns `0x8000FFFF (E_UNEXPECTED)` for every
+    archived PDB (x64 and x86 copies, STA and MTA, several `msdia140.dll` copies) - not usable;
+  - `dbghelp` needs the matching `mwx.exe` for the PDB, and only the PDB is archived per commit
+    (`refs\pdb\<hash>\`), so the 25-27 Nov images are gone (the game folder keeps only the last
+    two `mwx-prev-*.exe`).
+- To close the item: install Debugging Tools for Windows (`cdb`) or archive `mwx.exe` next to
+  `mwx.pdb` per commit, then symbolise `hmw-mod-crash-1-2026-11-27-17-22-37.zip` and re-check the
+  load-time C++ candidates (`stock_weapons` table patch, `ddl_weapon_enum`).
