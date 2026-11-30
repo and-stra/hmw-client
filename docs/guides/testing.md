@@ -198,11 +198,13 @@ default `net_port` 27017, and the server disconnected the first join.
 - `-guid <seed>` is appended to the key entropy (`auth.cpp`), so the key hash, the GUID
   (`auth::get_guid()`) and the SteamID/xuid (`steam::SteamUser()->GetSteamID()`, which calls
   `get_guid()`) all change. `mcp.cpp` `start_client` gives every client its own `net_port`
-  (27017, 27018, ...) and passes `-guid client-<debug port>` to the 2nd and later clients; the
-  first client and a normal start keep `43cc7df72ccf7d58`.
+  (27030 + index, e.g. 27030, 27031, ... — a range no dedicated server uses, those are
+  27016 + n; client debug ports stop at 27107, dedicated start at 27108) and passes
+  `-guid client-<debug port>` to the 2nd and later clients; the first client and a normal
+  start keep `43cc7df72ccf7d58`. An explicit `port` below 27099 gets neither.
 - The console shows the proof at startup: `auth: guid seed '<seed>' -> <hash>` (read it with
   `console_log`).
-- Verified 2026-11-30: server `+map_rotate`, client 1 `net_port 27017` -> `43cc7df72ccf7d58`,
+- Verified 2026-11-30 (old net_port scheme): server `+map_rotate`, client 1 `net_port 27017` -> `43cc7df72ccf7d58`,
   client 2 `-guid client-27100 net_port 27018` -> `4a73d528ea3a8f95`; both stayed connected
   (60 s+, `in_game` true) and the server's `join` events carried two distinct ids. Note: the
   `players` RPC has no GUID field — the join events (from `games_mp.log`, `J;<xuid>;<num>;<name>`)
