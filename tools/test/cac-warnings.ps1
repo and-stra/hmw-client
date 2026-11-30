@@ -1,13 +1,14 @@
-﻿# Count CAC "missing asset / default material" warnings for the current zone set.
+# Count CAC "missing asset / default material" warnings for the current zone set.
 #   powershell -File tools\test\cac-warnings.ps1 -Label e
 # The compare run: switch zones with _migration\archive\mwx-debug\cac-bisect\variant.ps1 -Variant a, run it as
 # -Label a, then variant.ps1 -Variant e.
 param(
     [string]$Label = "run",
-    [int]$Port = 27280
+    [int]$Port = 27280,
+    [string]$GameDir = $env:HMW_GAME_DIR
 )
 $ErrorActionPreference = "Stop"
-$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 $Exe = Join-Path $GameDir "mwx.exe"
 $OutDir = Join-Path $GameDir "mwx-logs"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

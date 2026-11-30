@@ -9,10 +9,11 @@ param(
     [string]$Map = "mp_crash",
     [int]$Port = 27300,
     [string]$Label = "run",
-    [string]$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+    [string]$GameDir = $env:HMW_GAME_DIR
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 $exe = Join-Path $GameDir "mwx.exe"
 $log = Join-Path $GameDir "mwx-logs\load_times.log"
 if (-not (Test-Path $exe)) { throw "missing $exe" }

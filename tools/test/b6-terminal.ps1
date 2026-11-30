@@ -9,7 +9,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+if (-not $env:HMW_GAME_DIR) { throw "HMW_GAME_DIR is not set (bin\env.ps1)" }
+$GameDir = $env:HMW_GAME_DIR
 $Exe = Join-Path $GameDir "mwx.exe"
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 10) {

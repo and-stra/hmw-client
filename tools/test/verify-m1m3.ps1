@@ -1,11 +1,12 @@
 # verify menu milestones M1/M3 - moved from _migration\archive\mwx-debug\autonomous\verify-m1m3.ps1 on 27 Nov 2026.
 # M1/M3 verification on a live client (no MCP): menu labels, map from the frontend, unfocused input.
 param(
-    [string]$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered",
+    [string]$GameDir = $env:HMW_GAME_DIR,
     [int]$Port = 27099,
     [switch]$KeepRunning
 )
 $ErrorActionPreference = "Continue"
+if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 $exe = Join-Path $GameDir "mwx.exe"
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 5) {

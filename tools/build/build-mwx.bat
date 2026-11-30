@@ -8,8 +8,8 @@ rem premake + msbuild (Release x64), copy mwx.exe into the game folder, archive 
 rem and mirror data\mwx and data\mods into the game folder.
 rem
 rem   -nogit        build whatever is checked out (no checkout, no fast-forward); used by the
-rem                 autonomous/fix branches and by C:\Games\cod-hwm\build-branch.bat
-rem   -game <dir>   game folder (default: C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\...
+rem                 work branches and by build-branch.bat
+rem   -game <dir>   game folder (default: HMW_GAME_DIR from bin\env.ps1)
 rem   -log <file>   log file (default: <repo>\build-mwx.log)
 rem
 rem The script never touches hmw-mod.exe, game files or .ff files. A running mwx.exe (a game or the
@@ -17,7 +17,8 @@ rem MCP server opencode started) is renamed to mwx-prev-<n>.exe instead of being
 setlocal
 set ROOT=%~dp0..\..
 set REPO=%ROOT%
-set GAME=%ROOT%\..\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered
+set GAME=%HMW_GAME_DIR%
+set REFS=%HMW_REFS_DIR%
 set LOG=%REPO%\build-mwx.log
 set NOGIT=0
 
@@ -33,6 +34,9 @@ if /i "%~3"=="-game" set GAME=%~4
 if /i "%~3"=="-log" set LOG=%~4
 
 echo ==== MWX build %date% %time% ==== > "%LOG%"
+if not defined GAME (echo HMW_GAME_DIR is not set: pass -game ^<dir^> or run bin\env.ps1 >> "%LOG%" & goto :fail)
+if not exist "%GAME%\mwx.exe" if not exist "%GAME%\hmw-mod.exe" (echo no game in "%GAME%" >> "%LOG%" & goto :fail)
+if not defined REFS set REFS=%ROOT%\..\refs
 cd /d "%REPO%" || goto :fail
 
 if "%NOGIT%"=="0" (
@@ -69,7 +73,7 @@ copy /y "build\bin\x64\Release\mwx.exe" "%GAME%\mwx.exe" >> "%LOG%" 2>&1 || goto
 
 rem Archive the PDB per commit so crashes in this build can be symbolised later.
 for /f %%h in ('git rev-parse HEAD') do set HASH=%%h
-set PDBDIR=%ROOT%\..\refs\pdb\%HASH%
+set PDBDIR=%REFS%\pdb\%HASH%
 if not exist "%PDBDIR%" mkdir "%PDBDIR%"
 copy /y "build\bin\x64\Release\mwx.pdb" "%PDBDIR%\mwx.pdb" >> "%LOG%" 2>&1
 

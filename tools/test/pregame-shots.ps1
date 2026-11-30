@@ -8,9 +8,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+if (-not $env:HMW_GAME_DIR) { throw "HMW_GAME_DIR is not set (bin\env.ps1)" }
+if (-not $env:HMW_ARCHIVE_DIR) { throw "HMW_ARCHIVE_DIR is not set (bin\env.ps1)" }
+$GameDir = $env:HMW_GAME_DIR
 $Exe = Join-Path $GameDir "mwx.exe"
-$OutDir = "C:\Games\cod-hwm\_migration\archive\mwx-debug\autonomous\pregame-shots"
+$OutDir = Join-Path $env:HMW_ARCHIVE_DIR "mwx-debug\autonomous\pregame-shots"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 30) {

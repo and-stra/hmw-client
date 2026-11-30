@@ -9,7 +9,8 @@ param(
 $ErrorActionPreference = "Continue"
 $here = $PSScriptRoot
 $manifest = Join-Path $env:TEMP "mwx-cac-manifest.json"
-& py -3 (Join-Path $here "gen_cac_manifest.py") | Set-Content $manifest -Encoding UTF8
+$python = if ($env:PYTHON) { $env:PYTHON } else { "python" }
+& $python (Join-Path $here "gen_cac_manifest.py") | Set-Content $manifest -Encoding UTF8
 $all = @(); (Get-Content $manifest -Raw | ConvertFrom-Json) | ForEach-Object { $all += $_ }
 "cac-smoke-all: $($all.Count) weapons in slices of $Slice"
 

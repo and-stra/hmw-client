@@ -1,7 +1,9 @@
 # autoplay A/B driver - moved from _migration\archive\mwx-debug\autoplay-a2.ps1 on 27 Nov 2026.
 $ErrorActionPreference = 'Continue'
-$game = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$out  = 'C:\Games\cod-hwm\mwx-debug'
+if (-not $env:HMW_GAME_DIR) { throw "HMW_GAME_DIR is not set (bin\env.ps1)" }
+if (-not $env:HMW_ARCHIVE_DIR) { throw "HMW_ARCHIVE_DIR is not set (bin\env.ps1)" }
+$game = $env:HMW_GAME_DIR
+$out  = Join-Path $env:HMW_ARCHIVE_DIR 'mwx-debug'
 $log  = @()
 Add-Type @'
 using System;

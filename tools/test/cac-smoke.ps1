@@ -1,4 +1,4 @@
-﻿# cac-smoke: pick every ported weapon in Create-a-Class and read the saved class back.
+# cac-smoke: pick every ported weapon in Create-a-Class and read the saved class back.
 #
 #   powershell -File tools\test\cac-smoke.ps1 [-Port 27260] [-Limit N] [-KeepOpen]
 #
@@ -18,12 +18,13 @@ param(
     [int]$Stress = 0,
     [switch]$StressOnly,
     [switch]$KeepOpen,
-    [string]$ShotDir = ""
+    [string]$ShotDir = "",
+    # default: the game folder from the host env (bin\env.ps1 sets HMW_GAME_DIR)
+    [string]$GameDir = $env:HMW_GAME_DIR
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$GameDir = Join-Path (Split-Path -Parent $Repo) "Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 $Exe = Join-Path $GameDir "mwx.exe"
 if (-not $ShotDir) { $ShotDir = Join-Path $GameDir "mwx-logs\cac-smoke" }
 New-Item -ItemType Directory -Force -Path $ShotDir | Out-Null
@@ -124,7 +125,9 @@ function Find-Row($case) {
 }
 
 $manifest = Join-Path $env:TEMP "mwx-cac-manifest.json"
-& py -3 (Join-Path $PSScriptRoot "gen_cac_manifest.py") | Set-Content -Path $manifest -Encoding UTF8
+$python = if ($env:PYTHON) { $env:PYTHON } else { "python" }
+& $python (Join-Path $PSScriptRoot "gen_cac_manifest.py") | Set-Content -Path $manifest -Encoding UTF8
+if ($LASTEXITCODE -ne 0) { throw "gen_cac_manifest.py failed (exit $LASTEXITCODE)" }
 $cases = @(); (Get-Content $manifest -Raw | ConvertFrom-Json) | ForEach-Object { $cases += $_ }
 if ($Skip -gt 0) { $cases = @($cases | Select-Object -Skip $Skip) }
 if ($Limit -gt 0) { $cases = @($cases | Select-Object -First $Limit) }
