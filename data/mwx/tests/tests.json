@@ -313,6 +313,7 @@
     },
     {
         "name":  "mwr_h1_g3",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -326,6 +327,7 @@
     },
     {
         "name":  "mwr_h1_m14",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -339,6 +341,7 @@
     },
     {
         "name":  "mwr_h1_mp44",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -352,6 +355,7 @@
     },
     {
         "name":  "mwr_h1_skorpion",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -365,6 +369,7 @@
     },
     {
         "name":  "mwr_h1_m60e4",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -378,6 +383,7 @@
     },
     {
         "name":  "mwr_h1_saw",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -391,6 +397,7 @@
     },
     {
         "name":  "mwr_h1_dragunov",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -404,6 +411,7 @@
     },
     {
         "name":  "mwr_h1_remington700",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -417,6 +425,7 @@
     },
     {
         "name":  "mwr_h1_xmlar",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -430,6 +439,7 @@
     },
     {
         "name":  "mwr_h1_aprast",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -443,6 +453,7 @@
     },
     {
         "name":  "mwr_h1_augast",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -456,6 +467,7 @@
     },
     {
         "name":  "mwr_h1_febsmg",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -469,6 +481,7 @@
     },
     {
         "name":  "mwr_h1_aprsmg",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -482,6 +495,7 @@
     },
     {
         "name":  "mwr_h1_augsmg",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -495,6 +509,7 @@
     },
     {
         "name":  "mwr_h1_junlmg",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -508,6 +523,7 @@
     },
     {
         "name":  "mwr_h1_kam12",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -521,6 +537,7 @@
     },
     {
         "name":  "mwr_h1_junsnp",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -534,6 +551,7 @@
     },
     {
         "name":  "mwr_h1_aprpst",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -547,6 +565,7 @@
     },
     {
         "name":  "mwr_h1_augpst",
+        "disabled":  true,
         "script":  "mwr_weapon",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -560,6 +579,7 @@
     },
     {
         "name":  "mwr_melee",
+        "disabled":  true,
         "script":  "mwr_melee",
         "gametype":  "war",
         "map":  "mp_crash",
@@ -571,6 +591,7 @@
     },
     {
         "name":  "aw_crossbow",
+        "disabled":  true,
         "script":  "aw_crossbow",
         "gametype":  "war",
         "map":  "mp_shipment",
@@ -585,6 +606,7 @@
     },
     {
         "name":  "aw_m1garand",
+        "disabled":  true,
         "script":  "aw_pilot",
         "gametype":  "war",
         "map":  "mp_shipment",
@@ -599,6 +621,7 @@
     },
     {
         "name":  "aw_mp40",
+        "disabled":  true,
         "script":  "aw_pilot",
         "gametype":  "war",
         "map":  "mp_shipment",
@@ -613,6 +636,7 @@
     },
     {
         "name":  "aw_knife",
+        "disabled":  true,
         "script":  "aw_knife",
         "gametype":  "war",
         "map":  "mp_shipment",

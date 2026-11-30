@@ -37,8 +37,11 @@ $exe = Join-Path $GameDir "mwx.exe"
 if (-not (Test-Path $exe)) { throw "missing $exe" }
 if (-not (Test-Path $Manifest)) { throw "missing $Manifest" }
 
-$tests = Get-Content $Manifest -Raw | ConvertFrom-Json
-if ($Name -ne "all") { $tests = @($tests | Where-Object { $_.name -eq $Name }) ; if (-not $tests) { throw "unknown test $Name" } }
+# "disabled": true entries stay in the file (the zone or the content they need is not loaded);
+# they only run when the test is asked for by name
+$all = Get-Content $Manifest -Raw | ConvertFrom-Json
+$tests = @($all | Where-Object { -not $_.disabled })
+if ($Name -ne "all") { $tests = @($all | Where-Object { $_.name -eq $Name }) ; if (-not $tests) { throw "unknown test $Name" } }
 
 $script:portCounter = $BasePort
 $script:netPortCounter = $BaseNetPort
