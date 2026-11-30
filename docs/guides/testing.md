@@ -246,7 +246,7 @@ the clock itself is the thing under test, or sets a state field to its last step
 
 ## First full run
 
-See `C:\Games\cod-hwm\_migration\archive\mwx-debug\autonomous\report.md` for the results of the first full run and
+See `<archive>\mwx-debug\autonomous\report.md` (`paths.json` → `archive`, `HMW_ARCHIVE_DIR`) for the results of the first full run and
 for the bugs it found.
 
 ### gsc_eval limits

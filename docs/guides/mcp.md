@@ -227,17 +227,18 @@ The repo has an `opencode.json` in its root that registers the server:
     "servers": {
       "mwx": {
         "type": "local",
-        "command": ["C:\\Games\\cod-hwm\\Call of Duty Horizon Modern Warfare\\Call of Duty Modern Warfare Remastered\\mwx.exe", "-mcp"]
+        "command": ["<GAME>\\mwx.exe", "-mcp"]
       }
     }
   }
 }
 ```
 
-opencode discovers project config from its own Location directory upwards, so when it runs one
-level above the repo (`C:\Games\cod-hwm`) the same file has to be there as well — that copy is
-what makes the tools appear in such a session. `opencode mcp list` (or `/mcps`) shows the state;
-editing the file is enough, no restart is needed. To add it by hand:
+opencode discovers project config from its own Location directory upwards. The sessions here run
+at the workspace root, so the config that matters is `%HMW_WORKSPACE%\opencode.json` (one level
+above the repos, not the repo's own file); that copy is what makes the tools appear. `opencode mcp
+list` (or `/mcps`) shows the state; editing the file is enough, no restart is needed. To add it by
+hand:
 
 ```
 opencode mcp add mwx -- "<GAME>\mwx.exe" -mcp
