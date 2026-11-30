@@ -189,6 +189,25 @@ one PC block each other's map load.
 It is the fallback when the MCP bridge is not connected, and it is what the Windows regression
 check uses.
 
+## Two clients on one PC (identity)
+
+Every process derived its identity from the machine (`auth::get_key_entropy()`: SMBIOS UUID, HW
+profile GUID, DPAPI blob, C: serial), so a second client was the same player: same GUID, same
+default `net_port` 27017, and the server disconnected the first join.
+
+- `-guid <seed>` is appended to the key entropy (`auth.cpp`), so the key hash, the GUID
+  (`auth::get_guid()`) and the SteamID/xuid (`steam::SteamUser()->GetSteamID()`, which calls
+  `get_guid()`) all change. `mcp.cpp` `start_client` gives every client its own `net_port`
+  (27017, 27018, ...) and passes `-guid client-<debug port>` to the 2nd and later clients; the
+  first client and a normal start keep `43cc7df72ccf7d58`.
+- The console shows the proof at startup: `auth: guid seed '<seed>' -> <hash>` (read it with
+  `console_log`).
+- Verified 2026-11-30: server `+map_rotate`, client 1 `net_port 27017` -> `43cc7df72ccf7d58`,
+  client 2 `-guid client-27100 net_port 27018` -> `4a73d528ea3a8f95`; both stayed connected
+  (60 s+, `in_game` true) and the server's `join` events carried two distinct ids. Note: the
+  `players` RPC has no GUID field — the join events (from `games_mp.log`, `J;<xuid>;<num>;<name>`)
+  are the place to look.
+
 ## Menu smoke test
 
 `tools\test\menu-smoke.ps1` drives a **client** through the private match menus over the debug RPC:
