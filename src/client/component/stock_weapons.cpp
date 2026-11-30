@@ -219,32 +219,17 @@ namespace stock_weapons
 			const auto* mwr_weapons_dvar = game::Dvar_FindVar("hmw_mwr_weapons");
 			const bool mwr_weapons_on = !mwr_weapons_dvar || mwr_weapons_dvar->current.enabled;
 
-			// the refs this table carries, so HMW's own rows for the same weapons can be hidden
-			// when the switch is off (HMW lists the MWR melee weapons itself)
-			static const auto ported_refs = []
-			{
-				std::unordered_map<std::string, bool> refs;
-				for (auto i = 0; i < row_count; ++i)
-				{
-					refs[rows[i][4]] = true;
-				}
-				return refs;
-			}();
-
-			const auto row_hidden = [&](const char* ref) -> bool
-			{
-				if (hidden_custom_row(ref))
-				{
-					return true;
-				}
-				return !mwr_weapons_on && ref != nullptr && ported_refs.find(ref) != ported_refs.end();
-			};
+			// The switch gates our Create-a-Class *rows* only. The statstable entries are added
+			// for every loaded weapon either way: HMW's own rows for the same weapons (the MWR
+			// melee list, h1_ak47, ...) read their name and stats from them - skipping those
+			// left the rows behind as blank lines (STABLE-1 run B).
+			const auto add_this_table = mwr_weapons_on || is_stats;
 
 			std::vector<int> add;
 			std::vector<std::string> missing;
 			for (auto i = 0; i < row_count; ++i)
 			{
-				if (!mwr_weapons_on)
+				if (!add_this_table)
 				{
 					continue;
 				}
@@ -265,7 +250,7 @@ namespace stock_weapons
 				}
 			}
 
-			if (add.empty() && (is_stats || mwr_weapons_on))
+			if (add.empty())
 			{
 				return nullptr;
 			}
@@ -299,7 +284,7 @@ namespace stock_weapons
 				for (auto r = 0; r < old_rows; ++r)
 				{
 					const auto* ref = original->values[static_cast<size_t>(r) * cols].string;
-					if (!row_hidden(ref))
+					if (!hidden_custom_row(ref))
 					{
 						++kept_rows;
 					}
@@ -322,7 +307,7 @@ namespace stock_weapons
 				for (auto r = 0; r < old_rows; ++r)
 				{
 					const auto* ref = original->values[static_cast<size_t>(r) * cols].string;
-					if (row_hidden(ref))
+					if (hidden_custom_row(ref))
 					{
 						continue;
 					}
@@ -421,4 +406,5 @@ namespace stock_weapons
 		return entry.result ? entry.result : original;
 	}
 }
+
 
