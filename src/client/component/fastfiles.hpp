@@ -20,6 +20,9 @@ namespace fastfiles
 	// that are still referenced with defaults instead of leaving dangling pointers.
 	bool unload_zone(const char* name, bool create_default = true);
 
+	// load one zone at runtime (same call the startup list uses; async, no sync threads)
+	bool load_zone(const std::string& name, bool game = false);
+
 	void set_usermap(const std::string& usermap);
 	void clear_usermap();
 	std::optional<std::string> get_current_usermap();

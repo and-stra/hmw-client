@@ -72,10 +72,23 @@ end
 local function on_cac_open()
     install_restricted_guard()
     sync_cac_weapons()
+    -- hmw_nightshade (HMW's DLC weapon names/icons/previews) cannot be a startup zone together
+    -- with hmw_mwr_weapons - the virtual lobby load stalls. Load it while the class menu is open.
+    if Engine ~= nil then
+        pcall(function() Engine.ExecNow("mwx_cac_zone 1") end)
+    end
+end
+
+local function on_cac_closed()
+    if Engine ~= nil then
+        pcall(function() Engine.ExecNow("mwx_cac_zone 0") end)
+    end
 end
 
 if LUI ~= nil and LUI.onmenuopen ~= nil then
     LUI.onmenuopen("CacMenu", on_cac_open)
     LUI.onmenuopen("CacLoadoutEditorMenu", on_cac_open)
+    -- back in the lobby: release the zone again (a map load afterwards must not see it)
+    LUI.onmenuopen("menu_xboxlive", on_cac_closed)
     install_restricted_guard()
 end

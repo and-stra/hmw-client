@@ -1277,9 +1277,13 @@ namespace fastfiles
 		return game::g_zones[index].name;
 	}
 
-	bool unload_zone(const char* name, bool create_default)
+	bool load_zone(const std::string& name, bool game)
 	{
-		if (!name)
+		return try_load_zone(name, false, game);
+	}
+
+	bool unload_zone(const char* name, bool create_default)
+	{		if (!name)
 		{
 			return false;
 		}

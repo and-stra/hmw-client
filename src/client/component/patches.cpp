@@ -436,16 +436,7 @@ namespace patches
 				"hmw_smg",
 				"hmw_shotgun",
 				"hmw_rangers",
-				// HMW's own content zones (hmw-mod/zone): nightshade, the DLC factions and the
-				// DLC killstreaks carry the names, icons and preview models of HMW's DLC weapons
-				// (CM901, L118A, AS50, ...) and the team emblems. They are loaded at startup like
-				// in HMW itself (d698d8ca); together with HMW's six zones that is 9 zones, the
-				// limit at which a map still loads (docs/investigations/zone-load-stall.md).
-				// (hmw_aw_weapons / hmw_mwr_weapons are NOT loaded: 10 startup zones stall the
-				// map's imagefile load. The ported rows stay off, see hmw_mwr_weapons.)
-				"hmw_nightshade",
-				"hmw_dlc_factions",
-				"hmw_dlc_killstreaks"
+				"hmw_mwr_weapons"
 			};
 
 			// MWX: the loaded mod's zone last, so it can reference HMW's assets (hands models, anims, ...) and

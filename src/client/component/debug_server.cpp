@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "command.hpp"
+#include "fastfiles.hpp"
 #include "console.hpp"
 #include "ddl_weapon_enum.hpp"
 #include "debug_api.hpp"
@@ -360,6 +361,34 @@ namespace debug_server
 						return json{{"error", "no such dvar: " + name}};
 					}
 					return json{{"result", {{"name", name}, {"value", dvar_string(name.data())}}}};
+				});
+			}
+
+			if (method == "zone_unload")
+			{
+				const auto name = params.value("name", "");
+				if (name.empty() || name.find_first_of(" /\\\"\n") != std::string::npos)
+				{
+					return json{{"error", "invalid zone name"}};
+				}
+				return on_main_thread([name]
+				{
+					const auto unloaded = fastfiles::unload_zone(name.c_str(), true);
+					return json{{"result", {{"zone", name}, {"unloaded", unloaded}}}};
+				});
+			}
+
+			if (method == "zone_load")
+			{
+				const auto name = params.value("name", "");
+				if (name.empty() || name.find_first_of(" /\\\"\n") != std::string::npos)
+				{
+					return json{{"error", "invalid zone name"}};
+				}
+				return on_main_thread([name]
+				{
+					const auto loaded = fastfiles::load_zone(name);
+					return json{{"result", {{"zone", name}, {"loaded", loaded}}}};
 				});
 			}
 
@@ -823,3 +852,5 @@ namespace debug_server
 }
 
 REGISTER_COMPONENT(debug_server::component)
+
+
