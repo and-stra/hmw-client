@@ -456,6 +456,37 @@ namespace patches
 				zones.emplace_back("mod");
 			}
 
+			// MWX test hook: with "+set mwx_test_mode 1" on the command line,
+			// mwx-logs\zone-list.txt (one zone per line) replaces the startup list, so one build
+			// can test several zone lists (the zone-count experiments of QUEUE-8/9). A normal
+			// game never passes the flag. (Not Dvar_FindVar: the dvar is registered on the first
+			// main-pipeline tick, after this point.)
+			const auto* command_line = GetCommandLineW();
+			if (command_line && std::wstring_view(command_line).find(L"mwx_test_mode") != std::wstring_view::npos)
+			{
+				std::string list;
+				if (utils::io::read_file("mwx-logs/zone-list.txt", &list))
+				{
+					std::vector<std::string> from_file;
+					for (auto& line : utils::string::split(list, '\n'))
+					{
+						const auto first = line.find_first_not_of(" \t\r");
+						const auto last = line.find_last_not_of(" \t\r");
+						if (first != std::string::npos)
+						{
+							from_file.emplace_back(line.substr(first, last - first + 1));
+						}
+					}
+
+					if (!from_file.empty())
+					{
+						zones = std::move(from_file);
+						console::info("[zones] startup list from mwx-logs/zone-list.txt (%u zones)\n",
+							static_cast<unsigned int>(zones.size()));
+					}
+				}
+			}
+
 			try_load_all_zones(zones);
 
 			return utils::hook::invoke<void*>(0x2A5540_b);
