@@ -166,8 +166,9 @@ namespace weapon
 
 			// WCAP-2: never let this push the table past the limit. The Create-a-Class / class
 			// table weapons go first; killstreaks and the rest are last and are the ones skipped.
-			// A skipped name is registered by the engine on its first G_GetWeaponForName call
-			// (that is how a miss works), so nothing is lost - the count just grows later.
+			// The table is frozen after the level init (a lookup of an unregistered name returns 0
+			// and does not register it - measured with mwxWeaponLookup), so a skipped name is
+			// simply absent for that level; the frontend skip above keeps that from mattering.
 			auto added = 0u;
 			auto skipped = 0u;
 			const auto precache_one = [&](game::WeaponDef* weapon)

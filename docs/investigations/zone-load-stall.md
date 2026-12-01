@@ -363,3 +363,36 @@ the row is accepted and stored as a link entry; a reference to a name that no lo
 (`does_not_exist_xyz`) still loads without error and `asset_exists` stays false, so the runtime
 semantics of a reference row are **not** proven. Referencing cannot fix S-lobby either: the pair
 stalls with the duplicate-free zone as well.
+
+## QUEUE-9 (1 Dec 2026): S-lobby is the 256-entry weapon name table (WCAP-1/2)
+
+One build (wcap-1), the startup list swapped through `mwx-logs\zone-list.txt` (read only with
+`mwx_test_mode` on the command line), `mwx_debug_weapons 1` writes `mwx-logs\weapon-precache.log`
+(the console tail is lost on quit).
+
+| case | startup zones | weapon assets | table after level weapons | table after our precache | vlobby |
+|---|---|---|---|---|---|
+| A stable-1 list | 9 | 243 | 128 | 242 | **PASS 11 s** |
+| B 6 HMW + nightshade + `hmw_mwr_weapons` | 8 | 266 | 128 | 255, next miss spins | **STALL** |
+| C 6 HMW + `hmw_weapons` + `hmw_gameplay` | 8 | 276 | 128 | 255, next miss spins | **STALL** |
+| D `mp_crash`, repack list | 8 | 215 | 67 | 214 | **PASS 18 s** |
+
+- The table is filled by **our** precache stub (`weapon.cpp`), not by HMW: after the level's own
+  weapons it registers every weapon asset of every loaded zone.
+- The vlobby already has 128 names; a match has 67. The new names are HMW's `h2_*` weapon defs
+  (74), the MWR DLC guns and melee (34: 11 guns + 23 melee) and 19-39 killstreak/projectile
+  weapons (`ac130_*`, `harrier_*`, `pavelow_*`, `sentry_*`, `predator_*`, `reaper_*`,
+  `nuke_mp`, `stinger_mp`, ...). Base MWR `h1_*` weapons and the `*loading_*` variants are
+  already in the level list; none of them is new.
+- **The second stall was a consequence.** With the budget there is no first spin, and the vlobby
+  loads in 11-12 s every time; the DB worker's retry loop (ZL-5) never appears.
+- **The table is frozen once the level is up.** `mwxWeaponLookup <name>` for a name that is not
+  registered returns 0 and leaves the count unchanged (measured in the vlobby at limit 150), so a
+  name the budget skipped is *not* registered later for that level.
+- Fix: `mwx_weapon_precache_limit` (default 230, 0-255) stops new registrations, the
+  Create-a-Class / `mp/customweapons.csv` + `mp/statstable.csv` names go first, the rest
+  (killstreaks, projectiles) last and are the ones skipped. The frontend (`mapname
+  mp_vlobby_room`) skips the precache entirely: nothing there gives a weapon and the CAC reads
+  its rows from the stringtables and the weapon assets, not from this table. A match still
+  precaches (67 -> 214, under the limit). Verified: B 3/3, C 3/3, `mp_crash` 3/3, the frontend
+  stays at 128 names.
