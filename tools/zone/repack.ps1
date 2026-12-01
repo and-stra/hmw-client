@@ -39,8 +39,8 @@ $ErrorActionPreference = 'Stop'
 # filter values: 'weapon' (weapon rows), 'weapon+attachment', 'all'
 $PARTS = @{
     hmw_weapons  = @(
-        @{ part = 'hmw_dlc'; source = 'hmw_nightshade'; filter = 'weapon+attachment'
-           note = 'HMW DLC weapons (CM901, ACR 6.8, L118A, AS50, D25S, MSR, M320 GLM, KSG, ...) with their attachments' }
+        @{ part = 'hmw_dlc'; source = 'hmw_nightshade'; filter = 'all'
+           note = 'the whole HMW DLC weapon zone (weapons, attachments, UI icons, camos, strings); the weapon-only closure left 152 images / 336 materials / 171 anims out (WCAP-3)' }
         @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
            note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
         @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
@@ -283,6 +283,10 @@ function Copy-Source([string]$zoneName, $parts)
 
 function Build-Zone([string]$zoneName)
 {
+    # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
+    # (or a killed process) used to leave it there and the old Test-Path check called that a
+    # success with the old size. Keep the timestamp and require the build to rewrite the file.
+    $before = @{}
     foreach ($ext in @('ff', 'pak'))
     {
         $file = Join-Path $zoneDir "$zoneName.$ext"
@@ -291,12 +295,30 @@ function Build-Zone([string]$zoneName)
             $bak = "$file.bak-$stamp"
             Say ("backup {0} -> {1}" -f $file, (Split-Path -Leaf $bak))
             if (-not $DryRun) { Copy-Item $file $bak }
+            $before[$ext] = (Get-Item $file).LastWriteTimeUtc
         }
     }
+    $started = (Get-Date).ToUniversalTime()
     Say ("build {0}: x64zt -buildzone" -f $zoneName)
     Invoke-ZoneTool @('-buildzone', $zoneName) "build-$zoneName" | Out-Null
     $ff = Join-Path $zoneDir "$zoneName.ff"
-    if (-not (Test-Path $ff)) { throw "no output fastfile $ff" }
+    $rewritten = (Test-Path $ff) -and ((Get-Item $ff).LastWriteTimeUtc -ge $started) -and
+        (-not $before.ContainsKey('ff') -or (Get-Item $ff).LastWriteTimeUtc -ne $before['ff'])
+    if (-not $rewritten)
+    {
+        # x64zt exited without writing: put the previous zone back and fail, do not report the
+        # old file as a fresh build
+        foreach ($ext in @('ff', 'pak'))
+        {
+            $bak = (Join-Path $zoneDir "$zoneName.$ext.bak-$stamp")
+            if (Test-Path $bak)
+            {
+                Copy-Item $bak (Join-Path $zoneDir "$zoneName.$ext") -Force
+                Say ("build {0}: restored the previous {1} from {2}" -f $zoneName, $ext, (Split-Path -Leaf $bak))
+            }
+        }
+        throw ("x64zt did not rewrite $ff (the build failed or was killed; the previous zone is back)")
+    }
     $pak = Join-Path $zoneDir "$zoneName.pak"
     $size = (Get-Item $ff).Length / 1MB
     if (Test-Path $pak) { Say ("built {0}: {1:N1} MB + pak {2:N1} MB" -f $zoneName, $size, ((Get-Item $pak).Length / 1MB)) }
