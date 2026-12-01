@@ -145,6 +145,13 @@ namespace fastfiles
 				name = "hmw_loading_animation";
 			}
 
+			// ZONE-4: a lookup that is not resident can block on the DB lock while the zone
+			// that holds the asset is still loading; remember it for the hang dump.
+			if (name && !game::DB_XAssetExists(type, name))
+			{
+				load_timing::note_lookup(type, name);
+			}
+
 			const auto start = game::Sys_Milliseconds();
 			auto result = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, name, allow_create_default);
 			const auto diff = game::Sys_Milliseconds() - start;

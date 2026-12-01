@@ -43,6 +43,17 @@ namespace load_timing
 		HANDLE startup_lock_handle = nullptr;
 		bool startup_lock_owned = false;
 
+		// ZONE-4: the last DB lookups that were not resident yet
+		struct lookup_entry
+		{
+			int type;
+			std::string name;
+			long long at_ms;
+		};
+
+		std::mutex lookup_mutex;
+		std::queue<lookup_entry> lookups;
+
 		// hang watchdog state
 		constexpr auto hang_timeout_ms = 60000;
 		std::atomic<long long> last_progress_ms{0};
@@ -147,7 +158,7 @@ namespace load_timing
 		{
 			// a full dump of this process is > 10 GB; never fill the disk for it
 			unsigned long long free_bytes = 0;
-			if (!GetDiskFreeSpaceExA("F:\\", nullptr, &free_bytes, nullptr) ||
+			if (!GetDiskFreeSpaceExA("F:\\", nullptr, reinterpret_cast<PULARGE_INTEGER>(&free_bytes), nullptr) ||
 				free_bytes < 30ull * 1024 * 1024 * 1024)
 			{
 				utils::io::write_file("mwx-logs/hang.log", utils::string::va(
@@ -192,6 +203,19 @@ namespace load_timing
 				for (auto i = first; i < lines.size(); i++)
 				{
 					text += lines[i] + "\r\n";
+				}
+			}
+
+			text += "\r\n--- last 30 asset lookups that missed the database ---\r\n";
+			{
+				std::lock_guard _(lookup_mutex);
+				for (; !lookups.empty(); lookups.pop())
+				{
+					const auto& entry = lookups.front();
+					const auto* type_name = (entry.type >= 0 && entry.type < game::ASSET_TYPE_COUNT)
+						? game::g_assetNames[entry.type] : "?";
+					text += utils::string::va("%10lld ms  %-20s %s\r\n", entry.at_ms,
+						type_name, entry.name.data());
 				}
 			}
 
@@ -327,6 +351,21 @@ namespace load_timing
 		{
 			CloseHandle(startup_lock_handle);
 			startup_lock_handle = nullptr;
+		}
+	}
+
+	void note_lookup(const int type, const char* name)
+	{
+		if (!name)
+		{
+			return;
+		}
+
+		std::lock_guard _(lookup_mutex);
+		lookups.push({type, name, static_cast<long long>(since_start_ms(clock::now()))});
+		while (lookups.size() > 30)
+		{
+			lookups.pop();
 		}
 	}
 

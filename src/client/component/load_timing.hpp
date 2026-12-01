@@ -17,4 +17,8 @@ namespace load_timing
 
 	// Writes one line (with the time since start) to the console and to mwx-logs\load_times.log.
 	void mark(const std::string& event);
+
+	// ZONE-4: remembers the last asset lookups that missed the database (the one a stalled
+	// main thread waits for is the last entry). Printed by the hang dump; no I/O per call.
+	void note_lookup(int type, const char* name);
 }
