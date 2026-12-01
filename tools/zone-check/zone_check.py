@@ -291,11 +291,17 @@ def cmd_list(args):
 
 # --- startup zone list guard (ZL-4) ----------------------------------------
 #
-# Measured limit (ZL-1/ZL-3, docs/investigations/zone-load-stall.md): with a 10th
-# startup fastfile the next map's imagefile load never finishes, whatever the 10th
-# zone contains (a 172-byte rawfile-only zone is enough). 9 startup zones load
-# mp_crash/mp_shipment; 10 stall. Keep the list at or below this.
+# Measured limit (ZL-1/ZL-3/ZL-5, docs/investigations/zone-load-stall.md): with a 10th
+# loaded fastfile the next map's imagefile48 load never finishes, whatever the 10th
+# zone contains (a 180-byte rawfile-only zone is enough). A map that does not stream
+# imagefile48 loads with 10 (ZL-5, mp_rust), so this is a margin, not a table limit.
+# The count below is the list plus the mod zone. Keep the total at or below this.
 STARTUP_ZONE_LIMIT = 9
+
+# Our own content zones. They share HMW's `hmw_` prefix, so they are named here instead of being
+# told apart from HMW's zones by prefix (QUEUE-7 zone plan). hmw_aw_weapons is the parked AW zone
+# (not a startup zone); hmw_mwr_weapons and hmw_nightshade are the zones REPACK-1 replaced.
+OUR_ZONES = ("hmw_weapons", "hmw_gameplay")
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STARTUP_LIST_RE = re.compile(r"std::vector<std::string>\s+zones\s*\{(.*?)\};", re.S)
@@ -312,7 +318,11 @@ def startup_zones(patches_path):
 
 
 def check_startup_list(patches_path, limit=STARTUP_ZONE_LIMIT):
-    """Print the startup list and return 0/1 (1 = over the measured limit)."""
+    """Print the startup list and return 0/1 (1 = over the measured limit).
+
+    The mod zone is counted: `ui_init_stub` appends "mod" when a mod is loaded, so the fastfiles a
+    map load sees are this list plus one (8 in the list = 9 loaded).
+    """
     if not patches_path or not os.path.exists(patches_path):
         print("startup list: patches.cpp not found (%s), skipped" % patches_path)
         return 0
@@ -320,12 +330,13 @@ def check_startup_list(patches_path, limit=STARTUP_ZONE_LIMIT):
     if names is None:
         print("startup list: no `std::vector<std::string> zones { ... }` in %s" % patches_path)
         return 1
-    print("startup list: %d zone(s), limit %d" % (len(names), limit))
+    total = len(names) + 1  # + the mod zone
+    print("startup list: %d zone(s) + the mod zone = %d loaded, limit %d" % (len(names), total, limit))
     for name in names:
         print("  %s" % name)
-    if len(names) > limit:
+    if total > limit:
         print("STARTUP LIST OVER THE LIMIT: %d > %d - a map load stalls at imagefile (see "
-              "docs/investigations/zone-load-stall.md)" % (len(names), limit))
+              "docs/investigations/zone-load-stall.md)" % (total, limit))
         return 1
     return 0
 
@@ -339,7 +350,15 @@ def cmd_duplicates(args):
     """Asset names that appear in more than one of our zones, or in ours and HMW's."""
     index = load_index(args.index)
     sources = []
-    for src in args.zone_source:
+    zone_sources = args.zone_source
+    if not zone_sources:
+        game = os.environ.get("HMW_GAME_DIR", "")
+        if not game:
+            print("duplicates: pass --zone-source (or set HMW_GAME_DIR to use OUR_ZONES)")
+            return 1
+        zone_sources = [os.path.join(game, "zonetool", z) for z in OUR_ZONES]
+        print("duplicates: our zones %s" % ", ".join(OUR_ZONES))
+    for src in zone_sources:
         sources.append((os.path.basename(os.path.normpath(src)), hash_zone(src)))
 
     seen = {}
@@ -446,7 +465,8 @@ def main():
     p_startup.set_defaults(func=cmd_startup)
 
     p_dupes = sub.add_parser("duplicates", help="asset names shared between our zones / an HMW zone")
-    p_dupes.add_argument("--zone-source", action="append", required=True)
+    p_dupes.add_argument("--zone-source", action="append",
+                         help="zone source folder (default: OUR_ZONES under $HMW_GAME_DIR\\zonetool)")
     p_dupes.add_argument("--index", required=True)
     p_dupes.set_defaults(func=cmd_duplicates)
 
