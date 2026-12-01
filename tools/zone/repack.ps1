@@ -39,12 +39,16 @@ $ErrorActionPreference = 'Stop'
 # filter values: 'weapon' (weapon rows), 'weapon+attachment', 'all'
 $PARTS = @{
     hmw_weapons  = @(
-        @{ part = 'hmw_dlc'; source = 'hmw_nightshade'; filter = 'all'
-           note = 'the whole HMW DLC weapon zone (weapons, attachments, UI icons, camos, strings); the weapon-only closure left 152 images / 336 materials / 171 anims out (WCAP-3)' }
+        @{ part = 'hmw_dlc'; source = 'hmw_nightshade'; filter = 'weapon+attachment'
+           note = 'the HMW DLC weapons and attachments with their dependency closure; the all-parts build (4,525 rows) did not finish in 52 min in WCAP-3, so the UI-only assets are added as their own part when they are known' }
         @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
            note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
         @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
            note = 'MWR stock DLC melee weapons' }
+        # ZONE-4 case (c): the killstreaks live here now, so hmw_gameplay can stay out of the
+        # startup list (the rebuilt hmw_gameplay is what the startup stall kept pointing at).
+        @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
+           note = 'HMW DLC killstreaks (advanced UAV, AH-6, airdrop traps, little bird, reaper, remote sentry)' }
     )
     hmw_gameplay = @(
         @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'

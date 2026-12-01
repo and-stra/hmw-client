@@ -418,7 +418,14 @@ namespace patches
 			if (counter <= 0)
 				return false;
 
-			game::DB_LoadXAssets(info, counter, game::DBSyncMode::DB_LOAD_ASYNC_NO_SYNC_THREADS);
+			// ZONE-4: synchronous, so ui_init cannot look up an asset of a zone that is still
+			// loading. With DB_LOAD_ASYNC_NO_SYNC_THREADS the main thread went on into the UI
+			// while the loader thread was still reading the last zone (hmw_gameplay); the
+			// UI's first faction-emblem material lookup then blocked on the DB lock inside
+			// DB_FindXAssetHeader (0x395330) until the load finished - and sometimes never
+			// (hang dumps 23:02:32/23:09:06: open zone hmw_gameplay, main thread at
+			// 0x395330, last lookups m/mtl_char_mp_patch_emblem_faction_*). Same total time.
+			game::DB_LoadXAssets(info, counter, game::DBSyncMode::DB_LOAD_SYNC);
 			return true;
 		}
 		
@@ -428,13 +435,14 @@ namespace patches
 			// game folder, and its read fails the load; we have our own launcher.)
 			// (the rest of HMW's weapon/content zones that sit in hmw-mod/zone;
 			// each is loaded only if its file exists)
-			// HMW's six zones plus our two content zones = 8 startup zones (+ the mod zone = 9,
-			// the limit at which a map that streams imagefile48 still loads:
-			// docs/investigations/zone-load-stall.md, ZL-5). hmw_weapons carries the HMW DLC
-			// weapons (ex-nightshade), the MWR DLC/melee weapons and their CAC content;
-			// hmw_gameplay the killstreaks, factions and the other extras. Both are built from
-			// dumps of HMW's zones by tools\zone\repack.ps1 (docs\guides\zones.md) - never add a
-			// ninth startup zone, one more fastfile stalls the next map.
+			// HMW's six zones + our content zone + HMW's own factions zone = 8 startup zones
+			// (+ the mod zone = 9, the limit at which a map that streams imagefile48 still
+			// loads: docs/investigations/zone-load-stall.md, ZL-5). hmw_weapons carries the HMW
+			// DLC weapons (ex-nightshade), the MWR DLC/melee weapons, their CAC content and
+			// (since ZONE-4) the DLC killstreaks; hmw_dlc_factions is HMW's original zone, not
+			// rebuilt - the rebuilt hmw_gameplay was what the startup stall kept pointing at
+			// (hang dumps 23:02:32/23:09:06: open zone hmw_gameplay). Never add a ninth
+			// startup zone, one more fastfile stalls the next map.
 			std::vector<std::string> zones
 			{
 				"hmw_killstreak",
@@ -444,7 +452,7 @@ namespace patches
 				"hmw_shotgun",
 				"hmw_rangers",
 				"hmw_weapons",
-				"hmw_gameplay"
+				"hmw_dlc_factions"
 			};
 
 			// MWX: the loaded mod's zone last, so it can reference HMW's assets (hands models, anims, ...) and
