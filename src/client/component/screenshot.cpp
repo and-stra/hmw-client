@@ -1,4 +1,4 @@
-#include <std_include.hpp>
+﻿#include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
 #include "console.hpp"
@@ -55,6 +55,33 @@ namespace screenshot
 
 		// diagnostics: how often the hooked Present(s) actually ran
 		std::atomic<unsigned> present_calls{0};
+
+		// one capture at a time, driven from the renderer pipeline: queue the GPU copy, then poll
+		// the readback without waiting (a blocking Map on the render thread is what wedged the
+		// client - see docs/backlog.md, SHOT-2)
+		struct pipeline_capture_t
+		{
+			ID3D11Texture2D* staging = nullptr;
+			ID3D11Query* query = nullptr;
+			D3D11_TEXTURE2D_DESC desc{};
+		};
+
+		pipeline_capture_t pipeline_capture;
+		bool capture_active = false;
+		unsigned capture_frames = 0;
+
+		std::int64_t now_ms()
+		{
+			return std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+
+		bool format_supported(const DXGI_FORMAT format)
+		{
+			return format == DXGI_FORMAT_R8G8B8A8_UNORM || format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
+				format == DXGI_FORMAT_B8G8R8A8_UNORM || format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB ||
+				format == DXGI_FORMAT_B8G8R8X8_UNORM;
+		}
 
 		using present_t = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
 		using present1_t = HRESULT(WINAPI*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
@@ -131,81 +158,10 @@ namespace screenshot
 			cv.notify_all();
 		}
 
-		// scaled/cropped copy of a texture, as RGBA (see transform above)
-		bool capture_texture(ID3D11Texture2D* texture)
+		// scaled/cropped PNG of a mapped frame, written and published (shared by the Present hook
+		// and the renderer-pipeline capture)
+		bool publish_pixels(const std::uint8_t* pixels, const int row_pitch, const D3D11_TEXTURE2D_DESC& desc)
 		{
-			if (texture == nullptr || *game::d3d11_device == nullptr)
-			{
-				return false;
-			}
-
-			D3D11_TEXTURE2D_DESC desc{};
-			texture->GetDesc(&desc);
-
-			// HDR / 10 bit formats: not supported, report it instead of writing a broken PNG
-			if (desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM && desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM_SRGB &&
-				desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB &&
-				desc.Format != DXGI_FORMAT_B8G8R8X8_UNORM)
-			{
-				publish(nlohmann::json{{"error", utils::string::va("unsupported back buffer format %d", desc.Format)}});
-				return true;
-			}
-
-			D3D11_TEXTURE2D_DESC staging_desc = desc;
-			staging_desc.Usage = D3D11_USAGE_STAGING;
-			staging_desc.BindFlags = 0;
-			staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-			staging_desc.MiscFlags = 0;
-			staging_desc.ArraySize = 1;
-			staging_desc.MipLevels = 1;
-			staging_desc.SampleDesc.Count = 1;
-			staging_desc.SampleDesc.Quality = 0;
-
-			ID3D11Texture2D* staging = nullptr;
-			auto* device = *game::d3d11_device;
-			if (FAILED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) || !staging)
-			{
-				return false;
-			}
-
-			const auto release_staging = gsl::finally([&] { staging->Release(); });
-
-			ID3D11DeviceContext* context = nullptr;
-			device->GetImmediateContext(&context);
-			if (!context)
-			{
-				return false;
-			}
-
-			const auto release_context = gsl::finally([&] { context->Release(); });
-
-			// a multisampled target cannot be copied: resolve it into a single-sample texture first
-			ID3D11Texture2D* resolve = nullptr;
-			if (desc.SampleDesc.Count > 1)
-			{
-				auto resolve_desc = staging_desc;
-				resolve_desc.Usage = D3D11_USAGE_DEFAULT;
-				resolve_desc.CPUAccessFlags = 0;
-				if (FAILED(device->CreateTexture2D(&resolve_desc, nullptr, &resolve)) || !resolve)
-				{
-					return false;
-				}
-
-				context->ResolveSubresource(resolve, 0, texture, 0, desc.Format);
-			}
-
-			const auto release_resolve = gsl::finally([&] { if (resolve) resolve->Release(); });
-
-			context->CopyResource(staging, resolve ? static_cast<ID3D11Resource*>(resolve) : texture);
-
-			D3D11_MAPPED_SUBRESOURCE mapped{};
-			if (FAILED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
-			{
-				return false;
-			}
-
-			const auto unmap = gsl::finally([&] { context->Unmap(staging, 0); });
-
 			request_t req{};
 			{
 				std::lock_guard _(mutex);
@@ -217,9 +173,8 @@ namespace screenshot
 			const auto bgra = desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
 				desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB ||
 				desc.Format == DXGI_FORMAT_B8G8R8X8_UNORM;
-			const auto rgba = transform(static_cast<const std::uint8_t*>(mapped.pData),
-				static_cast<int>(mapped.RowPitch), static_cast<int>(desc.Width), static_cast<int>(desc.Height),
-				req, bgra, &width, &height);
+			const auto rgba = transform(pixels, row_pitch, static_cast<int>(desc.Width),
+				static_cast<int>(desc.Height), req, bgra, &width, &height);
 
 			int png_size = 0;
 			auto* png = stbi_write_png_to_mem(rgba.data(), width * 4, width, height, 4, &png_size);
@@ -252,6 +207,115 @@ namespace screenshot
 			return true;
 		}
 
+		// queues the GPU copy of `texture` into a new staging texture (CopyResource only enqueues
+		// work, it never waits for the GPU). Returns the staging texture, the caller reads it.
+		ID3D11Texture2D* queue_copy(ID3D11Texture2D* texture)
+		{
+			if (texture == nullptr || *game::d3d11_device == nullptr)
+			{
+				return nullptr;
+			}
+
+			D3D11_TEXTURE2D_DESC desc{};
+			texture->GetDesc(&desc);
+
+			D3D11_TEXTURE2D_DESC staging_desc = desc;
+			staging_desc.Usage = D3D11_USAGE_STAGING;
+			staging_desc.BindFlags = 0;
+			staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+			staging_desc.MiscFlags = 0;
+			staging_desc.ArraySize = 1;
+			staging_desc.MipLevels = 1;
+			staging_desc.SampleDesc.Count = 1;
+			staging_desc.SampleDesc.Quality = 0;
+
+			ID3D11Texture2D* staging = nullptr;
+			auto* device = *game::d3d11_device;
+			if (FAILED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) || !staging)
+			{
+				return nullptr;
+			}
+
+			ID3D11DeviceContext* context = nullptr;
+			device->GetImmediateContext(&context);
+			if (!context)
+			{
+				staging->Release();
+				return nullptr;
+			}
+
+			const auto release_context = gsl::finally([&] { context->Release(); });
+
+			// a multisampled target cannot be copied: resolve it into a single-sample texture first
+			ID3D11Texture2D* resolve = nullptr;
+			if (desc.SampleDesc.Count > 1)
+			{
+				auto resolve_desc = staging_desc;
+				resolve_desc.Usage = D3D11_USAGE_DEFAULT;
+				resolve_desc.CPUAccessFlags = 0;
+				if (FAILED(device->CreateTexture2D(&resolve_desc, nullptr, &resolve)) || !resolve)
+				{
+					staging->Release();
+					return nullptr;
+				}
+
+				context->ResolveSubresource(resolve, 0, texture, 0, desc.Format);
+			}
+
+			const auto release_resolve = gsl::finally([&] { if (resolve) resolve->Release(); });
+
+			context->CopyResource(staging, resolve ? static_cast<ID3D11Resource*>(resolve) : texture);
+			return staging;
+		}
+
+		// scaled/cropped copy of a texture, as RGBA (see transform above). Blocks until the copy is
+		// done - only safe right after a Present, where the GPU has just retired a frame.
+		bool capture_texture(ID3D11Texture2D* texture)
+		{
+			if (texture == nullptr || *game::d3d11_device == nullptr)
+			{
+				return false;
+			}
+
+			D3D11_TEXTURE2D_DESC desc{};
+			texture->GetDesc(&desc);
+
+			// HDR / 10 bit formats: not supported, report it instead of writing a broken PNG
+			if (!format_supported(desc.Format))
+			{
+				publish(nlohmann::json{{"error", utils::string::va("unsupported back buffer format %d", desc.Format)}});
+				return true;
+			}
+
+			ID3D11Texture2D* staging = queue_copy(texture);
+			if (!staging)
+			{
+				return false;
+			}
+
+			const auto release_staging = gsl::finally([&] { staging->Release(); });
+
+			ID3D11DeviceContext* context = nullptr;
+			(*game::d3d11_device)->GetImmediateContext(&context);
+			if (!context)
+			{
+				return false;
+			}
+
+			const auto release_context = gsl::finally([&] { context->Release(); });
+
+			D3D11_MAPPED_SUBRESOURCE mapped{};
+			if (FAILED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
+			{
+				return false;
+			}
+
+			const auto unmap = gsl::finally([&] { context->Unmap(staging, 0); });
+
+			return publish_pixels(static_cast<const std::uint8_t*>(mapped.pData),
+				static_cast<int>(mapped.RowPitch), desc);
+		}
+
 		bool capture_swapchain(IDXGISwapChain* swapchain)
 		{
 			if (swapchain == nullptr || *game::d3d11_device == nullptr)
@@ -269,22 +333,19 @@ namespace screenshot
 			return capture_texture(backbuffer);
 		}
 
-		// Fallback for the case where the Present hook is bypassed: RTSS and the Steam overlay wrap
-		// the swapchain and re-patch its Present after we hooked it (only the first frame reaches
-		// us), so the game keeps presenting without our stub. Read whatever the renderer thread has
-		// bound as render target instead - that is the frame that is about to be presented.
-		bool capture_render_target()
+		// The texture the renderer thread has bound as render target, or null. AddRef'd.
+		ID3D11Texture2D* bound_render_target_texture()
 		{
 			if (*game::d3d11_device == nullptr)
 			{
-				return false;
+				return nullptr;
 			}
 
 			ID3D11DeviceContext* context = nullptr;
 			(*game::d3d11_device)->GetImmediateContext(&context);
 			if (!context)
 			{
-				return false;
+				return nullptr;
 			}
 
 			const auto release_context = gsl::finally([&] { context->Release(); });
@@ -293,7 +354,7 @@ namespace screenshot
 			context->OMGetRenderTargets(1, &target, nullptr);
 			if (!target)
 			{
-				return false;
+				return nullptr;
 			}
 
 			const auto release_target = gsl::finally([&] { target->Release(); });
@@ -302,7 +363,7 @@ namespace screenshot
 			target->GetResource(&resource);
 			if (!resource)
 			{
-				return false;
+				return nullptr;
 			}
 
 			const auto release_resource = gsl::finally([&] { resource->Release(); });
@@ -310,11 +371,10 @@ namespace screenshot
 			ID3D11Texture2D* texture = nullptr;
 			if (FAILED(resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture))) || !texture)
 			{
-				return false;
+				return nullptr;
 			}
 
-			const auto release_texture = gsl::finally([&] { texture->Release(); });
-			return capture_texture(texture);
+			return texture;
 		}
 
 		void take_requested_frame(IDXGISwapChain* swapchain)
@@ -334,27 +394,178 @@ namespace screenshot
 			}
 		}
 
-		// runs on the renderer pipeline (see capture())
-		void take_requested_frame_fallback()
+		void release_pipeline_capture()
+		{
+			if (pipeline_capture.query)
+			{
+				pipeline_capture.query->Release();
+			}
+
+			if (pipeline_capture.staging)
+			{
+				pipeline_capture.staging->Release();
+			}
+
+			pipeline_capture = {};
+		}
+
+		// Phase 1: queue the GPU copy (never waits). The source is the render target the renderer has
+		// bound at the end of its frame.
+		void begin_pipeline_capture()
+		{
+			ID3D11Texture2D* texture = bound_render_target_texture();
+
+			if (texture == nullptr)
+			{
+				publish(nlohmann::json{{"error", "no frame source (no swapchain and no render target)"}});
+				return;
+			}
+
+			const auto release_texture = gsl::finally([&] { texture->Release(); });
+
+			D3D11_TEXTURE2D_DESC desc{};
+			texture->GetDesc(&desc);
+
+			if (!format_supported(desc.Format))
+			{
+				publish(nlohmann::json{{"error", utils::string::va("unsupported back buffer format %d", desc.Format)}});
+				return;
+			}
+
+			pipeline_capture.staging = queue_copy(texture);
+			pipeline_capture.desc = desc;
+
+			if (pipeline_capture.staging == nullptr)
+			{
+				publish(nlohmann::json{{"error", "could not copy the frame (device lost or out of memory)"}});
+				return;
+			}
+
+			// an event query marks the copy; the readback polls it instead of waiting on the GPU
+			ID3D11DeviceContext* context = nullptr;
+			(*game::d3d11_device)->GetImmediateContext(&context);
+			if (!context)
+			{
+				release_pipeline_capture();
+				publish(nlohmann::json{{"error", "no device context for the copy"}});
+				return;
+			}
+
+			const auto release_context = gsl::finally([&] { context->Release(); });
+
+			D3D11_QUERY_DESC query_desc{};
+			query_desc.Query = D3D11_QUERY_EVENT;
+
+			ID3D11Query* query = nullptr;
+			if (FAILED((*game::d3d11_device)->CreateQuery(&query_desc, &query)) || query == nullptr)
+			{
+				release_pipeline_capture();
+				publish(nlohmann::json{{"error", "could not create the capture query"}});
+				return;
+			}
+
+			pipeline_capture.query = query;
+			context->End(query);
+		}
+
+		// Phase 2: read the copy back without ever blocking the render thread. The main thread
+		// waits for this pipeline, so a Map that waits for a frame the driver never retires takes
+		// the whole client down (that was the SHOT-1 wedge).
+		void try_finish_pipeline_capture()
+		{
+			if (pipeline_capture.staging == nullptr || pipeline_capture.query == nullptr ||
+				*game::d3d11_device == nullptr)
+			{
+				return;
+			}
+
+			ID3D11DeviceContext* context = nullptr;
+			(*game::d3d11_device)->GetImmediateContext(&context);
+			if (!context)
+			{
+				release_pipeline_capture();
+				publish(nlohmann::json{{"error", "no device context for the readback"}});
+				return;
+			}
+
+			const auto release_context = gsl::finally([&] { context->Release(); });
+
+			// S_FALSE: the copy is still on the GPU - try again on the next frame. This never waits,
+			// so a frame the driver does not retire can not block the renderer (and the main thread
+			// that waits for it).
+			const auto status = context->GetData(pipeline_capture.query, nullptr, 0, 0);
+			if (status == S_FALSE)
+			{
+				return;
+			}
+
+			const auto desc = pipeline_capture.desc;
+
+			if (status != S_OK)
+			{
+				release_pipeline_capture();
+				publish(nlohmann::json{{"error", utils::string::va("could not read the frame back (%08X)",
+					static_cast<unsigned>(status))}});
+				return;
+			}
+
+			D3D11_MAPPED_SUBRESOURCE mapped{};
+			const auto hr = context->Map(pipeline_capture.staging, 0, D3D11_MAP_READ, 0, &mapped);
+
+			if (FAILED(hr))
+			{
+				release_pipeline_capture();
+				publish(nlohmann::json{{"error", utils::string::va("could not map the frame (%08X)",
+					static_cast<unsigned>(hr))}});
+				return;
+			}
+
+			const auto* pixels = static_cast<const std::uint8_t*>(mapped.pData);
+			const auto row_pitch = static_cast<int>(mapped.RowPitch);
+
+			publish_pixels(pixels, row_pitch, desc);
+
+			context->Unmap(pipeline_capture.staging, 0);
+			release_pipeline_capture();
+		}
+
+		// Runs on the render thread once per frame, after the engine has submitted the frame (see
+		// end_frame_stub); returns immediately when nothing is requested. Never blocks: the copy is
+		// queued and its completion is polled with an event query, so a frame the driver never
+		// retires can not stall the renderer (the SHOT-1 wedge).
+		void renderer_capture_task()
 		{
 			{
 				std::lock_guard _(mutex);
 				if (!request.pending)
 				{
+					release_pipeline_capture();
+					capture_active = false;
 					return;
 				}
-				request.pending = false;
 			}
 
-			if (!capture_render_target())
+			if (!capture_active)
 			{
-				publish(nlohmann::json{{"error", "could not read the render target (no frame captured)"}});
+				capture_active = true;
+				capture_frames = 0;
 			}
+
+			++capture_frames;
+
+			if (pipeline_capture.staging == nullptr)
+			{
+				begin_pipeline_capture();
+				return;
+			}
+
+			try_finish_pipeline_capture();
 		}
 
 		HRESULT WINAPI present_stub(IDXGISwapChain* swapchain, const UINT sync_interval, const UINT flags)
 		{
 			++present_calls;
+
 			take_requested_frame(swapchain);
 			return present_hook.invoke<HRESULT>(swapchain, sync_interval, flags);
 		}
@@ -363,6 +574,7 @@ namespace screenshot
 			const DXGI_PRESENT_PARAMETERS* parameters)
 		{
 			++present_calls;
+
 			take_requested_frame(swapchain);
 			return present1_hook.invoke<HRESULT>(swapchain, sync_interval, flags, parameters);
 		}
@@ -431,6 +643,8 @@ namespace screenshot
 			if (FAILED(hr) || !swapchain)
 			{
 				console::warn("[screenshot] no D3D11 swapchain for the Present hook (%08X)\n", static_cast<unsigned>(hr));
+				if (context) context->Release();
+				if (device) device->Release();
 				return false;
 			}
 
@@ -505,23 +719,17 @@ namespace screenshot
 			result_ready = false;
 		}
 
-		// The next Present captures the frame. If none arrives within a second, the hook is being
-		// bypassed (RTSS/Steam overlay wrap the swapchain); capture on the renderer thread instead.
+		// The renderer-pipeline task (installed below) queues the copy and polls the readback; it
+		// never blocks, so this can not wedge the client. If no frame can be captured within the
+		// hard timeout, return an error instead of hanging (the request is dropped and the staging
+		// copy released on the next renderer frame).
 		std::unique_lock lock(mutex);
-		if (cv.wait_for(lock, std::chrono::seconds(1), [] { return result_ready; }))
-		{
-			return result;
-		}
-
-		lock.unlock();
-		scheduler::once([] { take_requested_frame_fallback(); }, scheduler::pipeline::renderer);
-		lock.lock();
-
-		if (!cv.wait_for(lock, std::chrono::seconds(9), [] { return result_ready; }))
+		if (!cv.wait_for(lock, std::chrono::seconds(5), [] { return result_ready; }))
 		{
 			request.pending = false;
 			return nlohmann::json{{"error", utils::string::va(
-				"timeout: no frame was presented within 10 s (present calls: %u)", present_calls.load())}};
+				"timeout: no frame could be captured within 5 s (present calls: %u, renderer frames: %u)",
+				present_calls.load(), capture_frames)}};
 		}
 
 		return result;
@@ -551,6 +759,10 @@ namespace screenshot
 					console::warn("[screenshot] frame capture is not available\n");
 				}
 			}, scheduler::pipeline::renderer, 5s);
+
+			// the capture is driven from the renderer pipeline (returns immediately when nothing is
+			// pending), so a capture never blocks on a frame that is not presented
+			scheduler::loop([] { renderer_capture_task(); }, scheduler::pipeline::renderer);
 
 			scheduler::once([]
 			{
