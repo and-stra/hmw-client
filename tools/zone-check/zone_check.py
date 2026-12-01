@@ -248,6 +248,10 @@ def cmd_check(args):
     index = load_index(args.index)
     overrides = load_overrides(args.overrides)
 
+    startup_failed = check_startup_list(
+        args.patches or os.path.join(REPO_ROOT, "src", "client", "component", "patches.cpp"),
+        args.limit) != 0
+
     ours = hash_zone(args.zone_source)
     collisions, identical = find_collisions(ours, index, overrides)
 
@@ -273,7 +277,7 @@ def cmd_check(args):
         print("report: %s" % args.json)
     if collisions:
         return 1
-    return 0
+    return 1 if startup_failed else 0
 
 
 def cmd_list(args):
@@ -282,6 +286,82 @@ def cmd_list(args):
         print(zone)
         for asset_type, entries in sorted(zones.items()):
             print("  %-12s %d" % (asset_type, len(entries)))
+    return 0
+
+
+# --- startup zone list guard (ZL-4) ----------------------------------------
+#
+# Measured limit (ZL-1/ZL-3, docs/investigations/zone-load-stall.md): with a 10th
+# startup fastfile the next map's imagefile load never finishes, whatever the 10th
+# zone contains (a 172-byte rawfile-only zone is enough). 9 startup zones load
+# mp_crash/mp_shipment; 10 stall. Keep the list at or below this.
+STARTUP_ZONE_LIMIT = 9
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+STARTUP_LIST_RE = re.compile(r"std::vector<std::string>\s+zones\s*\{(.*?)\};", re.S)
+
+
+def startup_zones(patches_path):
+    """The names in the startup zone list of patches.cpp (the literal, without the mod)."""
+    with open(patches_path, "r", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    match = STARTUP_LIST_RE.search(text)
+    if not match:
+        return None
+    return re.findall(r'"([^"]+)"', match.group(1))
+
+
+def check_startup_list(patches_path, limit=STARTUP_ZONE_LIMIT):
+    """Print the startup list and return 0/1 (1 = over the measured limit)."""
+    if not patches_path or not os.path.exists(patches_path):
+        print("startup list: patches.cpp not found (%s), skipped" % patches_path)
+        return 0
+    names = startup_zones(patches_path)
+    if names is None:
+        print("startup list: no `std::vector<std::string> zones { ... }` in %s" % patches_path)
+        return 1
+    print("startup list: %d zone(s), limit %d" % (len(names), limit))
+    for name in names:
+        print("  %s" % name)
+    if len(names) > limit:
+        print("STARTUP LIST OVER THE LIMIT: %d > %d - a map load stalls at imagefile (see "
+              "docs/investigations/zone-load-stall.md)" % (len(names), limit))
+        return 1
+    return 0
+
+
+def cmd_startup(args):
+    patches = args.patches or os.path.join(REPO_ROOT, "src", "client", "component", "patches.cpp")
+    return check_startup_list(patches, args.limit)
+
+
+def cmd_duplicates(args):
+    """Asset names that appear in more than one of our zones, or in ours and HMW's."""
+    index = load_index(args.index)
+    sources = []
+    for src in args.zone_source:
+        sources.append((os.path.basename(os.path.normpath(src)), hash_zone(src)))
+
+    seen = {}
+    for zone, assets in sources:
+        for asset_type, entries in assets.items():
+            for name in entries:
+                seen.setdefault((asset_type, name), []).append(zone)
+
+    ours_dupes = sorted((t, n, z) for (t, n), z in seen.items() if len(z) > 1)
+    hmw_dupes = []
+    for (asset_type, name), zones in sorted(seen.items()):
+        for hmw_zone, hmw_assets in index["zones"].items():
+            if name in hmw_assets.get(asset_type, {}):
+                hmw_dupes.append((asset_type, name, ",".join(zones), hmw_zone))
+                break
+
+    print("duplicates: %d name(s) in more than one of our zones, %d also in an HMW zone"
+          % (len(ours_dupes), len(hmw_dupes)))
+    for asset_type, name, zones in ours_dupes:
+        print("  ours   %-10s %-46s in %s" % (asset_type, name, ",".join(zones)))
+    for asset_type, name, zones, hmw_zone in hmw_dupes:
+        print("  vs hmw %-10s %-46s ours %s / %s" % (asset_type, name, zones, hmw_zone))
     return 0
 
 
@@ -355,7 +435,20 @@ def main():
     p_check.add_argument("--index", required=True)
     p_check.add_argument("--overrides", default=os.path.join(os.path.dirname(__file__), "overrides.txt"))
     p_check.add_argument("--json", help="write the full report (collisions/identical per zone) here")
+    p_check.add_argument("--patches", default="", help="patches.cpp with the startup zone list")
+    p_check.add_argument("--limit", type=int, default=STARTUP_ZONE_LIMIT,
+                         help="startup zone limit (default: the measured %d)" % STARTUP_ZONE_LIMIT)
     p_check.set_defaults(func=cmd_check)
+
+    p_startup = sub.add_parser("startup", help="check the startup zone list in patches.cpp against the limit")
+    p_startup.add_argument("--patches", default="")
+    p_startup.add_argument("--limit", type=int, default=STARTUP_ZONE_LIMIT)
+    p_startup.set_defaults(func=cmd_startup)
+
+    p_dupes = sub.add_parser("duplicates", help="asset names shared between our zones / an HMW zone")
+    p_dupes.add_argument("--zone-source", action="append", required=True)
+    p_dupes.add_argument("--index", required=True)
+    p_dupes.set_defaults(func=cmd_duplicates)
 
     p_list = sub.add_parser("list", help="show an index")
     p_list.add_argument("--index", required=True)

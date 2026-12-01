@@ -37,6 +37,19 @@ powershell -File tools\zone-check\build-index.ps1 -List    # what is indexed
 py -3 tools\zone-check\zone_check.py check --zone-source "<GAME>\zonetool\hmw_aw_weapons" --index tools\zone-check\index\prior.json
 ```
 
+`check` also enforces the **startup zone list** of `src\client\component\patches.cpp`: more than the
+measured limit (9 loaded fastfiles, `STARTUP_ZONE_LIMIT`, see
+`investigations/zone-load-stall.md`) fails the check, so a build cannot silently add a 10th startup
+zone. On its own:
+
+```
+py -3 tools\zone-check\zone_check.py startup [--limit N]
+py -3 tools\zone-check\zone_check.py duplicates --zone-source <zonetool dir> --zone-source <dir> --index index\prior.json
+```
+
+`duplicates` lists asset names that appear in more than one of our zones, or in one of ours and one
+of HMW's (the index has to contain that HMW zone).
+
 `build-zone.ps1` runs the check after every build and throws on a collision. `overrides.txt`
 holds the deliberate exceptions, one `type/name` per line.
 
