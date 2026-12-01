@@ -5,7 +5,7 @@
 // rejected. This script installs the same validators again, with the MWR refs added. It waits so it
 // always wins over HMW's main() (both run from load_init_handles/load_main_handles in map order).
 //
-// hmw_mwr_weapons 0 leaves HMW's whitelist untouched (the CAC lists are exactly as before).
+// hmw_weapons 0 leaves HMW's whitelist untouched (the CAC lists are exactly as before).
 
 main()
 {
@@ -16,9 +16,9 @@ mwx_mwr_weapons_apply()
 {
     wait 0.5;
 
-    if (!getdvarint("hmw_mwr_weapons", 1))
+    if (!getdvarint("hmw_weapons", 1))
     {
-        logprint("mwx mwr weapons: disabled (hmw_mwr_weapons 0)");
+        logprint("mwx mwr weapons: disabled (hmw_weapons 0)");
         return;
     }
 

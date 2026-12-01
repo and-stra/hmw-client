@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
     repack.ps1 - build our two content zones from dumps of HMW's zones.
 

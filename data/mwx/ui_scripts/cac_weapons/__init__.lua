@@ -72,8 +72,8 @@ end
 local function on_cac_open()
     install_restricted_guard()
     sync_cac_weapons()
-    -- hmw_nightshade (HMW's DLC weapon names/icons/previews) cannot be a startup zone together
-    -- with hmw_mwr_weapons - the virtual lobby load stalls. Load it while the class menu is open.
+    -- the lazy HMW DLC zone (mwx_cac_zones) is obsolete since hmw_weapons carries that content
+    -- and is off by default (repack-1); the command stays wired for diagnostics
     if Engine ~= nil then
         pcall(function() Engine.ExecNow("mwx_cac_zone 1") end)
     end

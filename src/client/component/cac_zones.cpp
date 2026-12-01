@@ -8,14 +8,11 @@
 
 #include "game/dvars.hpp"
 
-// The startup list is limited to 9 zones (docs/investigations/zone-load-stall.md), and
-// hmw_mwr_weapons cannot share a session with hmw_nightshade at startup: with both loaded the
-// virtual lobby load stalls at mp_vlobby_room_path (reproducible, any order, 7 or 8 zones).
-//
-// hmw_nightshade carries the names, icons and preview models of HMW's DLC weapons (CM901, L118A,
-// AS50, D25S, MSR, M320 GLM, KSG, ...). It is loaded while Create-a-Class is open instead and
-// released when the class menu closes - a map still loads after a visit (verified with
-// zone_load/zone_unload over the debug RPC).
+// The startup list is limited to 9 fastfiles with a map that streams imagefile48
+// (docs/investigations/zone-load-stall.md, ZL-5). Since REPACK-1 HMW's DLC weapon content
+// (ex-hmw_nightshade) lives inside our own hmw_weapons zone, so this lazy load is obsolete and off
+// by default (`mwx_cac_zones` 0); the code is kept for diagnostics only. A lazy extra zone can
+// never work at 8 startup zones + a mod: it is always the 10th fastfile.
 //
 // The ui_script side (data/mwx/ui_scripts/cac_weapons/__init__.lua) runs the command:
 //   Engine.ExecNow("mwx_cac_zone 1") when a class menu opens, 0 when the lobby menu opens.
@@ -50,8 +47,9 @@ namespace cac_zones
 		public:
 			void post_unpack() override
 			{
-				dvars::register_bool("mwx_cac_zones", true, game::DVAR_FLAG_NONE,
-					"Load HMW's DLC content zone while Create-a-Class is open");
+				dvars::register_bool("mwx_cac_zones", false, game::DVAR_FLAG_NONE,
+					"Diagnostics only: load HMW's DLC content zone while Create-a-Class is open "
+					"(obsolete since hmw_weapons carries that content; a 10th fastfile stalls maps)");
 
 				command::add("mwx_cac_zone", [](const command::params& params)
 				{

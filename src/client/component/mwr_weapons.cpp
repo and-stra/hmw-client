@@ -91,8 +91,9 @@ namespace mwr_weapons
 			}
 
 			// bool, so it can be registered in post_unpack (string dvars cannot)
-			// (on by default again: the MWR rows come back with the 9-zone fit, wzone-1)
-			dvars::register_bool("hmw_mwr_weapons", true, game::DVAR_FLAG_NONE,
+			// (the zone is hmw_weapons since repack-1; the dvar keeps the old switch's meaning:
+			// the MWR DLC/melee rows and their whitelist entries)
+			dvars::register_bool("hmw_weapons", true, game::DVAR_FLAG_NONE,
 				"Show the MWR DLC/CoD4 guns and melee weapons in Create-a-Class");
 		}
 	};

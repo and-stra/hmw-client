@@ -214,9 +214,9 @@ namespace stock_weapons
 			}
 
 			// item 12: the ported rows (MWR DLC/CoD4 guns and melee weapons) are switched by
-			// hmw_mwr_weapons; off means no ported row at all - the rows and their statstable
+			// hmw_weapons; off means no ported row at all - the rows and their statstable
 			// entries both stay out (a row without its stats shows as a blank line).
-			const auto* mwr_weapons_dvar = game::Dvar_FindVar("hmw_mwr_weapons");
+			const auto* mwr_weapons_dvar = game::Dvar_FindVar("hmw_weapons");
 			const bool mwr_weapons_on = !mwr_weapons_dvar || mwr_weapons_dvar->current.enabled;
 
 			// The switch gates our Create-a-Class *rows* only. The statstable entries are added
