@@ -307,3 +307,59 @@ stall when it is `hmw_gameplay`). This matches the ZL-5 result (a residency dead
 cache): nightshade's 811 MB of images fill it, and the following load never gets its blocks.
 Consequence: nightshade's content cannot be a startup zone; it stays out of the startup list (the
 lazy `mwx_cac_zones` route, off by default) until the deadlock itself is fixed.
+
+## QUEUE-8 (1 Dec 2026): the trigger is the *pair*, and the main thread spins in a name lookup
+
+`repack-2` (from `repack-1`), one build with a temporary `mwx-logs/zone-list.txt` override so all
+lists ran on the same exe (`tasks\q8-vlobby.ps1`: one client per run, PLAY ONLINE, poll `status`).
+`vlobby` = the virtual lobby came up; `mp_crash` = `---- in game on`.
+
+| case | startup zones | vlobby | mp_crash |
+|---|---|---|---|
+| A1 stable-1 list (6 HMW + original nightshade + factions + killstreaks) | 9 | **PASS 3/3**, 12 s | PASS 18 s |
+| A2 same, original nightshade -> rebuilt nightshade-only zone (192.5 MB) | 9 | **PASS 5/5**, 12 s | PASS 16 s |
+| A3 6 HMW + nightshade + factions + `hmw_mwr_weapons` | 9 | **STALL 2/2** | PASS 18 s |
+| A4 6 HMW + nightshade + `hmw_mwr_weapons` | 8 | **STALL 2/2** | PASS 17 s |
+| A7 6 HMW + `hmw_mwr_weapons` (no nightshade) | 7 | **PASS 2/2** | - |
+| A5 6 HMW + merged `hmw_weapons` + `hmw_gameplay` | 8 | STALL 2/2 (one startup stall at `hmw_gameplay`) | - |
+| A6 6 HMW + merged `hmw_weapons` | 7 | STALL 2/2 | - |
+| C1 6 HMW + nightshade + `hmw_mwr_nodupe` (mwr weapons minus the 1,096 names nightshade has) | 8 | STALL 2/2 | - |
+
+Conclusions:
+
+- **The rebuild is not the cause.** A rebuilt nightshade-only zone (the same part file, 192.5 MB, no
+  streamed images) loads the vlobby 5/5. The first A2 attempt stalled twice at *startup* while the
+  27,088-file copy of a broken build was being moved - I/O, not content.
+- **Nightshade + MWR is not a zone-count budget.** 8 and 9 zones both stall; stable-1's 9 zones pass;
+  A6 (7 zones) stalls; A7 (7 zones, MWR only) passes. The *pair* nightshade + an MWR weapon zone is
+  the trigger, in one zone or two.
+- **It is not the 1,096 duplicate `type,name` rows** (C1 drops them and still stalls).
+- **Not the transient pool budget.** `pools=0` at every stall (the pool table is never even
+  initialised) and "Exceeded transient resident memory budget" appears in no log of any run.
+- The two stall signatures: (a) `start mp_vlobby_room_path` + main thread in
+  `G_SetupLevelWeaponDef` -> our precache -> `G_GetWeaponForName` -> name lookup (0x2E0A30), with the
+  name table's count at 255; (b) after bounding that probe loop, the vlobby load reaches
+  `mp_vlobby_room` / `start mp` and the DB worker sleeps in its retry loop (the ZL-5 family).
+  Both end with 3-4 pending stream blocks that never become ready (`desc` frozen at 33,327).
+- A pass has 5 transient pools (`mp_char_head`, `mp_char_shirt`, `mp_viewarm`, `mp_viewweap`,
+  `mp_worldweap`) with 16-4,959 blocks used; a stall has none.
+
+### The name table (RP-B static result)
+
+`G_GetWeaponForName` (0x461180) parses the weapon name and asks `0x2E2290`, which looks the name up in
+a **256-entry table** (`0x2151EFD0`, count at `0x389EB30`, last-hit cache at `0x389EB38`) and, on a
+miss, *registers* the name via `0x2E31B0` (`count++; table[(byte)count] = name`). The probe loop
+(`0x2E0AC0`..`0x2E0AFA`) exits when `probe >= count+1`, and `probe` is a **byte**: at `count = 255`
+the test can never be true and a failed lookup spins the main thread forever. Measured live: count
+55 -> 255 during one vlobby load with nightshade + MWR, 0 -> 1 in a run that stalls later. Bounding
+the loop (`mov ecx,0xFF` at `0x2E0AE3`) removes that spin but does not load the vlobby - the second
+signature above then appears. No `mwx_mem_budget_patch` is shipped: it does not fix the stall.
+
+### zonetool reference rows (RP-C, unproven)
+
+`zonetool.exe`'s h1 CSV parser knows the directives `require`, `ignore`, `reference`, `iterate`
+(strings at `0x6EF6F8`). `reference,image,<name>` builds a 131-byte zone with no embedded asset, so
+the row is accepted and stored as a link entry; a reference to a name that no loaded zone has
+(`does_not_exist_xyz`) still loads without error and `asset_exists` stays false, so the runtime
+semantics of a reference row are **not** proven. Referencing cannot fix S-lobby either: the pair
+stalls with the duplicate-free zone as well.
