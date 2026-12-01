@@ -139,11 +139,22 @@ $process = $null
 
 try {
     $process = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
+    # TOOLS-1: 60 s without a new load_times line is a hang, not a 240 s wait
     $menu = $false
+    $lt = Join-Path $GameDir "mwx-logs\load_times.log"
+    $ltSize = if (Test-Path $lt) { (Get-Item $lt).Length } else { 0 }
+    $ltChanged = Get-Date
     for ($i = 0; $i -lt 240; $i++) {
         if ($process.HasExited) { throw "client exited during startup (code $($process.ExitCode))" }
         $s = Rpc "status" @{} 3
         if ($s.result -and $s.result.main_menu) { $menu = $true; break }
+        $now = if (Test-Path $lt) { (Get-Item $lt).Length } else { 0 }
+        if ($now -ne $ltSize) { $ltSize = $now; $ltChanged = Get-Date }
+        elseif (((Get-Date) - $ltChanged).TotalSeconds -ge 60) {
+            $d = Get-ChildItem (Join-Path $GameDir "minidumps") -Filter "hang-*.dmp" -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            throw ("client hung (no load_times progress for 60 s), dump: " + $(if ($d) { $d.FullName } else { "none" }))
+        }
         Start-Sleep -Seconds 1
     }
     if (-not $menu) { throw "no main menu after 240 s" }

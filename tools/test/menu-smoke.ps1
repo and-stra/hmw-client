@@ -33,14 +33,28 @@ function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 30) {
     }
 }
 
+# TOOLS-1: 60 s without a new load_times line is a hang (the client's mwx_hang_dump writes the
+# full dump itself); report the dump instead of waiting the full 240 s.
 function Wait-MainMenu([int]$port, $process) {
+    $log = Join-Path $GameDir "mwx-logs\load_times.log"
+    $size = if (Test-Path $log) { (Get-Item $log).Length } else { 0 }
+    $last = Get-Date
     for ($i = 0; $i -lt 240; $i++) {
         if ($process.HasExited) { return "exited" }
         $s = Rpc $port "status" @{} 3
         if ($s.result -and $s.result.main_menu) { return "ok" }
+        $now = if (Test-Path $log) { (Get-Item $log).Length } else { 0 }
+        if ($now -ne $size) { $size = $now; $last = Get-Date }
+        elseif (((Get-Date) - $last).TotalSeconds -ge 60) { return "hang" }
         Start-Sleep -Seconds 1
     }
     return "timeout"
+}
+
+function Get-HangDump {
+    $d = Get-ChildItem (Join-Path $GameDir "minidumps") -Filter "hang-*.dmp" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($d) { return $d.FullName } else { return "none" }
 }
 
 function Click([int]$port, $params, [string]$portLabel) {
@@ -234,7 +248,10 @@ for ($run = 1; $run -le $Runs; $run++) {
 
     $failures = @()
     try {
-        if ($ready -ne "ok") { throw "client did not reach the main menu ($ready)" }
+        if ($ready -ne "ok") {
+            if ($ready -eq "hang") { throw "client hung (no load_times progress for 60 s), dump: $(Get-HangDump)" }
+            throw "client did not reach the main menu ($ready)"
+        }
 
         Open-PrivateLobby $port
 

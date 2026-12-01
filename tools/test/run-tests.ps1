@@ -15,6 +15,8 @@
 #>
 param(
     [string]$Name = "all",
+    # regex on the test name (e.g. "^(mwr_|hmw_)" runs only the T1 weapon tests)
+    [string]$Match = "",
     # default: the game folder from the host env (bin\env.ps1 sets HMW_GAME_DIR)
     [string]$GameDir = $env:HMW_GAME_DIR,
     [string]$Manifest = "",
@@ -31,6 +33,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# TOOLS-1: a client/server that writes no new load_times line for 60 s is hung; the client's
+# mwx_hang_dump writes the full dump itself. Returns the newest hang dump path for the report.
+function Get-HangDumpPath {
+    $d = Get-ChildItem (Join-Path $GameDir "minidumps") -Filter "hang-*.dmp" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($d) { return $d.FullName } else { return "none" }
+}
+
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 if (-not $Manifest) { $Manifest = Join-Path $GameDir "mwx\tests\tests.json" }
 $exe = Join-Path $GameDir "mwx.exe"
@@ -41,7 +51,8 @@ if (-not (Test-Path $Manifest)) { throw "missing $Manifest" }
 # they only run when the test is asked for by name
 $all = Get-Content $Manifest -Raw | ConvertFrom-Json
 $tests = @($all | Where-Object { -not $_.disabled })
-if ($Name -ne "all") { $tests = @($all | Where-Object { $_.name -eq $Name }) ; if (-not $tests) { throw "unknown test $Name" } }
+if ($Match) { $tests = @($all | Where-Object { $_.name -match $Match }); if (-not $tests) { throw "no test matches $Match" } }
+elseif ($Name -ne "all") { $tests = @($all | Where-Object { $_.name -eq $Name }) ; if (-not $tests) { throw "unknown test $Name" } }
 
 $script:portCounter = $BasePort
 $script:netPortCounter = $BaseNetPort
@@ -159,6 +170,16 @@ function Run-TestOnce($test) {
         # a listen client boots to the menu: wait for its debug server, set the gametype/map
         # dvars, then issue `map` (the engine's `map` works from the menu; a map on the command
         # line would load before the client is up)
+        $loadTimes = Join-Path $GameDir "mwx-logs\load_times.log"
+        $ltSize = if (Test-Path $loadTimes) { (Get-Item $loadTimes).Length } else { 0 }
+        $ltChanged = Get-Date
+        $stalled = $false
+        $checkStall = {
+            $now = if (Test-Path $loadTimes) { (Get-Item $loadTimes).Length } else { 0 }
+            if ($now -ne $ltSize) { $script:ltSize = $now; $script:ltChanged = Get-Date; return $false }
+            return (((Get-Date) - $script:ltChanged).TotalSeconds -ge 60)
+        }
+
         if ($listen) {
             $up = $false
             $status = $null
@@ -166,6 +187,7 @@ function Run-TestOnce($test) {
                 $status = Rpc $port "status" @{} 2
                 if ($status.result) { $up = $true; break }
                 if ($process.HasExited) { break }
+                if (& $checkStall) { $stalled = $true; break }
                 Start-Sleep -Seconds 1
             }
 
@@ -187,11 +209,14 @@ function Run-TestOnce($test) {
             $status = Rpc $port "status" @{} 2
             if ($status.result -and $status.result.sv_running -and (-not $listen -or $status.result.in_game)) { $running = $true; break }
             if ($process.HasExited) { break }
+            if (& $checkStall) { $stalled = $true; break }
             Start-Sleep -Seconds 1
         }
 
         if (-not $running) {
-            $result.error = if ($process.HasExited) { "server exited (code $($process.ExitCode), log $log)" } else { "the server did not start the map" }
+            $result.error = if ($stalled) { "hung: no load_times progress for 60 s, dump: $(Get-HangDumpPath)" }
+                elseif ($process.HasExited) { "server exited (code $($process.ExitCode), log $log)" }
+                else { "the server did not start the map" }
             if ($process.HasExited -and (Test-Path $log) -and (Get-Item $log).Length -eq 0) {
                 # Startup hazard: the engine can exit before it writes a single console line
                 # ("silent startup exit", no dump). A huge process-spacing window or a failed
