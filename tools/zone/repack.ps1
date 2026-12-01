@@ -207,7 +207,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     ) + @($selected | ForEach-Object { "$($_.type),$($_.name)" })
     if (-not $DryRun) { Set-Content -Path $out -Value $lines -Encoding UTF8 }
     Say ("part {0,-12} {1,5} rows  <- {2}" -f $part.part, $selected.Count, $part.source)
-    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected }
+    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source }
 }
 
 function Merge-Parts([string]$zoneName, $parts)
