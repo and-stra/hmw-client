@@ -1199,6 +1199,42 @@ namespace fastfiles
 			utils::hook::inject(0x2B1CC7_b + 3, net_const_string_sound_map);
 		}
 
+		// WNUM-1: the engine's weapon loops use the low byte of the weapon index as the loop
+		// counter (movzx reg, bl), so a weapon count above 255 can never terminate a loop and
+		// G_GetWeaponForName spins forever (WCAP-1, RP-B). Ported from h1-mod (GPL-3.0):
+		// https://github.com/auroramod/h1-mod/commit/d429b2e7001ef751fe5e5d33e505210234f79e10
+		// "fix infinite loop with > 255 weapons" and
+		// https://github.com/auroramod/h1-mod/commit/49be494461b283410fb36ade94f603f8a8ca1d3a
+		// (the 0x2E0AE9/0x2E0AF5 part). Every site was checked against the original bytes of
+		// our h1_mp64_ship image (F:\refs\runtime-dumps) before patching; each comment names
+		// the instruction that was there.
+		void patch_num_weapons_reg()
+		{
+			// movzx edx, bl -> mov edx, ebx
+			utils::hook::set<std::uint16_t>(0x118650_b, 0xD38B);
+			utils::hook::nop(0x118652_b, 1);
+
+			// lea eax, [rbx + 1] / xor / movzx / xor -> inc ebx
+			utils::hook::set<std::uint16_t>(0x1186BD_b, 0xC3FF);
+			utils::hook::nop(0x1186BF_b, 8);
+			// movzx r8d, bl -> mov r8d, ebx
+			utils::hook::set<std::uint32_t>(0x1186C7_b, 0x90C38B44);
+
+			// lea eax, [rbx + 1] / xor / movzx / xor -> inc ebx
+			utils::hook::set<std::uint16_t>(0x41DC32_b, 0xC3FF);
+			utils::hook::nop(0x41DC34_b, 8);
+			// movzx edi, bl -> mov edi, ebx
+			utils::hook::set<std::uint16_t>(0x41DC3C_b, 0xDF89);
+			utils::hook::nop(0x41DC3E_b, 1);
+
+			// lea eax, [rbx + 1] / xor / inc ecx / movzx / xor -> inc ebx
+			utils::hook::set<std::uint16_t>(0x2E0AE9_b, 0xC3FF);
+			utils::hook::nop(0x2E0AEB_b, 10);
+			// movzx eax, bl -> mov eax, ebx
+			utils::hook::set<std::uint16_t>(0x2E0AF5_b, 0xD889);
+			utils::hook::nop(0x2E0AF7_b, 1);
+		}
+
 		void reallocate_asset_pools()
 		{
 			reallocate_attachment_and_weapon();
@@ -1413,6 +1449,13 @@ namespace fastfiles
 #endif
 
 			reallocate_asset_pools();
+
+			if (game::environment::is_mp())
+			{
+				// WNUM-1: the weapon pool is already 2x (reallocate_weapon_pool), the loops
+				// that index it still count in a byte
+				patch_num_weapons_reg();
+			}
 
 			utils::hook::nop(0x368153_b, 2); // DB_InflateInit
 

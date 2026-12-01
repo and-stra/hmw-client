@@ -27,11 +27,19 @@ namespace weapon
 		// WCAP-2: the stub used to register every weapon asset of every loaded zone; nightshade +
 		// MWR (or hmw_weapons + hmw_gameplay) push the 256-entry name table to 255 during the
 		// vlobby load and the next miss spins forever (WCAP-1: 128 level names + 127 new).
+		// WNUM-1: 0 = no budget (precache every weapon). The ported patch only stops the loops
+		// from spinning at 255; the engine still indexes its weapon tables with a byte
+		// (G_GetWeaponForName truncates the index at 0x4611FB, the def table write at 0x118673
+		// uses r8d+4), so a level with more than 255 weapon assets must stay on a budget.
 		unsigned int weapon_precache_limit()
 		{
 			const auto* dvar = game::Dvar_FindVar("mwx_weapon_precache_limit");
 			const auto limit = dvar ? dvar->current.integer : 230;
-			return static_cast<unsigned int>(std::clamp(limit, 0, 255));
+			if (limit <= 0)
+			{
+				return 0;
+			}
+			return static_cast<unsigned int>(std::min(limit, 4096));
 		}
 
 		// The names the Create-a-Class rows and the class tables can select: column 0 of HMW's
@@ -147,6 +155,8 @@ namespace weapon
 					std::string_view(weapon2->name);
 			});
 
+			const auto limit = weapon_precache_limit();
+
 			if (is_frontend_level())
 			{
 				weapon_log("[weapon] load: frontend, precache skipped (table %u, %u asset(s))",
@@ -156,7 +166,6 @@ namespace weapon
 				return;
 			}
 
-			const auto limit = weapon_precache_limit();
 			const auto selectable = selectable_weapon_names();
 			if (weapon_debug_enabled())
 			{
@@ -173,7 +182,7 @@ namespace weapon
 			auto skipped = 0u;
 			const auto precache_one = [&](game::WeaponDef* weapon)
 			{
-				if (*game::g_weaponNameCount >= limit)
+				if (limit != 0 && *game::g_weaponNameCount >= limit)
 				{
 					skipped++;
 					return;
@@ -508,8 +517,8 @@ namespace weapon
 			dvars::register_bool("sv_disableCustomClasses", false, game::DVAR_FLAG_REPLICATED, "Disable custom classes on server");
 			dvars::register_bool("mwx_debug_weapons", false, game::DVAR_FLAG_NONE,
 				"Log every weapon name the precache registers and the weapon assets per zone");
-			dvars::register_int("mwx_weapon_precache_limit", 230, 0, 255, game::DVAR_FLAG_NONE,
-				"Weapon name table budget: the precache stops registering new names at this count (255 = the engine's table limit)");
+			dvars::register_int("mwx_weapon_precache_limit", 230, 0, 4096, game::DVAR_FLAG_NONE,
+				"Weapon name table budget: the precache stops registering new names at this count (0 = no budget, precache every weapon)");
 
 			// WCAP-2: prove what a name that the budget skipped does - a miss registers it in the
 			// 256-entry table (RP-B, 0x2E31B0), it does not fail.
