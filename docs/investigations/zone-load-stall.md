@@ -1,4 +1,4 @@
-# Custom-zone map-load stall (`imagefile48.pak`)
+﻿# Custom-zone map-load stall (`imagefile48.pak`)
 
 Status: **fixed 27 Nov 2026** (startup list reduced to 7 zones; verified in section 7).
 Originally release-critical.
@@ -84,12 +84,12 @@ thread of the game process from the debug server thread, so it also answers whil
 is stuck. At the stall (10 startup zones, `imagefile48`):
 
 - `g_zoneCount` = 43 (read from the live process with `_migration\archive\mwx-debug\readmem.ps1`), i.e. 43 zone
-  entries resident - far below any obvious 64/96 limit. It grows 32 → 40 → 43 during the map load
+  entries resident - far below any obvious 64/96 limit. It grows 32 â†’ 40 â†’ 43 during the map load
   and then stops.
 - The main thread is in the Windows message loop (`win32u`/`USER32`, then `mwx+0x66E4B`), not in
   the loader.
 - One game worker thread sits in `SleepEx+0x91` with the game stack
-  `h1_mp64_ship+0x3A1F42 → 0x3A225F → 0x3A259B → 0x399F54` (the DB/zone-loader family; the
+  `h1_mp64_ship+0x3A1F42 â†’ 0x3A225F â†’ 0x3A259B â†’ 0x399F54` (the DB/zone-loader family; the
   imagefile hooks live at 0x3A0CA5/0x3A0CF5). It is a **retry loop with a timed sleep**, not a
   lock wait: the load never completes and the thread keeps sleeping.
 - No thread is in the pak reader (`h1_mp64_ship+0x5B2xxx`).
@@ -98,7 +98,7 @@ is stuck. At the stall (10 startup zones, `imagefile48`):
 exact counter that stops being set could not be identified from the exe.
 
 Releasing the three menu zones at map start (a first attempt) did work as intended - the resident
-count dropped 32 → 28 and the working set fell from 5,050 to 4,331 MB - but `imagefile48` still
+count dropped 32 â†’ 28 and the working set fell from 5,050 to 4,331 MB - but `imagefile48` still
 hung. So freeing zone memory/entries *after* the 10 zones were loaded does not repair the state.
 
 ## 6. Fix: keep the startup list at HMW's own size
@@ -159,7 +159,7 @@ Keep them apart:
 | stall | trigger | where it stops | is it the zone count? |
 |---|---|---|---|
 | **S-map** | 10 startup fastfiles **and a map that loads `imagefile48`** | the next map's `imagefile48` load never finishes (`start imagefile48`, no `done`) | only with `imagefile48`: 10 fastfiles load `mp_rust` (ZL-5) |
-| **S-lobby** | `hmw_nightshade` + `hmw_mwr_weapons` at startup | `mp_vlobby_room_path` | no - already stalls with 7-8 zones (WZONE-1) |
+| **S-lobby** | `hmw_nightshade` + `hmw_mwr_weapons` at startup | `mp_vlobby_room_path` | no - already stalls with 7-8 zones (WZONE-1); still stalls when both live in one zone (REPACK-2) |
 | **S-cac** (QUEUE-5) | 9 startup zones, Create-a-Class open | the lazy `hmw_nightshade` load and the `mp_vm_*` preview zones | probably S-map (the CAC needs a 10th zone); see ZL-1 note |
 
 ## ZL-1: what the S-map limit depends on
@@ -284,3 +284,26 @@ enough) turns "slow but finishing" into "never". There is no counter with a ~10 
 Consequence: the 9-fastfile budget is a **margin**, not a table limit. 6 HMW + 2 ours + `mod` = 9
 stays the plan, and a map load must never be given a 10th fastfile.
 
+## REPACK-2: the merged zones still stall the virtual lobby (1 Dec 2026)
+
+`hmw_weapons` (nightshade + MWR weapons, 273.5 MB) + `hmw_gameplay` (factions + killstreaks,
+399.2 MB) as the 7th/8th startup zones: `mp_crash` 3x and `mp_shipment` 3x load, the vlobby does
+**not**. Clicking PLAY ONLINE starts `patch_mp_vlobby_room` / `mp_vlobby_room` / the imagefiles, then
+`start mp_vlobby_room_path` and never finishes: the main thread spins on two cores, the debug
+`status` goes stale (`stale_ms` 124 s) while the renderer keeps drawing the lobby, and no map can be
+started from there. That is the same stall WZONE-1 saw with `hmw_nightshade` + `hmw_mwr_weapons` in
+two zones - merging them into one zone does not remove it.
+
+Bisect (same `hmw_gameplay`, only `hmw_weapons` changed):
+
+| hmw_weapons built from | vlobby | note |
+|---|---|---|
+| MWR DLC + melee only (118.1 MB) | **loads** (`virtual_lobby` true, fresh status) | the pre-repack content |
+| hmw_nightshade only (192.5 MB) | worse: the *startup* `hmw_gameplay` load never finishes (client idle at 3.9 GB, no `done` line) | nightshade is resident before the next zone loads |
+
+So the trigger is HMW's nightshade content, not the zone count and not the merge: with nightshade
+resident, the *next* zone load can stop completing (S-lobby when it is the vlobby, a plain startup
+stall when it is `hmw_gameplay`). This matches the ZL-5 result (a residency deadlock in the stream
+cache): nightshade's 811 MB of images fill it, and the following load never gets its blocks.
+Consequence: nightshade's content cannot be a startup zone; it stays out of the startup list (the
+lazy `mwx_cac_zones` route, off by default) until the deadlock itself is fixed.
