@@ -150,3 +150,96 @@ mp_vlobby_room_path line is a streaming start, not a missing done marker. Conclu
 frontend->lobby "stall" was **I/O starvation from the test jobs**, not the zone count (8 startup
 zones, 56 zone starts in the load log, unchanged) and not the row filter. Rule for tests: no dump,
 index or zone build while a client is starting/loading.
+
+# The three stalls, measured again (1 Dec 2026, QUEUE-6 / `zlimit-1`)
+
+Two different stalls had been mixed up; the third (Create-a-Class) is the same family as S-map.
+Keep them apart:
+
+| stall | trigger | where it stops | is it the zone count? |
+|---|---|---|---|
+| **S-map** | 10 startup fastfiles | the next map's `imagefile48` load never finishes (`start imagefile48`, no `done`) | **yes** - 9 load, 10 do not, whatever the 10th zone is |
+| **S-lobby** | `hmw_nightshade` + `hmw_mwr_weapons` at startup | `mp_vlobby_room_path` | no - already stalls with 7-8 zones (WZONE-1) |
+| **S-cac** (QUEUE-5) | 9 startup zones, Create-a-Class open | the lazy `hmw_nightshade` load and the `mp_vm_*` preview zones | probably S-map (the CAC needs a 10th zone); see ZL-1 note |
+
+## ZL-1: what the S-map limit depends on
+
+Method (no rebuild per case): start the 9-zone client from `patches.cpp`, add the extra zone at the
+main menu through the debug-server RPC `zone_load` (a second `DB_LoadXAssets` call), then `map
+mp_crash`. PASS = `in_game` inside the timeout; STALL = no `in_game` and `mwx-logs/load_times.log`
+ends at `start imagefile48`. Synthetic zones were built with `x64zt -buildzone` from
+`GAME\zone_source\hmw_zl_*.csv` (our own assets only, nothing from HMW's zones).
+
+| case | startup + added zone | zones | `mp_crash` | `g_zoneCount` at the stall | last load line |
+|---|---|---|---|---|---|
+| a | 9 + none | 9 | PASS 12-13 s | - (47 resident after the load) | `mp_shirt_006_p_tr` |
+| b | 9 + `hmw_zl_raw` (180 B, one rawfile, no pak) | 10 | STALL | 43 | `imagefile48` |
+| c | 9 + `hmw_zl_many` (1.1 KB, 100 rawfiles, no pak) | 10 | STALL | 43 | `imagefile48` |
+| d | 9 + `hmw_nightshade` (480 MB, real zone with a `.pak`) | 10 | STALL | 43 | `imagefile48` |
+
+**The limit is the number of loaded fastfiles: currently 9 of a maximum of 9.** What the 10th zone
+contains makes no difference (180 B of rawfile, 100 rawfiles, or a 480 MB zone with a pak), and it is
+not the resident zone table: a passing load ends with 47 resident zones, the stall sits at 43.
+
+Not re-measured here: the `6 HMW + 3/4/5` startup variants (the threshold is on the total, and the
+9-vs-10 boundary above is the same measurement), the 1/50/500-image and 200 MB-pak variants (case b
+already shows the content does not matter), and the S-lobby/S-cac rows (WZONE-1 and QUEUE-5 data
+stand). The 27 Nov "releasing zones after the load does not repair it" result also holds for a zone
+unloaded before the map: the state that matters is not the zone table.
+
+## ZL-2: the code that waits
+
+The exe is Arxan-packed on disk but decrypted in memory. A copy of the live module image (PE header +
+all sections, 296 MB, `.text` decrypted) was taken with `ReadProcessMemory` from outside the process
+at the menu and at the stall: `F:\refs\runtime-dumps\h1_mp64_ship-menu-dump.bin` (+
+`.sections.json`; not in any repo). Disassembly: capstone 5.0.9, installed into
+`F:\hmw-workspace\tools\python` only (no system install).
+
+Stall stack of the loader thread (S-map, case b):
+
+```
+SleepEx -> h1_mp64_ship+0x7A89F -> 0x36892B -> 0x36882A -> 0x36844C
+         -> 0x3A2026 -> 0x3A225F -> 0x3A259B -> 0x399F54
+```
+
+- `0x399EC8` is the DB zone-load wait: it drains the pending list and waits on the async lock
+  `[0x5F5BA08]` with at most 5 retries (sleep `[0xE961548+0x10] / 10` ms). A retry loop, not a lock
+  wait - the load never completes, the thread keeps sleeping.
+- `0x3A2190` / `0x3A1BF5` read the zone blocks. `0x3A1640(block)` is the "is this block loaded"
+  predicate: (1) back-pressure `[0x6311A70] - [0x630D4F8] == 0x100` - a 256-entry block ring at
+  `0x6310270` (24-byte entries, index = counter & 0xFF); (2) a per-block ready test `0x368330` on the
+  entry at `0x60E2D80 + 24*(offset/23232) + 96*(offset%23232)`; (3) queue it in the ring.
+- **The exhausted resource is one stream block that never becomes ready**, not a table: the pending
+  list `[0x6306108]` (array `0x6304180`) holds 1-6 entries at the stall and never drains, while
+  `[0x6311A70] == [0x630D4F8]` (every queued block reports done), so the 256 back-pressure is not it.
+- The zone tables are large enough: `g_zoneInfo` (`0x5F5A370`, 72-byte entries `name[64]` + flags +
+  isBaseMap) is a consumed ring (a 10th zone overwrites slot 0); `g_zones` (504-byte entries) holds
+  47-48 zones in a passing load and 43 at the stall; the engine's own cap is `0x180` (384),
+  "Max zone count exceeded" (`0x901E30`, checked against `g_zoneCount` at `0x397FE7`).
+- The failing file is `imagefile48.pak` (2,241,925,616 B, above 2^31); after it the six
+  imagefile-derived zones (`mp_shirt_006_p_tr`, `mp_shirt_018_p_tr`, `mp_shirt_028_p_tr`,
+  `mp_head_010_tr`, `mp_head_020_tr`, `mp_head_028_tr`) never load - that is exactly the 43 vs 47/48
+  difference.
+
+## ZL-3: no patch (no proven fixed limit)
+
+No fixed table, pool or array with a ~10-entry limit was found, so nothing was enlarged: a patch on a
+guess would risk the map load for no proven gain. What is measured instead:
+
+- the stream-cache block descriptors (`[0x1E71180]` count, bitmaps at `0x1DB8800`/`0x60E0000`,
+  descriptor list `0x1E16380`) reach ~40,000 in **both** states: 39,986 after a passing `mp_crash`,
+  40,118 at the stall - close enough that a budget (not a fixed count) is the plausible mechanism;
+- a memory budget error would print "Exceeded transient resident memory budget when allocating pools"
+  (`0x901FA1`) - the console at the stall has **no** error line at all, only the `start imagefile48`
+  line, so the failure is silent.
+
+Best next lead: read the descriptor allocator (`0x3A3A00` / the `0x3A3xxx` family around
+`[0x1E71180]`) and measure whether a 10th zone pushes the descriptor set over a budget so that
+`imagefile48`'s blocks never get residency (the ready test stays false, which is what the retry loop
+waits on). That needs a breakpoint-free experiment: compare `[0x1E71180]` and the free/used counts at
+the *start* of the imagefile48 load with 9 vs 10 zones.
+
+Consequence for the CAC: a lazy extra zone (`mwx_cac_zones`) cannot work at the 9-zone limit - it is
+always the 10th fastfile. HMW's CAC content has to live in one of the 9 startup zones instead
+(merge/repack), which is the zone-pack task X2.
+
