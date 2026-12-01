@@ -43,6 +43,12 @@ Options: `-GameDir`, or `HMW_GAME_DIR`, or `paths.json` (`games.mwr_hmw`). The t
 the dump and moved to `_migration\archive\zone-dump-copies\` afterwards (the client searches
 `hmw-mod` first, so that copy is never what the game loads).
 
+A build must rewrite the zone after the `.bak-<stamp>` copy was taken; `repack.ps1` restores the
+backup and fails otherwise (a killed `x64zt` used to be reported as a successful build with the old
+size). The `hmw_dlc` part is `weapon+attachment`, not `all`: with all 4,525 nightshade rows the
+`x64zt -buildzone` link phase did not finish in 52 minutes (one saturated core, no I/O) in WCAP-3,
+so the whole zone is not a buildable part; add the missing content as a smaller part instead.
+
 ## Why
 
 The engine loads our zones (`hmw_weapons`, `hmw_gameplay`, and the parked `hmw_aw_weapons`) **after**
