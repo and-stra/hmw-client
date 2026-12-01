@@ -158,7 +158,7 @@ Keep them apart:
 
 | stall | trigger | where it stops | is it the zone count? |
 |---|---|---|---|
-| **S-map** | 10 startup fastfiles | the next map's `imagefile48` load never finishes (`start imagefile48`, no `done`) | **yes** - 9 load, 10 do not, whatever the 10th zone is |
+| **S-map** | 10 startup fastfiles **and a map that loads `imagefile48`** | the next map's `imagefile48` load never finishes (`start imagefile48`, no `done`) | only with `imagefile48`: 10 fastfiles load `mp_rust` (ZL-5) |
 | **S-lobby** | `hmw_nightshade` + `hmw_mwr_weapons` at startup | `mp_vlobby_room_path` | no - already stalls with 7-8 zones (WZONE-1) |
 | **S-cac** (QUEUE-5) | 9 startup zones, Create-a-Class open | the lazy `hmw_nightshade` load and the `mp_vm_*` preview zones | probably S-map (the CAC needs a 10th zone); see ZL-1 note |
 
@@ -242,4 +242,45 @@ the *start* of the imagefile48 load with 9 vs 10 zones.
 Consequence for the CAC: a lazy extra zone (`mwx_cac_zones`) cannot work at the 9-zone limit - it is
 always the 10th fastfile. HMW's CAC content has to live in one of the 9 startup zones instead
 (merge/repack), which is the zone-pack task X2.
+
+## ZL-5: the 2 GB lead (1 Dec 2026, `zlimit-2`)
+
+Question: is the S-map stall an offset overflow at the one pak above 2^31, `imagefile48.pak`
+(2,241,925,616 B)?
+
+Method: `tools\zl\zl5-run.ps1` (workspace tool, no rebuild) samples three things every 150 ms while
+the map loads: the pending list (`[0x6306108]` count, `0x6304180` ids), the queued stream slots
+(`[0x1E71180]`), and the 24-byte block-table entry of every pending id
+(`0x60E2D80 + 24*(id/23264 + 4*(id%23264))`). The 10th zone is added at the menu over `zone_load`.
+The load log is read live to mark `start`/`done imagefile48`.
+
+| run | fastfiles | map | result | slots `[0x1E71180]` | pending ids |
+|---|---|---|---|---|---|
+| z9crash | 9 | `mp_crash` | PASS 13.6 s | 30,260 menu -> 40,118 at +0.6 s, 39,986 after | `imagefile48` done 0.96 s after start |
+| z10crash | 10 | `mp_crash` | STALL 100 s | same 40,118 at +0.6 s, **frozen** | 4 ids stay pending 21 s, then 70,705 / 70,735 / 70,737 never |
+| r10rust | 10 | `mp_rust` | **PASS 9.5 s** | 42,064 | `imagefile48` never opened |
+
+1. **Ten fastfiles are not a limit by themselves.** `mp_rust` (a map whose `load_times.log` never
+   opens `imagefile48`; 138 earlier green runs) loads with the 10th zone in 9.5 s and reaches
+   42,064 queued slots - above the 40,118 the `mp_crash` stall freezes at. So the 10th zone is only
+   fatal when the next map loads `imagefile48`.
+2. **9 vs 10 at the same point are identical.** 0.6 s after `start imagefile48` both runs sit at
+   40,118 slots and the same four blocks are pending (39,380 / 39,383 / 39,385 / 39,390). With 9
+   zones they become ready 0.3 s later and the file finishes in 0.96 s; with 10 zones they stay
+   pending for 21 s, the loader keeps asking for other blocks and the slot count never moves again.
+3. **The pending ids are stream slots, not file offsets.** Each id resolves to a 24-byte entry
+   (data pointer, end pointer, zone); observed block sizes are 1.2 KB - 129 KB, so 23,264 is only
+   the stride of the transposed table, not a block size. Highest id anywhere: 88,531 (`mp_rust`,
+   passing), inside the 93,056-slot table (`0x16B80` bits at `0x60E0000`). **No byte offset above
+   2^31 appears in the data**, and the slot table is not exhausted (33,082 bits set at the stall vs
+   33,210 after a passing load).
+
+**Result: overflow: no.** The >2^31 offset is not observable and is not needed: what is measured is
+a residency deadlock - with `imagefile48` in the load the stream table stops at 40,118 queued slots
+and the blocks the map asks for next never become ready; one more fastfile (any content, 180 B is
+enough) turns "slow but finishing" into "never". There is no counter with a ~10 limit to patch, and
+`mwx_zone_limit_patch` would have nothing to enlarge, so no patch was written.
+
+Consequence: the 9-fastfile budget is a **margin**, not a table limit. 6 HMW + 2 ours + `mod` = 9
+stays the plan, and a map load must never be given a 10th fastfile.
 
