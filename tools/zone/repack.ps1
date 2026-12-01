@@ -117,10 +117,13 @@ function Invoke-ZoneTool([string[]]$arguments, [string]$logName)
         try { $p.Kill() } catch {}
         throw ("x64zt $($arguments -join ' ') timed out (log $log)")
     }
-    $tail = Get-Content $log -Tail 3 -ErrorAction SilentlyContinue
-    if ($p.ExitCode -ne 0 -or ($tail -join "`n") -match 'could not be found|failed')
+    $text = (Get-Content $log -Tail 20 -ErrorAction SilentlyContinue) -join "`n"
+    # zonetool's own exit code is not reliable (0/empty either way) and the build log carries
+    # harmless "failed to load ..." warnings, so only a missing zone is fatal here; the callers
+    # verify the expected output file as well
+    if ($text -match 'could not be found')
     {
-        throw ("x64zt $($arguments -join ' ') failed: " + ($tail -join ' | '))
+        throw ("x64zt $($arguments -join ' ') failed: " + ($text -replace "\s+", ' '))
     }
     return $true
 }
@@ -256,12 +259,20 @@ function Copy-Source([string]$zoneName, $parts)
         {
             if ($file.FullName -eq $manifest) { continue }
             $rel = $file.FullName.Substring($src.Length).TrimStart('\')
+            # a dump also contains a nested <zone>\<zone>.csv (x64zt writes the manifest twice)
+            # and a stray 28-byte extensionless file named after the zone; neither belongs in the
+            # source (the latter lands on a directory of the same name and breaks the copy)
+            if ($rel -like "$($p.source)\*") { continue }
+            if ($file.Name -eq $p.source -or $file.Name -eq ($p.source + '.csv')) { continue }
             $dst = Join-Path $target $rel
             if (Test-Path $dst) { $skipped++; continue }
             if (-not $DryRun)
             {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
-                Copy-Item $file.FullName $dst
+                # a dump can hold stray root files (x64zt writes a 28-byte file named after the
+                # zone, and the manifest twice); a copy that cannot be placed is not an asset
+                try { Copy-Item $file.FullName $dst -ErrorAction Stop }
+                catch { $skipped++; continue }
             }
             $copied++
         }
