@@ -79,6 +79,35 @@ namespace exception
 		}
 	}
 
+	bool create_full_minidump_file(const char* path)
+	{
+		// TOOLS-1: a hung process has no exception record; the whole address space is what
+		// makes the dump readable (thread stacks, the DB lock owner, the zone tables).
+		const auto type = MiniDumpWithFullMemory
+			| MiniDumpIgnoreInaccessibleMemory
+			| MiniDumpWithHandleData
+			| MiniDumpWithProcessThreadData
+			| MiniDumpWithFullMemoryInfo
+			| MiniDumpWithThreadInfo
+			| MiniDumpWithUnloadedModules;
+
+		const auto file_handle = CreateFileA(path, GENERIC_WRITE | GENERIC_READ,
+			FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+		if (file_handle == INVALID_HANDLE_VALUE)
+		{
+			return false;
+		}
+
+		const auto _ = gsl::finally([file_handle]()
+		{
+			CloseHandle(file_handle);
+		});
+
+		return MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file_handle,
+			static_cast<MINIDUMP_TYPE>(type), nullptr, nullptr, nullptr) != FALSE;
+	}
+
 	std::string create_minidump(const LPEXCEPTION_POINTERS exceptioninfo)
 	{
 		auto* const file_handle = write_dump_to_temp_file(exceptioninfo);
