@@ -478,6 +478,8 @@ namespace game
 	WEAK symbol<PathData> pathdata { 0x71AF210 };
 
 	WEAK symbol<WeaponDef*> bg_weaponDefs{ 0x389EB40 };
+	// G_GetWeaponForName's name table: count at 0x389EB30, 256 names, indexed by a byte (RP-B).
+	WEAK symbol<unsigned int> g_weaponNameCount{ 0x389EB30 };
 
 	WEAK symbol<voiceCommunication_t> cl_voiceCommunication{0x2FCC7A0};
 
