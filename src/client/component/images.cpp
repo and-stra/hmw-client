@@ -24,99 +24,34 @@ namespace images
 		utils::hook::detour setup_texture_hook;
 		utils::concurrency::container<std::unordered_map<std::string, std::string>> overriden_textures;
 
-		// STALL-1B: the zone loader can hand CreateTexture2D an image whose pixel pointer is
-		// NULL (E_INVALIDARG), the game then calls Sys_Error -> a MessageBox on the Stream
-		// thread that nobody clicks, and the main thread waits on the DB lock ("the stall").
-		// Remember the image being loaded (the load and the CreateTexture2D call are on the
-		// same thread) and create such a texture without initial data; the streamer fills the
-		// mips later.
-		thread_local game::GfxImage* loading_image = nullptr;
-		// STAB-8 (2 Dec 2026): a vtable entry swap, not a MinHook detour. The detour patched the
-		// code of d3d11's CreateTexture2D at runtime (first image load, while the render and
-		// driver threads run D3D code; RTSS also hooks D3D). The swap writes one pointer in the
-		// device's vtable and patches no code. Same coverage: the vtable is shared by the class.
-		using create_texture2d_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
-			const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
-		create_texture2d_t create_texture2d_original{};
-		std::atomic_bool create_texture2d_installed{false};
-		std::mutex create_texture2d_install_mutex;
+		// STAB-9 (2 Dec 2026): no D3D hook any more. STALL-1B hooked d3d11's CreateTexture2D to
+		// create images with NULL pixels empty. Those came from broken zone dumps (N9: a missing
+		// pak); x64-zt now refuses such a dump/build. A zone that still has one is logged here
+		// by name, once per image, from the game-code load hook below.
 		std::mutex logged_texture_mutex;
 		std::unordered_set<std::string> logged_null_textures;
 
-		bool null_texture_fix_enabled()
+		void log_null_pixels(const game::GfxImage* image)
 		{
-			const auto* dvar = game::Dvar_FindVar("mwx_null_texture_fix");
-			return !dvar || dvar->current.enabled;
-		}
-
-		HRESULT STDMETHODCALLTYPE create_texture2d_stub(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
-			const D3D11_SUBRESOURCE_DATA* initial_data, ID3D11Texture2D** texture)
-		{
-			if (load_timing::trace_enabled())
+			if (!image || reinterpret_cast<std::uintptr_t>(image->pixelData) >= 0x10000)
 			{
-				const auto* name = loading_image && loading_image->name ? loading_image->name : "?";
-				const auto pSysMem = initial_data ? initial_data[0].pSysMem : nullptr;
-				load_timing::trace(
-					"create zone=%s img=%s pSysMem=%p nullbase=%d %ux%u fmt=%d mips=%u",
-					fastfiles::get_current_fastfile().c_str(), name, pSysMem,
-					initial_data && reinterpret_cast<std::uintptr_t>(pSysMem) < 0x10000 ? 1 : 0,
-					desc ? desc->Width : 0, desc ? desc->Height : 0,
-					desc ? static_cast<int>(desc->Format) : -1, desc ? desc->MipLevels : 0);
+				return;
 			}
 
-			if (initial_data && null_texture_fix_enabled() &&
-				reinterpret_cast<std::uintptr_t>(initial_data[0].pSysMem) < 0x10000)
+			const std::string name = image->name ? image->name : "?";
 			{
-				const auto name = loading_image && loading_image->name
-					? std::string(loading_image->name) : std::string("?");
+				std::lock_guard _(logged_texture_mutex);
+				if (!logged_null_textures.insert(name).second)
 				{
-					std::lock_guard _guard(logged_texture_mutex);
-					if (logged_null_textures.insert(name).second)
-					{
-						console::error("[images] %s: NULL pixel data, created empty (hr was 0x%08X)\n",
-							name.data(), 0x80070057u);
-						load_timing::log_line(utils::string::va(
-							"[images] %s: NULL pixel data, created empty", name.data()));
-					}
+					return;
 				}
-
-				return create_texture2d_original(device, desc, nullptr, texture);
 			}
 
-			return create_texture2d_original(device, desc, initial_data, texture);
-		}
-
-		void install_create_texture2d_hook()
-		{
-			if (create_texture2d_installed)
-			{
-				return;
-			}
-
-			std::lock_guard _(create_texture2d_install_mutex);
-			if (create_texture2d_installed)
-			{
-				return;
-			}
-
-			auto* device = *game::d3d11_device;
-			if (!device)
-			{
-				return;
-			}
-
-			// ID3D11Device vtable: 0-2 IUnknown, 3 CreateBuffer, 4 CreateTexture1D, 5 CreateTexture2D
-			auto** vtable = *reinterpret_cast<void***>(device);
-			if (vtable[5] == reinterpret_cast<void*>(&create_texture2d_stub))
-			{
-				create_texture2d_installed = true;
-				return;
-			}
-
-			// the original first, then the entry: a thread that sees the new entry finds it set
-			create_texture2d_original = reinterpret_cast<create_texture2d_t>(vtable[5]);
-			utils::hook::set<void*>(&vtable[5], reinterpret_cast<void*>(&create_texture2d_stub));
-			create_texture2d_installed = true;
+			const auto zone = fastfiles::get_current_fastfile();
+			console::error("[images] %s (zone %s): no pixel data - the zone is broken, rebuild it\n",
+				name.data(), zone.data());
+			load_timing::log_line(utils::string::va("[images] %s (zone %s): no pixel data - the zone is broken",
+				name.data(), zone.data()));
 		}
 
 		std::optional<std::string> load_image(game::GfxImage* image)
@@ -175,8 +110,7 @@ namespace images
 
 		void load_texture_stub(void* a1, game::GfxImage* image)
 		{
-			install_create_texture2d_hook();
-			loading_image = image;
+			log_null_pixels(image);
 
 			if (load_timing::trace_enabled())
 			{
@@ -196,7 +130,6 @@ namespace images
 			{
 				if (load_custom_texture(image))
 				{
-					loading_image = nullptr;
 					return;
 				}
 			}
@@ -206,7 +139,6 @@ namespace images
 			}
 
 			load_texture_hook.invoke<void>(a1, image);
-			loading_image = nullptr;
 		}
 
 		int setup_texture_stub(game::GfxImage* image, void* a2, void* a3)
@@ -236,21 +168,10 @@ namespace images
 	public:
 		void post_unpack() override
 		{
-			// STALL-1B: 1 = create a texture with NULL pixel data empty instead of failing.
-			// The command line wins: `+set mwx_null_texture_fix 0` runs before post_unpack and
-			// would otherwise be overwritten by this registration.
-			auto null_fix = true;
 			const auto* command_line = GetCommandLineW();
-			if (command_line && std::wstring_view(command_line).find(L"mwx_null_texture_fix 0") !=
-				std::wstring_view::npos)
-			{
-				null_fix = false;
-			}
-			dvars::register_bool("mwx_null_texture_fix", null_fix, game::DVAR_FLAG_NONE,
-				"Create streamed textures whose pixel data is NULL empty instead of a fatal error");
 
 			// N9-2: per-image trace of the DB image load and CreateTexture2D (zone, thread,
-			// pixel pointer, sizes, stream flags). The command line wins, like the fix above.
+			// pixel pointer, sizes, stream flags). The command line wins over the default.
 			auto image_trace = false;
 			if (command_line && std::wstring_view(command_line).find(L"mwx_image_trace 1") !=
 				std::wstring_view::npos)
