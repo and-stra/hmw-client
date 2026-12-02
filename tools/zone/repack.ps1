@@ -231,11 +231,31 @@ function Merge-Parts([string]$zoneName, $parts)
             $rows.Add($key)
         }
     }
+
+    # STALL-1B follow-up: an image whose pixel data is streamed lives in the source zone's .pak
+    # (dump\<source>\streamed_images\<name>.h1Image). The dependency closure declares the image
+    # but does not pack its stream data, so hmw_weapons.pak stayed 0 bytes and ~50 streamed
+    # images came up with a NULL pixel base (the hidden Sys_Error dialog = the startup stall).
+    # Listing the image row makes x64zt include the stream file.
+    $streamed = 0
+    foreach ($p in $parts)
+    {
+        $streamDir = Join-Path (Join-Path $dumpRoot $p.source) 'streamed_images'
+        if (-not (Test-Path $streamDir)) { continue }
+        foreach ($file in Get-ChildItem $streamDir -Filter '*.h1Image')
+        {
+            $key = "image,$($file.BaseName)"
+            if ($seen.ContainsKey($key)) { continue }
+            $seen[$key] = $true
+            $rows.Add($key)
+            $streamed++
+        }
+    }
     $out = Join-Path $sourceRoot "$zoneName.csv"
     $header = @(
         ("// zone `"{0}`" - built by tools\zone\repack.ps1 from {1} part files in zone_source\{0}\" -f $zoneName, $parts.Count),
         ("// parts: " + (($parts | ForEach-Object { "{0} ({1} rows)" -f (Split-Path -Leaf $_.path), $_.count }) -join ', ')),
-        ("// {0} unique assets, {1} rows dropped as exact duplicates" -f $rows.Count, $duplicates)
+        ("// {0} unique assets ({1} streamed images with their .h1Image data), {2} rows dropped as exact duplicates" -f $rows.Count, $streamed, $duplicates)
     )
     if (-not $DryRun) { Set-Content -Path $out -Value ($header + $rows) -Encoding UTF8 }
     Say ("merged {0}: {1} unique assets, {2} exact duplicates dropped -> {3}" -f $zoneName, $rows.Count, $duplicates, $out)
