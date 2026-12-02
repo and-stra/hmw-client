@@ -151,7 +151,7 @@ for ($i = 1; $i -le $Runs; $i++) {
                 $ev = Get-WinEvent -FilterHashtable @{LogName = 'Application'; Id = 1000; StartTime = $start.AddSeconds(-3) } `
                     -MaxEvents 30 -ErrorAction SilentlyContinue |
                     Where-Object { $_.Message -match 'mwx\.exe' } | Select-Object -First 1
-                if ($ev -and $ev.Message -match '0x([0-9a-fA-F]{8})') { $crashCode = '0x' + $matches[1] }
+                if ($ev -and $ev.Message -match 'Ausnahmecode:\s*0x([0-9a-fA-F]{8})') { $crashCode = '0x' + $matches[1] }
             } catch {}
             if (-not $crashCode) { Start-Sleep -Seconds 1 }
         }
