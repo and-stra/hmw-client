@@ -21,6 +21,9 @@ param(
     [string]$ShotDir = "",
     [switch]$ShotEach,
     [switch]$NoShots,
+    # SHOT-1: capture the game window from outside instead of the in-game readback (the
+    # readback crashes nvwgf2umx, N13/DRIVER-1). Borderless/windowed only.
+    [switch]$ExternalShots,
     [string]$Refs = "",
     # default: the game folder from the host env (bin\env.ps1 sets HMW_GAME_DIR)
     [string]$GameDir = $env:HMW_GAME_DIR
@@ -94,8 +97,80 @@ function SetClass([string]$slot, [string]$ref) {
 
 function Shot([string]$name) {
     $path = Join-Path $ShotDir ($name + ".png")
+    if ($ExternalShots) {
+        Save-WindowShot $path
+        return $path
+    }
     $r = Rpc "screenshot" @{ path = $path } 30
     if ($r.error) { throw "screenshot failed: $($r.error)" }
+    return $path
+}
+
+# --- SHOT-1: external capture --------------------------------------------------------------
+# No in-game readback (N13: the GPU copy path crashes nvwgf2umx). PrintWindow asks the window
+# for its own pixels (works when another window covers it); if the driver returns an empty
+# frame, fall back to a screen copy with the window in front.
+$script:win32_ready = $false
+function Initialize-Win32 {
+    if ($script:win32_ready) { return }
+    Add-Type -AssemblyName System.Drawing
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class MwxWin32 {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+}
+"@
+    [MwxWin32]::SetProcessDPIAware() | Out-Null
+    $script:win32_ready = $true
+}
+
+function Get-GameWindowHandle {
+    $procs = @(Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+    if ($procs.Count -eq 0) { return [IntPtr]::Zero }
+    return $procs[0].MainWindowHandle
+}
+
+function Test-BitmapEmpty($bmp) {
+    # a driver that refuses PrintWindow often leaves a uniform black image
+    $stepX = [Math]::Max(1, [int]($bmp.Width / 8))
+    $stepY = [Math]::Max(1, [int]($bmp.Height / 8))
+    for ($y = 0; $y -lt $bmp.Height; $y += $stepY) {
+        for ($x = 0; $x -lt $bmp.Width; $x += $stepX) {
+            $c = $bmp.GetPixel($x, $y)
+            if ($c.R -gt 8 -or $c.G -gt 8 -or $c.B -gt 8) { return $false }
+        }
+    }
+    return $true
+}
+
+function Save-WindowShot([string]$path) {
+    Initialize-Win32
+    $handle = Get-GameWindowHandle
+    if ($handle -eq [IntPtr]::Zero) { throw "external screenshot: no game window" }
+    $rect = [MwxWin32+RECT]::new()
+    if (-not [MwxWin32]::GetWindowRect($handle, [ref]$rect)) { throw "external screenshot: GetWindowRect failed" }
+    $width = $rect.Right - $rect.Left
+    $height = $rect.Bottom - $rect.Top
+    if ($width -le 0 -or $height -le 0) { throw "external screenshot: empty window rect" }
+
+    $bitmap = New-Object System.Drawing.Bitmap $width, $height
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $hdc = $graphics.GetHdc()
+    $printed = [MwxWin32]::PrintWindow($handle, $hdc, 2)   # PW_RENDERFULLCONTENT
+    $graphics.ReleaseHdc($hdc)
+    if (-not $printed -or (Test-BitmapEmpty $bitmap)) {
+        [MwxWin32]::SetForegroundWindow($handle) | Out-Null
+        Start-Sleep -Milliseconds 300
+        $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+    }
+    $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $graphics.Dispose()
+    $bitmap.Dispose()
     return $path
 }
 
