@@ -20,6 +20,7 @@
 #include <utils/string.hpp>
 #include <utils/thread.hpp>
 #include <utils/compression.hpp>
+#include <utils/flags.hpp>
 
 #include <exception/minidump.hpp>
 
@@ -108,7 +109,10 @@ namespace exception
 
 			const auto cleanup = gsl::finally([&] { SymCleanup(process); });
 
-			auto* context = exceptioninfo->ContextRecord;
+			// StackWalk64 rewrites the context it walks: walk a copy, so the dump written after this
+			// (and any handler after ours) still sees the real registers of the fault
+			auto context_copy = *exceptioninfo->ContextRecord;
+			auto* context = &context_copy;
 
 			STACKFRAME64 frame{};
 			frame.AddrPC.Offset = context->Rip;
@@ -226,6 +230,105 @@ namespace exception
 		// Arxan raises other exceptions on purpose.
 		std::atomic_bool execute_fault_dumped{false};
 
+		// STAB-7 (2 Dec 2026): survive calls into memory that holds no code.
+		//
+		// QUEUE-14: 5 dumps, all identical - the main thread, inside Arxan's obfuscated code, "calls"
+		// 0x3BF36AE2 (MEM_FREE) with the return address game+0x118030BA on the stack, at early init,
+		// at quit and during the screenshot readback (RTSS loaded). The call is a push/jmp pair in
+		// Arxan code whose target is computed; when the computation is off, the target is that
+		// fixed, unmapped address. The continuation at 0x118030BA does not use the call's result
+		// (it stores constants and continues its state machine). So the fault is answered like an
+		// empty function: return to the caller with rax = 0.
+		//
+		// The second shape: a new thread whose start address is unmapped (the RTSS-reservation fault,
+		// N13's no-frame driver threads). That thread has run no code yet and owns nothing, so it
+		// is ended with ExitThread(0) instead of taking the process down.
+		//
+		// Both only when the target page holds no committed memory. Every recovery is logged.
+		bool fault_recovery_enabled = true; // -no-fault-recovery turns it off (A/B tests)
+		std::atomic_int recoveries{0};
+		constexpr int max_recoveries = 32;
+
+		bool is_committed(const std::uint64_t address)
+		{
+			MEMORY_BASIC_INFORMATION mbi{};
+			return VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi)) != 0 && mbi.State == MEM_COMMIT;
+		}
+
+		bool is_in_game_image(const std::uint64_t address)
+		{
+			if (!game::base_address)
+			{
+				return false;
+			}
+
+			const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(game::base_address);
+			const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(game::base_address + dos->e_lfanew);
+			return address >= game::base_address && address < game::base_address + nt->OptionalHeader.SizeOfImage;
+		}
+
+		std::uint64_t get_thread_start_address()
+		{
+			using query_t = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+			static const auto query = reinterpret_cast<query_t>(
+				GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationThread"));
+
+			std::uint64_t start{};
+			constexpr ULONG thread_query_set_win32_start_address = 9;
+			if (!query || query(GetCurrentThread(), thread_query_set_win32_start_address, &start, sizeof(start), nullptr) < 0)
+			{
+				return 0;
+			}
+
+			return start;
+		}
+
+		bool try_recover_bad_call(const LPEXCEPTION_POINTERS exceptioninfo, const std::uint64_t address)
+		{
+			auto* context = exceptioninfo->ContextRecord;
+			if (context->Rip != address || is_committed(address) || !is_committed(context->Rsp))
+			{
+				return false;
+			}
+
+			const auto return_address = *reinterpret_cast<const std::uint64_t*>(context->Rsp);
+			const char* action = nullptr;
+
+			if (address == get_thread_start_address())
+			{
+				// the thread's first instruction: end the thread, nothing has run on it
+				context->Rcx = 0;
+				context->Rip = reinterpret_cast<std::uint64_t>(&ExitThread);
+				action = "thread start address unmapped - thread ended";
+			}
+			else if (is_in_game_image(return_address) && is_committed(return_address))
+			{
+				// a call from game code: return to the caller as if the callee did nothing
+				context->Rax = 0;
+				context->Rip = return_address;
+				context->Rsp += 8;
+				action = "call from game code - returned 0 to the caller";
+			}
+			else
+			{
+				return false;
+			}
+
+			if (++recoveries > max_recoveries)
+			{
+				return false; // something loops on it: let the crash path take over
+			}
+
+			load_timing::log_line(utils::string::va(
+				"[crash] STAB-7 recovered execute fault at 0x%llX on thread %u (main thread %d), return 0x%llX "
+				"(game+0x%llX): %s [%d]",
+				static_cast<unsigned long long>(address), GetCurrentThreadId(), is_game_thread() ? 1 : 0,
+				static_cast<unsigned long long>(return_address),
+				static_cast<unsigned long long>(is_in_game_image(return_address) ? return_address - game::base_address : 0),
+				action, recoveries.load()));
+			return true;
+		}
+
 		LONG WINAPI execute_fault_handler(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			const auto* record = exceptioninfo->ExceptionRecord;
@@ -233,6 +336,12 @@ namespace exception
 				record->ExceptionInformation[0] != 8)
 			{
 				return EXCEPTION_CONTINUE_SEARCH;
+			}
+
+			if (fault_recovery_enabled &&
+				try_recover_bad_call(exceptioninfo, record->ExceptionInformation[1]))
+			{
+				return EXCEPTION_CONTINUE_EXECUTION;
 			}
 
 			if (execute_fault_dumped.exchange(true) || dump_in_progress.exchange(true))
@@ -473,6 +582,7 @@ namespace exception
 		{
 			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
+			fault_recovery_enabled = !utils::flags::has_flag("no-fault-recovery");
 			AddVectoredExceptionHandler(1, execute_fault_handler);
 			signal(SIGABRT, abort_signal_handler);
 			std::set_terminate(terminate_handler);
