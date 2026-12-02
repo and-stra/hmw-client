@@ -489,7 +489,23 @@ namespace load_timing
 			const auto* command_line = GetCommandLineW();
 			const auto test_mode = command_line &&
 				std::wstring_view(command_line).find(L"mwx_test_mode") != std::wstring_view::npos;
-			dvars::register_int("mwx_hang_dump", test_mode ? 1 : 0, 0, 2, game::DVAR_FLAG_NONE,
+
+			// DUMP-1: the command line wins over the test-mode default (`+set mwx_hang_dump 0`
+			// runs before post_unpack, so the registration used to overwrite it)
+			auto hang_mode = test_mode ? 1 : 0;
+			if (command_line)
+			{
+				const std::wstring_view cl(command_line);
+				for (auto mode = 0; mode <= 2; mode++)
+				{
+					if (cl.find(std::wstring(L"mwx_hang_dump ") + std::to_wstring(mode)) != std::wstring_view::npos)
+					{
+						hang_mode = mode;
+					}
+				}
+			}
+
+			dvars::register_int("mwx_hang_dump", hang_mode, 0, 2, game::DVAR_FLAG_NONE,
 				"Hang dump mode when a zone/map load makes no progress for 60 s: 0 off, 1 stacks/handles, 2 full memory");
 			std::thread(hang_watchdog).detach();
 			mark(test_mode ? "hang watchdog armed (mwx_hang_dump 1)"

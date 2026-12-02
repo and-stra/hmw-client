@@ -73,7 +73,7 @@ namespace images
 				return;
 			}
 
-			auto* device = game::d3d11_device;
+			auto* device = *game::d3d11_device;
 			if (!device)
 			{
 				return;
@@ -188,8 +188,17 @@ namespace images
 	public:
 		void post_unpack() override
 		{
-			// STALL-1B: 1 = create a texture with NULL pixel data empty instead of failing
-			dvars::register_bool("mwx_null_texture_fix", true, game::DVAR_FLAG_NONE,
+			// STALL-1B: 1 = create a texture with NULL pixel data empty instead of failing.
+			// The command line wins: `+set mwx_null_texture_fix 0` runs before post_unpack and
+			// would otherwise be overwritten by this registration.
+			auto null_fix = true;
+			const auto* command_line = GetCommandLineW();
+			if (command_line && std::wstring_view(command_line).find(L"mwx_null_texture_fix 0") !=
+				std::wstring_view::npos)
+			{
+				null_fix = false;
+			}
+			dvars::register_bool("mwx_null_texture_fix", null_fix, game::DVAR_FLAG_NONE,
 				"Create streamed textures whose pixel data is NULL empty instead of a fatal error");
 
 			if (game::environment::is_dedi())
