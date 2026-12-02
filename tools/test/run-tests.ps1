@@ -221,6 +221,13 @@ function Run-TestOnce($test) {
         }
 
         if (-not $running) {
+            if ($stalled) {
+                # the client writes its own full dump at the same 60 s mark; one is 11.6 GB and
+                # takes ~25 s, so give it time before the caller kills the process (a dump cut
+                # short is useless)
+                Write-Host "  $($test.name): no load progress, waiting for the hang dump"
+                Start-Sleep -Seconds 45
+            }
             $result.error = if ($stalled) { "hung: no load_times progress for 60 s, dump: $(Get-HangDumpPath)" }
                 elseif ($process.HasExited) { "server exited (code $($process.ExitCode), log $log)" }
                 else { "the server did not start the map" }

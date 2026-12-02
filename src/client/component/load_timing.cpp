@@ -103,14 +103,14 @@ namespace load_timing
 			return buffer;
 		}
 
-		// TOOLS-1: keep the newest 20 hang dumps, and at most ~12 GB of them (one full dump
-		// of this process is > 1 GB, so 20 would break the 20 GB free-space rule). Older ones
-		// move to the archive, never deleted.
+		// TOOLS-1: keep the newest 2 hang dumps and at most ~24 GB of them. One dump is 11.6 GB,
+		// so 20 of them (moved to the archive, which is on the same volume) filled F: to 0 bytes
+		// free on 2 Dec and every later dump was truncated. Beyond the cap they are deleted
+		// (they are diagnostic files the client writes itself, not project data).
 		void prune_hang_dumps()
 		{
-			constexpr auto keep_count = 20;
-			constexpr auto keep_bytes = 12ull * 1024 * 1024 * 1024;
-			constexpr const char* archive = "F:\\_migration\\archive\\hang-dumps";
+			constexpr auto keep_count = 2;
+			constexpr auto keep_bytes = 24ull * 1024 * 1024 * 1024;
 
 			std::vector<std::string> names;
 			WIN32_FIND_DATAA entry{};
@@ -140,15 +140,13 @@ namespace load_timing
 					continue;
 				}
 
-				utils::io::create_directory(archive);
 				const auto base = names[i].substr(0, names[i].size() - 4);
 				for (const auto& suffix : {".dmp", ".txt"})
 				{
 					const auto from = "minidumps/" + base + suffix;
-					if (utils::io::file_exists(from) &&
-						!utils::io::move_file(from, std::string(archive) + "\\" + base + suffix))
+					if (utils::io::file_exists(from) && !utils::io::remove_file(from))
 					{
-						console::error("[hang] could not archive %s\n", from.data());
+						console::error("[hang] could not remove old dump %s\n", from.data());
 					}
 				}
 			}
