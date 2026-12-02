@@ -28,7 +28,9 @@ param(
     # result file and used to stall the parallel parent forever.
     [int]$ChildTimeoutSec = 360,
     # child-runner mode: write the summary here instead of the default location
-    [string]$JsonOut = ""
+    [string]$JsonOut = "",
+    # QUEUE-14: run a build that is not the deployed mwx.exe (e.g. GAME\mwx-pageheap.exe)
+    [string]$Exe = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,7 +45,7 @@ function Get-HangDumpPath {
 
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 if (-not $Manifest) { $Manifest = Join-Path $GameDir "mwx\tests\tests.json" }
-$exe = Join-Path $GameDir "mwx.exe"
+$exe = if ($Exe) { $Exe } else { Join-Path $GameDir "mwx.exe" }
 if (-not (Test-Path $exe)) { throw "missing $exe" }
 if (-not (Test-Path $Manifest)) { throw "missing $Manifest" }
 
@@ -398,6 +400,7 @@ if ($Parallel -gt 1 -and @($tests).Count -gt 1)
     $workerArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
     $workerArgs += " -GameDir `"$GameDir`""
     if ($Manifest) { $workerArgs += " -Manifest `"$Manifest`"" }
+    if ($Exe) { $workerArgs += " -Exe `"$Exe`"" }
 
     $running = @()
     $results = @($null) * (@($tests).Count)

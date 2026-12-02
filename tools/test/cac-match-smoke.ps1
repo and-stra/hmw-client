@@ -12,11 +12,13 @@ param(
     # the class weapon: DDL name without _mp, and the weapon name the spawn must show
     [string]$Weapon = 'iw5_dlcgun23',
     [string]$SpawnWeapon = 'iw5_dlcgun23_mp',
-    [string]$GameDir = $env:HMW_GAME_DIR
+    [string]$GameDir = $env:HMW_GAME_DIR,
+    # QUEUE-14: run a build that is not the deployed mwx.exe
+    [string]$Exe = ""
 )
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
-$Exe = Join-Path $GameDir "mwx.exe"
+$Exe = if ($Exe) { $Exe } else { Join-Path $GameDir "mwx.exe" }
 
 function Rpc([int]$p, [string]$method, $params = @{}, [int]$timeout = 30) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress

@@ -17,7 +17,11 @@ param(
     [switch]$Dump,
     [string]$Label = 'case',
     [string]$ClientDir = $env:HMW_CLIENT_DIR,
-    [string]$GameDir = $env:HMW_GAME_DIR
+    [string]$GameDir = $env:HMW_GAME_DIR,
+    # QUEUE-14: test a build that is not the deployed mwx.exe (e.g. GAME\mwx-stab0.exe)
+    [string]$Exe = '',
+    # extra game flags before +set (e.g. -no-driver-pin)
+    [string[]]$ExtraArgs = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +30,7 @@ if (-not $ClientDir) { $ClientDir = $env:HMW_CLIENT_DIR }
 if (-not $GameDir) { $GameDir = $env:HMW_GAME_DIR }
 if (-not $GameDir) { $GameDir = 'F:\games\Call of Duty Modern Warfare Remastered' }
 
-$exe = Join-Path $GameDir 'mwx.exe'
+$exe = if ($Exe) { $Exe } else { Join-Path $GameDir 'mwx.exe' }
 $loadTimes = Join-Path $GameDir 'mwx-logs\load_times.log'
 $zoneList = Join-Path $GameDir 'mwx-logs\zone-list.txt'
 # DUMP-1: the client writes hang dumps to HMW_HANG_DUMP_DIR (bin\env.ps1 -> paths.json
@@ -98,6 +102,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     $port = 27400 + (($i - 1) % 20)
     $argList = @('-debugport', "$port", '+set', 'mwx_test_mode', '1',
         '+set', 'mwx_hang_dump', $(if ($Dump) { '1' } else { '0' }))
+    if ($ExtraArgs.Count -gt 0) { $argList = @($ExtraArgs) + $argList }
     foreach ($k in $Dvars.Keys) { $argList += @('+set', $k, "$($Dvars[$k])") }
 
     $out = Join-Path $env:TEMP "zone4-$Label-$i.out.log"

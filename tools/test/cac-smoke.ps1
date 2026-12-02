@@ -26,12 +26,14 @@ param(
     [switch]$ExternalShots,
     [string]$Refs = "",
     # default: the game folder from the host env (bin\env.ps1 sets HMW_GAME_DIR)
-    [string]$GameDir = $env:HMW_GAME_DIR
+    [string]$GameDir = $env:HMW_GAME_DIR,
+    # QUEUE-14: run a build that is not the deployed mwx.exe (e.g. GAME\mwx-stab0.exe)
+    [string]$Exe = ""
 )
 
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
-$Exe = Join-Path $GameDir "mwx.exe"
+$Exe = if ($Exe) { $Exe } else { Join-Path $GameDir "mwx.exe" }
 if (-not $ShotDir) { $ShotDir = Join-Path $GameDir "mwx-logs\cac-smoke" }
 New-Item -ItemType Directory -Force -Path $ShotDir | Out-Null
 
