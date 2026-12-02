@@ -1,4 +1,4 @@
-# cac-smoke: pick every ported weapon in Create-a-Class and read the saved class back.
+﻿# cac-smoke: pick every ported weapon in Create-a-Class and read the saved class back.
 #
 #   powershell -File tools\test\cac-smoke.ps1 [-Port 27260] [-Limit N] [-KeepOpen]
 #
@@ -19,6 +19,9 @@ param(
     [switch]$StressOnly,
     [switch]$KeepOpen,
     [string]$ShotDir = "",
+    [switch]$ShotEach,
+    [switch]$NoShots,
+    [string]$Refs = "",
     # default: the game folder from the host env (bin\env.ps1 sets HMW_GAME_DIR)
     [string]$GameDir = $env:HMW_GAME_DIR
 )
@@ -129,6 +132,7 @@ $python = if ($env:PYTHON) { $env:PYTHON } else { "python" }
 & $python (Join-Path $PSScriptRoot "gen_cac_manifest.py") | Set-Content -Path $manifest -Encoding UTF8
 if ($LASTEXITCODE -ne 0) { throw "gen_cac_manifest.py failed (exit $LASTEXITCODE)" }
 $cases = @(); (Get-Content $manifest -Raw | ConvertFrom-Json) | ForEach-Object { $cases += $_ }
+if ($Refs) { $want = @(Get-Content $Refs | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }); $cases = @($cases | Where-Object { $want -contains $_.ref }); "cac-smoke: -Refs $($want.Count) ref(s) -> $($cases.Count) case(s)" }
 if ($Skip -gt 0) { $cases = @($cases | Select-Object -Skip $Skip) }
 if ($Limit -gt 0) { $cases = @($cases | Select-Object -First $Limit) }
 "cac-smoke: $($cases.Count) weapons"
@@ -168,6 +172,7 @@ try {
     Start-Sleep -Milliseconds 800
 
     # HMW preview + attachments + camos render (fresh editor, before the pick loop changes state)
+    if (-not $NoShots) {
     SetClass "0" "h2_m4"
     Wait-Element "CacLoadoutEditorMenu_optionsList_Primary_button_0" 20 | Out-Null
     Click @{ id = "CacLoadoutEditorMenu_optionsList_Primary_button_0"; expect_timeout_ms = 20000 } "primary" | Out-Null
@@ -182,6 +187,7 @@ try {
     Start-Sleep -Seconds 3
     $results += [pscustomobject]@{ case = "camos"; ok = $true; detail = (Shot "cac-camos") }
     Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 1000
+    }
     if ($StressOnly) { $cases = @() }
     foreach ($case in $cases) {
         $label = "$($case.ref) [$($case.class)]"
@@ -267,6 +273,25 @@ try {
             }
             if (-not $ok) { $failed = $true }
             $shot = if (-not $ok) { Shot ("cac-fail-" + ($case.ref -replace '[^a-z0-9_]', '_')) } else { "" }
+            if ($ShotEach -and $ok) {
+                # ZONE-5: the same three views for every weapon (model in the details pane,
+                # then the attachments and camo screens). The engine's state pool fills after
+                # ~55 list opens, so split the run with -Skip/-Limit (3 opens per weapon).
+                $safe = $case.ref -replace '[^a-z0-9_]', '_'
+                $optPrefix = if ($case.cat -eq "Primary") { "optionsList_Primary_option_" } else { "optionsList_Secondary_option_" }
+                Start-Sleep -Seconds 1
+                $results += [pscustomobject]@{ case = "$label model"; ok = $true; detail = (Shot "cac-$safe-model") }
+                Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 900
+                Ensure-Editor
+                Click @{ id = ($optPrefix + "1"); expect_timeout_ms = 15000 } "$label attachments" | Out-Null
+                Start-Sleep -Seconds 2
+                $results += [pscustomobject]@{ case = "$label attachments"; ok = $true; detail = (Shot "cac-$safe-attachments") }
+                Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 900
+                Click @{ id = ($optPrefix + "3"); expect_timeout_ms = 15000 } "$label camos" | Out-Null
+                Start-Sleep -Seconds 2
+                $results += [pscustomobject]@{ case = "$label camos"; ok = $true; detail = (Shot "cac-$safe-camos") }
+                Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 900
+            }
             $results += [pscustomobject]@{ case = $label; ok = $ok; detail = "stored=$(Equipped $case.slot) $detail $shot" }
         }
         catch {

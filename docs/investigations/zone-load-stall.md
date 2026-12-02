@@ -1,4 +1,4 @@
-﻿# Custom-zone map-load stall (`imagefile48.pak`)
+# Custom-zone map-load stall (`imagefile48.pak`)
 
 Status: **fixed 27 Nov 2026** (startup list reduced to 7 zones; verified in section 7).
 Originally release-critical.
@@ -84,12 +84,12 @@ thread of the game process from the debug server thread, so it also answers whil
 is stuck. At the stall (10 startup zones, `imagefile48`):
 
 - `g_zoneCount` = 43 (read from the live process with `_migration\archive\mwx-debug\readmem.ps1`), i.e. 43 zone
-  entries resident - far below any obvious 64/96 limit. It grows 32 â†’ 40 â†’ 43 during the map load
+  entries resident - far below any obvious 64/96 limit. It grows 32 → 40 → 43 during the map load
   and then stops.
 - The main thread is in the Windows message loop (`win32u`/`USER32`, then `mwx+0x66E4B`), not in
   the loader.
 - One game worker thread sits in `SleepEx+0x91` with the game stack
-  `h1_mp64_ship+0x3A1F42 â†’ 0x3A225F â†’ 0x3A259B â†’ 0x399F54` (the DB/zone-loader family; the
+  `h1_mp64_ship+0x3A1F42 → 0x3A225F → 0x3A259B → 0x399F54` (the DB/zone-loader family; the
   imagefile hooks live at 0x3A0CA5/0x3A0CF5). It is a **retry loop with a timed sleep**, not a
   lock wait: the load never completes and the thread keeps sleeping.
 - No thread is in the pak reader (`h1_mp64_ship+0x5B2xxx`).
@@ -98,7 +98,7 @@ is stuck. At the stall (10 startup zones, `imagefile48`):
 exact counter that stops being set could not be identified from the exe.
 
 Releasing the three menu zones at map start (a first attempt) did work as intended - the resident
-count dropped 32 â†’ 28 and the working set fell from 5,050 to 4,331 MB - but `imagefile48` still
+count dropped 32 → 28 and the working set fell from 5,050 to 4,331 MB - but `imagefile48` still
 hung. So freeing zone memory/entries *after* the 10 zones were loaded does not repair the state.
 
 ## 6. Fix: keep the startup list at HMW's own size
@@ -449,31 +449,30 @@ Shipped (STALL-1B): the Sys_Error detour (log the text, test mode = one dump and
 hidden box on a worker thread) and the CreateTexture2D wrapper (NULL pixel data -> create empty,
 dvar `mwx_null_texture_fix`, 1 default). 30 starts: 0 hangs, 29 in game. The empty textures are a
 workaround; the real fix is rebuilding `hmw_weapons` with its stream data.
-## ZONE-5: our zones carry no asset another loaded zone has (2 Dec 2026)
+## ZONE-5: the duplicate check is the gate, the drop is off (2 Dec 2026)
 
-Rule from now on: **an asset lives in exactly one loaded zone.** `tools\zone\repack.ps1` drops
-every row that another loaded zone already defines before it writes the merged CSV, and logs
-`[repack] dropped <n> duplicates (<zone>)`; the parts stay generated, nothing is hand-edited.
-The "other loaded zones" are the `patches.cpp` startup list, the always-loaded stock/patch zones
-(`common_mp`, `patch_common_mp`, `ui_mp`, `patch_ui_mp`, `code_post_gfx_mp`, `pre_gfx`,
-`post_gfx`, `hmw_patch_common_mp`, `hmw_patch_ui_mp`) and the mod zone, each read from its own
-asset list (our merged CSV, HMW's `dump\<zone>\<zone>.csv`, `refs\dumps\<zone>`, or the dump dir).
+Rule from now on: **an asset lives in exactly one loaded zone.** `tools\zone-check\zone_check.py
+dups` enforces it (every type incl. streamed images, FAIL on any name two loaded zones define) and
+`bin\zone-check.ps1` runs it over the startup list + mod. `repack.ps1 -DropDuplicates` can drop the
+duplicates before the build (logged `[repack] dropped <n> duplicates (<zone>)`), but it is **off by
+default**: dropping the 39 MWR weapons broke their CAC rows (`row '' not rendered` - the stock
+`patch_common_mp` weapon has no name row), so our copies are needed. The shipped zone keeps its
+155 assets.
 
-First build (`repack.ps1 -Zone hmw_weapons -Clean`): **52 duplicates dropped** - 13 attachments
-(`acog`, `akimbo`, `fmj`, `heartbeat`, `holo`, `reflex`, `silencer*`, `thermal`, `xmag`; also in
-`hmw_attachments`/`hmw_ar1`/`hmw_smg`/`hmw_shotgun`) and **39 MWR DLC weapons** (also in MWR's own
-`patch_common_mp`, e.g. `refs\dumps\patch_common_mp\weapons\h1_aprast_mp.json`). The zone went
-from 155 to 103 assets (205.5 MB), and `zone-check` now reports 0 duplicates and 0 collisions.
+Measured on the drop build (103 assets): `zone-check` 0 duplicates / 0 collisions; 30 cold starts
+28 ok, 2 silent exits (the documented ~15 s concurrent-start exit, `load_timing.cpp`), **9/30 with
+106 `created empty` lines**; 10-zone probe (8 startup + two one-image zones) 5/5 ok, 1/5 with the
+same 106 lines - no 10-zone stall any more, so the old limit was the stall, not a table limit.
 
-**Load order: unchanged, and no proof is needed for a dropped *image*.** The dropped rows are
-top-level weapons and attachments only; no image, material or techset was dropped, so no material
-in our zone references a dropped asset. `hmw_weapons` stays 7th, HMW's `hmw_dlc_factions` 8th, the
-mod zone last (`patches.cpp`), which is the order ZL-5 measured.
+**N9 is open with its cause unknown.** The 106 lines are 53 distinct images - all of our zone's
+images, streamed and not - failing while `hmw_dlc_factions` loads. They are not a cross-zone
+duplicate (ZCHECK-1: no loaded zone declares them; every dump CSV and the `.ff` files checked).
+Two fix rounds (only stream files the source zone lists; one streamed hash per base name) changed
+nothing (3/10); the second was reverted. The data exists (21/30 starts are clean), it is just not
+available at texture creation in ~30% of starts - the ZL-2 stream-readiness family.
 
-**The 53 streamed images are not duplicates.** No loaded zone's asset list declares them (all
-startup dump CSVs, `hmw_dlc_factions.csv` with 807 images and no `weapon_*` name, and the `.ff`
-bytes were checked); they are ours alone, so N9's empty textures are not a cross-zone name
-collision - the cause is in the stream/DB path (STALL-1B), not in the zone list.
+Load order is unchanged (`hmw_weapons` 7th, `hmw_dlc_factions` 8th, mod last): only weapons and
+attachments were ever dropped, no image/material/techset, so no material references a dropped asset.
 
-Gap: `common_mp`, `pre_gfx` and `post_gfx` have no dump on this PC (`common_mp` needs ~20 GB while
-dumping), so their assets are not part of the exclusion yet.
+Gap: `common_mp`, `pre_gfx`, `post_gfx` have no dump on this PC (`common_mp` needs ~20 GB while
+dumping), so their assets are not part of the exclusion.

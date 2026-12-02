@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     repack.ps1 - build our two content zones from dumps of HMW's zones.
 
@@ -30,7 +30,10 @@ param(
     [switch]$ForceDump,
     [switch]$Clean,
     [switch]$NoBuild,
-    [switch]$DryRun
+    [switch]$DryRun,
+    # ZONE-5: drop assets another loaded zone defines. OFF: the CAC rows of the MWR weapons
+    # need our copies (the stock zone's weapon has no name row), so dropping them breaks them.
+    [switch]$DropDuplicates
 )
 
 $ErrorActionPreference = 'Stop'
@@ -331,12 +334,29 @@ function Merge-Parts([string]$zoneName, $parts)
     # images came up with a NULL pixel base (the hidden Sys_Error dialog = the startup stall).
     # Listing the image row makes x64zt include the stream file.
     $streamed = 0
+    $staleStreams = 0
     foreach ($p in $parts)
     {
         $streamDir = Join-Path (Join-Path $dumpRoot $p.source) 'streamed_images'
         if (-not (Test-Path $streamDir)) { continue }
+        # Only the images the source zone's own list declares. A dump folder accumulates
+        # .h1Image files from earlier dumps (e.g. the old hmw_nightshade build): those carry
+        # a header with no valid stream entry, and the engine then creates the texture empty
+        # during the next zone's load (the 106 `created empty` lines, N9/ZONE-5).
+        $listed = @{}
+        $srcCsv = Join-Path (Join-Path $dumpRoot $p.source) ($p.source + '.csv')
+        if (Test-Path $srcCsv)
+        {
+            foreach ($r in Read-ZoneCsv $srcCsv)
+            {
+                if ($r.type -eq 'image') { $listed[(Get-AssetKey 'image' $r.name)] = $true }
+            }
+        }
         foreach ($file in Get-ChildItem $streamDir -Filter '*.h1Image')
         {
+            $assetKey = Get-AssetKey 'image' $file.BaseName
+            if ($listed.Count -gt 0 -and -not $listed.ContainsKey($assetKey)) { $staleStreams++; continue }
+
             $key = "image,$($file.BaseName)"
             if ($seen.ContainsKey($key)) { continue }
             $seen[$key] = $true
@@ -344,10 +364,12 @@ function Merge-Parts([string]$zoneName, $parts)
             $streamed++
         }
     }
+    if ($staleStreams -gt 0) { Say ("streamed images: {0} stale file(s) not listed by the source zone skipped" -f $staleStreams) }
     $out = Join-Path $sourceRoot "$zoneName.csv"
     # ZONE-5: drop every asset that another loaded zone already defines. The parts stay
     # generated; nothing here is a hand-edited part file.
-    $other = Get-OtherZoneNames $zoneName
+    $other = @{}
+    if ($DropDuplicates) { $other = Get-OtherZoneNames $zoneName }
     $kept = New-Object System.Collections.Generic.List[string]
     $dropped = 0
     foreach ($key in $rows)
