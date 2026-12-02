@@ -218,6 +218,50 @@ namespace exception
 				crash_name + "\n\n" + info);
 		}
 
+		// STAB-0: the early-init crash is a DEP *execute* violation at an address outside every
+		// module (0x3bf36ae2 twice, WER BEX64). It never reaches the unhandled-exception filter, so
+		// there was no dump. A vectored handler sees it first: one dump plus a line with the
+		// page state, then the normal dispatch continues. Only execute faults are handled -
+		// Arxan raises other exceptions on purpose.
+		std::atomic_bool execute_fault_dumped{false};
+
+		LONG WINAPI execute_fault_handler(const LPEXCEPTION_POINTERS exceptioninfo)
+		{
+			const auto* record = exceptioninfo->ExceptionRecord;
+			if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record->NumberParameters < 2 ||
+				record->ExceptionInformation[0] != 8)
+			{
+				return EXCEPTION_CONTINUE_SEARCH;
+			}
+
+			if (execute_fault_dumped.exchange(true) || dump_in_progress.exchange(true))
+			{
+				return EXCEPTION_CONTINUE_SEARCH;
+			}
+
+			const auto address = record->ExceptionInformation[1];
+			MEMORY_BASIC_INFORMATION mbi{};
+			VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi));
+
+			char owner[MAX_PATH]{};
+			HMODULE owner_module{};
+			if (mbi.AllocationBase && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+				GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(mbi.AllocationBase), &owner_module))
+			{
+				GetModuleFileNameA(owner_module, owner, sizeof(owner));
+			}
+
+			load_timing::log_line(utils::string::va(
+				"[crash] STAB-0 execute fault at 0x%llX on thread %u: state 0x%X protect 0x%X "
+				"allocbase 0x%llX allocprotect 0x%X type 0x%X owner '%s' - writing one dump",
+				static_cast<unsigned long long>(address), GetCurrentThreadId(), mbi.State, mbi.Protect,
+				reinterpret_cast<unsigned long long>(mbi.AllocationBase), mbi.AllocationProtect, mbi.Type, owner));
+
+			write_minidump(exceptioninfo);
+			dump_in_progress = false;
+			return EXCEPTION_CONTINUE_SEARCH;
+		}
+
 		bool is_harmless_error(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			const auto code = exceptioninfo->ExceptionRecord->ExceptionCode;
@@ -369,6 +413,7 @@ namespace exception
 		{
 			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
+			AddVectoredExceptionHandler(1, execute_fault_handler);
 		}
 
 		void post_load() override
