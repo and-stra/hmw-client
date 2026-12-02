@@ -44,7 +44,7 @@ reach, not a weapon-data problem.
 
 A temporary experiment reads `mwx-logs/zone-list.txt` instead of the built-in startup list
 (`patches.cpp`, removed again after the investigation), so one build can test every zone list.
-`tools/zone/swap-test.ps1` writes the list, loads `mp_crash` and records the last zone
+`tools/archive/swap-test.ps1` (superseded by `tools/zone/repack.ps1`) writes the list, loads `mp_crash` and records the last zone
 started, the working set at the menu, and (on a stall) the process/thread state and the engine's
 `g_zoneCount`/`g_zoneIndex` read from the live process.
 
