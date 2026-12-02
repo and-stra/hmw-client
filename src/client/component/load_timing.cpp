@@ -199,7 +199,7 @@ namespace load_timing
 			return true;
 		}
 
-		void write_hang_dump(const long long idle_ms, const bool full_memory)
+		void write_hang_dump(const std::string& reason, const bool full_memory)
 		{
 			const auto directory = hang_dump_directory();
 			utils::io::create_directory(directory);
@@ -209,8 +209,7 @@ namespace load_timing
 
 			std::string text = "MWX hang dump\r\n";
 			text += "Timestamp: " + stamp + "\r\n";
-			text += utils::string::va("No load_times progress for %.0f s (limit %d s)\r\n",
-				static_cast<double>(idle_ms) / 1000.0, hang_timeout_ms / 1000);
+			text += "Reason: " + reason + "\r\n";
 			{
 				// never take `mutex` here: the hung main thread may hold it inside the log write
 				std::string open_zone;
@@ -283,19 +282,19 @@ namespace load_timing
 			utils::io::write_file(base + ".txt", text);
 
 			// DUMP-1: the text part is always kept; the dump only within the budget.
-			std::string reason;
-			if (!hang_dump_budget(directory, reason))
+			std::string budget_reason;
+			if (!hang_dump_budget(directory, budget_reason))
 			{
 				utils::io::write_file("mwx-logs/hang.log", utils::string::va(
-					"%s  no load progress for %.0f s, dump skipped (%s), text %s.txt\n",
-					stamp.data(), static_cast<double>(idle_ms) / 1000.0, reason.data(), base.data()), true);
-				console::error("[hang] dump skipped (%s)\n", reason.data());
+					"%s  %s, dump skipped (%s), text %s.txt\n",
+					stamp.data(), reason.data(), budget_reason.data(), base.data()), true);
+				console::error("[hang] dump skipped (%s)\n", budget_reason.data());
 				return;
 			}
 
 			utils::io::write_file("mwx-logs/hang.log", utils::string::va(
-				"%s  no load progress for %.0f s, writing %s.dmp%s\n",
-				stamp.data(), static_cast<double>(idle_ms) / 1000.0, base.data(),
+				"%s  %s, writing %s.dmp%s\n",
+				stamp.data(), reason.data(), base.data(),
 				full_memory ? " (full memory)" : ""), true);
 
 			const auto written = exception::create_hang_dump_file((base + ".dmp").data(), full_memory);
@@ -308,9 +307,8 @@ namespace load_timing
 			// console last: its own lock can be the one the hung thread holds
 			if (written)
 			{
-				console::error("[hang] no load progress for %.0f s, writing %s.dmp%s\n",
-					static_cast<double>(idle_ms) / 1000.0, base.data(),
-					full_memory ? " (full memory)" : "");
+				console::error("[hang] %s, writing %s.dmp%s\n",
+					reason.data(), base.data(), full_memory ? " (full memory)" : "");
 			}
 			else
 			{
@@ -343,7 +341,8 @@ namespace load_timing
 
 				// one dump per stall: a stuck load would otherwise fill the disk
 				dumped_for_stall = true;
-				write_hang_dump(idle, mode >= 2);
+				write_hang_dump(utils::string::va("no load progress for %.0f s (limit %d s)",
+					static_cast<double>(idle) / 1000.0, hang_timeout_ms / 1000), mode >= 2);
 			}
 		}
 	}
@@ -458,6 +457,19 @@ namespace load_timing
 		// DUMP-1: a mark is a milestone outside a load (menu up, in game, server up), so the
 		// watchdog stops counting; the next zone_start arms it again.
 		load_in_progress = false;
+	}
+
+	void log_line(const std::string& line)
+	{
+		std::lock_guard _(mutex);
+		write_line(line);
+	}
+
+	void write_diagnostic_dump(const std::string& reason)
+	{
+		// STALL-1B: a fatal error that used to open a MessageBox (which nobody clicks) leaves
+		// the same evidence as a stall instead: text + one dump in the hang dump folder.
+		write_hang_dump(reason, false);
 	}
 
 	class component final : public component_interface

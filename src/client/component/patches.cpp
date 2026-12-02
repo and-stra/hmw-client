@@ -11,6 +11,7 @@
 #include "filesystem.hpp"
 #include "menus.hpp"
 #include "mods.hpp"
+#include "load_timing.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -331,6 +332,10 @@ namespace patches
 
 			GET_FORMATTED_BUFFER()
 
+			// STALL-1B: this is the path that hangs the game: the Stream thread calls Sys_Error,
+			// which opens a MessageBox nobody can see, and the main thread waits on the DB lock.
+			// The Sys_Error detour (sys_error_stub) logs the text and, in a test run, writes one
+			// dump and exits instead of showing the box.
 			game::Sys_Error("%s", buffer);
 		}
 
@@ -342,6 +347,46 @@ namespace patches
 			GET_FORMATTED_BUFFER()
 
 			game::Com_Error(code, "%s", buffer);
+		}
+
+		// STALL-1B: Sys_Error shows a MessageBox. On the Stream thread that box is invisible
+		// and blocks the whole load (the "stall"); even on the main thread an unattended test
+		// run must not wait for a click. Log the text first, then: test mode -> one dump and
+		// exit, non-main thread -> exit, main thread -> the engine's own error path.
+		utils::hook::detour sys_error_hook;
+
+		bool is_test_mode()
+		{
+			const auto* command_line = GetCommandLineW();
+			return command_line && std::wstring_view(command_line).find(L"mwx_test_mode") !=
+				std::wstring_view::npos;
+		}
+
+		void sys_error_stub(const char* fmt, ...)
+		{
+			char buffer[4096]{};
+			va_list ap;
+			va_start(ap, fmt);
+			vsnprintf_s(buffer, sizeof(buffer), _TRUNCATE, fmt, ap);
+			va_end(ap);
+
+			console::error("[sys_error] %s\n", buffer);
+			load_timing::log_line(std::string("[sys_error] ") + buffer);
+
+			if (is_test_mode())
+			{
+				load_timing::write_diagnostic_dump(std::string("Sys_Error: ") + buffer);
+				TerminateProcess(GetCurrentProcess(), 1);
+			}
+
+			const auto main_thread = game::threadIds[game::THREAD_CONTEXT_MAIN];
+			if (main_thread != 0 && main_thread != GetCurrentThreadId())
+			{
+				// a dialog on a worker thread is hidden behind the game window: exit cleanly
+				TerminateProcess(GetCurrentProcess(), 1);
+			}
+
+			sys_error_hook.invoke<void>("%s", buffer);
 		}
 
 		void swap_chain_stub(game::errorParm code, const char* fmt, ...)
@@ -578,6 +623,13 @@ namespace patches
 			utils::hook::call(0x681A69_b, create_2d_texture_stub_1); 	// Sys_Error for "Create2DTexture( %s, %i, %i, %i, %i ) failed"
 			utils::hook::call(0x681C1B_b, create_2d_texture_stub_2); 	// Com_Error for ^
 			utils::hook::call(0x6CB1BC_b, swap_chain_stub); 			// Com_Error for "IDXGISwapChain::Present failed: %s"
+
+			// STALL-1B: a Sys_Error on a worker thread (the Stream/zone loader) opens a hidden
+			// MessageBox and the game "stalls"; the dedi has its own handler (dedicated.cpp)
+			if (!game::environment::is_dedi())
+			{
+				sys_error_hook.create(0x1D8710_b, sys_error_stub);
+			}
 
 			// Uncheat protect gamepad-related dvars
 			dvars::override::register_float("gpad_button_deadzone", 0.13f, 0, 1, game::DVAR_FLAG_SAVED);
