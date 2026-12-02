@@ -50,8 +50,14 @@ namespace screenshot
 		nlohmann::json result;
 		bool result_ready = false;
 
-		utils::hook::detour present_hook;
-		utils::hook::detour present1_hook;
+		// STAB-6 (2 Dec 2026): the frame is taken at the game's own Present call (game code
+		// 0x6CB17C), not by an inline detour inside dxgi. RivaTuner (RTSSHooks64, which the user
+		// needs) inline-hooks the same dxgi Present; two inline hooks on one function chain
+		// through each other's trampolines, and when RTSS re-hooks or frees its trampoline the
+		// other one executes freed memory (QUEUE-14: execute fault in RTSS's private reservation
+		// 0x180270000+, and the fixed 0x3BF36AE2 MEM_FREE fault, both in the readback/quit path).
+		// The call-site hook touches no dxgi code and needs no throwaway D3D device.
+		std::atomic_bool present_hooked{false};
 
 		// diagnostics: how often the hooked Present(s) actually ran
 		std::atomic<unsigned> present_calls{0};
@@ -84,7 +90,6 @@ namespace screenshot
 		}
 
 		using present_t = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
-		using present1_t = HRESULT(WINAPI*)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
 
 		std::string timestamp()
 		{
@@ -562,113 +567,47 @@ namespace screenshot
 			try_finish_pipeline_capture();
 		}
 
-		HRESULT WINAPI present_stub(IDXGISwapChain* swapchain, const UINT sync_interval, const UINT flags)
+		// reached from the game's Present call with the game's swapchain and the Present pointer
+		// the game read from the vtable (whatever RTSS or the Steam overlay put there)
+		HRESULT WINAPI present_game_stub(IDXGISwapChain* swapchain, const UINT sync_interval, const UINT flags,
+			const present_t original)
 		{
 			++present_calls;
 
 			take_requested_frame(swapchain);
-			return present_hook.invoke<HRESULT>(swapchain, sync_interval, flags);
+			return original(swapchain, sync_interval, flags);
 		}
 
-		HRESULT WINAPI present1_stub(IDXGISwapChain1* swapchain, const UINT sync_interval, const UINT flags,
-			const DXGI_PRESENT_PARAMETERS* parameters)
-		{
-			++present_calls;
-
-			take_requested_frame(swapchain);
-			return present1_hook.invoke<HRESULT>(swapchain, sync_interval, flags, parameters);
-		}
-
-		// True when `address` points into an executable section of a loaded module.
-		bool is_executable_address(const void* address)
-		{
-			if (address == nullptr)
-			{
-				return false;
-			}
-
-			MEMORY_BASIC_INFORMATION info{};
-			if (VirtualQuery(address, &info, sizeof(info)) == 0 || info.State != MEM_COMMIT)
-			{
-				return false;
-			}
-
-			const auto protect = info.Protect;
-			return (protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
-		}
-
-		// Creates a hidden window + swapchain to get the IDXGISwapChain vtable and hooks Present.
+		// Game code at 0x6CB15E (R_PresentFrame, the only load of the swapchain pointer):
+		//   mov rdi, [rcx+rdi+8680h]   ; IDXGISwapChain*
+		//   mov rax, [rdi]
+		//   mov rbx, [rax+40h]         ; vtable[8] = Present
+		//   mov rcx, rbx / call [__guard_check_icall_fptr]
+		//   mov r8d, esi / mov edx, r15d
+		//   0x6CB17C: mov rcx, rdi (48 8B CF)
+		//   0x6CB17F: call rbx     (FF D3)
+		// The 5 bytes at 0x6CB17C become `call stub`; the stub sets rcx = swapchain, r9 = Present
+		// and tail-jumps to present_game_stub, which returns to 0x6CB181 like Present would.
 		bool install_present_hook()
 		{
-			WNDCLASSEXA window_class{};
-			window_class.cbSize = sizeof(window_class);
-			window_class.lpfnWndProc = DefWindowProcA;
-			window_class.hInstance = GetModuleHandleA(nullptr);
-			window_class.lpszClassName = "mwx_screenshot_window";
-			RegisterClassExA(&window_class);
-
-			const auto window = CreateWindowExA(0, window_class.lpszClassName, "mwx", WS_POPUP, 0, 0, 2, 2,
-				nullptr, nullptr, window_class.hInstance, nullptr);
-			if (!window)
+			const auto site = reinterpret_cast<const std::uint8_t*>(0x6CB17C_b);
+			constexpr std::uint8_t expected[] = {0x48, 0x8B, 0xCF, 0xFF, 0xD3};
+			if (std::memcmp(site, expected, sizeof(expected)) != 0)
 			{
+				console::warn("[screenshot] unexpected code at the Present call site, no frame capture\n");
 				return false;
 			}
 
-			const auto destroy_window = gsl::finally([&]
+			const auto stub = utils::hook::assemble([](utils::hook::assembler& a)
 			{
-				if (window)
-				{
-					DestroyWindow(window);
-				}
+				a.mov(rcx, rdi);
+				a.mov(r9, rbx);
+				a.jmp(present_game_stub);
 			});
 
-			DXGI_SWAP_CHAIN_DESC desc{};
-			desc.BufferCount = 1;
-			desc.BufferDesc.Width = 2;
-			desc.BufferDesc.Height = 2;
-			desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-			desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-			desc.OutputWindow = window;
-			desc.SampleDesc.Count = 1;
-			desc.Windowed = TRUE;
-			desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-
-			ID3D11Device* device = nullptr;
-			ID3D11DeviceContext* context = nullptr;
-			IDXGISwapChain* swapchain = nullptr;
-			D3D_FEATURE_LEVEL level{};
-
-			const auto hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
-				D3D11_SDK_VERSION, &desc, &swapchain, &device, &level, &context);
-			if (FAILED(hr) || !swapchain)
-			{
-				console::warn("[screenshot] no D3D11 swapchain for the Present hook (%08X)\n", static_cast<unsigned>(hr));
-				if (context) context->Release();
-				if (device) device->Release();
-				return false;
-			}
-
-			const auto release_all = gsl::finally([&]
-			{
-				swapchain->Release();
-				if (context) context->Release();
-				if (device) device->Release();
-			});
-
-			auto** vtable = *reinterpret_cast<void***>(swapchain);
-
-			// IDXGISwapChain::Present (index 8) exists in every version; Present1 (index 22) only
-			// in IDXGISwapChain1 and later. Only hook it when the pointer is real - a dummy or old
-			// interface can have fewer entries, and hooking the garbage behind index 22 crashed the
-			// game on the first frame.
-			present_hook.create(vtable[8], present_stub);
-
-			if (auto* present1 = vtable[22]; is_executable_address(present1))
-			{
-				present1_hook.create(present1, present1_stub);
-			}
-
-			console::info("[screenshot] Present hook installed\n");
+			utils::hook::call(0x6CB17C_b, stub);
+			present_hooked = true;
+			console::info("[screenshot] Present call-site hook installed\n");
 			return true;
 		}
 
@@ -693,7 +632,7 @@ namespace screenshot
 		// the MCP call can arrive without arguments (null), treat that as an empty object
 		const auto args = params.is_object() ? params : nlohmann::json::object();
 
-		if (!present_hook.get_place())
+		if (!present_hooked)
 		{
 			return nlohmann::json{{"error", "the screenshot hook is not installed (client only)"}};
 		}
@@ -748,17 +687,11 @@ namespace screenshot
 
 
 
-			// the vtable hook needs a D3D11 device, which exists once the renderer is up
-			scheduler::once([]{
-				if (game::environment::is_dedi())
-				{
-					return;
-				}
-				if (!install_present_hook())
-				{
-					console::warn("[screenshot] frame capture is not available\n");
-				}
-			}, scheduler::pipeline::renderer, 5s);
+			// a patch of the game's own Present call: no D3D device needed, active from frame 1
+			if (!install_present_hook())
+			{
+				console::warn("[screenshot] frame capture is not available\n");
+			}
 
 			// the capture is driven from the renderer pipeline (returns immediately when nothing is
 			// pending), so a capture never blocks on a frame that is not presented
@@ -779,8 +712,7 @@ namespace screenshot
 
 		void pre_destroy() override
 		{
-			present_hook.clear();
-			present1_hook.clear();
+			// the call-site patch stays: removing it while the render thread presents is unsafe
 			cv.notify_all();
 		}
 	};
