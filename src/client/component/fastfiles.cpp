@@ -1459,7 +1459,7 @@ namespace fastfiles
 			{
 				// WNUM-1: the weapon pool is already 2x (reallocate_weapon_pool), the loops
 				// that index it still count in a byte
-				patch_num_weapons_reg();
+				// patch_num_weapons_reg();  // ZONE-4 test: patch disabled
 			}
 
 			utils::hook::nop(0x368153_b, 2); // DB_InflateInit

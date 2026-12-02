@@ -84,15 +84,15 @@ for ($i = 1; $i -le $Runs; $i++) {
     }
 
     $seconds = [math]::Round($watch.Elapsed.TotalSeconds, 1)
-    $dump = $null
+    $dumpFile = $null
     if ($state -eq 'hang' -or $state -eq 'exited') {
-        $dump = Get-ChildItem $dumpDir -Filter 'hang-*.dmp' -ErrorAction SilentlyContinue |
+        $dumpFile = Get-ChildItem $dumpDir -Filter 'hang-*.dmp' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($dump -and ($beforeDumps -contains $dump.Name)) { $dump = $null }
+        if ($dumpFile -and ($beforeDumps -contains $dumpFile.Name)) { $dumpFile = $null }
     }
 
     Write-Host ("{0} run {1}/{2}: {3} ({4}s){5}" -f $Label, $i, $Runs, $state, $seconds,
-        $(if ($dump) { " dump $($dump.Name)" } else { '' }))
+        $(if ($dumpFile) { " dump $($dumpFile.Name)" } else { "" }))
 
     if (-not $process.HasExited) {
         Rpc $port 'command' @{ command = 'quit' } | Out-Null
@@ -101,7 +101,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     $process.WaitForExit(5000) | Out-Null
 
     $results += [pscustomobject]@{ run = $i; state = $state; seconds = $seconds
-        dump = if ($dump) { $dump.Name } else { $null } }
+        dump = if ($dumpFile) { $dumpFile.Name } else { $null } }
 
     Start-Sleep -Seconds 4
 }
