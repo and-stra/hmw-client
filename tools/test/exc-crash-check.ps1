@@ -68,6 +68,7 @@ for ($i = 1; $i -le $Runs; $i++) {
                 if ($process.HasExited) { break }
                 $s = Rpc $p 'status'
                 if ($s -and $s.result -and $s.result.main_menu) { $result.recovered = $true; break }
+                $result.last_status = if ($s) { ($s | ConvertTo-Json -Depth 4 -Compress) } else { "no answer" }
                 Start-Sleep -Milliseconds 500
             }
         }
@@ -101,6 +102,7 @@ for ($i = 1; $i -le $Runs; $i++) {
 
     Write-Host ("{0} run {1}: menu={2} recovered={3} exited={4} ({5}) dumps={6}" -f $Label, $i,
         $menu, $result.recovered, $result.exited, $result.exit_code, $result.dumps.Count)
+    if ($result.last_status) { Write-Host "    last status: $($result.last_status)" }
     foreach ($c in $result.codes) { Write-Host "    $c" }
 
     $before = @(Get-ChildItem $dumpDir -Filter '*.zip' -ErrorAction SilentlyContinue |

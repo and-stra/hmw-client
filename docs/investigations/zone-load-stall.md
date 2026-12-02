@@ -429,3 +429,23 @@ WCAP-4's measurement.
 Next: the stream-block ready test (`0x368330`) and the block back-pressure (`0x6311A70`) are the
 place to look; the dump now carries the full memory image and every thread stack, so the block
 that never reports ready can be identified without guessing.
+
+## 10. QUEUE-11 (2 Dec 2026): the stall was a hidden fatal-error dialog, not the stream block
+
+The section 9 reading ("the loader waits for a stream block") was wrong. cdb on the intact QUEUE-10
+full dumps (22-10-40, 23-02-32, 23-09-06) and on the zone-3 dumps of 2 Dec (hang-2026-12-02-08-48-08
+and 08-52-35, shipped 9-zone list, open zone `hmw_dlc_factions`) shows thread **"Stream"** in
+`user32!MessageBoxW`: `Create2DTexture( ~weapon_acog_iw6_spc-rgb&weap~de073c2f, 128, 128, 0, 77 )
+failed` (E_INVALIDARG, the D3D11_SUBRESOURCE_DATA pSysMem offsets are on a NULL base). The game's
+Sys_Error opened a dialog nobody clicks; the main thread waited on the DB lock = "the stall".
+
+Measured (same harness, 20 starts each): **stable-1: 0 hangs / 19 in game; zone-3: 12 hangs / 5 in
+game**. The client code family is the same; the difference is zone-3's rebuilt `hmw_weapons` (the
+HMW nightshade streamed images repacked into it, pixel base NULL). `zone-check` reports 0 identical
+duplicates and 0 collisions between the startup zones, so it is not a name clash - the repack lost
+the stream data.
+
+Shipped (STALL-1B): the Sys_Error detour (log the text, test mode = one dump and exit, never a
+hidden box on a worker thread) and the CreateTexture2D wrapper (NULL pixel data -> create empty,
+dvar `mwx_null_texture_fix`, 1 default). 30 starts: 0 hangs, 29 in game. The empty textures are a
+workaround; the real fix is rebuilding `hmw_weapons` with its stream data.

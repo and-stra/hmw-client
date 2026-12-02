@@ -23,6 +23,7 @@ param(
     [int]$NoProgressSeconds = 60,
     [switch]$Dump,
     [switch]$NoTestMode,
+    [hashtable]$Dvars = @{},
     [string]$Label = '',
     [string]$ClientDir = $env:HMW_CLIENT_DIR,
     [string]$GameDir = $env:HMW_GAME_DIR
@@ -81,6 +82,7 @@ for ($i = 1; $i -le $Runs; $i++) {
         $argList += @('+set', 'mwx_test_mode', '1',
             '+set', 'mwx_hang_dump', $(if ($Dump) { '1' } else { '0' }))
     }
+    foreach ($k in $Dvars.Keys) { $argList += @('+set', $k, "$($Dvars[$k])") }
     $out = Join-Path $env:TEMP "stall11-$Label-$i-$(Get-Date -Format 'HHmmss').out.log"
     $err = Join-Path $env:TEMP "stall11-$Label-$i-$(Get-Date -Format 'HHmmss').err.log"
 
