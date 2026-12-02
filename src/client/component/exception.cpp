@@ -7,6 +7,7 @@
 #include "version.hpp"
 #include "command.hpp"
 #include "console.hpp"
+#include "load_timing.hpp"
 
 #include <tlhelp32.h>
 
@@ -136,6 +137,7 @@ namespace exception
 			// EXC-1: this runs after exception_filter returned (the filter redirects RIP here)
 			// and on the private recovery stack, so Com_Error unwinds the game's main loop
 			// instead of raising a non-continuable exception inside the filter.
+			load_timing::log_line("[crash] reset_state: Com_Error(ERR_DROP) on the recovery stack");
 			game::Com_Error(game::ERR_DROP, "Fatal error (0x%08X) at 0x%p.\nA minidump has been written.\n\n"
 			                "HorizonMW has tried to recover your game, but it might not run stable anymore.\n\n"
 			                "Make sure to update your graphics card drivers and install operating system updates!\n",
@@ -147,8 +149,10 @@ namespace exception
 			static auto* stub = utils::hook::assemble([](utils::hook::assembler& a)
 			{
 				// switch to the clean recovery stack, keep the entry 16-byte aligned and the
-				// shadow space, then enter the recovery outside the filter
-				a.mov(rsp, qword_ptr(reinterpret_cast<int64_t>(&recovery_stack_top)));
+				// shadow space, then enter the recovery outside the filter. The stack top goes
+				// through rax: `mov rsp, [abs64]` is not encodable (moffs only exists for rax).
+				a.mov(rax, qword_ptr(reinterpret_cast<int64_t>(&recovery_stack_top)));
+				a.mov(rsp, rax);
 				a.sub(rsp, 0x28);
 				a.jmp(reset_state);
 				a.int3();
@@ -326,6 +330,11 @@ namespace exception
 			{
 				// any other thread, or a crash during startup / after 3 recoveries / within a
 				// minute of the last one: one dump, then a clean exit. No Com_Error here.
+				load_timing::log_line(utils::string::va(
+					"[crash] not recoverable (0x%08X): init %d, main thread %d, count %d",
+					code, is_initialized() ? 1 : 0, is_game_thread() ? 1 : 0,
+					recovery_data.recovery_counts.load()));
+
 				if (dvars::cg_legacyCrashHandling && dvars::cg_legacyCrashHandling->current.enabled)
 				{
 					display_error_dialog();
@@ -336,6 +345,10 @@ namespace exception
 
 			recovery_data.last_recovery = std::chrono::high_resolution_clock::now();
 			++recovery_data.recovery_counts;
+
+			load_timing::log_line(utils::string::va(
+				"[crash] recovering (0x%08X): main thread, %d/3, rip -> stub",
+				code, recovery_data.recovery_counts.load()));
 
 			// continue at the stub, which switches to the recovery stack and calls Com_Error
 			// after this filter has returned (see reset_state)
@@ -461,6 +474,14 @@ namespace exception
 			{
 				is_initialized() = true;
 			});
+
+			// EXC-1: on_game_initialized never fires in this client (the debug command crashed
+			// with init 0 at the menu), so recovery was impossible. The engine is up from its
+			// first main-thread frame on; startup crashes stay non-recoverable.
+			scheduler::once([]
+			{
+				is_initialized() = true;
+			}, scheduler::pipeline::main);
 		}
 
 		void post_unpack() override
