@@ -97,6 +97,7 @@ namespace load_timing
 			const auto took = std::chrono::duration<double, std::milli>(now - last_zone_start).count();
 			write_line(utils::string::va("%10.0f ms  done   %-40s %8.0f ms (%s)",
 				since_start_ms(now), last_zone.data(), took, reason));
+			trace("zone   done %s (%.0f ms, %s)", last_zone.data(), took, reason);
 			last_zone.clear();
 			set_open_zone("");
 
@@ -358,6 +359,15 @@ namespace load_timing
 		last_zone_start = now;
 		set_open_zone(last_zone);
 		write_line(utils::string::va("%10.0f ms  start  %s", since_start_ms(now), last_zone.data()));
+		{
+			static bool first_zone = true;
+			if (first_zone)
+			{
+				first_zone = false;
+				trace("==== start ====");
+			}
+		}
+		trace("zone   start %s", last_zone.data());
 
 		last_progress_ms = static_cast<long long>(since_start_ms(now));
 		load_in_progress = true;
@@ -463,6 +473,35 @@ namespace load_timing
 	{
 		std::lock_guard _(mutex);
 		write_line(line);
+	}
+
+	double elapsed_ms()
+	{
+		return since_start_ms(clock::now());
+	}
+
+	bool trace_enabled()
+	{
+		const auto* dvar = game::Dvar_FindVar("mwx_image_trace");
+		return dvar && dvar->current.enabled;
+	}
+
+	void trace(const char* fmt, ...)
+	{
+		if (!trace_enabled())
+		{
+			return;
+		}
+
+		char buffer[1024]{};
+		va_list ap;
+		va_start(ap, fmt);
+		vsnprintf_s(buffer, sizeof(buffer), _TRUNCATE, fmt, ap);
+		va_end(ap);
+
+		utils::io::write_file("mwx-logs/image_trace.log",
+			utils::string::va("%10.2f ms tid=%5lu %s\n", elapsed_ms(),
+				static_cast<unsigned long>(GetCurrentThreadId()), buffer), true);
 	}
 
 	void write_diagnostic_dump(const std::string& reason)

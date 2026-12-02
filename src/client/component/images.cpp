@@ -3,6 +3,7 @@
 
 #include "images.hpp"
 #include "console.hpp"
+#include "fastfiles.hpp"
 #include "filesystem.hpp"
 #include "load_timing.hpp"
 
@@ -44,6 +45,18 @@ namespace images
 		HRESULT create_texture2d_stub(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
 			const D3D11_SUBRESOURCE_DATA* initial_data, ID3D11Texture2D** texture)
 		{
+			if (load_timing::trace_enabled())
+			{
+				const auto* name = loading_image && loading_image->name ? loading_image->name : "?";
+				const auto pSysMem = initial_data ? initial_data[0].pSysMem : nullptr;
+				load_timing::trace(
+					"create zone=%s img=%s pSysMem=%p nullbase=%d %ux%u fmt=%d mips=%u",
+					fastfiles::get_current_fastfile().c_str(), name, pSysMem,
+					initial_data && reinterpret_cast<std::uintptr_t>(pSysMem) < 0x10000 ? 1 : 0,
+					desc ? desc->Width : 0, desc ? desc->Height : 0,
+					desc ? static_cast<int>(desc->Format) : -1, desc ? desc->MipLevels : 0);
+			}
+
 			if (initial_data && null_texture_fix_enabled() &&
 				reinterpret_cast<std::uintptr_t>(initial_data[0].pSysMem) < 0x10000)
 			{
@@ -144,6 +157,20 @@ namespace images
 			install_create_texture2d_hook();
 			loading_image = image;
 
+			if (load_timing::trace_enabled())
+			{
+				load_timing::trace(
+					"load   zone=%s img=%s pixelData=%p nullbase=%d streamed=%d flags=0x%02x len1=%u len2=%u %ux%u levels=%d",
+					fastfiles::get_current_fastfile().c_str(), image && image->name ? image->name : "?",
+					image ? image->pixelData : nullptr,
+					image && reinterpret_cast<std::uintptr_t>(image->pixelData) < 0x10000 ? 1 : 0,
+					image ? static_cast<int>(image->streamed) : -1,
+					image ? static_cast<int>(image->flags) : -1,
+					image ? image->dataLen1 : 0, image ? image->dataLen2 : 0,
+					image ? image->width : 0, image ? image->height : 0,
+					image ? static_cast<int>(image->levelCount) : -1);
+			}
+
 			try
 			{
 				if (load_custom_texture(image))
@@ -200,6 +227,17 @@ namespace images
 			}
 			dvars::register_bool("mwx_null_texture_fix", null_fix, game::DVAR_FLAG_NONE,
 				"Create streamed textures whose pixel data is NULL empty instead of a fatal error");
+
+			// N9-2: per-image trace of the DB image load and CreateTexture2D (zone, thread,
+			// pixel pointer, sizes, stream flags). The command line wins, like the fix above.
+			auto image_trace = false;
+			if (command_line && std::wstring_view(command_line).find(L"mwx_image_trace 1") !=
+				std::wstring_view::npos)
+			{
+				image_trace = true;
+			}
+			dvars::register_bool("mwx_image_trace", image_trace, game::DVAR_FLAG_NONE,
+				"Trace every image load and texture creation to mwx-logs\\image_trace.log");
 
 			if (game::environment::is_dedi())
 			{

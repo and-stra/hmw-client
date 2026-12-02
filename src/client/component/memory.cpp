@@ -3,6 +3,9 @@
 
 #include "memory.hpp"
 
+#include "fastfiles.hpp"
+#include "load_timing.hpp"
+
 #include "game/game.hpp"
 
 #include <utils/hook.hpp>
@@ -94,6 +97,37 @@ namespace memory
 
 	namespace
 	{
+		// N9-2: the zone loader's block allocations (address + size) are the missing half of
+		// the image trace: a NULL pixel base means the block an image's pixels live in was
+		// not there (or was reused) when the texture was created.
+		utils::hook::detour pmem_alloc_hook;
+		utils::hook::detour pmem_pop_hook;
+
+		char* pmem_alloc_stub(const size_t size, unsigned int alignment, unsigned int type,
+			game::PMem_Source source)
+		{
+			const auto result = pmem_alloc_hook.invoke<char*>(size, alignment, type, source);
+			if (load_timing::trace_enabled() &&
+				(size >= 0x10000 || source == game::PMEM_SOURCE_DATABASE))
+			{
+				load_timing::trace("pmem   alloc=%p size=%zu align=%u type=%u source=%d zone=%s",
+					result, size, alignment, type, static_cast<int>(source),
+					fastfiles::get_current_fastfile().c_str());
+			}
+			return result;
+		}
+
+		void pmem_pop_stub(char* buf, const size_t size, unsigned int alignment, unsigned int type,
+			game::PMem_Source source)
+		{
+			pmem_pop_hook.invoke<void>(buf, size, alignment, type, source);
+			if (load_timing::trace_enabled() && size >= 0x10000)
+			{
+				load_timing::trace("pmem   pop   buf=%p size=%zu source=%d zone=%s",
+					buf, size, static_cast<int>(source), fastfiles::get_current_fastfile().c_str());
+			}
+		}
+
 		int out_of_memory_text_stub(char* dest, int size, const char* fmt, ...)
 		{
 			fmt = "%s (%d)\n\n"
@@ -124,6 +158,11 @@ namespace memory
 
 			// Com_sprintf for "Out of memory. You are probably low on disk space."
 			utils::hook::call(0x1D8E09_b, out_of_memory_text_stub);
+
+			// N9-2: trace the zone loader's block allocations/frees (only when
+			// mwx_image_trace is on; the dvar check is one hash lookup otherwise).
+			pmem_alloc_hook.create(0x5A4DC0_b, pmem_alloc_stub);
+			pmem_pop_hook.create(0x5A5700_b, pmem_pop_stub);
 		}
 	};
 }

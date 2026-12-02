@@ -30,4 +30,11 @@ namespace load_timing
 	// ZONE-4: remembers the last asset lookups that missed the database (the one a stalled
 	// main thread waits for is the last entry). Printed by the hang dump; no I/O per call.
 	void note_lookup(int type, const char* name);
+
+	// N9-2: per-image and per-allocation trace (`mwx_image_trace`, default 0). Appends to
+	// mwx-logs\image_trace.log with the time since start and the thread id. Nothing is
+	// written when the dvar is off, so a normal build costs one dvar lookup per call.
+	bool trace_enabled();
+	void trace(const char* fmt, ...);
+	double elapsed_ms();
 }
