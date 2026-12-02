@@ -33,7 +33,10 @@ param(
     [switch]$DryRun,
     # ZONE-5: drop assets another loaded zone defines. OFF: the CAC rows of the MWR weapons
     # need our copies (the stock zone's weapon has no name row), so dropping them breaks them.
-    [switch]$DropDuplicates
+    [switch]$DropDuplicates,
+    # ZCHECK-2: names listed here (`type/name  # reason`, one per line, same file zone-check
+    # reads) are kept even when another loaded zone defines them.
+    [string]$AllowList = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -166,8 +169,34 @@ function Get-ZoneAssetListPath([string]$zoneName)
     return $null
 }
 
-function Get-OtherZoneNames([string]$zoneName)
+function Get-DuplicateAllowList([string]$explicit)
 {
+    # ZCHECK-2: `type/name  # reason` lines, the file zone-check's `dups --allow` reads.
+    # Default: the workspace copy next to the repo (paths.json layout).
+    $path = $explicit
+    if (-not $path)
+    {
+        $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+        foreach ($candidate in @(
+            (Join-Path (Split-Path -Parent $repo) 'hmw-workspace\tools\zone\dup-allow.txt'),
+            'F:\hmw-workspace\tools\zone\dup-allow.txt'))
+        {
+            if (Test-Path $candidate) { $path = $candidate; break }
+        }
+    }
+    $allow = @{}
+    if (-not $path -or -not (Test-Path $path)) { Say ("allowlist: none ({0})" -f $path); return $allow }
+    foreach ($line in Get-Content $path)
+    {
+        $text = ($line -replace '#.*$', '').Trim()
+        if (-not $text) { continue }
+        $allow[$text] = $true
+    }
+    Say ("allowlist: {0} name(s) kept ({1})" -f $allow.Count, $path)
+    return $allow
+}
+
+function Get-OtherZoneNames([string]$zoneName){
     # every (type,name) that any other zone of the startup list, or the mod zone, defines
     $patches = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'src\client\component\patches.cpp'
     $names = @{}
@@ -264,9 +293,7 @@ function Ensure-Dump([string]$source, [switch]$Force)
     try
     {
         Say ("dump ${source}: x64zt -dumpzone")
-        Invoke-ZoneTool @('-dumpzone', $source) "dump-$source" | Out-Null
-        Say ("dump ${source}: x64zt -dumpcsv")
-        Invoke-ZoneTool @('-dumpcsv', $source) "csv-$source" | Out-Null
+        Invoke-ZoneTool @('dumpzone', $source) "dump-$source" | Out-Null
     }
     finally
     {
@@ -369,18 +396,38 @@ function Merge-Parts([string]$zoneName, $parts)
     # ZONE-5: drop every asset that another loaded zone already defines. The parts stay
     # generated; nothing here is a hand-edited part file.
     $other = @{}
-    if ($DropDuplicates) { $other = Get-OtherZoneNames $zoneName }
+    $allow = @{}
+    if ($DropDuplicates)
+    {
+        $other = Get-OtherZoneNames $zoneName
+        $allow = Get-DuplicateAllowList $AllowList
+    }
     $kept = New-Object System.Collections.Generic.List[string]
     $dropped = 0
+    $keptByAllow = 0
     foreach ($key in $rows)
     {
         $comma = $key.IndexOf(',')
         $assetKey = Get-AssetKey $key.Substring(0, $comma) $key.Substring($comma + 1)
-        if ($other.ContainsKey($assetKey)) { $dropped++; continue }
+        if ($other.ContainsKey($assetKey))
+        {
+            $allowKey = $key.Substring(0, $comma) + '/' + $key.Substring($comma + 1)
+            if ($allow.ContainsKey($allowKey))
+            {
+                $keptByAllow++
+                if ($DryRun) { Say ("allowlist: keep {0}" -f $allowKey) }
+            }
+            else
+            {
+                $dropped++
+                if ($DryRun) { Say ("drop {0} (also in {1})" -f $assetKey, $other[$assetKey]) }
+                continue
+            }
+        }
         $kept.Add($key)
     }
     $rows = $kept
-    Say ("dropped {0} duplicates ({1})" -f $dropped, $zoneName)
+    Say ("dropped {0} duplicates, kept {1} by allowlist ({2})" -f $dropped, $keptByAllow, $zoneName)
     $header = @(
         ("// zone `"{0}`" - built by tools\zone\repack.ps1 from {1} part files in zone_source\{0}\" -f $zoneName, $parts.Count),
         ("// parts: " + (($parts | ForEach-Object { "{0} ({1} rows)" -f (Split-Path -Leaf $_.path), $_.count }) -join ', ')),
@@ -452,8 +499,8 @@ function Build-Zone([string]$zoneName)
         }
     }
     $started = (Get-Date).ToUniversalTime()
-    Say ("build {0}: x64zt -buildzone" -f $zoneName)
-    Invoke-ZoneTool @('-buildzone', $zoneName) "build-$zoneName" | Out-Null
+    Say ("build {0}: x64zt buildzone" -f $zoneName)
+    Invoke-ZoneTool @('buildzone', $zoneName) "build-$zoneName" | Out-Null
     $ff = Join-Path $zoneDir "$zoneName.ff"
     $rewritten = (Test-Path $ff) -and ((Get-Item $ff).LastWriteTimeUtc -ge $started) -and
         (-not $before.ContainsKey('ff') -or (Get-Item $ff).LastWriteTimeUtc -ne $before['ff'])
