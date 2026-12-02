@@ -396,3 +396,36 @@ One build (wcap-1), the startup list swapped through `mwx-logs\zone-list.txt` (r
   its rows from the stringtables and the weapon assets, not from this table. A match still
   precaches (67 -> 214, under the limit). Verified: B 3/3, C 3/3, `mp_crash` 3/3, the frontend
   stays at 128 names.
+
+## 9. QUEUE-10 (1-2 Dec 2026): the startup-zone stall, dumps and the weapon patch
+
+The client now dumps itself when a load makes no progress (TOOLS-1, `mwx_hang_dump`); every stall
+of the night has the same shape: the loader stops at the **last startup zone** (`start
+hmw_gameplay` with the QUEUE-9 list, `start hmw_dlc_factions` with the ZONE-4 list), the main
+thread waits in `ui_init -> db_find_xasset_header_stub -> h1_mp64_ship+0x395330` (the DB lock
+acquire, see the Ghidra export `F:\refs\ghidra\h1_ours\export\395330.c`), and the asset-lookup ring
+in the dump ends on the UI's first faction-emblem materials (`m/mtl_char_mp_patch_emblem_faction_*`)
+- a hit on an entry whose zone is still loading. That is the section 6 "one stream block never
+reports ready" family, now at the startup zone load.
+
+Measured on 2 Dec (listen host, `mwr_h1_g3` + `mp_crash`, one at a time):
+
+| variant | starts | hang |
+|---|---|---|
+| 8 zones incl. the rebuilt hmw_gameplay | 7 | 4 |
+| 8 zones, HMW's original hmw_dlc_factions | 4 | 2 |
+| 10 zones (stable-1 list) | 4 | 4 |
+| 7 zones (no factions zone) | 6 | 5 |
+| per-zone `DB_LoadXAssets(DB_LOAD_SYNC)` | 5 | 5 |
+| plain menu start (no map) | 60 | 0 |
+
+So it is not the zone list, not the load mode and not the runner timing; it needs a map load after
+the startup zones. Two confounders were found and fixed: `patch_num_weapons_reg` (WNUM-1, disabled -
+it adds out-of-bounds writes above 255) and a **full disk** (the 11.6 GB hang dumps filled F: to
+0 bytes at 01:52; the dumps were moved to `E:\hmw-hang-dumps-queue10` and the client now keeps 2).
+The stall remains at ~1 start in 3 with the disk free and the patch off, i.e. unchanged from
+WCAP-4's measurement.
+
+Next: the stream-block ready test (`0x368330`) and the block back-pressure (`0x6311A70`) are the
+place to look; the dump now carries the full memory image and every thread stack, so the block
+that never reports ready can be identified without guessing.
