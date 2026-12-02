@@ -53,7 +53,48 @@ $results = @()
 $beforeDumps = @(Get-ChildItem $dumpDir -Filter 'hang-*.dmp' -ErrorAction SilentlyContinue |
     Select-Object -ExpandProperty Name)
 
+# HARNESS-1: a start that overlaps the previous process's teardown exits silently before
+# game init (~15 s, 0-byte logs, no dump). The client's startup mutex only covers the
+# loading window and is released on the first frame, so a harness must not rely on it
+# alone: before every start wait for every process this harness started to exit, for the
+# single-instance mutex to be free, and 5 s of quiet. Log what was waited for.
+$script:startedProcesses = New-Object System.Collections.ArrayList
+
+function Wait-PreStart {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $waited = 0
+    foreach ($p in @($script:startedProcesses)) {
+        if ($p -and -not $p.HasExited) {
+            $waited++
+            $p.WaitForExit(60000) | Out-Null
+            if (-not $p.HasExited) { try { $p.Kill() } catch {}; $p.WaitForExit(5000) | Out-Null }
+        }
+        try { $p.Dispose() } catch {}
+    }
+    $script:startedProcesses.Clear()
+
+    $mutex = $null
+    $mutexWait = 0
+    try { $mutex = New-Object System.Threading.Mutex($false, 'Local\mwx-startup-lock') } catch {}
+    if ($mutex) {
+        $mw = [Diagnostics.Stopwatch]::StartNew()
+        while ($mw.Elapsed.TotalSeconds -lt 60) {
+            try {
+                if ($mutex.WaitOne(0)) { $mutex.ReleaseMutex(); break }
+            } catch [System.Threading.AbandonedMutexException] { break }
+            Start-Sleep -Milliseconds 250
+        }
+        $mutexWait = [math]::Round($mw.Elapsed.TotalSeconds, 1)
+        try { $mutex.Dispose() } catch {}
+    }
+
+    Start-Sleep -Seconds 5
+    Write-Host ("  pre-start: {0} process(es) waited, mutex free after {1}s, 5s quiet (total {2}s)" -f
+        $waited, $mutexWait, [math]::Round($watch.Elapsed.TotalSeconds, 1))
+}
+
 for ($i = 1; $i -le $Runs; $i++) {
+    Wait-PreStart
     $port = 27400 + (($i - 1) % 20)
     $argList = @('-debugport', "$port", '+set', 'mwx_test_mode', '1',
         '+set', 'mwx_hang_dump', $(if ($Dump) { '1' } else { '0' }))
@@ -64,6 +105,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     $start = Get-Date
     $process = Start-Process -FilePath $exe -ArgumentList $argList -WorkingDirectory $GameDir `
         -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    [void]$script:startedProcesses.Add($process)
 
     $state = 'timeout'
     $lastSize = -1
@@ -93,16 +135,34 @@ for ($i = 1; $i -le $Runs; $i++) {
         if ($dumpFile -and ($beforeDumps -contains $dumpFile.Name)) { $dumpFile = $null }
     }
 
-    Write-Host ("{0} run {1}/{2}: {3} ({4}s){5}" -f $Label, $i, $Runs, $state, $seconds,
-        $(if ($dumpFile) { " dump $($dumpFile.Name)" } else { "" }))
-
     if (-not $process.HasExited) {
         Rpc $port 'command' @{ command = 'quit' } | Out-Null
         if (-not $process.WaitForExit(10000)) { try { $process.Kill() } catch {} }
     }
     $process.WaitForExit(5000) | Out-Null
+    $exitCode = if ($process.HasExited) { $process.ExitCode } else { 'running' }
+
+    # one line per run with its own counts (QUEUE-12's Z5-fix1 file said ok but hid 3/10
+    # `created empty`): outcome, seconds, created-empty lines, hang yes/no, exit code.
+    $createdEmpty = 0
+    $logBytes = 0
+    foreach ($f in @($out, $err)) {
+        if (Test-Path $f) {
+            $logBytes += (Get-Item $f).Length
+            $createdEmpty += @(Select-String -Path $f -Pattern 'created empty' -SimpleMatch).Count
+        }
+    }
+    # a silent exit: the process died before writing a single console line and left no dump
+    $silentExit = ($state -eq 'exited' -and $logBytes -eq 0 -and -not $dumpFile)
+    $hung = if ($state -eq 'hang') { 'hang=yes' } else { 'hang=no' }
+    Write-Host ("{0} run {1}/{2}: {3} ({4}s) created-empty={5} {6} exit={7} silent={8}{9}" -f
+        $Label, $i, $Runs, $state, $seconds, $createdEmpty, $hung, $exitCode,
+        $(if ($silentExit) { 'yes' } else { 'no' }),
+        $(if ($dumpFile) { " dump $($dumpFile.Name)" } else { "" }))
 
     $results += [pscustomobject]@{ run = $i; state = $state; seconds = $seconds
+        created_empty = $createdEmpty; hang = ($state -eq 'hang'); exit_code = $exitCode
+        silent_exit = $silentExit
         dump = if ($dumpFile) { $dumpFile.Name } else { $null } }
 
     Start-Sleep -Seconds 4
@@ -115,4 +175,7 @@ if ($restoreZones) {
 $results | Group-Object state | ForEach-Object {
     Write-Host ("{0}: {1}/{2}" -f $_.Name, $_.Count, $Runs)
 }
+$silentCount = @($results | Where-Object { $_.silent_exit }).Count
+$emptyRuns = @($results | Where-Object { $_.created_empty -gt 0 }).Count
+Write-Host ("silent exits: {0}/{1}; runs with created-empty: {2}/{3}" -f $silentCount, $Runs, $emptyRuns, $Runs)
 $results | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $env:TEMP "zone4-$Label.json")
