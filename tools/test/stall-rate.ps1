@@ -72,11 +72,13 @@ for ($i = 1; $i -le $Runs; $i++) {
     $state = 'timeout'
     $menuMs = $null
     $lastDoneMs = $null
+    $lastDoneAt = $null
     $mapMs = $null
     $lastSize = -1
     $lastChange = Get-Date
     $mapped = $false
     $menuAt = $null
+    $doneCount = 0
 
     # phase 1: main menu
     while ($watch.Elapsed.TotalSeconds -lt $MenuTimeout) {
@@ -85,7 +87,14 @@ for ($i = 1; $i -le $Runs; $i++) {
         if ($s -and $s.result -and $s.result.main_menu) { $state = 'menu'; $menuAt = Get-Date; break }
 
         $size = if (Test-Path $out) { (Get-Item $out).Length } else { 0 }
-        if ($size -ne $lastSize) { $lastSize = $size; $lastChange = Get-Date }
+        if ($size -ne $lastSize)
+        {
+            $lastSize = $size
+            $lastChange = Get-Date
+            # the last startup zone's `done` line, wall-clock (the game's ms is logged too)
+            $now = @(Select-String -Path $out -Pattern '^\[load_timing\]\s+\d+ ms\s+done\s' -ErrorAction SilentlyContinue)
+            if ($now.Count -ne $doneCount) { $doneCount = $now.Count; $lastDoneAt = Get-Date }
+        }
         elseif (((Get-Date) - $lastChange).TotalSeconds -ge $NoProgressSeconds) { $state = 'hang'; break }
         Start-Sleep -Milliseconds 500
     }
@@ -151,8 +160,8 @@ for ($i = 1; $i -le $Runs; $i++) {
         if ($dumpFile -and $dumpFile.LastWriteTime -lt (Get-Date).AddMinutes(-10)) { $dumpFile = $null }
     }
 
-    Write-Host ("{0} run {1}/{2}: {3} ({4}s) menu->done {5} ms{6}" -f $Label, $i, $Runs, $state, $seconds,
-        $(if ($menuMs -and $lastDoneMs) { $lastDoneMs - $menuMs } else { "?" }),
+    Write-Host ("{0} run {1}/{2}: {3} ({4}s) menu->last-zone-done {5} ms{6}" -f $Label, $i, $Runs, $state, $seconds,
+        $(if ($menuAt -and $lastDoneAt) { [int]($menuAt - $lastDoneAt).TotalMilliseconds } else { "?" }),
         $(if ($dumpFile) { " dump $($dumpFile.Name)" } else { "" }))
 
     if (-not $process.HasExited) {
@@ -164,11 +173,11 @@ for ($i = 1; $i -le $Runs; $i++) {
     $results += [pscustomobject]@{
         run = $i; state = $state; seconds = $seconds
         menu_ms = $menuMs; last_done_ms = $lastDoneMs
-        menu_to_last_zone_ms = if ($menuMs -ne $null -and $lastDoneMs -ne $null) { $lastDoneMs - $menuMs } else { $null }
+        menu_to_last_zone_ms = if ($menuAt -and $lastDoneAt) { [int]($menuAt - $lastDoneAt).TotalMilliseconds } else { $null }
         map_at_ms = $mapMs; dump = if ($dumpFile) { $dumpFile.Name } else { $null }
     }
 
-    Start-Sleep -Seconds 4
+    Start-Sleep -Seconds 8
 }
 
 $results | Group-Object state | ForEach-Object {
