@@ -170,13 +170,16 @@ function Run-TestOnce($test) {
         # a listen client boots to the menu: wait for its debug server, set the gametype/map
         # dvars, then issue `map` (the engine's `map` works from the menu; a map on the command
         # line would load before the client is up)
-        $loadTimes = Join-Path $GameDir "mwx-logs\load_times.log"
-        $ltSize = if (Test-Path $loadTimes) { (Get-Item $loadTimes).Length } else { 0 }
-        $ltChanged = Get-Date
+        # TOOLS-1 stall check: use this process's own console log, not load_times.log (the
+        # parallel runners share that one, so another server's lines would mask a stall).
+        # Script scope: the check runs in a child scope and must see the updates.
+        $stallLog = $log
+        $script:ltSize = if (Test-Path $stallLog) { (Get-Item $stallLog).Length } else { 0 }
+        $script:ltChanged = Get-Date
         $stalled = $false
         $checkStall = {
-            $now = if (Test-Path $loadTimes) { (Get-Item $loadTimes).Length } else { 0 }
-            if ($now -ne $ltSize) { $script:ltSize = $now; $script:ltChanged = Get-Date; return $false }
+            $now = if (Test-Path $stallLog) { (Get-Item $stallLog).Length } else { 0 }
+            if ($now -ne $script:ltSize) { $script:ltSize = $now; $script:ltChanged = Get-Date; return $false }
             return (((Get-Date) - $script:ltChanged).TotalSeconds -ge 60)
         }
 
@@ -185,7 +188,11 @@ function Run-TestOnce($test) {
             $status = $null
             for ($i = 0; $i -lt 240; $i++) {
                 $status = Rpc $port "status" @{} 2
-                if ($status.result) { $up = $true; break }
+                # ZONE-4: the debug server answers before the startup zones are loaded, and a
+                # `map`/`set_dvar` sent then is a lookup during the load that stalls the loader
+                # (main thread in DB_FindXAssetHeader, hang dumps 23:02-00:26). Wait for the
+                # main menu (the startup zones are loaded) instead of the first answer.
+                if ($status.result -and $status.result.main_menu) { $up = $true; break }
                 if ($process.HasExited) { break }
                 if (& $checkStall) { $stalled = $true; break }
                 Start-Sleep -Seconds 1

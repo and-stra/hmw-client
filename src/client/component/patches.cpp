@@ -393,12 +393,18 @@ namespace patches
 
 		bool try_load_all_zones(std::vector<std::string>& zones)
 		{
+			// ZONE-4: one batch, async (the pre-ZONE-4 behaviour). Per-zone DB_LOAD_SYNC
+			// calls hung 5 of 5 server starts (00:11-00:16), a batch DB_LOAD_SYNC 1 of 2, the
+			// async batch ~1 of 3 - and 0 of 60 client starts. The stall is triggered by a
+			// console command that arrives while the zones are still loading (the test runner
+			// sent `map`/`set_dvar` as soon as the debug server answered); the runner now waits
+			// for status.db_ready. See reports\ZONE-4.md.
 			auto* info = utils::memory::get_allocator()->allocate_array<game::XZoneInfo>(zones.size());
-			const auto _ = gsl::finally([&]() 
+			const auto _ = gsl::finally([&]()
 			{
 				utils::memory::get_allocator()->free(info);
 			});
-			
+
 			int counter = 0;
 			for (auto& zone : zones)
 			{
@@ -418,14 +424,7 @@ namespace patches
 			if (counter <= 0)
 				return false;
 
-			// ZONE-4: synchronous, so ui_init cannot look up an asset of a zone that is still
-			// loading. With DB_LOAD_ASYNC_NO_SYNC_THREADS the main thread went on into the UI
-			// while the loader thread was still reading the last zone (hmw_gameplay); the
-			// UI's first faction-emblem material lookup then blocked on the DB lock inside
-			// DB_FindXAssetHeader (0x395330) until the load finished - and sometimes never
-			// (hang dumps 23:02:32/23:09:06: open zone hmw_gameplay, main thread at
-			// 0x395330, last lookups m/mtl_char_mp_patch_emblem_faction_*). Same total time.
-			game::DB_LoadXAssets(info, counter, game::DBSyncMode::DB_LOAD_SYNC);
+			game::DB_LoadXAssets(info, counter, game::DBSyncMode::DB_LOAD_ASYNC_NO_SYNC_THREADS);
 			return true;
 		}
 		
