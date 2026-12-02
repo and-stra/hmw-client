@@ -476,3 +476,25 @@ attachments were ever dropped, no image/material/techset, so no material referen
 
 Gap: `common_mp`, `pre_gfx`, `post_gfx` have no dump on this PC (`common_mp` needs ~20 GB while
 dumping), so their assets are not part of the exclusion.
+## 11. N9 closed: the 53 streamed images had no pixels (2 Dec 2026)
+
+The trace (`mwx_image_trace`, 6 starts) showed our 53 images loaded with `pixelData = 0x0` at
+load time (zone `hmw_dlc_factions`), while HMW's streamed images in the same sweep were valid.
+Good starts never requested our images during startup, so the "30%" was "does the frontend touch
+an ACOG before the menu", not a race.
+
+The dump had no pixels. `dump\hmw_nightshade\streamed_images\*.h1Image` were 151-byte structs
+with 0 `_stream*.pixels`: x64-zt `dump_streamed_image` opens `<fastfile>.pak` through
+`filesystem::get_zone_path`, `hmw_nightshade.pak` is in `GAME\hmw-mod\zone\`, and the dump ran
+with the `.ff` copied into `GAME\zone\`. The open failed, the pixels were skipped, and
+`hmw_weapons.pak` was 316 bytes. At load the engine builds the base level from `image->pixelData`
+and got NULL.
+
+Fix: re-dump `hmw_nightshade` with a copy of its `.pak` next to the `.ff` (copy, never move), then
+rebuild. 53 `.h1Image` + 199 `_stream*.pixels`; `_stream0` == `dataLen1` and
+`_stream0..3` == `dataLen2`. `hmw_weapons.pak` is now 56.4 MB. The resident-pixel variant
+(`pixelData` from `_stream0`) was tried and reverted: the zone stores `width/height` 1 and the
+engine takes the streamed path only, so the resident path called `Create2DTexture(..., 1, 1)`
+and hit Sys_Error. No client change is needed; the zonetool CLI in `repack.ps1` and
+`build-zone.ps1` is `buildzone <zone>` / `dumpzone <zone>` (the current x64-zt has no dashed
+commands and no `dumpcsv`).
