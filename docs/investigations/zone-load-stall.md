@@ -449,3 +449,31 @@ Shipped (STALL-1B): the Sys_Error detour (log the text, test mode = one dump and
 hidden box on a worker thread) and the CreateTexture2D wrapper (NULL pixel data -> create empty,
 dvar `mwx_null_texture_fix`, 1 default). 30 starts: 0 hangs, 29 in game. The empty textures are a
 workaround; the real fix is rebuilding `hmw_weapons` with its stream data.
+## ZONE-5: our zones carry no asset another loaded zone has (2 Dec 2026)
+
+Rule from now on: **an asset lives in exactly one loaded zone.** `tools\zone\repack.ps1` drops
+every row that another loaded zone already defines before it writes the merged CSV, and logs
+`[repack] dropped <n> duplicates (<zone>)`; the parts stay generated, nothing is hand-edited.
+The "other loaded zones" are the `patches.cpp` startup list, the always-loaded stock/patch zones
+(`common_mp`, `patch_common_mp`, `ui_mp`, `patch_ui_mp`, `code_post_gfx_mp`, `pre_gfx`,
+`post_gfx`, `hmw_patch_common_mp`, `hmw_patch_ui_mp`) and the mod zone, each read from its own
+asset list (our merged CSV, HMW's `dump\<zone>\<zone>.csv`, `refs\dumps\<zone>`, or the dump dir).
+
+First build (`repack.ps1 -Zone hmw_weapons -Clean`): **52 duplicates dropped** - 13 attachments
+(`acog`, `akimbo`, `fmj`, `heartbeat`, `holo`, `reflex`, `silencer*`, `thermal`, `xmag`; also in
+`hmw_attachments`/`hmw_ar1`/`hmw_smg`/`hmw_shotgun`) and **39 MWR DLC weapons** (also in MWR's own
+`patch_common_mp`, e.g. `refs\dumps\patch_common_mp\weapons\h1_aprast_mp.json`). The zone went
+from 155 to 103 assets (205.5 MB), and `zone-check` now reports 0 duplicates and 0 collisions.
+
+**Load order: unchanged, and no proof is needed for a dropped *image*.** The dropped rows are
+top-level weapons and attachments only; no image, material or techset was dropped, so no material
+in our zone references a dropped asset. `hmw_weapons` stays 7th, HMW's `hmw_dlc_factions` 8th, the
+mod zone last (`patches.cpp`), which is the order ZL-5 measured.
+
+**The 53 streamed images are not duplicates.** No loaded zone's asset list declares them (all
+startup dump CSVs, `hmw_dlc_factions.csv` with 807 images and no `weapon_*` name, and the `.ff`
+bytes were checked); they are ours alone, so N9's empty textures are not a cross-zone name
+collision - the cause is in the stream/DB path (STALL-1B), not in the zone list.
+
+Gap: `common_mp`, `pre_gfx` and `post_gfx` have no dump on this PC (`common_mp` needs ~20 GB while
+dumping), so their assets are not part of the exclusion yet.

@@ -32,7 +32,9 @@ from `GAME\zone` or `hmw-mod\zone`), `filter` (`weapon`, `weapon+attachment`, `a
 1. add an entry to `$PARTS` (a new part name, the source zone, the filter);
 2. run `powershell -File tools\zone\repack.ps1` - it dumps the source zone if
    `GAME\dump\<zone>\<zone>.csv` is missing, writes the part file, merges the parts into
-   `GAME\zone_source\<zone>.csv` (de-duplicated by `type,name`), copies the source assets into
+   `GAME\zone_source\<zone>.csv` (de-duplicated by `type,name`), **drops every asset that another
+   loaded zone already defines** (ZONE-5: the startup list + the always-loaded stock/patch zones +
+   the mod zone, logged as `[repack] dropped <n> duplicates (<zone>)`), copies the source assets into
    `GAME\zonetool\<zone>` and builds `GAME\zone\<zone>.ff/.pak` (the previous `.ff/.pak` is kept as
    `.bak-<stamp>`);
 3. `-Zone hmw_weapons` builds one zone, `-NoDump` reuses the dumps, `-Clean` throws the generated
