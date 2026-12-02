@@ -1,10 +1,29 @@
-# Startup crashes and the crash-dump buckets (HARDEN-1, 2 Dec 2026)
+# Startup crashes and the crash-dump buckets (HARDEN-1, 2 Dec 2026; re-bucketed for EXC-1)
 
-Source: the 2,487 zips in `GAME\minidumps\` written in the last 7 days, bucketed from their
-`info.txt` (exception code + first stack frame), script `F:\hmw-workspace\tools\zl\harden_buckets.py`,
-raw table `F:\hmw-workspace\logs\harden-1-buckets.json`.
+Source: the crash zips in `GAME\minidumps\` (7-day window), bucketed from their `info.txt`
+(exception code + first stack frame). HARDEN-1: `F:\hmw-workspace\tools\zl\harden_buckets.py`,
+`logs\harden-1-buckets.json`. EXC-1: `F:\hmw-workspace\tools\zl\exc1_buckets.py`,
+`logs\exc-1-buckets.json`, which **excludes** the recovery artefacts.
 
-## Top buckets
+## EXC-1 re-bucket (2 Dec, 2,630 dumps, 2,435 artefacts excluded)
+
+| count | exception | top frame | reading |
+|---|---|---|---|
+| 44 | 0xC0000005 | `0x1405A4E96` <- `gsc::load_custom_script+0x5AD` | our GSC compiler: `compiler.compile()` on a rawfile, bad ScriptFile pointer read in the engine. |
+| 30 | 0xC0000005 | `OpenAdapter10+0x2BF1B` (AMD driver) | GPU driver thread. |
+| 27 | 0xC0000005 | `0x1400BCB13` | a `strlen`-style walk over a bad string pointer. |
+| 18 | 0xC0000005 | `RtlFreeHeap` | heap corruption (free of a bad pointer). |
+| 13 | 0xC0000005 | `NVAPI_Thunk+0xD19FE` -> `SetDependencyInfo` | NVIDIA driver thread. |
+| 12 | 0xC0000005 | `0x1405A51A9` | the 0x530-stride script struct family (table store past its end). |
+| 10 | 0xC0000005 | `SetDependencyInfo+0x5921C` (NVIDIA) | driver thread. |
+| 8 | 0xC0000005 | `RtlSizeHeap` | heap corruption. |
+| 7 | 0xC0000005 | `?` (no frame) | dump without a walked stack. |
+| 3 | 0xC0000005 | `NVDEV_Thunk` (NVIDIA) | driver thread. |
+
+The excluded 2,435: `0xC0000025` (2,388) and `0xC0000028` (47) — the old filter's own recovery
+artefacts (see below), not crashes. The 2,435/2,630 = 93% share matches HARDEN-1.
+
+## HARDEN-1 buckets (before the filter fix)
 
 | count | exception | top frame | reading |
 |---|---|---|---|

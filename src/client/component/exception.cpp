@@ -5,6 +5,8 @@
 #include "scheduler.hpp"
 #include "system_check.hpp"
 #include "version.hpp"
+#include "command.hpp"
+#include "console.hpp"
 
 #include <tlhelp32.h>
 
@@ -33,29 +35,35 @@ namespace exception
 			PVOID address = nullptr;
 		} exception_data;
 
+		// EXC-1: the thread the game's main loop runs on, recorded when the filter is installed.
+		// Only this thread may be recovered; every other thread's crash is fatal.
+		DWORD main_thread_id = 0;
+
+		// EXC-1: one dump per crash. A fault raised while the dump is written (or by the
+		// recovery) must not write a second dump that hides the first.
+		std::atomic_bool dump_in_progress{false};
+
 		struct
 		{
 			std::chrono::time_point<std::chrono::high_resolution_clock> last_recovery{};
 			std::atomic<int> recovery_counts = {0};
 		} recovery_data;
 
+		// EXC-1: the recovery runs after the filter has returned (RIP redirect) on this
+		// private stack. The faulting stack can be the broken thing; calling Com_Error on it
+		// is what raised 0xC0000025/0xC0000028 in 91% of the dumps.
+		alignas(16) std::uint8_t recovery_stack[1024 * 1024];
+		std::uint64_t recovery_stack_top = reinterpret_cast<std::uint64_t>(recovery_stack) +
+			sizeof(recovery_stack);
+
 		bool is_game_thread()
 		{
-			static std::vector<int> allowed_threads =
+			if (main_thread_id != 0)
 			{
-				game::THREAD_CONTEXT_MAIN,
-			};
-
-			const auto self_id = GetCurrentThreadId();
-			for (const auto& index : allowed_threads)
-			{
-				if (game::threadIds[index] == self_id)
-				{
-					return true;
-				}
+				return main_thread_id == GetCurrentThreadId();
 			}
 
-			return false;
+			return game::threadIds[game::THREAD_CONTEXT_MAIN] == GetCurrentThreadId();
 		}
 
 		bool is_exception_interval_too_short()
@@ -125,29 +133,25 @@ namespace exception
 				utils::nt::terminate(exception_data.code);
 			}
 
-			if (is_recoverable())
-			{
-				recovery_data.last_recovery = std::chrono::high_resolution_clock::now();
-				++recovery_data.recovery_counts;
-
-				game::Com_Error(game::ERR_DROP, "Fatal error (0x%08X) at 0x%p.\nA minidump has been written.\n\n"
-				                "HorizonMW has tried to recover your game, but it might not run stable anymore.\n\n"
-				                "Make sure to update your graphics card drivers and install operating system updates!\n",
-				                exception_data.code, exception_data.address);
-			}
-			else
-			{
-				display_error_dialog();
-			}
+			// EXC-1: this runs after exception_filter returned (the filter redirects RIP here)
+			// and on the private recovery stack, so Com_Error unwinds the game's main loop
+			// instead of raising a non-continuable exception inside the filter.
+			game::Com_Error(game::ERR_DROP, "Fatal error (0x%08X) at 0x%p.\nA minidump has been written.\n\n"
+			                "HorizonMW has tried to recover your game, but it might not run stable anymore.\n\n"
+			                "Make sure to update your graphics card drivers and install operating system updates!\n",
+			                exception_data.code, exception_data.address);
 		}
 
 		size_t get_reset_state_stub()
 		{
 			static auto* stub = utils::hook::assemble([](utils::hook::assembler& a)
 			{
-				a.sub(rsp, 0x10);
-				a.or_(rsp, 0x8);
+				// switch to the clean recovery stack, keep the entry 16-byte aligned and the
+				// shadow space, then enter the recovery outside the filter
+				a.mov(rsp, qword_ptr(reinterpret_cast<int64_t>(&recovery_stack_top)));
+				a.sub(rsp, 0x28);
 				a.jmp(reset_state);
+				a.int3();
 			});
 
 			return reinterpret_cast<size_t>(stub);
@@ -302,10 +306,39 @@ namespace exception
 				return EXCEPTION_CONTINUE_EXECUTION;
 			}
 
-			write_minidump(exceptioninfo);
+			const auto code = exceptioninfo->ExceptionRecord->ExceptionCode;
 
-			exception_data.code = exceptioninfo->ExceptionRecord->ExceptionCode;
+			// EXC-1: a fault inside the dump or the recovery must not write a second dump
+			// (that is how 91% of the old dumps became 0xC0000025/0xC0000028 artefacts).
+			if (dump_in_progress.exchange(true))
+			{
+				TerminateProcess(GetCurrentProcess(), code);
+			}
+
+			// the dump of the *original* exception, before anything else is done
+			write_minidump(exceptioninfo);
+			dump_in_progress = false;
+
+			exception_data.code = code;
 			exception_data.address = exceptioninfo->ExceptionRecord->ExceptionAddress;
+
+			if (!is_recoverable())
+			{
+				// any other thread, or a crash during startup / after 3 recoveries / within a
+				// minute of the last one: one dump, then a clean exit. No Com_Error here.
+				if (dvars::cg_legacyCrashHandling && dvars::cg_legacyCrashHandling->current.enabled)
+				{
+					display_error_dialog();
+				}
+
+				TerminateProcess(GetCurrentProcess(), code);
+			}
+
+			recovery_data.last_recovery = std::chrono::high_resolution_clock::now();
+			++recovery_data.recovery_counts;
+
+			// continue at the stub, which switches to the recovery stack and calls Com_Error
+			// after this filter has returned (see reset_state)
 			exceptioninfo->ContextRecord->Rip = get_reset_state_stub();
 
 			return EXCEPTION_CONTINUE_EXECUTION;
@@ -414,11 +447,13 @@ namespace exception
 	public:
 		component()
 		{
+			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
 		}
 
 		void post_load() override
 		{
+			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
 			utils::hook::jump(SetUnhandledExceptionFilter, set_unhandled_exception_filter_stub, true);
 
@@ -432,6 +467,33 @@ namespace exception
 		{
 			dvars::cg_legacyCrashHandling = dvars::register_bool("cg_legacyCrashHandling", 
 				false, game::DVAR_FLAG_SAVED, "Toggle better crash handling");
+
+			// EXC-1: `mwx_debug_crash main|worker` (test mode only) proves the filter: one dump
+			// with the original AV, no 0xC0000025; the main-thread case recovers to the menu.
+			const auto* command_line = GetCommandLineW();
+			if (!command_line || std::wstring_view(command_line).find(L"mwx_test_mode") ==
+				std::wstring_view::npos)
+			{
+				return;
+			}
+
+			command::add("mwx_debug_crash", [](const command::params& params)
+			{
+				const auto mode = params.size() > 1 ? std::string(params[1]) : std::string("main");
+				if (mode == "worker")
+				{
+					console::info("[debug] forcing an access violation on a worker thread\n");
+					std::thread([]()
+					{
+						std::this_thread::sleep_for(std::chrono::milliseconds(250));
+						*reinterpret_cast<volatile int*>(1) = 1;
+					}).detach();
+					return;
+				}
+
+				console::info("[debug] forcing an access violation on the main thread\n");
+				*reinterpret_cast<volatile int*>(1) = 1;
+			});
 		}
 	};
 }
