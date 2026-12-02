@@ -602,7 +602,7 @@ namespace screenshot
 			{
 				a.mov(rcx, rdi);
 				a.mov(r9, rbx);
-				a.jmp(present_game_stub);
+				a.jmp(reinterpret_cast<void*>(present_game_stub));
 			});
 
 			utils::hook::call(0x6CB17C_b, stub);
