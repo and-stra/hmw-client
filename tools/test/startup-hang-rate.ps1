@@ -140,7 +140,23 @@ for ($i = 1; $i -le $Runs; $i++) {
         if (-not $process.WaitForExit(10000)) { try { $process.Kill() } catch {} }
     }
     $process.WaitForExit(5000) | Out-Null
-    $exitCode = if ($process.HasExited) { $process.ExitCode } else { 'running' }
+
+    # HARNESS-1: a start that dies before game init is a crash, not a clean exit - Windows
+    # logs it as Application Error 1000 (BEX64/0xC0000005, DEP execute at a NULL address)
+    # while the client's own filter writes nothing. Record the code in the run line.
+    $crashCode = ''
+    if ($state -eq 'exited') {
+        for ($k = 0; $k -lt 12 -and -not $crashCode; $k++) {
+            try {
+                $ev = Get-WinEvent -FilterHashtable @{LogName = 'Application'; Id = 1000; StartTime = $start.AddSeconds(-3) } `
+                    -MaxEvents 30 -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Message -match 'mwx\.exe' } | Select-Object -First 1
+                if ($ev -and $ev.Message -match '0x([0-9a-fA-F]{8})') { $crashCode = '0x' + $matches[1] }
+            } catch {}
+            if (-not $crashCode) { Start-Sleep -Seconds 1 }
+        }
+    }
+    $exitCode = if ($crashCode) { $crashCode } elseif ($process.HasExited) { "$($process.ExitCode)" } else { 'running' }
 
     # one line per run with its own counts (QUEUE-12's Z5-fix1 file said ok but hid 3/10
     # `created empty`): outcome, seconds, created-empty lines, hang yes/no, exit code.
