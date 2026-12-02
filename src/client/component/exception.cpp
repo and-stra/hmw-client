@@ -10,6 +10,7 @@
 #include "load_timing.hpp"
 
 #include <tlhelp32.h>
+#include <csignal>
 
 #include "game/dvars.hpp"
 #include "game/game.hpp"
@@ -262,6 +263,65 @@ namespace exception
 			return EXCEPTION_CONTINUE_SEARCH;
 		}
 
+		// STAB abort (2 Dec 2026): WER shows c0000409 code 7 at mwx.exe abort+0x35 (0x2c367d in
+		// 0.0.0.389) - std::terminate/abort, which never reaches the exception filter, so there
+		// was no dump and no reason. abort() raises SIGABRT first (process-wide), so this handler
+		// sees every abort: one log line with the active C++ exception, one dump, exit code 3.
+		std::string describe_current_exception()
+		{
+			const auto current = std::current_exception();
+			if (!current)
+			{
+				return "no active exception (abort/terminate called directly, e.g. a joinable std::thread destroyed)";
+			}
+
+			try
+			{
+				std::rethrow_exception(current);
+			}
+			catch (const std::exception& e)
+			{
+				return std::string("std::exception: ") + e.what();
+			}
+			catch (...)
+			{
+				return "non-std exception";
+			}
+		}
+
+		std::atomic_bool abort_dumped{false};
+
+		void dump_abort(const char* source)
+		{
+			if (abort_dumped.exchange(true) || dump_in_progress.exchange(true))
+			{
+				TerminateProcess(GetCurrentProcess(), 3);
+			}
+
+			load_timing::log_line(utils::string::va("[crash] %s on thread %u (main thread %d): %s - one dump, exiting",
+				source, GetCurrentThreadId(), is_game_thread() ? 1 : 0, describe_current_exception().data()));
+
+			CONTEXT context{};
+			RtlCaptureContext(&context);
+			EXCEPTION_RECORD record{};
+			record.ExceptionCode = STATUS_STACK_BUFFER_OVERRUN; // what WER reports for abort (code 7)
+			record.ExceptionAddress = reinterpret_cast<void*>(context.Rip);
+			EXCEPTION_POINTERS pointers{&record, &context};
+			write_minidump(&pointers);
+
+			TerminateProcess(GetCurrentProcess(), 3);
+		}
+
+		void abort_signal_handler(int)
+		{
+			dump_abort("abort (SIGABRT)");
+		}
+
+		void terminate_handler()
+		{
+			dump_abort("std::terminate");
+		}
+
 		bool is_harmless_error(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			const auto code = exceptioninfo->ExceptionRecord->ExceptionCode;
@@ -414,6 +474,8 @@ namespace exception
 			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
 			AddVectoredExceptionHandler(1, execute_fault_handler);
+			signal(SIGABRT, abort_signal_handler);
+			std::set_terminate(terminate_handler);
 		}
 
 		void post_load() override

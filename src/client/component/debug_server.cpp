@@ -1,4 +1,5 @@
 #include <std_include.hpp>
+#include <condition_variable>
 #include "loader/component_loader.hpp"
 
 #include "command.hpp"
@@ -40,31 +41,80 @@ namespace debug_server
 		std::atomic_bool stop{false};
 		std::thread server_thread;
 
+		enum pipeline_call_state : int { pending = 0, running = 1, finished = 2, abandoned = 3 };
+
+		struct shared_state
+		{
+			std::atomic_int state{pending};
+			std::mutex mutex;
+			std::condition_variable done;
+			json result;
+		};
+
 		// runs `fn` on `pipeline` and waits for it
 		json on_pipeline(const scheduler::pipeline pipeline, const std::function<json()>& fn,
 			const std::chrono::milliseconds timeout)
 		{
-			auto promise = std::make_shared<std::promise<json>>();
-			auto future = promise->get_future();
+			// STAB heap fix (2 Dec 2026): `fn` may capture the caller's locals by reference
+			// (wait_menu, ui_wait). Before, a timeout returned while the queued call stayed
+			// pending; it later ran on the game thread against the HTTP thread's dead stack.
+			// Now the queued call only runs `fn` if the caller is still waiting, and a caller
+			// that times out while `fn` is already running waits for it to finish.
+			auto state = std::make_shared<shared_state>();
+			const auto* fn_ptr = &fn;
 
-			scheduler::once([promise, fn]()
+			scheduler::once([state, fn_ptr]()
 			{
+				auto expected = static_cast<int>(pending);
+				if (!state->state.compare_exchange_strong(expected, running))
+				{
+					return; // the caller gave up: `fn` and what it captured are gone
+				}
+
+				json value;
 				try
 				{
-					promise->set_value(fn());
+					value = (*fn_ptr)();
 				}
 				catch (const std::exception& e)
 				{
-					promise->set_value(json{{"error", e.what()}});
+					value = json{{"error", e.what()}};
 				}
+				catch (...)
+				{
+					value = json{{"error", "unknown exception"}};
+				}
+
+				{
+					std::lock_guard _(state->mutex);
+					state->result = std::move(value);
+					state->state = finished;
+				}
+				state->done.notify_all();
 			}, pipeline);
 
-			if (future.wait_for(timeout) != std::future_status::ready)
+			std::unique_lock lock(state->mutex);
+			if (!state->done.wait_for(lock, timeout, [&] { return state->state == finished; }))
 			{
-				return json{{"error", "the game's main thread is busy (loading?), try again"}};
+				auto expected = static_cast<int>(pending);
+				if (state->state.compare_exchange_strong(expected, abandoned))
+				{
+					return json{{"error", "the game's main thread is busy (loading?), try again"}};
+				}
+
+				// already running: `fn` uses our stack, so wait until it returns. Exception:
+				// shutdown (`fn` may be the call that exits the process and never returns;
+				// pre_destroy joins this thread).
+				while (!state->done.wait_for(lock, 100ms, [&] { return state->state == finished; }))
+				{
+					if (stop)
+					{
+						return json{{"error", "shutting down"}};
+					}
+				}
 			}
 
-			return future.get();
+			return std::move(state->result);
 		}
 
 		// runs `fn` on the game's main thread and waits for it
