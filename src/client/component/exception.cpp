@@ -40,22 +40,9 @@ namespace exception
 		// Only this thread may be recovered; every other thread's crash is fatal.
 		DWORD main_thread_id = 0;
 
-		// EXC-1: one dump per crash. A fault raised while the dump is written (or by the
-		// recovery) must not write a second dump that hides the first.
+		// EXC-1: one dump per crash. A fault raised while the dump is written must not write a
+		// second dump that hides the first.
 		std::atomic_bool dump_in_progress{false};
-
-		struct
-		{
-			std::chrono::time_point<std::chrono::high_resolution_clock> last_recovery{};
-			std::atomic<int> recovery_counts = {0};
-		} recovery_data;
-
-		// EXC-1: the recovery runs after the filter has returned (RIP redirect) on this
-		// private stack. The faulting stack can be the broken thing; calling Com_Error on it
-		// is what raised 0xC0000025/0xC0000028 in 91% of the dumps.
-		alignas(16) std::uint8_t recovery_stack[1024 * 1024];
-		std::uint64_t recovery_stack_top = reinterpret_cast<std::uint64_t>(recovery_stack) +
-			sizeof(recovery_stack);
 
 		bool is_game_thread()
 		{
@@ -65,31 +52,6 @@ namespace exception
 			}
 
 			return game::threadIds[game::THREAD_CONTEXT_MAIN] == GetCurrentThreadId();
-		}
-
-		bool is_exception_interval_too_short()
-		{
-			const auto delta = std::chrono::high_resolution_clock::now() - recovery_data.last_recovery;
-			return delta < 1min;
-		}
-
-		bool too_many_exceptions_occured()
-		{
-			return recovery_data.recovery_counts >= 3;
-		}
-
-		volatile bool& is_initialized()
-		{
-			static volatile bool initialized = false;
-			return initialized;
-		}
-
-		bool is_recoverable()
-		{
-			return is_initialized()
-				&& is_game_thread()
-				&& !is_exception_interval_too_short()
-				&& !too_many_exceptions_occured();
 		}
 
 		void show_mouse_cursor()
@@ -118,47 +80,6 @@ namespace exception
 
 			MSG_BOX_ERROR(error_str.data());
 			TerminateProcess(GetCurrentProcess(), exception_data.code);
-		}
-
-		void reset_state()
-		{
-			if (dvars::cg_legacyCrashHandling && dvars::cg_legacyCrashHandling->current.enabled)
-			{
-				display_error_dialog();
-			}
-
-			// TODO: Add a limit for dedi restarts
-			if (game::environment::is_dedi())
-			{
-				utils::nt::relaunch_self();
-				utils::nt::terminate(exception_data.code);
-			}
-
-			// EXC-1: this runs after exception_filter returned (the filter redirects RIP here)
-			// and on the private recovery stack, so Com_Error unwinds the game's main loop
-			// instead of raising a non-continuable exception inside the filter.
-			load_timing::log_line("[crash] reset_state: Com_Error(ERR_DROP) on the recovery stack");
-			game::Com_Error(game::ERR_DROP, "Fatal error (0x%08X) at 0x%p.\nA minidump has been written.\n\n"
-			                "HorizonMW has tried to recover your game, but it might not run stable anymore.\n\n"
-			                "Make sure to update your graphics card drivers and install operating system updates!\n",
-			                exception_data.code, exception_data.address);
-		}
-
-		size_t get_reset_state_stub()
-		{
-			static auto* stub = utils::hook::assemble([](utils::hook::assembler& a)
-			{
-				// switch to the clean recovery stack, keep the entry 16-byte aligned and the
-				// shadow space, then enter the recovery outside the filter. The stack top goes
-				// through rax: `mov rsp, [abs64]` is not encodable (moffs only exists for rax).
-				a.mov(rax, qword_ptr(reinterpret_cast<int64_t>(&recovery_stack_top)));
-				a.mov(rsp, rax);
-				a.sub(rsp, 0x28);
-				a.jmp(reset_state);
-				a.int3();
-			});
-
-			return reinterpret_cast<size_t>(stub);
 		}
 
 		std::string get_timestamp()
@@ -326,35 +247,21 @@ namespace exception
 			exception_data.code = code;
 			exception_data.address = exceptioninfo->ExceptionRecord->ExceptionAddress;
 
-			if (!is_recoverable())
+			// EXC-1: no recovery in place. Com_Error cannot be entered from a crashed frame in
+			// this build (ERR_DROP/ERR_DISCONNECT end or block the process), so every crash -
+			// main thread or not - leaves exactly one dump of the original exception and exits
+			// cleanly with the exception code. No second dump, no hidden dialog.
+			load_timing::log_line(utils::string::va(
+				"[crash] 0x%08X on thread %u (main thread %d): one dump, exiting",
+				code, GetCurrentThreadId(), is_game_thread() ? 1 : 0));
+
+			if (dvars::cg_legacyCrashHandling && dvars::cg_legacyCrashHandling->current.enabled)
 			{
-				// any other thread, or a crash during startup / after 3 recoveries / within a
-				// minute of the last one: one dump, then a clean exit. No Com_Error here.
-				load_timing::log_line(utils::string::va(
-					"[crash] not recoverable (0x%08X): init %d, main thread %d, count %d",
-					code, is_initialized() ? 1 : 0, is_game_thread() ? 1 : 0,
-					recovery_data.recovery_counts.load()));
-
-				if (dvars::cg_legacyCrashHandling && dvars::cg_legacyCrashHandling->current.enabled)
-				{
-					display_error_dialog();
-				}
-
-				TerminateProcess(GetCurrentProcess(), code);
+				display_error_dialog();
 			}
 
-			recovery_data.last_recovery = std::chrono::high_resolution_clock::now();
-			++recovery_data.recovery_counts;
-
-			load_timing::log_line(utils::string::va(
-				"[crash] recovering (0x%08X): main thread, %d/3, rip -> stub",
-				code, recovery_data.recovery_counts.load()));
-
-			// continue at the stub, which switches to the recovery stack and calls Com_Error
-			// after this filter has returned (see reset_state)
-			exceptioninfo->ContextRecord->Rip = get_reset_state_stub();
-
-			return EXCEPTION_CONTINUE_EXECUTION;
+			TerminateProcess(GetCurrentProcess(), code);
+			return EXCEPTION_CONTINUE_SEARCH;
 		}
 
 		LPTOP_LEVEL_EXCEPTION_FILTER WINAPI set_unhandled_exception_filter_stub(LPTOP_LEVEL_EXCEPTION_FILTER)
@@ -469,19 +376,6 @@ namespace exception
 			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
 			utils::hook::jump(SetUnhandledExceptionFilter, set_unhandled_exception_filter_stub, true);
-
-			scheduler::on_game_initialized([]
-			{
-				is_initialized() = true;
-			});
-
-			// EXC-1: on_game_initialized never fires in this client (the debug command crashed
-			// with init 0 at the menu), so recovery was impossible. The engine is up from its
-			// first main-thread frame on; startup crashes stay non-recoverable.
-			scheduler::once([]
-			{
-				is_initialized() = true;
-			}, scheduler::pipeline::main);
 		}
 
 		void post_unpack() override
