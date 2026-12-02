@@ -252,11 +252,22 @@ def cmd_check(args):
         args.patches or os.path.join(REPO_ROOT, "src", "client", "component", "patches.cpp"),
         args.limit) != 0
 
-    ours = hash_zone(args.zone_source)
+    if args.zone_list:
+        # ZONE-5: the zone's own asset list (the merged build CSV) instead of the source
+        # directory, which also holds files that are not in the zone. Names only, so an
+        # overlap is a collision (the `dups` command is the duplicate gate).
+        source = args.zone_list
+        names = names_from_csv(source)
+        ours = {}
+        for asset_type, name in names:
+            ours.setdefault(asset_type, {})[name] = None
+    else:
+        source = args.zone_source
+        ours = hash_zone(source)
     collisions, identical = find_collisions(ours, index, overrides)
 
     print("zone-check %s: %d assets, %d identical duplicates, %d collisions"
-          % (os.path.basename(os.path.normpath(args.zone_source)),
+          % (os.path.basename(os.path.normpath(source)),
              sum(len(v) for v in ours.values()), len(identical), len(collisions)))
     for asset_type, name, zone in identical:
         print("  identical  %-10s %-46s (also in %s)" % (asset_type, name, zone))
@@ -267,7 +278,7 @@ def cmd_check(args):
               "or add the name to tools/zone-check/overrides.txt")
     if args.json:
         report = {
-            "zone": os.path.basename(os.path.normpath(args.zone_source)),
+            "zone": os.path.basename(os.path.normpath(source)),
             "assets": sum(len(v) for v in ours.values()),
             "collisions": [{"type": t, "name": n, "zone": z} for t, n, z in collisions],
             "identical": [{"type": t, "name": n, "zone": z} for t, n, z in identical],
@@ -592,7 +603,9 @@ def main():
     p_index.set_defaults(func=cmd_index)
 
     p_check = sub.add_parser("check", help="check a zone source against the index")
-    p_check.add_argument("--zone-source", required=True)
+    p_check.add_argument("--zone-source", default="")
+    p_check.add_argument("--zone-list", default="",
+                         help="the zone's merged build CSV (names only) instead of a source dir")
     p_check.add_argument("--index", required=True)
     p_check.add_argument("--overrides", default=os.path.join(os.path.dirname(__file__), "overrides.txt"))
     p_check.add_argument("--json", help="write the full report (collisions/identical per zone) here")

@@ -88,8 +88,13 @@ $zonetoolRoot = Join-Path $game 'zonetool'
 $zoneDir = Join-Path $game 'zone'
 $hmwZoneDir = Join-Path $game 'hmw-mod\zone'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$archive = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) '_migration\archive'
-if (-not (Test-Path $archive)) { $archive = 'F:\_migration\archive' }
+$archive = 'F:\archive'
+$pathsFile = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\paths.json'
+if (Test-Path $pathsFile)
+{
+    $doc = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if ($doc.archive) { $archive = $doc.archive }
+}
 
 if (-not (Test-Path $tool)) { throw "missing $tool" }
 
@@ -108,6 +113,94 @@ function Read-ZoneCsv([string]$path)
         $rows.Add([pscustomobject]@{ type = $parts[0]; name = $parts[$parts.Count - 1] })
     }
     return $rows
+}
+
+# --- ZONE-5: an asset lives in exactly one loaded zone -------------------------------
+# zonetool's dumpcsv marks a streamed image with a leading `~` and appends the content
+# hash (`~weapon_acog_iw6_spc-rgb&weap~de073c2f`); the hash differs per build, so it is
+# not part of the name. The type names differ between a dump directory and a dumpcsv.
+$SCRIPT:typeAliases = @{
+    'xmodelsurfs' = 'xsurface'; 'xmodelsurf' = 'xsurface'; 'xsurfaces' = 'xsurface'
+    'streamedimage' = 'image'; 'streamed_image' = 'image'; 'streamed_images' = 'image'
+    'images' = 'image'; 'materials' = 'material'; 'techsets' = 'techset'
+    'weapons' = 'weapon'; 'attachments' = 'attachment'; 'effects' = 'fx'
+    'localizedstrings' = 'localizedstring'; 'physpresets' = 'physpreset'
+    'physcollmaps' = 'physcollmap'; 'xanims' = 'xanim'; 'anims' = 'xanim'
+    'vertexdecls' = 'vertexdecl'; 'rawfiles' = 'rawfile'; 'sounds' = 'sound'
+    'loaded_sounds' = 'sound'
+}
+
+function Get-AssetKey([string]$type, [string]$name)
+{
+    $t = $type.Trim().ToLower()
+    if ($SCRIPT:typeAliases.ContainsKey($t)) { $t = $SCRIPT:typeAliases[$t] }
+    $n = $name.Trim().ToLower()
+    if ($n.StartsWith('~')) {
+        $i = $n.LastIndexOf('~')
+        if ($i -gt 0 -and $n.Substring($i + 1) -match '^[0-9a-f]+$') { $n = $n.Substring(0, $i) }
+    }
+    return "$t,$n"
+}
+
+function Get-ZoneAssetListPath([string]$zoneName)
+{
+    $refsDumps = 'F:\refs\dumps'
+    $pathsFile2 = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\paths.json'
+    if (Test-Path $pathsFile2)
+    {
+        $doc2 = Get-Content $pathsFile2 -Raw | ConvertFrom-Json
+        if ($doc2.dumps.refs) { $refsDumps = $doc2.dumps.refs }
+    }
+    foreach ($candidate in @(
+        (Join-Path $sourceRoot "$zoneName.csv"),
+        (Join-Path $dumpRoot "$zoneName\$zoneName.csv"),
+        (Join-Path $dumpRoot "$zoneName"),
+        (Join-Path $refsDumps $zoneName),
+        (Join-Path $zonetoolRoot $zoneName)))
+    {
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function Get-OtherZoneNames([string]$zoneName)
+{
+    # every (type,name) that any other zone of the startup list, or the mod zone, defines
+    $patches = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'src\client\component\patches.cpp'
+    $names = @{}
+    if (-not (Test-Path $patches)) { Say ("duplicates: $patches missing - exclusion skipped"); return $names }
+    $text = Get-Content $patches -Raw
+    $m = [regex]::Match($text, 'std::vector<std::string>\s+zones\s*\{(.*?)\};', 'Singleline')
+    if (-not $m.Success) { Say 'duplicates: startup list not found - exclusion skipped'; return $names }
+    $startup = @([regex]::Matches($m.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+    $startup += 'mod'
+    # always loaded before ours (stock MWR + HMW patch zones): their assets are not ours
+    $startup += @('common_mp', 'patch_common_mp', 'ui_mp', 'patch_ui_mp', 'code_post_gfx_mp', 'pre_gfx', 'post_gfx', 'hmw_patch_common_mp', 'hmw_patch_ui_mp')
+    foreach ($z in $startup)
+    {
+        if ($z -eq $zoneName) { continue }
+        $list = Get-ZoneAssetListPath $z
+        if (-not $list) { Say ("duplicates: $z has no asset list (skipped)"); continue }
+        if (Test-Path $list -PathType Leaf)
+        {
+            foreach ($r in Read-ZoneCsv $list) { $names[(Get-AssetKey $r.type $r.name)] = $z }
+        }
+        else
+        {
+            # a dump/source dir: <dir>\<asset type dir>\<name>.<ext>
+            foreach ($typeDir in Get-ChildItem $list -Directory)
+            {
+                $t = $typeDir.Name -replace '\..*$', ''
+                foreach ($f in Get-ChildItem $typeDir.FullName -Recurse -File)
+                {
+                    $rel = $f.FullName.Substring($typeDir.FullName.Length).TrimStart('\')
+                    $names[(Get-AssetKey $t ($rel -replace '\.[^.]*$', ''))] = $z
+                }
+            }
+        }
+    }
+    Say ("duplicates: {0} names from {1} other loaded zones" -f $names.Count, ($startup.Count - 1))
+    return $names
 }
 
 function Invoke-ZoneTool([string[]]$arguments, [string]$logName)
@@ -252,10 +345,24 @@ function Merge-Parts([string]$zoneName, $parts)
         }
     }
     $out = Join-Path $sourceRoot "$zoneName.csv"
+    # ZONE-5: drop every asset that another loaded zone already defines. The parts stay
+    # generated; nothing here is a hand-edited part file.
+    $other = Get-OtherZoneNames $zoneName
+    $kept = New-Object System.Collections.Generic.List[string]
+    $dropped = 0
+    foreach ($key in $rows)
+    {
+        $comma = $key.IndexOf(',')
+        $assetKey = Get-AssetKey $key.Substring(0, $comma) $key.Substring($comma + 1)
+        if ($other.ContainsKey($assetKey)) { $dropped++; continue }
+        $kept.Add($key)
+    }
+    $rows = $kept
+    Say ("dropped {0} duplicates ({1})" -f $dropped, $zoneName)
     $header = @(
         ("// zone `"{0}`" - built by tools\zone\repack.ps1 from {1} part files in zone_source\{0}\" -f $zoneName, $parts.Count),
         ("// parts: " + (($parts | ForEach-Object { "{0} ({1} rows)" -f (Split-Path -Leaf $_.path), $_.count }) -join ', ')),
-        ("// {0} unique assets ({1} streamed images with their .h1Image data), {2} rows dropped as exact duplicates" -f $rows.Count, $streamed, $duplicates)
+        ("// {0} unique assets ({1} streamed images with their .h1Image data), {2} rows dropped as exact duplicates, {3} dropped as duplicates of another loaded zone" -f $rows.Count, $streamed, $duplicates, $dropped)
     )
     if (-not $DryRun) { Set-Content -Path $out -Value ($header + $rows) -Encoding UTF8 }
     Say ("merged {0}: {1} unique assets, {2} exact duplicates dropped -> {3}" -f $zoneName, $rows.Count, $duplicates, $out)
