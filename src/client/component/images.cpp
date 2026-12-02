@@ -31,8 +31,15 @@ namespace images
 		// same thread) and create such a texture without initial data; the streamer fills the
 		// mips later.
 		thread_local game::GfxImage* loading_image = nullptr;
-		utils::hook::detour create_texture2d_hook;
+		// STAB-8 (2 Dec 2026): a vtable entry swap, not a MinHook detour. The detour patched the
+		// code of d3d11's CreateTexture2D at runtime (first image load, while the render and
+		// driver threads run D3D code; RTSS also hooks D3D). The swap writes one pointer in the
+		// device's vtable and patches no code. Same coverage: the vtable is shared by the class.
+		using create_texture2d_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
+			const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
+		create_texture2d_t create_texture2d_original{};
 		std::atomic_bool create_texture2d_installed{false};
+		std::mutex create_texture2d_install_mutex;
 		std::mutex logged_texture_mutex;
 		std::unordered_set<std::string> logged_null_textures;
 
@@ -42,7 +49,7 @@ namespace images
 			return !dvar || dvar->current.enabled;
 		}
 
-		HRESULT create_texture2d_stub(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+		HRESULT STDMETHODCALLTYPE create_texture2d_stub(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
 			const D3D11_SUBRESOURCE_DATA* initial_data, ID3D11Texture2D** texture)
 		{
 			if (load_timing::trace_enabled())
@@ -73,14 +80,20 @@ namespace images
 					}
 				}
 
-				return create_texture2d_hook.invoke<HRESULT>(device, desc, nullptr, texture);
+				return create_texture2d_original(device, desc, nullptr, texture);
 			}
 
-			return create_texture2d_hook.invoke<HRESULT>(device, desc, initial_data, texture);
+			return create_texture2d_original(device, desc, initial_data, texture);
 		}
 
 		void install_create_texture2d_hook()
 		{
+			if (create_texture2d_installed)
+			{
+				return;
+			}
+
+			std::lock_guard _(create_texture2d_install_mutex);
 			if (create_texture2d_installed)
 			{
 				return;
@@ -93,8 +106,16 @@ namespace images
 			}
 
 			// ID3D11Device vtable: 0-2 IUnknown, 3 CreateBuffer, 4 CreateTexture1D, 5 CreateTexture2D
-			auto* vtable = *reinterpret_cast<void***>(device);
-			create_texture2d_hook.create(vtable[5], create_texture2d_stub);
+			auto** vtable = *reinterpret_cast<void***>(device);
+			if (vtable[5] == reinterpret_cast<void*>(&create_texture2d_stub))
+			{
+				create_texture2d_installed = true;
+				return;
+			}
+
+			// the original first, then the entry: a thread that sees the new entry finds it set
+			create_texture2d_original = reinterpret_cast<create_texture2d_t>(vtable[5]);
+			utils::hook::set<void*>(&vtable[5], reinterpret_cast<void*>(&create_texture2d_stub));
 			create_texture2d_installed = true;
 		}
 
