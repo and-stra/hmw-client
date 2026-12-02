@@ -24,9 +24,9 @@
 // MWX: native screenshot of the rendered frame.
 //
 // The frame is copied out of the D3D11 back buffer when the game calls Present, so it works
-// without focus and while another window covers the game. The swapchain is not in the game's
-// symbol list, so a small hidden window + swapchain is created once to get the interface
-// vtable; the Present entry of that vtable is hooked (the game's swapchain uses the same one).
+// without focus and while another window covers the game. The game's own Present call site is
+// patched (see install_present_hook); the copy is queued there and read back on a later Present
+// of the same thread, without ever waiting for the GPU (see present_capture_step).
 
 namespace screenshot
 {
@@ -73,8 +73,7 @@ namespace screenshot
 		};
 
 		pipeline_capture_t pipeline_capture;
-		bool capture_active = false;
-		unsigned capture_frames = 0;
+		std::atomic_uint capture_frames{0};
 
 		std::int64_t now_ms()
 		{
@@ -273,132 +272,6 @@ namespace screenshot
 			return staging;
 		}
 
-		// scaled/cropped copy of a texture, as RGBA (see transform above). Blocks until the copy is
-		// done - only safe right after a Present, where the GPU has just retired a frame.
-		bool capture_texture(ID3D11Texture2D* texture)
-		{
-			if (texture == nullptr || *game::d3d11_device == nullptr)
-			{
-				return false;
-			}
-
-			D3D11_TEXTURE2D_DESC desc{};
-			texture->GetDesc(&desc);
-
-			// HDR / 10 bit formats: not supported, report it instead of writing a broken PNG
-			if (!format_supported(desc.Format))
-			{
-				publish(nlohmann::json{{"error", utils::string::va("unsupported back buffer format %d", desc.Format)}});
-				return true;
-			}
-
-			ID3D11Texture2D* staging = queue_copy(texture);
-			if (!staging)
-			{
-				return false;
-			}
-
-			const auto release_staging = gsl::finally([&] { staging->Release(); });
-
-			ID3D11DeviceContext* context = nullptr;
-			(*game::d3d11_device)->GetImmediateContext(&context);
-			if (!context)
-			{
-				return false;
-			}
-
-			const auto release_context = gsl::finally([&] { context->Release(); });
-
-			D3D11_MAPPED_SUBRESOURCE mapped{};
-			if (FAILED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
-			{
-				return false;
-			}
-
-			const auto unmap = gsl::finally([&] { context->Unmap(staging, 0); });
-
-			return publish_pixels(static_cast<const std::uint8_t*>(mapped.pData),
-				static_cast<int>(mapped.RowPitch), desc);
-		}
-
-		bool capture_swapchain(IDXGISwapChain* swapchain)
-		{
-			if (swapchain == nullptr || *game::d3d11_device == nullptr)
-			{
-				return false;
-			}
-
-			ID3D11Texture2D* backbuffer = nullptr;
-			if (FAILED(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&backbuffer))) || !backbuffer)
-			{
-				return false;
-			}
-
-			const auto release_buffer = gsl::finally([&] { backbuffer->Release(); });
-			return capture_texture(backbuffer);
-		}
-
-		// The texture the renderer thread has bound as render target, or null. AddRef'd.
-		ID3D11Texture2D* bound_render_target_texture()
-		{
-			if (*game::d3d11_device == nullptr)
-			{
-				return nullptr;
-			}
-
-			ID3D11DeviceContext* context = nullptr;
-			(*game::d3d11_device)->GetImmediateContext(&context);
-			if (!context)
-			{
-				return nullptr;
-			}
-
-			const auto release_context = gsl::finally([&] { context->Release(); });
-
-			ID3D11RenderTargetView* target = nullptr;
-			context->OMGetRenderTargets(1, &target, nullptr);
-			if (!target)
-			{
-				return nullptr;
-			}
-
-			const auto release_target = gsl::finally([&] { target->Release(); });
-
-			ID3D11Resource* resource = nullptr;
-			target->GetResource(&resource);
-			if (!resource)
-			{
-				return nullptr;
-			}
-
-			const auto release_resource = gsl::finally([&] { resource->Release(); });
-
-			ID3D11Texture2D* texture = nullptr;
-			if (FAILED(resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture))) || !texture)
-			{
-				return nullptr;
-			}
-
-			return texture;
-		}
-
-		void take_requested_frame(IDXGISwapChain* swapchain)
-		{
-			{
-				std::lock_guard _(mutex);
-				if (!request.pending)
-				{
-					return;
-				}
-				request.pending = false;
-			}
-
-			if (!capture_swapchain(swapchain))
-			{
-				publish(nlohmann::json{{"error", "could not copy the frame (device lost or no back buffer)"}});
-			}
-		}
-
 		void release_pipeline_capture()
 		{
 			if (pipeline_capture.query)
@@ -414,20 +287,9 @@ namespace screenshot
 			pipeline_capture = {};
 		}
 
-		// Phase 1: queue the GPU copy (never waits). The source is the render target the renderer has
-		// bound at the end of its frame.
-		void begin_pipeline_capture()
+		// Phase 1: queue the GPU copy of the back buffer (never waits).
+		void begin_pipeline_capture(ID3D11Texture2D* texture)
 		{
-			ID3D11Texture2D* texture = bound_render_target_texture();
-
-			if (texture == nullptr)
-			{
-				publish(nlohmann::json{{"error", "no frame source (no swapchain and no render target)"}});
-				return;
-			}
-
-			const auto release_texture = gsl::finally([&] { texture->Release(); });
-
 			D3D11_TEXTURE2D_DESC desc{};
 			texture->GetDesc(&desc);
 
@@ -515,7 +377,11 @@ namespace screenshot
 			}
 
 			D3D11_MAPPED_SUBRESOURCE mapped{};
-			const auto hr = context->Map(pipeline_capture.staging, 0, D3D11_MAP_READ, 0, &mapped);
+			const auto hr = context->Map(pipeline_capture.staging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
+			if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+			{
+				return;
+			}
 
 			if (FAILED(hr))
 			{
@@ -534,37 +400,48 @@ namespace screenshot
 			release_pipeline_capture();
 		}
 
-		// Runs on the render thread once per frame, after the engine has submitted the frame (see
-		// end_frame_stub); returns immediately when nothing is requested. Never blocks: the copy is
-		// queued and its completion is polled with an event query, so a frame the driver never
-		// retires can not stall the renderer (the SHOT-1 wedge).
-		void renderer_capture_task()
+		// STAB-11 (2 Dec 2026): every immediate-context call of the capture runs here, on the thread
+		// that calls Present (the game's "Backend" thread), and nothing ever waits for the GPU:
+		// Present N queues the copy + an event query, Present N+k polls the query and maps with
+		// DO_NOT_WAIT. QUEUE-15: a blocking Map here, plus the old renderer-pipeline task using the
+		// same immediate context from the main thread, crashed NVIDIA driver threads 3x in 10 runs.
+		void present_capture_step(IDXGISwapChain* swapchain)
 		{
+			if (pipeline_capture.staging != nullptr)
+			{
+				if (++capture_frames > 600)
+				{
+					release_pipeline_capture();
+					publish(nlohmann::json{{"error", "the frame copy did not finish within 600 presents"}});
+					return;
+				}
+
+				try_finish_pipeline_capture();
+				return;
+			}
+
 			{
 				std::lock_guard _(mutex);
 				if (!request.pending)
 				{
-					release_pipeline_capture();
-					capture_active = false;
 					return;
 				}
+				request.pending = false;
 			}
 
-			if (!capture_active)
-			{
-				capture_active = true;
-				capture_frames = 0;
-			}
+			capture_frames = 0;
 
-			++capture_frames;
-
-			if (pipeline_capture.staging == nullptr)
+			ID3D11Texture2D* backbuffer = nullptr;
+			if (swapchain == nullptr || *game::d3d11_device == nullptr ||
+				FAILED(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&backbuffer))) ||
+				backbuffer == nullptr)
 			{
-				begin_pipeline_capture();
+				publish(nlohmann::json{{"error", "could not get the back buffer (device lost?)"}});
 				return;
 			}
 
-			try_finish_pipeline_capture();
+			const auto release_buffer = gsl::finally([&] { backbuffer->Release(); });
+			begin_pipeline_capture(backbuffer);
 		}
 
 		// reached from the game's Present call with the game's swapchain and the Present pointer
@@ -574,7 +451,7 @@ namespace screenshot
 		{
 			++present_calls;
 
-			take_requested_frame(swapchain);
+			present_capture_step(swapchain);
 			return original(swapchain, sync_interval, flags);
 		}
 
@@ -667,8 +544,8 @@ namespace screenshot
 		{
 			request.pending = false;
 			return nlohmann::json{{"error", utils::string::va(
-				"timeout: no frame could be captured within 5 s (present calls: %u, renderer frames: %u)",
-				present_calls.load(), capture_frames)}};
+				"timeout: no frame could be captured within 5 s (present calls: %u, copy polls: %u)",
+				present_calls.load(), capture_frames.load())}};
 		}
 
 		return result;
@@ -692,10 +569,6 @@ namespace screenshot
 			{
 				console::warn("[screenshot] frame capture is not available\n");
 			}
-
-			// the capture is driven from the renderer pipeline (returns immediately when nothing is
-			// pending), so a capture never blocks on a frame that is not presented
-			scheduler::loop([] { renderer_capture_task(); }, scheduler::pipeline::renderer);
 
 			scheduler::once([]
 			{
