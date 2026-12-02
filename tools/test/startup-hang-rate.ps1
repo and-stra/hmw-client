@@ -29,7 +29,9 @@ if (-not $GameDir) { $GameDir = 'F:\games\Call of Duty Modern Warfare Remastered
 $exe = Join-Path $GameDir 'mwx.exe'
 $loadTimes = Join-Path $GameDir 'mwx-logs\load_times.log'
 $zoneList = Join-Path $GameDir 'mwx-logs\zone-list.txt'
-$dumpDir = Join-Path $GameDir 'minidumps'
+# DUMP-1: the client writes hang dumps to HMW_HANG_DUMP_DIR (bin\env.ps1 -> paths.json
+# dumps.hang_dumps), GAME\minidumps when unset.
+$dumpDir = if ($env:HMW_HANG_DUMP_DIR) { $env:HMW_HANG_DUMP_DIR } else { Join-Path $GameDir 'minidumps' }
 
 function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 3) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress

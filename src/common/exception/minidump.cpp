@@ -79,17 +79,23 @@ namespace exception
 		}
 	}
 
-	bool create_full_minidump_file(const char* path)
+	bool create_hang_dump_file(const char* path, const bool full_memory)
 	{
-		// TOOLS-1: a hung process has no exception record; the whole address space is what
-		// makes the dump readable (thread stacks, the DB lock owner, the zone tables).
-		const auto type = MiniDumpWithFullMemory
-			| MiniDumpIgnoreInaccessibleMemory
-			| MiniDumpWithHandleData
-			| MiniDumpWithProcessThreadData
-			| MiniDumpWithFullMemoryInfo
+		// DUMP-1: a hung process has no exception record, so the thread stacks and the memory
+		// they reference are what makes the dump readable (the DB lock owner, the zone tables).
+		// The default is deliberately *not* the whole address space: that was 11.6 GB per stall
+		// and filled F: during QUEUE-10. `mwx_hang_dump 2` opts into it for a deep look.
+		auto type = static_cast<unsigned>(MiniDumpWithDataSegs
 			| MiniDumpWithThreadInfo
-			| MiniDumpWithUnloadedModules;
+			| MiniDumpWithIndirectlyReferencedMemory
+			| MiniDumpWithHandleData
+			| MiniDumpIgnoreInaccessibleMemory
+			| MiniDumpWithUnloadedModules);
+
+		if (full_memory)
+		{
+			type |= MiniDumpWithFullMemory;
+		}
 
 		const auto file_handle = CreateFileA(path, GENERIC_WRITE | GENERIC_READ,
 			FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
