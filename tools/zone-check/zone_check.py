@@ -301,7 +301,7 @@ STARTUP_ZONE_LIMIT = 9
 # Our own content zones. They share HMW's `hmw_` prefix, so they are named here instead of being
 # told apart from HMW's zones by prefix (QUEUE-7 zone plan). hmw_aw_weapons is the parked AW zone
 # (not a startup zone); hmw_mwr_weapons and hmw_nightshade are the zones REPACK-1 replaced.
-OUR_ZONES = ("hmw_weapons", "hmw_gameplay")
+OUR_ZONES = ("hmw_weapons", "hmw_gameplay", "hmw_nightshade", "hmw_mwr_weapons", "hmw_aw_weapons")
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STARTUP_LIST_RE = re.compile(r"std::vector<std::string>\s+zones\s*\{(.*?)\};", re.S)
@@ -344,6 +344,148 @@ def check_startup_list(patches_path, limit=STARTUP_ZONE_LIMIT):
 def cmd_startup(args):
     patches = args.patches or os.path.join(REPO_ROOT, "src", "client", "component", "patches.cpp")
     return check_startup_list(patches, args.limit)
+
+
+# --- duplicate check across every loaded zone (ZCHECK-1) --------------------
+#
+# Rule (ZONE-5): an asset lives in exactly one loaded zone. Any name defined by two
+# zones of the startup list (or the mod zone) is a duplicate - identical or not,
+# every asset type including images and streamed images. The lists come from the
+# zones themselves: a zonetool dump CSV (`type,name` per line, e.g.
+# `GAME\dump\<zone>\<zone>.csv`), a merged build CSV (`GAME\zone_source\<zone>.csv`,
+# written by repack.ps1 - not a hand-edited part file), or a dump/source directory.
+
+TYPE_ALIASES = {
+    "xmodelsurfs": "xsurface", "xmodelsurf": "xsurface", "xsurfaces": "xsurface",
+    "streamedimage": "image", "streamed_image": "image", "streamed_images": "image",
+    "images": "image", "materials": "material", "techsets": "techset",
+    "weapons": "weapon", "attachments": "attachment", "effects": "fx",
+    "localizedstrings": "localizedstring", "physpresets": "physpreset",
+    "physcollmaps": "physcollmap", "xanims": "xanim", "anims": "xanim",
+    "vertexdecls": "vertexdecl", "rawfiles": "rawfile", "sounds": "sound",
+    "loaded_sounds": "sound",
+}
+
+
+def normalize_name(name):
+    """Asset name for comparison.
+
+    zonetool's dumpcsv marks a streamed image with a leading `~` and appends the
+    content hash (`~weapon_acog_iw6_spc-rgb&weap~de073c2f`); the hash differs per
+    build even for the same asset, so it is not part of the name.
+    """
+    low = name.strip().lower()
+    if low.startswith("~") and "~" in low[1:]:
+        head, tail = low.rsplit("~", 1)
+        if tail and all(c in "0123456789abcdef" for c in tail):
+            return head
+    return low
+
+
+def names_from_csv(path):
+    """{(type, name)} from a zonetool dump/build CSV (`type,name` per line)."""
+    out = set()
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("//") or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 2 or not parts[0] or not parts[1]:
+                continue
+            asset_type = TYPE_ALIASES.get(parts[0].lower(), parts[0].lower())
+            out.add((asset_type, normalize_name(parts[1])))
+    return out
+
+
+def names_from_dir(root):
+    """{(type, name)} from a dump or zone source directory (names only, no hashing)."""
+    return {(asset_type, name.lower()) for asset_type, name, _path in primary_files(root)}
+
+
+def zone_assets(path):
+    if os.path.isfile(path) and path.lower().endswith(".csv"):
+        return names_from_csv(path)
+    if os.path.isdir(path):
+        return names_from_dir(path)
+    return None
+
+
+def load_dup_allowlist(path):
+    """{`type/name`} from `tools/zone/dup-allow.txt`; one `type/name  # reason` per line."""
+    allow = {}
+    if path and os.path.exists(path):
+        for raw in open(path, "r", encoding="utf-8"):
+            body = raw.split("#", 1)[0].strip()
+            if not body:
+                continue
+            key = body.split()[0].lower()
+            reason = raw.split("#", 1)[1].strip() if "#" in raw else ""
+            allow[key] = reason
+    return allow
+
+
+def cmd_dups(args):
+    """Every name defined by more than one loaded zone: FAIL unless allowlisted."""
+    allow = load_dup_allowlist(args.allow)
+    ours = {z.strip() for z in (args.ours or ",".join(OUR_ZONES)).split(",") if z.strip()}
+    zones, skipped = [], []
+    for spec in args.zone_list:
+        if "=" not in spec:
+            print("error: --zone-list wants name=path, got %r" % spec)
+            return 2
+        name, path = spec.split("=", 1)
+        assets = zone_assets(path)
+        if assets is None:
+            skipped.append((name, path))
+            continue
+        zones.append((name, assets))
+
+    seen = {}
+    for name, assets in zones:
+        for key in assets:
+            seen.setdefault(key, []).append(name)
+
+    dupes = sorted((t, n, zs) for (t, n), zs in seen.items() if len(zs) > 1)
+    # Our zones may not redefine anything (ZONE-5 gate). HMW's own zones overlap each
+    # other (shaders, sounds, ...): listed for information, not fixed here.
+    failed, hmw_internal = [], []
+    for asset_type, name, zs in dupes:
+        key = "%s/%s" % (asset_type, name)
+        if key in allow:
+            continue
+        if ours & set(zs):
+            failed.append((asset_type, name, zs))
+        else:
+            hmw_internal.append((asset_type, name, zs))
+    allowed = [(t, n, zs) for (t, n, zs) in dupes if "%s/%s" % (t, n) in allow]
+
+    print("dups: %d loaded zone(s), %d asset name(s) in more than one zone "
+          "(%d FAIL involving our zones, %d allowlisted, %d HMW-internal)"
+          % (len(zones), len(dupes), len(failed), len(allowed), len(hmw_internal)))
+    for name, assets in zones:
+        print("  zone %-24s %6d names  (%s)" % (name, len(assets), "list"))
+    for name, path in skipped:
+        print("  SKIP %-24s no asset list (%s)" % (name, path))
+    for asset_type, name, zs in failed:
+        print("  DUPLICATE %-12s %-46s in %s" % (asset_type, name, ",".join(zs)))
+    for asset_type, name, zs in allowed:
+        print("  allowed   %-12s %-46s in %s" % (asset_type, name, ",".join(zs)))
+    if hmw_internal:
+        print("  (HMW-internal overlaps: %d, listed in the report only)" % len(hmw_internal))
+
+    if args.json:
+        report = {
+            "zones": {name: len(assets) for name, assets in zones},
+            "skipped": [{"zone": n, "path": p} for n, p in skipped],
+            "duplicates": [{"type": t, "name": n, "zones": zs} for t, n, zs in failed],
+            "allowed": [{"type": t, "name": n, "zones": zs} for t, n, zs in allowed],
+            "hmw_internal": [{"type": t, "name": n, "zones": zs} for t, n, zs in hmw_internal],
+        }
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=1, sort_keys=True)
+        print("report: %s" % args.json)
+    return 1 if failed else 0
 
 
 def cmd_duplicates(args):
@@ -463,6 +605,17 @@ def main():
     p_startup.add_argument("--patches", default="")
     p_startup.add_argument("--limit", type=int, default=STARTUP_ZONE_LIMIT)
     p_startup.set_defaults(func=cmd_startup)
+
+    p_dups = sub.add_parser("dups", help="names defined by more than one loaded zone (any type, FAIL)")
+    p_dups.add_argument("--zone-list", action="append", required=True,
+                        help="name=asset list (a dump CSV, a merged build CSV, or a dump/source dir)")
+    p_dups.add_argument("--allow", default="",
+                        help="allowlist file: one `type/name  # reason` per line")
+    p_dups.add_argument("--ours", default="",
+                        help="comma list of our zones (default: %s); only duplicates that "
+                             "involve one of them FAIL" % ",".join(OUR_ZONES))
+    p_dups.add_argument("--json", help="write the report here")
+    p_dups.set_defaults(func=cmd_dups)
 
     p_dupes = sub.add_parser("duplicates", help="asset names shared between our zones / an HMW zone")
     p_dupes.add_argument("--zone-source", action="append",
