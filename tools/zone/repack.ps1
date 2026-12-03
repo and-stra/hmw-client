@@ -568,9 +568,10 @@ function Copy-Source([string]$zoneName, $parts)
     # pixels, no stream) came from a dump of a zone that only references it. Built into our zone,
     # the engine never creates its texture and the GfxImage keeps header bytes where the shader
     # view belongs: SetShaderResources got 0x487100130000FFFF and the h2_usr preview crashed in
-    # d3d11 (dumps 19-26-55, 20-55-30; same value every time). All 100 such images are defined by
-    # a zone the game always loads (common, common_mp, code_post_gfx_mp, hmw_nightshade, ...), so
-    # write them as references (`image,,<name>`) and let the loaded copy be used.
+    # d3d11 (dumps 19-26-55, 20-55-30; same value every time). Write them as references
+    # (`image,,<name>`): 60 of the 100 resolve from zones loaded before hmw_weapons (common_mp,
+    # code_post_gfx_mp, hmw_smg, ...); the other 40 are references in their HMW source zones too
+    # (hmw_nightshade, hmw_mwr_weapons, ...: no pixels, no stream), the same as in stock HMW.
     $imageDir = Join-Path $target 'images'
     $bareNames = New-Object System.Collections.Generic.List[string]
     if (Test-Path $imageDir)
