@@ -388,11 +388,44 @@ namespace exception
 			return true;
 		}
 
+		// STAB-17 (3 Dec 2026): the same broken frame also holds a garbage output pointer
+		// ([rbp+0x38] = 0x6000000000). After a STAB-16 recovery the routine stores its result with
+		// `mov [rax+4],edx` at game+0x119F6BEE (MERGE-6 dump 09:49:26) and then leaves to game code
+		// (`lea rsp,[rbp+0x20]; ...; jmp game+0x56CD91`). Skip that one store when its target is not
+		// committed memory, so the routine exits normally.
+		bool try_skip_bad_hash_store(const LPEXCEPTION_POINTERS exceptioninfo)
+		{
+			const auto* record = exceptioninfo->ExceptionRecord;
+			auto* context = exceptioninfo->ContextRecord;
+
+			if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record->NumberParameters < 2 ||
+				record->ExceptionInformation[0] != 1 || !game::base_address ||
+				context->Rip != game::base_address + 0x119F6BEE ||
+				is_committed(record->ExceptionInformation[1]))
+			{
+				return false;
+			}
+
+			if (++null_hash_recoveries > max_recoveries)
+			{
+				return false;
+			}
+
+			context->Rip += 3; // mov dword ptr [rax+4], edx
+
+			load_timing::log_line(utils::string::va(
+				"[crash] STAB-17 skipped bad hash store to 0x%llX at game+0x119F6BEE on thread %u (main thread %d) [%d]",
+				static_cast<unsigned long long>(record->ExceptionInformation[1]), GetCurrentThreadId(),
+				is_game_thread() ? 1 : 0, null_hash_recoveries.load()));
+			return true;
+		}
+
 		LONG WINAPI execute_fault_handler(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			const auto* record = exceptioninfo->ExceptionRecord;
 
-			if (fault_recovery_enabled && try_recover_null_hash_pointer(exceptioninfo))
+			if (fault_recovery_enabled &&
+				(try_recover_null_hash_pointer(exceptioninfo) || try_skip_bad_hash_store(exceptioninfo)))
 			{
 				return EXCEPTION_CONTINUE_EXECUTION;
 			}
