@@ -10,6 +10,7 @@
 
 #include <utils/hook.hpp>
 #include <utils/flags.hpp>
+#include <utils/string.hpp>
 
 namespace memory
 {
@@ -128,6 +129,61 @@ namespace memory
 			}
 		}
 
+		utils::hook::detour transient_pool_init_hook;
+
+		unsigned char transient_pool_init_stub(const char* name, unsigned int slots)
+		{
+			if (name != nullptr && strcmp(name, "mp_viewweap") == 0 && slots < 16)
+			{
+				slots = 16;
+			}
+			return transient_pool_init_hook.invoke<unsigned char>(name, slots);
+		}
+
+		// OOM-1 (diagnostic, -trace-valloc): name the code behind every large private commit
+		// (>= 8 MB). A menu session commits ~13 GB, most of it 32 MB blocks that stay zero.
+		utils::hook::detour virtual_alloc_hook;
+		thread_local bool in_valloc_trace = false;
+
+		std::string describe_address(void* address)
+		{
+			HMODULE module{};
+			if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+				static_cast<const char*>(address), &module) || !module)
+			{
+				return utils::string::va("%p", address);
+			}
+			char path[MAX_PATH]{};
+			GetModuleFileNameA(module, path, sizeof(path));
+			const auto* name = strrchr(path, '\\');
+			return utils::string::va("%s+0x%llX", name ? name + 1 : path,
+				static_cast<unsigned long long>(static_cast<const char*>(address) - reinterpret_cast<const char*>(module)));
+		}
+
+		LPVOID WINAPI virtual_alloc_stub(LPVOID address, const SIZE_T size, const DWORD type, const DWORD protect)
+		{
+			const auto result = virtual_alloc_hook.invoke<LPVOID>(address, size, type, protect);
+			const auto error = GetLastError();
+			if (in_valloc_trace || (type & MEM_COMMIT) == 0 || (size < 8 * 1024 * 1024 && result))
+			{
+				return result;
+			}
+
+			in_valloc_trace = true;
+			void* frames[10]{};
+			const auto count = RtlCaptureStackBackTrace(1, 10, frames, nullptr);
+			std::string stack;
+			for (USHORT i = 0; i < count; ++i)
+			{
+				stack += (i ? " < " : "") + describe_address(frames[i]);
+			}
+			load_timing::log_line(utils::string::va("[valloc] commit %zu KB at %p -> %p error %lu prot 0x%X: %s",
+				size >> 10, address, result, result ? 0ul : error, protect, stack.data()));
+			in_valloc_trace = false;
+			SetLastError(error);
+			return result;
+		}
+
 		int out_of_memory_text_stub(char* dest, int size, const char* fmt, ...)
 		{
 			fmt = "%s (%d)\n\n"
@@ -163,6 +219,22 @@ namespace memory
 			// mwx_image_trace is on; the dvar check is one hash lookup otherwise).
 			pmem_alloc_hook.create(0x5A4DC0_b, pmem_alloc_stub);
 			pmem_pop_hook.create(0x5A5700_b, pmem_pop_stub);
+
+			// OOM-1 (3 Dec 2026): "Out of memory (29)" in Create-a-Class was not a memory shortage
+			// (system commit 32 of 46 GB). The engine streams each previewed weapon's view model
+			// into the transient pool mp_viewweap, created at game+0x74451 (via game+0x74100) with 6 slots of 7.1 MB.
+			// Switching weapons faster than a view-model zone loads (~3 s) fills all 6; the next
+			// zone gets slot 0xFFFF, the loader computes its address from it anyway (game+0x744A0),
+			// VirtualAlloc refuses that address (error 487) and PMem reports code 29. Reproduced at
+			// mp_vm_junsnp_base_tr in the preview pass. 16 slots: the global slot table has room
+			// for 294 (150 used), and 10 more slots cost 72 MB of the reserved physical pool.
+			transient_pool_init_hook.create(0x74100_b, transient_pool_init_stub);
+
+			if (utils::flags::has_flag("trace-valloc"))
+			{
+				virtual_alloc_hook.create(
+					GetProcAddress(GetModuleHandleA("kernelbase.dll"), "VirtualAlloc"), virtual_alloc_stub);
+			}
 		}
 	};
 }

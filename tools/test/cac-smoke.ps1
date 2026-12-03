@@ -6,7 +6,7 @@
 # every row we add to mp/customweapons.csv, with its category and tab. For each weapon the
 # script opens Primary/Secondary, switches to the tab, clicks the row by its position in
 # Cac.Weapons (no text matching - display names repeat) and compares the stored class value
-# with the ref. Melee rows store into CustomClass.meleeWeapon.
+# with the ref. Melee rows are Secondary picks (weaponSetups 1); meleeWeapon is HMW's deathstreak.
 #
 # Then: one HMW weapon preview, the attachments and camo screens, and a scan of the console for
 # Lua errors. Everything goes through the debug RPC; no sv_cheats / give (both are unavailable
@@ -137,7 +137,10 @@ public static class MwxWin32 {
 }
 
 function Get-GameWindowHandle {
-    $procs = @(Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+    # the process this run started (-Exe may be e.g. mwx-w1.exe), else any mwx.exe
+    $procs = @()
+    if ($script:process -and -not $script:process.HasExited) { $script:process.Refresh(); $procs = @($script:process | Where-Object { $_.MainWindowHandle -ne 0 }) }
+    if ($procs.Count -eq 0) { $procs = @(Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) }
     if ($procs.Count -eq 0) { return [IntPtr]::Zero }
     return $procs[0].MainWindowHandle
 }
@@ -289,8 +292,9 @@ try {
                 # back to the ref, and the list virtualises, so the menu click cannot be asserted.
                 # Verify the storage path the menu uses plus the list membership instead.
                 $inList = Lua "local l = Cac.Weapons['$($case.cat)']['$($case.class)']; if type(l) ~= 'table' then return 'no' end; for _, it in ipairs(l) do local n = type(it) == 'table' and it[1] or it; if n == '$($case.ref)' then return 'yes' end end; return 'no'"
-                SetClass "melee" $case.ref
-                $stored = Equipped "melee"
+                # the Secondary slot: HMW's meleeWeapon field is the DEATH STREAK (WEAPONS-1)
+                SetClass $case.slot $case.ref
+                $stored = Equipped $case.slot
                 $ok = ($stored -eq $case.ref -and $inList -eq "yes")
                 if (-not $ok) { $failed = $true }
                 $results += [pscustomobject]@{ case = $label; ok = $ok; detail = "storage=$stored list=$inList (menu row renders a loot name)" }
@@ -328,6 +332,8 @@ try {
                 Rpc "input" @{ action = "press"; command = "+moveright"; ms = 120 } 10 | Out-Null
             }
             if (-not $onTab) { throw "tab not found (expected '$fpExpected')" }
+            # the open list (row icons, names, row backgrounds - N17)
+            if ($ShotEach -and -not $NoShots) { Shot "cac-$($case.ref)-list" | Out-Null }
 
             $expected = Lua "local n = '$($case.ref)'; return (tostring(Cac.GetWeaponName('$($case.cat)', n)):gsub('[\1-\31]', ''))"
             $ok = $false

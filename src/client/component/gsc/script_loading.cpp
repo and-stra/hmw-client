@@ -627,8 +627,36 @@ namespace gsc
 		context_ready_callbacks.push_back(callback);
 	}
 
+	// N15 (3 Dec 2026): ProcessScript keeps its bookkeeping in four script arrays that
+	// Scr_BeginLoadScripts allocates and the end of the load phase (0x504CF0 / 0x505820) clears,
+	// frees and sets to 0: [0xAC837F0], [0xAC837F4], [0xAC837F8] and the loaded-scripts array
+	// [0xAC82DB0]. A runtime load (gsc_eval) therefore wrote into variable object 0 and corrupted
+	// the variable table: the next G_ShutdownGame span forever in the free loop at 0x508201.
+	// The full engine begin cannot run mid-match (its canonical-string hunk fails with
+	// "Hunk_UserAlloc: out of memory"), so a runtime load gets just these arrays, freed the way
+	// the engine frees them (ClearObject 0x5097A0 + RemoveRefToObject). Scr_AllocArray = 0x50B240.
+	namespace
+	{
+		constexpr std::uintptr_t load_arrays[] = {0xAC837F0, 0xAC837F4, 0xAC837F8, 0xAC82DB0};
+		bool runtime_arrays[std::size(load_arrays)]{};
+
+		unsigned int& load_array(const std::size_t index)
+		{
+			return *reinterpret_cast<unsigned int*>(load_arrays[index] + game::base_address);
+		}
+	}
+
 	void begin_runtime_compile()
 	{
+		for (auto i = 0u; i < std::size(load_arrays); ++i)
+		{
+			runtime_arrays[i] = load_array(i) == 0;
+			if (runtime_arrays[i])
+			{
+				load_array(i) = utils::hook::invoke<unsigned int>(0x50B240_b);
+			}
+		}
+
 		init_compiler_context();
 
 		for (const auto& callback : context_ready_callbacks)
@@ -640,6 +668,18 @@ namespace gsc
 	void end_runtime_compile()
 	{
 		gsc_ctx->cleanup();
+
+
+		for (auto i = 0u; i < std::size(load_arrays); ++i)
+		{
+			if (runtime_arrays[i] && load_array(i) != 0)
+			{
+				utils::hook::invoke<void>(0x5097A0_b, load_array(i));
+				game::RemoveRefToObject(load_array(i));
+				load_array(i) = 0;
+			}
+			runtime_arrays[i] = false;
+		}
 	}
 
 	game::ScriptFile* find_script(game::XAssetType type, const char* name, int allow_create_default)

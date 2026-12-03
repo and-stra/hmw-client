@@ -2,6 +2,50 @@
 -- count once at UI load - before the weapon zones have finished loading. The rows that
 -- stock_weapons.cpp appends for the CoD4/MWR weapons (and the MWR DLC melee) are therefore left
 -- out of the class menu. Add any missing row when the class menu opens (idempotent, cheap).
+-- WEAPONS-1 (3 Dec 2026): out of scope, never listed (docs/weapons/mwr.md): the D1 duplicates
+-- (.44 Magnum, Rangers), the two MWR rows outside the 11-gun DLC set, and every iw5_* ref (the AW
+-- port; AW is out since 30 Nov). Their assets are not loaded, so they showed as nameless
+-- checkerboard rows and a pick fell back to another weapon (QUEUE-15 W a).
+local out_of_scope = {
+    h1_janpst = true,
+    h1_junsho = true,
+    h1_feblmg = true,
+    h1_febsnp = true,
+}
+
+-- WEAPONS-1 (3 Dec 2026): the MWR stock guns HMW already offers as h2_* (D1). stock_weapons.cpp
+-- (in_cac_scope) no longer adds their rows; this also drops them if another source lists them.
+-- A deny-list, not an allow-list: HMW's own equipment is h1_* too (h1_fraggrenade, ...).
+local hmw_duplicates = {
+    "h1_ak47", "h1_g36c", "h1_m16", "h1_m4", "h1_ak74u", "h1_mp5", "h1_p90", "h1_uzi", "h1_rpd",
+    "h1_m1014", "h1_winchester1200", "h1_barrett", "h1_m21", "h1_m40a3", "h1_beretta",
+    "h1_colt45", "h1_deserteagle", "h1_usp", "h1_deserteagle55", "h1_rpg",
+}
+for _, ref in ipairs(hmw_duplicates) do
+    out_of_scope[ref] = true
+end
+
+local function in_scope(weap)
+    return type(weap) == "string" and not out_of_scope[weap] and weap:sub(1, 4) ~= "iw5_"
+end
+
+local function remove_out_of_scope(node, depth)
+    if type(node) ~= "table" or depth > 4 then
+        return
+    end
+    for i = #node, 1, -1 do
+        local item = node[i]
+        if type(item) == "table" and type(item[1]) == "string" and not in_scope(item[1]) then
+            table.remove(node, i)
+        end
+    end
+    for k, v in pairs(node) do
+        if type(v) == "table" and k ~= "Keys" then
+            remove_out_of_scope(v, depth + 1)
+        end
+    end
+end
+
 local function sync_cac_weapons()
     if Cac == nil or Cac.Weapons == nil or Engine == nil then
         return
@@ -29,7 +73,7 @@ local function sync_cac_weapons()
         local weap = Engine.TableLookupByRow(csv, i, 0)
         local class = Engine.TableLookupByRow(csv, i, 1)
         local weapon_type = Engine.TableLookupByRow(csv, i, 2)
-        if weap and weap ~= "" and class and class ~= "" and weapon_type and weapon_type ~= "" then
+        if weap and weap ~= "" and in_scope(weap) and class and class ~= "" and weapon_type and weapon_type ~= "" then
             local group = Cac.Weapons[weapon_type]
             if group then
                 add(group[class], weap)
@@ -43,6 +87,9 @@ local function sync_cac_weapons()
             end
         end
     end
+
+    -- HMW's own Cac.Weapons (built from the same csv at UI load) lists them too
+    remove_out_of_scope(Cac.Weapons, 0)
 end
 
 -- HMW's CacDataProvider.GetRestricted asks the match rules for a per-weapon
@@ -69,7 +116,32 @@ local function install_restricted_guard()
     LUI.CacDataProvider.__mwx_guard = true
 end
 
+-- WEAPONS-1 (N17): the loot weapons (MWR DLC: PROKOLOT, BR9, XM-LAR, ...) carry depot loot data,
+-- so their CAC rows got the depot rarity frame (left strip, glow, corner). Its materials live in
+-- stock patch_ui_mp, which HMW replaces with hmw_patch_ui_mp, so the frame was a checkerboard.
+-- There is no depot on LAN: every row gets the plain background of the other weapons.
+local function install_plain_rows()
+    local bg = LUI ~= nil and LUI.H1ButtonBackground or nil
+    if bg == nil or type(bg.new) ~= "function" or bg.__mwx_plain then
+        return
+    end
+    local raw_new = bg.new
+    bg.new = function(data, ...)
+        if type(data) == "table" and (data.strip ~= nil or data.glow ~= nil or data.corner ~= nil) then
+            local plain = {}
+            for k, v in pairs(data) do
+                plain[k] = v
+            end
+            plain.strip, plain.glow, plain.corner, plain.rarity = nil, nil, nil, nil
+            data = plain
+        end
+        return raw_new(data, ...)
+    end
+    bg.__mwx_plain = true
+end
+
 local function on_cac_open()
+    install_plain_rows()
     install_restricted_guard()
     sync_cac_weapons()
     -- the lazy HMW DLC zone (mwx_cac_zones) is obsolete since hmw_weapons carries that content
@@ -91,4 +163,5 @@ if LUI ~= nil and LUI.onmenuopen ~= nil then
     -- back in the lobby: release the zone again (a map load afterwards must not see it)
     LUI.onmenuopen("menu_xboxlive", on_cac_closed)
     install_restricted_guard()
+    install_plain_rows()
 end

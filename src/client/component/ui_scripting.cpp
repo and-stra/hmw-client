@@ -335,7 +335,13 @@ namespace ui_scripting
 			{				
 				auto attachment = ::game::DB_FindXAssetHeader(::game::XAssetType::ASSET_TYPE_ATTACHMENT, name.data(), 1).attachment;
 
-				if (!attachment) return std::string("");
+				// QUEUE-16: an attachment without a display name made this crash in
+				// std::string(NULL). The MWR scopes dragunovscope, remington700scope and
+				// junsnpscope have displayName "" in the repack source and x64zt writes an
+				// empty string as a NULL pointer; the class panel asks for the name of every
+				// attachment of the class weapon, so picking a class with one of them killed
+				// the game (0xC0000005, ui_scripting.cpp:340).
+				if (!attachment || !attachment->szDisplayName) return std::string("");
 
 				return std::string(attachment->szDisplayName);
 			};

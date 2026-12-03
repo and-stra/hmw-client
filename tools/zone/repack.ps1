@@ -42,15 +42,34 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # --- part table: one part per content group, so new content is a new part -------------------
-# filter values: 'weapon' (weapon rows), 'weapon+attachment', 'all'
+# filter values: 'weapon' (weapon rows), 'weapon+attachment', 'ui' (material, image, localize), 'all'
 $PARTS = @{
     hmw_weapons  = @(
         @{ part = 'hmw_dlc'; source = 'hmw_nightshade'; filter = 'weapon+attachment'
            note = 'the HMW DLC weapons and attachments with their dependency closure; the all-parts build (4,525 rows) did not finish in 52 min in WCAP-3, so the UI-only assets are added as their own part when they are known' }
+        # WEAPONS-1 (N17): the CAC icons (weapon_cm901, weapon_iw5acr, ...) and the WEAPON_* names
+        # of the HMW DLC weapons. No weapon asset references them (only the CAC Lua and the
+        # statstable do), so the weapon closure of hmw_dlc never pulled them; -match is
+        # case-insensitive, so '^weapon_' takes the weapon_* materials and the WEAPON_* strings.
+        # WEAPONS-1 (3 Dec): plus the other menu icons that only nightshade has: the EMP grenade
+        # and Trophy System CAC icons (equipment_*), the axe icons and two emblems.
+        @{ part = 'hmw_dlc_ui'; source = 'hmw_nightshade'; filter = 'ui'
+           include = '^(weapon_[a-z0-9]+|equipment_(trophy|emp_grenade)|hud_icon_axe|menu_axe|em_st_31[45])$'
+           note = 'CAC icons (weapon_*, equipment_*) and names (WEAPON_*) of the HMW DLC content' }
         @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
            note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
         @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
-           note = 'MWR stock DLC melee weapons' }
+           note = 'MWR stock DLC melee weapons. W2-b (QUEUE-16): their textures are STREAMED images; x64zt dumpasset image <name> patch_common_mp -dump_streamed_image writes streamed_images\<name>.h1Image + <name>_streamN.pixels, which must be staged in dump\hmw_mwr_weapons\streamed_images (the bare images\<name>.h1Image headers are dropped by Copy-Source, and the imagefile pak must be regenerated: delete %LOCALAPPDATA%\zonetool\h1\hmw_weapons.pak.streams after adding them)' }
+        # WEAPONS-1 (3 Dec): the CAC builds an MWR sniper as <gun>_mp + the furniture kit's scope
+        # attachment. HMW ships barrettscope/m21scope/m40a3scope (hmw_smg) but no loaded zone has
+        # these three, so the Dragunov, R700 and S-Tac failed with "Unknown attachment". No zone
+        # to dump them from: the JSON (an H1 dump in the old zonetool format, converted to the
+        # current one: stringArray1/2 -> hideTags/showTags, waFields -> fields, plus the new
+        # fields with as50scope's values) is staged from the archive. Their models are
+        # the per-weapon transient ones (mp_vm_*/mp_wm_*), referenced by name like HMW's scopes.
+        @{ part = 'mwr_scopes'; source = 'mwr_scopes'; filter = 'weapon+attachment'
+           stage = '2026-12-03_weapons1-zone\mwr_scopes'
+           note = 'scope attachments of the MWR Dragunov, R700 and S-Tac (H1 JSON staged from the archive)' }
         # ZONE-4 case (c): the killstreaks live here now, so hmw_gameplay can stay out of the
         # startup list (the rebuilt hmw_gameplay is what the startup stall kept pointing at).
         @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
@@ -207,7 +226,8 @@ function Get-OtherZoneNames([string]$zoneName){
     $startup = @([regex]::Matches($m.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
     $startup += 'mod'
     # always loaded before ours (stock MWR + HMW patch zones): their assets are not ours
-    $startup += @('common_mp', 'patch_common_mp', 'ui_mp', 'patch_ui_mp', 'code_post_gfx_mp', 'pre_gfx', 'post_gfx', 'hmw_patch_common_mp', 'hmw_patch_ui_mp')
+    # (not patch_common_mp / patch_ui_mp: fastfiles.cpp loads the hmw_ zones in their place)
+    $startup += @('common_mp', 'ui_mp', 'code_post_gfx_mp', 'pre_gfx', 'post_gfx', 'hmw_patch_common_mp', 'hmw_patch_ui_mp')
     foreach ($z in $startup)
     {
         if ($z -eq $zoneName) { continue }
@@ -269,6 +289,13 @@ function Ensure-Dump([string]$source, [switch]$Force)
     if ($Force -and (Test-Path $dir))
     {
         $old = Join-Path $archive "zone-dumps-old\$source-$stamp"
+        # two parts of one zone share a source: the second move would hit the same folder name
+        if (Test-Path $old)
+        {
+            $n = 2
+            while (Test-Path "$old-$n") { $n++ }
+            $old = "$old-$n"
+        }
         Say ("dump ${source}: moving the old dump to $old")
         if (-not $DryRun)
         {
@@ -293,7 +320,10 @@ function Ensure-Dump([string]$source, [switch]$Force)
     try
     {
         Say ("dump ${source}: x64zt -dumpzone")
-        Invoke-ZoneTool @('dumpzone', $source) "dump-$source" | Out-Null
+        # W2-b (QUEUE-16): -dump_streamed_image reads imagefile*.pak. Without it a streamed image
+        # is dumped as a bare header (name + flags, no pixels): the MWR melee textures came out
+        # flat red because every dump so far had skipped the stream data.
+        Invoke-ZoneTool @('dumpzone', $source, '-dump_streamed_image') "dump-$source" | Out-Null
     }
     finally
     {
@@ -310,6 +340,35 @@ function Ensure-Dump([string]$source, [switch]$Force)
     return $csv
 }
 
+function Stage-Source([hashtable]$part)
+{
+    # a part with no source zone: asset files kept in the archive (<archive>\<stage>\<type>\*.json)
+    # are copied into GAME\dump\<source>\ with a generated manifest, so the rest of the pipeline
+    # treats them like a dump
+    $from = Join-Path $archive $part.stage
+    if (-not (Test-Path $from)) { throw "stage folder $from missing (part $($part.part))" }
+    $dir = Join-Path $dumpRoot $part.source
+    $types = @{ attachments = 'attachment'; weapons = 'weapon' }
+    $rows = New-Object System.Collections.Generic.List[string]
+    foreach ($sub in Get-ChildItem $from -Directory)
+    {
+        if (-not $types.ContainsKey($sub.Name)) { throw "stage ${from}: unsupported folder $($sub.Name)" }
+        foreach ($file in Get-ChildItem $sub.FullName -Filter '*.json')
+        {
+            $rows.Add(("{0},{1}" -f $types[$sub.Name], $file.BaseName))
+            if (-not $DryRun)
+            {
+                New-Item -ItemType Directory -Force -Path (Join-Path $dir $sub.Name) | Out-Null
+                Copy-Item $file.FullName (Join-Path $dir "$($sub.Name)\$($file.Name)") -Force
+            }
+        }
+    }
+    $csv = Join-Path $dir "$($part.source).csv"
+    if (-not $DryRun) { Set-Content -Path $csv -Value $rows -Encoding UTF8 }
+    Say ("stage {0}: {1} assets from {2}" -f $part.source, $rows.Count, $from)
+    return $csv
+}
+
 function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
 {
     $rows = Read-ZoneCsv $csv
@@ -318,6 +377,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
         'all' { $rows }
         'weapon' { $rows | Where-Object { $_.type -eq 'weapon' } }
         'weapon+attachment' { $rows | Where-Object { $_.type -in @('weapon', 'attachment') } }
+        'ui' { $rows | Where-Object { $_.type -in @('material', 'image', 'localize') } }
         default { throw "unknown filter $($part.filter)" }
     }
     if ($part.include) { $selected = $selected | Where-Object { $_.name -match $part.include } }
@@ -334,7 +394,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     ) + @($selected | ForEach-Object { "$($_.type),$($_.name)" })
     if (-not $DryRun) { Set-Content -Path $out -Value $lines -Encoding UTF8 }
     Say ("part {0,-12} {1,5} rows  <- {2}" -f $part.part, $selected.Count, $part.source)
-    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source }
+    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage }
 }
 
 function Merge-Parts([string]$zoneName, $parts)
@@ -451,6 +511,8 @@ function Copy-Source([string]$zoneName, $parts)
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     $copied = 0
     $skipped = 0
+
+
     foreach ($p in $parts)
     {
         $src = Join-Path $dumpRoot $p.source
@@ -465,7 +527,8 @@ function Copy-Source([string]$zoneName, $parts)
             if ($rel -like "$($p.source)\*") { continue }
             if ($file.Name -eq $p.source -or $file.Name -eq ($p.source + '.csv')) { continue }
             $dst = Join-Path $target $rel
-            if (Test-Path $dst) { $skipped++; continue }
+            # a staged part is the only source of its files: its copy replaces an older one
+            if ((Test-Path $dst) -and -not $p.staged) { $skipped++; continue }
             if (-not $DryRun)
             {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
@@ -478,6 +541,67 @@ function Copy-Source([string]$zoneName, $parts)
         }
     }
     Say ("source {0}: {1} files copied, {2} already present (shared assets keep the first copy)" -f $zoneName, $copied, $skipped)
+
+    # W2-b (QUEUE-16): an image whose pixels are streamed also has a bare `images\<name>.h1Image`
+    # header in the dump (x64zt writes both when the dump did not read imagefile*.pak). x64zt's
+    # gfx_image::parse() tries `images\` first and only then `streamed_images\`, so the bare header
+    # wins and the texture loads without pixels (flat red in the CAC/menu). Drop the bare copy
+    # whenever a streamed copy of the same image exists; the streamed one carries the data.
+    $shadowed = 0
+    $streamRoot = Join-Path $target 'streamed_images'
+    if (Test-Path $streamRoot)
+    {
+        foreach ($file in Get-ChildItem $streamRoot -Filter '*.h1Image')
+        {
+            $bare = Join-Path (Join-Path $target 'images') ($file.BaseName + '.h1Image')
+            if (-not (Test-Path $bare)) { continue }
+            $shadowed++
+            if ($DryRun) { Say ("shadowed image: {0} (bare header dropped, streamed copy kept)" -f $file.BaseName); continue }
+            $old = Join-Path $archive ("zone-source-shadowed-images\$zoneName-" + $stamp)
+            New-Item -ItemType Directory -Force -Path $old | Out-Null
+            Move-Item $bare (Join-Path $old ($file.BaseName + '.h1Image')) -Force
+        }
+    }
+    if ($shadowed -gt 0) { Say ("source {0}: {1} bare image header(s) shadowed by a streamed copy dropped" -f $zoneName, $shadowed) }
+
+    # Q17 (3 Dec 2026): an image that is still a bare header here (size = 123 + name length: no
+    # pixels, no stream) came from a dump of a zone that only references it. Built into our zone,
+    # the engine never creates its texture and the GfxImage keeps header bytes where the shader
+    # view belongs: SetShaderResources got 0x487100130000FFFF and the h2_usr preview crashed in
+    # d3d11 (dumps 19-26-55, 20-55-30; same value every time). Write them as references
+    # (`image,,<name>`): 60 of the 100 resolve from zones loaded before hmw_weapons (common_mp,
+    # code_post_gfx_mp, hmw_smg, ...); the other 40 are references in their HMW source zones too
+    # (hmw_nightshade, hmw_mwr_weapons, ...: no pixels, no stream), the same as in stock HMW.
+    $imageDir = Join-Path $target 'images'
+    $bareNames = New-Object System.Collections.Generic.List[string]
+    if (Test-Path $imageDir)
+    {
+        foreach ($file in Get-ChildItem $imageDir -Filter '*.h1Image')
+        {
+            if ($file.Length -ne (123 + $file.BaseName.Length)) { continue }
+            $bareNames.Add($file.BaseName)
+            if ($DryRun) { continue }
+            $old = Join-Path $archive ("zone-source-bare-images\$zoneName-" + $stamp)
+            New-Item -ItemType Directory -Force -Path $old | Out-Null
+            Move-Item $file.FullName (Join-Path $old $file.Name) -Force
+        }
+    }
+    if ($bareNames.Count -gt 0)
+    {
+        $csvPath = Join-Path $sourceRoot "$zoneName.csv"
+        $bareKeys = @{}
+        foreach ($n in $bareNames) { $bareKeys[(Get-AssetKey 'image' $n)] = $true }
+        $lines = New-Object System.Collections.Generic.List[string]
+        foreach ($n in $bareNames) { $lines.Add("image,,$n") }
+        foreach ($line in [IO.File]::ReadAllLines($csvPath))
+        {
+            $parts2 = $line.Split(',')
+            if ($parts2.Length -ge 2 -and $parts2[0] -eq 'image' -and $bareKeys.ContainsKey((Get-AssetKey 'image' $parts2[1]))) { continue }
+            $lines.Add($line)
+        }
+        if (-not $DryRun) { [IO.File]::WriteAllLines($csvPath, $lines) }
+        Say ("source {0}: {1} bare image header(s) written as references to the loaded copies" -f $zoneName, $bareNames.Count)
+    }
     return $target
 }
 
@@ -533,7 +657,7 @@ foreach ($zoneName in $Zone)
     $zoneParts = New-Object System.Collections.Generic.List[object]
     foreach ($part in $PARTS[$zoneName])
     {
-        $csv = Ensure-Dump $part.source -Force:$ForceDump
+        $csv = if ($part.stage) { Stage-Source $part } else { Ensure-Dump $part.source -Force:$ForceDump }
         $zoneParts.Add((Write-Part $zoneName $part $csv))
     }
     Merge-Parts $zoneName $zoneParts | Out-Null

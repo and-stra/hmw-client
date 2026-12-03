@@ -8,6 +8,8 @@
 #include "component/scheduler.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/concurrency.hpp>
+#include <utils/flags.hpp>
 #include <utils/string.hpp>
 
 #include "integrity.hpp"
@@ -17,11 +19,15 @@
 
 #include "utils/obfus.hpp"
 
-// use this if you want to debug out of VS or for whatever use case you need
-// this seems to cause instability on client and may crash randomly starting up
-#ifdef DEBUG
+// STAB-18 (3 Dec 2026): the int 2D traps are patched in release too, as upstream h1-mod does.
+// Unpatched, every trap raises a real EXCEPTION_BREAKPOINT that Arxan's vectored handler answers
+// by rewriting the thread context; in about 1 of 15 cold starts its SHA-1 check then ran with a
+// broken frame (null buffer at [rbp+0x30], output 0x6000000000 at [rbp+0x38]): STAB-16 and STAB-17
+// fired and the start still died at rip 0 a moment later (load_times.log: every STAB-16 line is
+// followed by a STAB-0 execute fault at 0x0). HMW disabled the patch for "instability"; its copy
+// kept the handler map without a lock and zeroed the context after a handled trap - upstream
+// guards the map and keeps the context. -no-int2d-patch restores the old behaviour (A/B tests).
 #define PATCH_BREAKPOINTS
-#endif
 
 #define PRECOMPUTED_INTEGRITY_CHECKS
 #define PRECOMPUTED_BREAKPOINTS
@@ -426,7 +432,7 @@ namespace arxan
 #ifdef PATCH_BREAKPOINTS
 		namespace breakpoints
 		{
-			std::unordered_map<PVOID, void*> handle_handler;
+			utils::concurrency::container<std::unordered_map<PVOID, void*>> handle_handler;
 
 			void fake_breakpoint_trigger(void* address, _CONTEXT* fake_context)
 			{
@@ -438,14 +444,14 @@ namespace arxan
 				fake_record.ExceptionAddress = reinterpret_cast<void*>(reinterpret_cast<std::uint64_t>(address) + 3);
 				fake_record.ExceptionCode = EXCEPTION_BREAKPOINT;
 
-				for (auto& handler : handle_handler)
+				// get_raw: the trap fires inside a handler call too, so no lock here (as upstream)
+				for (const auto& handler : handle_handler.get_raw())
 				{
 					if (handler.second)
 					{
-						auto result = utils::hook::invoke<LONG>(handler.second, &fake_info);
+						const auto result = utils::hook::invoke<LONG>(handler.second, &fake_info);
 						if (result)
 						{
-							memset(fake_context, 0, sizeof(_CONTEXT));
 							break;
 						}
 					}
@@ -515,14 +521,20 @@ namespace arxan
 				breakpoints::patch_breakpoints();
 
 				auto handle = AddVectoredExceptionHandler(first, handler);
-				handle_handler[handle] = handler;
+				handle_handler.access([&](std::unordered_map<PVOID, void*>& p)
+				{
+					p[handle] = handler;
+				});
 
 				return handle;
 			}
 
 			ULONG WINAPI remove_vectored_exception_handler_stub(PVOID handle)
 			{
-				handle_handler[handle] = nullptr;
+				handle_handler.access([&](std::unordered_map<PVOID, void*>& p)
+				{
+					p[handle] = nullptr;
+				});
 				return RemoveVectoredExceptionHandler(handle);
 			}
 		}
@@ -627,7 +639,7 @@ namespace arxan
 			}
 
 #ifdef PATCH_BREAKPOINTS
-			if (!utils::nt::is_wine())
+			if (!utils::nt::is_wine() && !utils::flags::has_flag("no-int2d-patch"))
 			{
 				if (function == "AddVectoredExceptionHandler")
 				{

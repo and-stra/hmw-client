@@ -137,7 +137,7 @@ namespace ddl_weapon_enum
 		game::DDLHash* owned_list = nullptr;
 		int owned_capacity = 0;
 
-		bool insert_hash(game::DDLEnum& e, unsigned int hash, int index)
+		bool own_hash_table(game::DDLEnum& e)
 		{
 			auto& table = e.hashTable;
 			if (!table.list || table.count < 0)
@@ -153,6 +153,39 @@ namespace ddl_weapon_enum
 				table.list = list; // `max` stays the game's value
 				owned_list = list;
 				owned_capacity = capacity;
+			}
+			return true;
+		}
+
+		// WEAPONS-1 (3 Dec 2026): a reused duplicate index still had the hash entry of its old
+		// name ("none", camo016, ...). The table is sorted by hash only, so the binary search
+		// for "none" could land on that entry: SetPlayerData(..., "meleeWeapon", "none") stored
+		// the ported weapon now at that index (h1_g3) - the deathstreak slot showed a gun. Drop
+		// every entry that points at the index before it carries a new name.
+		void remove_hash_index(game::DDLEnum& e, int index)
+		{
+			if (!own_hash_table(e))
+			{
+				return;
+			}
+			auto& table = e.hashTable;
+			auto out = 0;
+			for (auto i = 0; i < table.count; ++i)
+			{
+				if (table.list[i].index != index)
+				{
+					table.list[out++] = table.list[i];
+				}
+			}
+			table.count = out;
+		}
+
+		bool insert_hash(game::DDLEnum& e, unsigned int hash, int index)
+		{
+			auto& table = e.hashTable;
+			if (!own_hash_table(e))
+			{
+				return false;
 			}
 
 			auto lo = 0;
@@ -287,6 +320,7 @@ namespace ddl_weapon_enum
 
 			if (hash)
 			{
+				remove_hash_index(*enumeration, slot);
 				insert_hash(*enumeration, hash->fn(name.c_str()), slot);
 			}
 		}

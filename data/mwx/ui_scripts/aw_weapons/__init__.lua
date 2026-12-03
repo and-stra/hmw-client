@@ -16,6 +16,11 @@
 -- engine call in that window is the 0xC0000005 at 0x1400BCB13 crash pattern (see the note in
 -- gamemodes/__init__.lua). In a VM without the class menus (Cac absent) there is nothing to wrap;
 -- return without touching any engine binding.
+-- WEAPONS-1 (3 Dec 2026): AW is out of scope (user, 30 Nov); the crossbow is no longer added to CAC.
+if true then
+    return
+end
+
 if Cac == nil then
     return
 end

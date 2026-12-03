@@ -121,6 +121,14 @@ The zone is restored to `GAME\zone\hmw_mwr_weapons.ff` (the parked copy stays at
    `_class::isvalidprimary/isvalidsecondary/isvalidmeleeweapon` with the MWR refs added. HMW's
    `custom_weapons.gsc` replaces them from `main()`; this script waits 0.5 s and replaces again,
    so it always wins. It does nothing with `hmw_mwr_weapons 0`.
+   HMW's `getloadout` calls its *own* `isvalidprimary`/`isvalidsecondary` (local calls in
+   `custom_weapons.gsc`), so the script replaces `scripts\mp_patches\custom_weapons::isvalid*`
+   as well. Without that a saved class with an MWR gun fell back to the class table's default
+   weapon in a match (WEAPONS-1: MAC-10 -> L86 LSW).
+   The CAC builds an MWR sniper with its furniture-kit scope (`dragunovscope`,
+   `remington700scope`, `junsnpscope`). No HMW zone has these three (HMW only ships the
+   Barrett/M21/M40A3 scopes), so `repack.ps1` part `mwr_scopes` builds them into `hmw_weapons`
+   from archived H1 JSON; the models are the per-weapon transient ones, referenced by name.
 4. **Attachments/camos** - the rows carry the stock attachment columns; HMW's
    `isvalidattachment` drops the ones whose assets do not exist (`attachments-matrix.md` lists
    them). Camos come from the stock `camoTable.csv`; the `h1_` prefix is already accepted by

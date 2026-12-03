@@ -69,9 +69,9 @@ namespace weapon
 			return names;
 		}
 
-		// WCAP-2: the virtual lobby is a level like any other, but nothing in the frontend gives
-		// a weapon and the name table is frozen once the level is up (a lookup of an unknown name
-		// returns 0 and does not register it), so the precache there only burns the budget.
+		// WCAP-2: the virtual lobby is a level like any other, and the name table is frozen once
+		// the level is up (a lookup of an unknown name returns 0 and does not register it). The
+		// CAC preview gives weapons there, so the frontend precaches the selectable names only.
 		bool is_frontend_level()
 		{
 			const auto* mapname = game::Dvar_FindVar("mapname");
@@ -157,14 +157,13 @@ namespace weapon
 
 			const auto limit = weapon_precache_limit();
 
-			if (is_frontend_level())
-			{
-				weapon_log("[weapon] load: frontend, precache skipped (table %u, %u asset(s))",
-					*game::g_weaponNameCount, static_cast<unsigned int>(weapons.size()));
-				console::info("[weapon] precache: frontend, skipped (%u weapon assets)\n",
-					static_cast<unsigned int>(weapons.size()));
-				return;
-			}
+			// WEAPONS-1 (3 Dec): the frontend DOES need names. The Create-a-Class preview is the
+			// vlobby GSC (_vl_cac::setcacweapon -> loadweapons/setpickupweapon), and a name the
+			// table does not have looks up as 0: every HMW h2_* gun and every ported DLC gun showed
+			// no model, the red default or the previous gun (only the level's own 128 h1_* names
+			// worked). The frontend registers the selectable names only (the CAC rows); the
+			// killstreak/projectile rest is for matches.
+			const auto frontend = is_frontend_level();
 
 			const auto selectable = selectable_weapon_names();
 			if (weapon_debug_enabled())
@@ -177,7 +176,7 @@ namespace weapon
 			// table weapons go first; killstreaks and the rest are last and are the ones skipped.
 			// The table is frozen after the level init (a lookup of an unregistered name returns 0
 			// and does not register it - measured with mwxWeaponLookup), so a skipped name is
-			// simply absent for that level; the frontend skip above keeps that from mattering.
+			// simply absent for that level.
 			auto added = 0u;
 			auto skipped = 0u;
 			const auto precache_one = [&](game::WeaponDef* weapon)
@@ -204,6 +203,11 @@ namespace weapon
 
 			for (const auto selectable_pass : {true, false})
 			{
+				if (frontend && !selectable_pass)
+				{
+					continue;
+				}
+
 				for (auto* weapon : weapons)
 				{
 					if (selectable.contains(weapon->name) != selectable_pass)

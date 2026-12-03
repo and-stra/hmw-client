@@ -102,6 +102,26 @@ namespace stock_weapons
 				!game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.data());
 		}
 
+		// WEAPONS-1 (3 Dec): the Create-a-Class scope (docs/weapons/mwr.md, D1): the 11 MWR DLC
+		// guns, the 8 CoD4 guns HMW does not offer and the MWR melee weapons. Every other header
+		// row (h1_ak47, h1_ak74u, h1_rpg, ... - guns HMW already offers as h2_*) stays in the
+		// statstable but gets no customweapons row: it was listed next to HMW's own copy (the
+		// AK-74U and RPG-7 twice, an MWR AK-47 at the top of the assault list).
+		// Mirrored in data/mwx/ui_scripts/cac_weapons/__init__.lua (in_scope).
+		bool in_cac_scope(const std::string& ref)
+		{
+			static const std::unordered_set<std::string> guns
+			{
+				// MWR DLC guns
+				"h1_xmlar", "h1_aprast", "h1_augast", "h1_febsmg", "h1_aprsmg", "h1_augsmg",
+				"h1_junlmg", "h1_kam12", "h1_junsnp", "h1_aprpst", "h1_augpst",
+				// CoD4 guns
+				"h1_g3", "h1_m14", "h1_mp44", "h1_skorpion", "h1_m60e4", "h1_saw", "h1_dragunov",
+				"h1_remington700",
+			};
+			return guns.contains(ref) || ref.rfind("h1_melee", 0) == 0;
+		}
+
 		// HMW's mp/customweapons.csv lists four weapons whose h2_*_mp asset does not exist in the
 		// game (h2_fmg9, h2_mp412, h2_pm9, h2_mp7): the rows showed an untranslated key and a
 		// default preview model. Hide them from the CAC - display only, the ids and the
@@ -244,6 +264,10 @@ namespace stock_weapons
 				// several stock guns; its rows carry the right preview model, ours carried a
 				// placeholder (the duplicated shovel icons). Keep HMW's row, drop ours.
 				if (!is_stats && id_exists(original, ref.c_str()))
+				{
+					continue;
+				}
+				if (!is_stats && !in_cac_scope(ref))
 				{
 					continue;
 				}
