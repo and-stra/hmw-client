@@ -676,5 +676,41 @@
         "dvars":  {
                       "mwx_test_bots":  4
                   }
+    },
+    {
+        "name":  "mwr_variants_primary",
+        "script":  "mwr_variants",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_group":  "primary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "mwr_variants_hmwdlc",
+        "script":  "mwr_variants",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_group":  "hmwdlc",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "mwr_variants_melee",
+        "script":  "mwr_variants",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_group":  "melee",
+                      "mwx_test_bots":  1
+                  }
     }
 ]
