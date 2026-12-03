@@ -353,9 +353,49 @@ namespace exception
 			return true;
 		}
 
+		// STAB-16 (3 Dec 2026): Arxan's SHA-1 check routine (constants 0x67452301/0x5A827999/... in
+		// its frame) sometimes runs with a null buffer pointer: game+0x119F4000 loads [rbp+0x30] = 0,
+		// game+0x11AD2C97 `mov rax,[rax]` faults. Identical registers in every dump (e407f9af and
+		// 786c94d6), about 1 in 15 cold starts, no STAB-7 involved. The same frame holds the
+		// 0x3BF36AE2 / game+0x118030BA values of the STAB-7 bad call: one routine, two failure shapes.
+		// Recover like STAB-7: point the variable and rax at the null object, so it hashes zeros.
+		std::atomic_int null_hash_recoveries{0};
+
+		bool try_recover_null_hash_pointer(const LPEXCEPTION_POINTERS exceptioninfo)
+		{
+			const auto* record = exceptioninfo->ExceptionRecord;
+			auto* context = exceptioninfo->ContextRecord;
+
+			if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record->NumberParameters < 2 ||
+				record->ExceptionInformation[0] != 0 || record->ExceptionInformation[1] != 0 ||
+				!game::base_address || context->Rip != game::base_address + 0x11AD2C97 || context->Rax != 0 ||
+				!is_committed(context->Rbp + 0x30) || *reinterpret_cast<std::uint64_t*>(context->Rbp + 0x30) != 0)
+			{
+				return false;
+			}
+
+			if (++null_hash_recoveries > max_recoveries)
+			{
+				return false;
+			}
+
+			*reinterpret_cast<std::uint64_t*>(context->Rbp + 0x30) = get_null_object();
+			context->Rax = get_null_object();
+
+			load_timing::log_line(utils::string::va(
+				"[crash] STAB-16 recovered null hash pointer at game+0x11AD2C97 on thread %u (main thread %d) [%d]",
+				GetCurrentThreadId(), is_game_thread() ? 1 : 0, null_hash_recoveries.load()));
+			return true;
+		}
+
 		LONG WINAPI execute_fault_handler(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			const auto* record = exceptioninfo->ExceptionRecord;
+
+			if (fault_recovery_enabled && try_recover_null_hash_pointer(exceptioninfo))
+			{
+				return EXCEPTION_CONTINUE_EXECUTION;
+			}
 
 			// STAB-12 (3 Dec 2026): WER saw c0000096 at game+0x31FF13 twice (PLAY ONLINE, quit) with
 			// no dump and no [crash] line - the unhandled filter never ran. 0x31FF13 is in Arxan's
