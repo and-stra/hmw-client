@@ -73,6 +73,30 @@ main()
 
     test_assert(badloadout == 0, "crossbow, hatchet and throwing knife", "0", badloadout);
 
+    // QUEUE-18 (3 Dec): name which of the three each player lacks, and the whole inventory, so a
+    // failure says whether the crossbow asset, the hatchet or the throwing knife is missing.
+    foreach (player in level.players)
+    {
+        if (!isdefined(player.team) || !isalive(player))
+            continue;
+
+        missing = "";
+        if (!(player hasweapon(weapon)))
+            missing = missing + "crossbow ";
+        if (!(player hasweapon("iw9_throwknife_mp")))
+            missing = missing + "throwknife ";
+        if (!(player hasweapon("h2_hatchet_mp")))
+            missing = missing + "hatchet ";
+
+        test_log("sas " + player.name + " (" + player.team + ") missing=[" + missing + "]");
+
+        text = "";
+        list = player getweaponslistall();
+        foreach (entry in list)
+            text = text + entry + " ";
+        test_log("sas " + player.name + " inventory: " + text);
+    }
+
     if (!isdefined(first))
     {
         test_done(0);
