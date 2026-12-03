@@ -62,7 +62,9 @@ local function sync_cac_weapons()
             return
         end
         for _, item in ipairs(list) do
-            if type(item) == "table" and item[1] == weap then
+            -- HMW's own lists hold tables {ref, 0}, some index lists hold plain strings
+            local name = type(item) == "table" and item[1] or item
+            if name == weap then
                 return
             end
         end
@@ -90,6 +92,40 @@ local function sync_cac_weapons()
 
     -- HMW's own Cac.Weapons (built from the same csv at UI load) lists them too
     remove_out_of_scope(Cac.Weapons, 0)
+
+    -- QUEUE-18 (4 Dec): the tab index lists (Cac.Weapons.<group>[1..7]) are built by HMW's CAC
+    -- from the class lists and can hold a ref twice (h1_aprpst/h1_augpst in Secondary[1]).
+    -- Keep the last occurrence of each ref so every weapon shows once.
+    local function dedupe_list(list)
+        local seen = {}
+        for i = #list, 1, -1 do
+            local item = list[i]
+            local name = type(item) == "table" and item[1] or item
+            if type(name) == "string" and name ~= "" then
+                if seen[name] then
+                    table.remove(list, i)
+                else
+                    seen[name] = true
+                end
+            end
+        end
+    end
+
+    local function dedupe_group(node, depth)
+        if type(node) ~= "table" or depth > 3 then
+            return
+        end
+        if #node > 0 then
+            dedupe_list(node)
+        end
+        for k, v in pairs(node) do
+            if type(v) == "table" and k ~= "Keys" then
+                dedupe_group(v, depth + 1)
+            end
+        end
+    end
+
+    dedupe_group(Cac.Weapons, 0)
 end
 
 -- HMW's CacDataProvider.GetRestricted asks the match rules for a per-weapon
