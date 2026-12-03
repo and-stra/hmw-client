@@ -256,6 +256,14 @@ namespace debug_api
 
 			const auto lower = utils::string::to_lower(text);
 
+			// errors also go to a file: the debug server can be the thing that is stuck (N15)
+			if (type == console::con_type_error || type == console::con_type_warning
+				|| lower.find("error") != std::string::npos)
+			{
+				utils::io::write_file("mwx-logs/console-errors.log",
+					std::format("{} {}\n", std::chrono::system_clock::now(), text), true);
+			}
+
 			// test results are printed as "[mwx-test] {json}"
 			if (text.starts_with("[mwx-test] "))
 			{
@@ -366,10 +374,17 @@ namespace debug_api
 
 		std::unordered_map<std::string, unsigned int> gsc_scripts;
 
+		// N15: runtime loads in two different matches of one process still corrupt the script
+		// variable table (the second match's exit spins at 0x508201; one match with any number of
+		// loads is clean). Until the cause is found, only the first match with a load may load.
+		int runtime_load_matches = 0;
+		bool runtime_load_this_match = false;
+
 		void reset_gsc_state()
 		{
 			std::lock_guard _(gsc_call_mutex);
 			gsc_scripts.clear();
+			runtime_load_this_match = false;
 
 			std::lock_guard _2(gsc_result_mutex);
 			gsc_results.clear();
@@ -383,14 +398,28 @@ namespace debug_api
 				return true;
 			}
 
+			if (!runtime_load_this_match)
+			{
+				if (runtime_load_matches > 0)
+				{
+					throw std::runtime_error("gsc_eval already loaded scripts in an earlier match of this process; "
+						"restart the client (a second match with runtime loads hangs at its exit, backlog N15)");
+				}
+				runtime_load_matches++;
+				runtime_load_this_match = true;
+			}
+
 			// Scr_LoadScript only knows scripts from fastfiles; ProcessScript (0x50E340) is the
 			// engine path that runs our find_script hook (which compiles the file from disk) and
 			// registers its functions in scripting::script_function_table.
 			// The compiler context only exists between Scr_BeginLoadScripts/Scr_EndLoadScripts,
 			// so a runtime load needs its own begin/end around it.
+			// N15: begin/end_runtime_compile give the load its own compile arrays (script_loading.cpp);
+			// gsc_eval removes file::function links first, the arrays cannot see other files.
 			gsc::begin_runtime_compile();
 			utils::hook::invoke<void>(0x50E340_b, script.data());
 			gsc::end_runtime_compile();
+
 
 			if (!scripting::script_function_table.contains(script))
 			{
@@ -1016,6 +1045,28 @@ namespace debug_api
 
 	json gsc_eval(const json& params)
 	{
+		// diagnostics (N15): run an existing function without loading anything
+		if (params.contains("call"))
+		{
+			const auto call = params.value("call", "");
+			const auto sep = call.find("::");
+			if (sep == std::string::npos)
+			{
+				return json{{"ok", false}, {"error", "call must be file::function"}};
+			}
+
+			try
+			{
+				const scripting::entity level{*game::levelEntityId};
+				const auto value = scripting::call_script_function(level, call.substr(0, sep), call.substr(sep + 2), {});
+				return json{{"ok", true}, {"result", value.to_string()}};
+			}
+			catch (const std::exception& e)
+			{
+				return json{{"ok", false}, {"error", e.what()}};
+			}
+		}
+
 		auto code = params.value("code", "");
 		if (code.empty())
 		{
@@ -1027,10 +1078,51 @@ namespace debug_api
 			return json{{"error", "no script VM running (start a map first)"}};
 		}
 
+		// N15: a call to a function that does not exist fails the link step, which is an
+		// ERR_SCRIPT_DROP out of the match from inside the server frame (the match ends and the
+		// client never gets back to the menu). Check every file::function call first.
+		{
+			static const std::regex far_call(R"(([A-Za-z0-9_\\/]+)::([A-Za-z0-9_]+))");
+			for (auto it = std::sregex_iterator(code.begin(), code.end(), far_call); it != std::sregex_iterator(); ++it)
+			{
+				auto file = utils::string::to_lower((*it)[1].str());
+				std::replace(file.begin(), file.end(), '\\', '/');
+				const auto function = utils::string::to_lower((*it)[2].str());
+
+				const auto script = scripting::script_function_table.find(file);
+				if (script == scripting::script_function_table.end())
+				{
+					return json{{"ok", false}, {"error", "script '" + file + "' is not loaded in this match"}};
+				}
+
+				if (!script->second.contains(function))
+				{
+					return json{{"ok", false}, {"error", "unknown function '" + file + "::" + function + "'"}};
+				}
+			}
+
+			// no cross-file links in a runtime script: call through a function pointer instead
+			std::string rewritten;
+			auto last = code.cbegin();
+			for (auto it = std::sregex_iterator(code.begin(), code.end(), far_call); it != std::sregex_iterator(); ++it)
+			{
+				auto file = utils::string::to_lower((*it)[1].str());
+				std::replace(file.begin(), file.end(), '\\', '/');
+				const auto function = utils::string::to_lower((*it)[2].str());
+
+				rewritten.append(last, code.cbegin() + it->position());
+				rewritten += "[[ mwx_func(\"" + file + "\", \"" + function + "\") ]]";
+				last = code.cbegin() + it->position() + it->length();
+			}
+			rewritten.append(last, code.cend());
+			code = rewritten;
+		}
+
 		static std::atomic<std::uint32_t> eval_counter{0};
 		const auto name = "mwx/tests/_eval_" + std::to_string(eval_counter++);
 
-		const auto script = "mwx_eval()\n{\n" + transform_eval_code(code) + "\n}\n";
+		const std::string eval_function = "mwx_eval";
+		const auto script = eval_function + "()\n{\n" + transform_eval_code(code) + "\n}\n";
 
 		utils::io::create_directory("mwx/tests");
 		const auto path = name + ".gsc";
@@ -1039,8 +1131,17 @@ namespace debug_api
 			return json{{"error", "could not write " + path}};
 		}
 
+		// diagnostics (N15): load the script without running it
+		if (params.value("load_only", false))
+		{
+			std::lock_guard _(gsc_call_mutex);
+			const auto loaded = ensure_script_loaded(name);
+			utils::io::remove_file(path);
+			return json{{"ok", loaded}, {"result", loaded ? "loaded" : "not loaded"}};
+		}
+
 		std::vector<std::string> results;
-		const auto ok = run_gsc_function(name, "mwx_eval", &results);
+		const auto ok = run_gsc_function(name, eval_function, &results);
 
 		utils::io::remove_file(path);
 
@@ -1344,6 +1445,28 @@ namespace debug_api
 				{
 					mwx_result(args);
 					return scripting::script_value{};
+				});
+
+				// mwx_func("maps/mp/_utility", "isreallyalive") -> function pointer. gsc_eval rewrites
+				// file::function calls into [[ mwx_func(...) ]](...) because a script loaded at runtime
+				// cannot link against other files: the engine frees its loaded-scripts table at the
+				// end of the load phase (N15).
+				gsc::function::add("mwx_func", [](const gsc::function_args& args) -> scripting::script_value
+				{
+					if (args.size() < 2)
+					{
+						throw std::runtime_error("mwx_func(file, function)");
+					}
+
+					const auto file = args[0].as<std::string>();
+					const auto name = args[1].as<std::string>();
+					const auto script = scripting::script_function_table.find(file);
+					if (script == scripting::script_function_table.end() || !script->second.contains(name))
+					{
+						throw std::runtime_error("unknown function " + file + "::" + name);
+					}
+
+					return scripting::script_value{scripting::function{script->second.at(name)}};
 				});
 
 				// the move speed scale of a player (playerState.moveSpeedScaleMultiplier), which
