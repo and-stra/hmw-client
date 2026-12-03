@@ -26,6 +26,12 @@ mwx_mwr_weapons_apply()
     replacefunc(maps\mp\gametypes\_class::isvalidsecondary, ::mwx_isvalidsecondary);
     replacefunc(maps\mp\gametypes\_class::isvalidmeleeweapon, ::mwx_isvalidmeleeweapon);
 
+    // WEAPONS-1 (3 Dec 2026): HMW's getloadout (custom_weapons.gsc) calls its *own* isvalidprimary
+    // and isvalidsecondary, not the _class ones above. A saved class with an MWR gun failed that
+    // check and fell back to the class table's default weapon (MAC-10 -> L86 LSW in a match).
+    replacefunc(scripts\mp_patches\custom_weapons::isvalidprimary, ::mwx_isvalidprimary);
+    replacefunc(scripts\mp_patches\custom_weapons::isvalidsecondary, ::mwx_isvalidsecondary);
+
     logprint("mwx mwr weapons: CAC whitelist installed");
 }
 

@@ -13,6 +13,18 @@ local out_of_scope = {
     h1_febsnp = true,
 }
 
+-- WEAPONS-1 (3 Dec 2026): the MWR stock guns HMW already offers as h2_* (D1). stock_weapons.cpp
+-- (in_cac_scope) no longer adds their rows; this also drops them if another source lists them.
+-- A deny-list, not an allow-list: HMW's own equipment is h1_* too (h1_fraggrenade, ...).
+local hmw_duplicates = {
+    "h1_ak47", "h1_g36c", "h1_m16", "h1_m4", "h1_ak74u", "h1_mp5", "h1_p90", "h1_uzi", "h1_rpd",
+    "h1_m1014", "h1_winchester1200", "h1_barrett", "h1_m21", "h1_m40a3", "h1_beretta",
+    "h1_colt45", "h1_deserteagle", "h1_usp", "h1_deserteagle55", "h1_rpg",
+}
+for _, ref in ipairs(hmw_duplicates) do
+    out_of_scope[ref] = true
+end
+
 local function in_scope(weap)
     return type(weap) == "string" and not out_of_scope[weap] and weap:sub(1, 4) ~= "iw5_"
 end

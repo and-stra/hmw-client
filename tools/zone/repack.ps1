@@ -51,12 +51,25 @@ $PARTS = @{
         # of the HMW DLC weapons. No weapon asset references them (only the CAC Lua and the
         # statstable do), so the weapon closure of hmw_dlc never pulled them; -match is
         # case-insensitive, so '^weapon_' takes the weapon_* materials and the WEAPON_* strings.
-        @{ part = 'hmw_dlc_ui'; source = 'hmw_nightshade'; filter = 'ui'; include = '^weapon_[a-z0-9]+$'
-           note = 'CAC icons (weapon_*) and names (WEAPON_*) of the HMW DLC weapons' }
+        # WEAPONS-1 (3 Dec): plus the other menu icons that only nightshade has: the EMP grenade
+        # and Trophy System CAC icons (equipment_*), the axe icons and two emblems.
+        @{ part = 'hmw_dlc_ui'; source = 'hmw_nightshade'; filter = 'ui'
+           include = '^(weapon_[a-z0-9]+|equipment_(trophy|emp_grenade)|hud_icon_axe|menu_axe|em_st_31[45])$'
+           note = 'CAC icons (weapon_*, equipment_*) and names (WEAPON_*) of the HMW DLC content' }
         @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
            note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
         @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
            note = 'MWR stock DLC melee weapons' }
+        # WEAPONS-1 (3 Dec): the CAC builds an MWR sniper as <gun>_mp + the furniture kit's scope
+        # attachment. HMW ships barrettscope/m21scope/m40a3scope (hmw_smg) but no loaded zone has
+        # these three, so the Dragunov, R700 and S-Tac failed with "Unknown attachment". No zone
+        # to dump them from: the JSON (an H1 dump in the old zonetool format, converted to the
+        # current one: stringArray1/2 -> hideTags/showTags, waFields -> fields, plus the new
+        # fields with as50scope's values) is staged from the archive. Their models are
+        # the per-weapon transient ones (mp_vm_*/mp_wm_*), referenced by name like HMW's scopes.
+        @{ part = 'mwr_scopes'; source = 'mwr_scopes'; filter = 'weapon+attachment'
+           stage = '2026-12-03_weapons1-zone\mwr_scopes'
+           note = 'scope attachments of the MWR Dragunov, R700 and S-Tac (H1 JSON staged from the archive)' }
         # ZONE-4 case (c): the killstreaks live here now, so hmw_gameplay can stay out of the
         # startup list (the rebuilt hmw_gameplay is what the startup stall kept pointing at).
         @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
@@ -317,6 +330,35 @@ function Ensure-Dump([string]$source, [switch]$Force)
     return $csv
 }
 
+function Stage-Source([hashtable]$part)
+{
+    # a part with no source zone: asset files kept in the archive (<archive>\<stage>\<type>\*.json)
+    # are copied into GAME\dump\<source>\ with a generated manifest, so the rest of the pipeline
+    # treats them like a dump
+    $from = Join-Path $archive $part.stage
+    if (-not (Test-Path $from)) { throw "stage folder $from missing (part $($part.part))" }
+    $dir = Join-Path $dumpRoot $part.source
+    $types = @{ attachments = 'attachment'; weapons = 'weapon' }
+    $rows = New-Object System.Collections.Generic.List[string]
+    foreach ($sub in Get-ChildItem $from -Directory)
+    {
+        if (-not $types.ContainsKey($sub.Name)) { throw "stage ${from}: unsupported folder $($sub.Name)" }
+        foreach ($file in Get-ChildItem $sub.FullName -Filter '*.json')
+        {
+            $rows.Add(("{0},{1}" -f $types[$sub.Name], $file.BaseName))
+            if (-not $DryRun)
+            {
+                New-Item -ItemType Directory -Force -Path (Join-Path $dir $sub.Name) | Out-Null
+                Copy-Item $file.FullName (Join-Path $dir "$($sub.Name)\$($file.Name)") -Force
+            }
+        }
+    }
+    $csv = Join-Path $dir "$($part.source).csv"
+    if (-not $DryRun) { Set-Content -Path $csv -Value $rows -Encoding UTF8 }
+    Say ("stage {0}: {1} assets from {2}" -f $part.source, $rows.Count, $from)
+    return $csv
+}
+
 function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
 {
     $rows = Read-ZoneCsv $csv
@@ -342,7 +384,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     ) + @($selected | ForEach-Object { "$($_.type),$($_.name)" })
     if (-not $DryRun) { Set-Content -Path $out -Value $lines -Encoding UTF8 }
     Say ("part {0,-12} {1,5} rows  <- {2}" -f $part.part, $selected.Count, $part.source)
-    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source }
+    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage }
 }
 
 function Merge-Parts([string]$zoneName, $parts)
@@ -459,6 +501,8 @@ function Copy-Source([string]$zoneName, $parts)
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     $copied = 0
     $skipped = 0
+
+
     foreach ($p in $parts)
     {
         $src = Join-Path $dumpRoot $p.source
@@ -473,7 +517,8 @@ function Copy-Source([string]$zoneName, $parts)
             if ($rel -like "$($p.source)\*") { continue }
             if ($file.Name -eq $p.source -or $file.Name -eq ($p.source + '.csv')) { continue }
             $dst = Join-Path $target $rel
-            if (Test-Path $dst) { $skipped++; continue }
+            # a staged part is the only source of its files: its copy replaces an older one
+            if ((Test-Path $dst) -and -not $p.staged) { $skipped++; continue }
             if (-not $DryRun)
             {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
@@ -541,7 +586,7 @@ foreach ($zoneName in $Zone)
     $zoneParts = New-Object System.Collections.Generic.List[object]
     foreach ($part in $PARTS[$zoneName])
     {
-        $csv = Ensure-Dump $part.source -Force:$ForceDump
+        $csv = if ($part.stage) { Stage-Source $part } else { Ensure-Dump $part.source -Force:$ForceDump }
         $zoneParts.Add((Write-Part $zoneName $part $csv))
     }
     Merge-Parts $zoneName $zoneParts | Out-Null

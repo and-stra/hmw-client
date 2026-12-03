@@ -9,11 +9,13 @@ param(
     [int]$Port = 27280,
     [string]$Weapon = 'h2_m4',
     [string]$Attachments = 'acog,reflex,fmj',
-    [string]$GameDir = $env:HMW_GAME_DIR
+    [string]$GameDir = $env:HMW_GAME_DIR,
+    # run a build that is not the deployed mwx.exe (file name in the game folder or a full path)
+    [string]$Exe = ""
 )
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
-$Exe = Join-Path $GameDir "mwx.exe"
+$Exe = if ($Exe) { if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $GameDir $Exe } } else { Join-Path $GameDir "mwx.exe" }
 
 function Rpc([int]$p, [string]$method, $params = @{}, [int]$timeout = 30) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
