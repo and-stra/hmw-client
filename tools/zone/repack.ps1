@@ -289,6 +289,13 @@ function Ensure-Dump([string]$source, [switch]$Force)
     if ($Force -and (Test-Path $dir))
     {
         $old = Join-Path $archive "zone-dumps-old\$source-$stamp"
+        # two parts of one zone share a source: the second move would hit the same folder name
+        if (Test-Path $old)
+        {
+            $n = 2
+            while (Test-Path "$old-$n") { $n++ }
+            $old = "$old-$n"
+        }
         Say ("dump ${source}: moving the old dump to $old")
         if (-not $DryRun)
         {
