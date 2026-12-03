@@ -167,11 +167,17 @@ for i = 2, 5 do
 end
 return table.concat(t, '|')
 "@)
+$expected = Lua "return (tostring(Cac.GetWeaponName('$cat', '$Weapon')):gsub('[\1-\31]', ''))"
 $expParts = @($fpExpected -split '\|')
 $onTab = $false
-for ($t = 0; $t -lt 7 -and -not $onTab; $t++) {
+$rows = @()
+for ($t = 0; $t -lt 8 -and -not $onTab; $t++) {
     Start-Sleep -Milliseconds 900
     $snapTab = (Rpc $Port "ui_snapshot" @{} 20).result
+    $rows = @($snapTab.elements | Where-Object { $_.id -match '^CacDetails_CacDetails_list_button_[0-9]+$' })
+    # the weapon's row is rendered: that is its list
+    if ($expected -ne "" -and @($rows | Where-Object { ($_.text -replace "[\x01-\x1f]", "").Trim() -eq $expected }).Count -gt 0) { $onTab = $true; break }
+    # otherwise the fingerprint: rendered rows 1..4 match the list's rows 2..5
     $rendered = @()
     for ($r = 1; $r -le 4; $r++) {
         $row = @($snapTab.elements | Where-Object { $_.id -eq ("CacDetails_CacDetails_list_button_" + $r) }) | Select-Object -First 1
@@ -184,9 +190,8 @@ for ($t = 0; $t -lt 7 -and -not $onTab; $t++) {
     if ($same -ge 2) { $onTab = $true; break }
     Rpc $Port "input" @{ action = "press"; command = "+moveright"; ms = 120 } 10 | Out-Null
 }
-if (-not $onTab) { throw "phase 1: the $cat list tab was not reached (expected '$fpExpected')" }
+if (-not $onTab) { throw "phase 1: the $cat list tab was not reached (expected '$fpExpected' / '$expected')" }
 
-$expected = Lua "return (tostring(Cac.GetWeaponName('$cat', '$Weapon')):gsub('[\1-\31]', ''))"
 $snap = (Rpc $Port "ui_snapshot" @{} 20).result
 $rows = @($snap.elements | Where-Object { $_.id -match '^CacDetails_CacDetails_list_button_[0-9]+$' })
 $pick = $rows | Where-Object { ($_.text -replace "[\x01-\x1f]", "").Trim() -eq $expected } | Select-Object -First 1
@@ -221,9 +226,17 @@ Start-Sleep -Seconds 5
 # the listen host is a spectator: pick the team, then the class under test (the panel after the
 # team pick lists Custom Slot 1..5 and HMW's built-in classes; the old script picked "Assault",
 # the built-in assault class, so the match always spawned its default guns)
-Rpc $Port "ui_click" @{ text = "TF 141"; wait = $false } 15 | Out-Null
-Wait-Menu "class_select_main" 30 | Out-Null
-Click @{ text = "Custom Slot 1"; wait = $false } "custom slot 1" | Out-Null
+$team = $false
+for ($t = 0; $t -lt 3 -and -not $team; $t++) {
+    Rpc $Port "ui_click" @{ text = "TF 141"; wait = $false } 15 | Out-Null
+    for ($i = 0; $i -lt 15; $i++) {
+        if ((Menu) -eq "class_select_main") { $team = $true; break }
+        Start-Sleep -Seconds 1
+    }
+}
+if (-not $team) { throw "phase 2: the class panel did not open" }
+Wait-Element "cac_class_button_0" 20 | Out-Null
+Click @{ id = "cac_class_button_0"; wait = $false } "custom slot 1" | Out-Null
 Start-Sleep -Seconds 5
 
 $weapons = ""
