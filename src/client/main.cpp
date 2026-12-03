@@ -229,6 +229,11 @@ int main()
 
 	ShowWindow(GetConsoleWindow(), SW_HIDE);
 
+	// STAB abort: run pre_destroy (joins every component thread) before any static destructor.
+	// Registered after static init, so atexit runs it first; a still-joinable global std::thread
+	// destroyed at exit calls std::terminate -> abort (WER c0000409 code 7).
+	std::atexit([] { component_loader::pre_destroy(); });
+
 	load_timing::begin(utils::flags::has_flag("dedicated"));
 	load_timing::acquire_startup_lock();
 	load_timing::mark("main() entered");

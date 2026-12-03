@@ -28,7 +28,7 @@ foreach ($f in @($outFf, $outPak)) {
 }
 
 Write-Host ("building {0} from {1}" -f $Zone, $src)
-$p = Start-Process -FilePath $tool -ArgumentList @("-buildzone", $Zone) -WorkingDirectory $game -PassThru `
+$p = Start-Process -FilePath $tool -ArgumentList @("buildzone", $Zone) -WorkingDirectory $game -PassThru `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
     try { $p.Kill() } catch {}

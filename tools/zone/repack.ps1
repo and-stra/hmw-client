@@ -1,0 +1,545 @@
+﻿#Requires -Version 5.1
+<#
+    repack.ps1 - build our two content zones from dumps of HMW's zones.
+
+        powershell -File tools\zone\repack.ps1                     # dump (if missing) + build both
+        powershell -File tools\zone\repack.ps1 -Zone hmw_weapons   # one zone
+        powershell -File tools\zone\repack.ps1 -NoDump             # use the existing dumps
+        powershell -File tools\zone\repack.ps1 -ForceDump          # re-dump every source zone
+        powershell -File tools\zone\repack.ps1 -Clean              # wipe the generated sources first
+        powershell -File tools\zone\repack.ps1 -NoBuild            # stop after the merged CSV
+
+    Pipeline per zone: dumps of the source zones (GAME\dump\<zone>) -> part files
+    (GAME\zone_source\<zone>\<part>.csv, one per content group) -> merged, de-duplicated CSV
+    (GAME\zone_source\<zone>.csv) -> x64zt -buildzone -> GAME\zone\<zone>.ff/.pak.
+
+    Every existing <zone>.ff/.pak is backed up in place as .bak-<stamp> before the build; nothing is
+    deleted. The dumps and the built zones are game-derived and never go into a repo - only this
+    script, the part table and the docs do (docs\guides\zones.md).
+
+    Zone plan (docs\investigations\zone-load-stall.md, QUEUE-7): the engine loads at most 9
+    fastfiles with a map that streams imagefile48, so our content has to live in as few zones as
+    possible: 6 HMW + hmw_weapons + hmw_gameplay = 8, + the loaded mod = 9.
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('hmw_weapons', 'hmw_gameplay')]
+    [string[]]$Zone = @('hmw_weapons', 'hmw_gameplay'),
+    [string]$GameDir = '',
+    [switch]$NoDump,
+    [switch]$ForceDump,
+    [switch]$Clean,
+    [switch]$NoBuild,
+    [switch]$DryRun,
+    # ZONE-5: drop assets another loaded zone defines. OFF: the CAC rows of the MWR weapons
+    # need our copies (the stock zone's weapon has no name row), so dropping them breaks them.
+    [switch]$DropDuplicates,
+    # ZCHECK-2: names listed here (`type/name  # reason`, one per line, same file zone-check
+    # reads) are kept even when another loaded zone defines them.
+    [string]$AllowList = ''
+)
+
+$ErrorActionPreference = 'Stop'
+
+# --- part table: one part per content group, so new content is a new part -------------------
+# filter values: 'weapon' (weapon rows), 'weapon+attachment', 'all'
+$PARTS = @{
+    hmw_weapons  = @(
+        @{ part = 'hmw_dlc'; source = 'hmw_nightshade'; filter = 'weapon+attachment'
+           note = 'the HMW DLC weapons and attachments with their dependency closure; the all-parts build (4,525 rows) did not finish in 52 min in WCAP-3, so the UI-only assets are added as their own part when they are known' }
+        @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
+           note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
+        @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
+           note = 'MWR stock DLC melee weapons' }
+        # ZONE-4 case (c): the killstreaks live here now, so hmw_gameplay can stay out of the
+        # startup list (the rebuilt hmw_gameplay is what the startup stall kept pointing at).
+        @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
+           note = 'HMW DLC killstreaks (advanced UAV, AH-6, airdrop traps, little bird, reaper, remote sentry)' }
+    )
+    hmw_gameplay = @(
+        @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
+           note = 'HMW DLC killstreaks (advanced UAV, AH-6, airdrop traps, little bird, reaper, remote sentry)' }
+        @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
+           note = 'HMW DLC factions / team emblems (no weapon pulls them, so every row is listed)' }
+    )
+}
+
+function Get-GameDir
+{
+    param([string]$Explicit)
+    if ($Explicit) { return (Resolve-Path $Explicit).Path }
+    if ($env:HMW_GAME_DIR) { return $env:HMW_GAME_DIR }
+    $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    # the workspace is a sibling of the repo (F:\hmw-client, F:\hmw-workspace)
+    $candidates = @(
+        (Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'),
+        'F:\hmw-workspace\paths.json'
+    )
+    foreach ($paths in $candidates)
+    {
+        if (Test-Path $paths)
+        {
+            $doc = Get-Content $paths -Raw | ConvertFrom-Json
+            if ($doc.games.mwr_hmw) { return $doc.games.mwr_hmw }
+        }
+    }
+    throw 'game folder not found: pass -GameDir, set HMW_GAME_DIR or paths.json'
+}
+
+$game = Get-GameDir $GameDir
+$tool = Join-Path $game 'x64zt.exe'
+$dumpRoot = Join-Path $game 'dump'
+$sourceRoot = Join-Path $game 'zone_source'
+$zonetoolRoot = Join-Path $game 'zonetool'
+$zoneDir = Join-Path $game 'zone'
+$hmwZoneDir = Join-Path $game 'hmw-mod\zone'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$archive = 'F:\archive'
+$pathsFile = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\paths.json'
+if (Test-Path $pathsFile)
+{
+    $doc = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if ($doc.archive) { $archive = $doc.archive }
+}
+
+if (-not (Test-Path $tool)) { throw "missing $tool" }
+
+function Say([string]$text) { Write-Host ("[repack] " + $text) }
+
+function Read-ZoneCsv([string]$path)
+{
+    # "type,name" rows; comments (//) and blank lines ignored
+    $rows = New-Object System.Collections.Generic.List[object]
+    foreach ($line in Get-Content $path)
+    {
+        $line = $line.Trim()
+        if (-not $line -or $line.StartsWith('//')) { continue }
+        $parts = $line.Split(',')
+        if ($parts.Count -lt 2) { continue }
+        $rows.Add([pscustomobject]@{ type = $parts[0]; name = $parts[$parts.Count - 1] })
+    }
+    return $rows
+}
+
+# --- ZONE-5: an asset lives in exactly one loaded zone -------------------------------
+# zonetool's dumpcsv marks a streamed image with a leading `~` and appends the content
+# hash (`~weapon_acog_iw6_spc-rgb&weap~de073c2f`); the hash differs per build, so it is
+# not part of the name. The type names differ between a dump directory and a dumpcsv.
+$SCRIPT:typeAliases = @{
+    'xmodelsurfs' = 'xsurface'; 'xmodelsurf' = 'xsurface'; 'xsurfaces' = 'xsurface'
+    'streamedimage' = 'image'; 'streamed_image' = 'image'; 'streamed_images' = 'image'
+    'images' = 'image'; 'materials' = 'material'; 'techsets' = 'techset'
+    'weapons' = 'weapon'; 'attachments' = 'attachment'; 'effects' = 'fx'
+    'localizedstrings' = 'localizedstring'; 'physpresets' = 'physpreset'
+    'physcollmaps' = 'physcollmap'; 'xanims' = 'xanim'; 'anims' = 'xanim'
+    'vertexdecls' = 'vertexdecl'; 'rawfiles' = 'rawfile'; 'sounds' = 'sound'
+    'loaded_sounds' = 'sound'
+}
+
+function Get-AssetKey([string]$type, [string]$name)
+{
+    $t = $type.Trim().ToLower()
+    if ($SCRIPT:typeAliases.ContainsKey($t)) { $t = $SCRIPT:typeAliases[$t] }
+    $n = $name.Trim().ToLower()
+    if ($n.StartsWith('~')) {
+        $i = $n.LastIndexOf('~')
+        if ($i -gt 0 -and $n.Substring($i + 1) -match '^[0-9a-f]+$') { $n = $n.Substring(0, $i) }
+    }
+    return "$t,$n"
+}
+
+function Get-ZoneAssetListPath([string]$zoneName)
+{
+    $refsDumps = 'F:\refs\dumps'
+    $pathsFile2 = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\paths.json'
+    if (Test-Path $pathsFile2)
+    {
+        $doc2 = Get-Content $pathsFile2 -Raw | ConvertFrom-Json
+        if ($doc2.dumps.refs) { $refsDumps = $doc2.dumps.refs }
+    }
+    foreach ($candidate in @(
+        (Join-Path $sourceRoot "$zoneName.csv"),
+        (Join-Path $dumpRoot "$zoneName\$zoneName.csv"),
+        (Join-Path $dumpRoot "$zoneName"),
+        (Join-Path $refsDumps $zoneName),
+        (Join-Path $zonetoolRoot $zoneName)))
+    {
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function Get-DuplicateAllowList([string]$explicit)
+{
+    # ZCHECK-2: `type/name  # reason` lines, the file zone-check's `dups --allow` reads.
+    # Default: the workspace copy next to the repo (paths.json layout).
+    $path = $explicit
+    if (-not $path)
+    {
+        $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+        foreach ($candidate in @(
+            (Join-Path (Split-Path -Parent $repo) 'hmw-workspace\tools\zone\dup-allow.txt'),
+            'F:\hmw-workspace\tools\zone\dup-allow.txt'))
+        {
+            if (Test-Path $candidate) { $path = $candidate; break }
+        }
+    }
+    $allow = @{}
+    if (-not $path -or -not (Test-Path $path)) { Say ("allowlist: none ({0})" -f $path); return $allow }
+    foreach ($line in Get-Content $path)
+    {
+        $text = ($line -replace '#.*$', '').Trim()
+        if (-not $text) { continue }
+        $allow[$text] = $true
+    }
+    Say ("allowlist: {0} name(s) kept ({1})" -f $allow.Count, $path)
+    return $allow
+}
+
+function Get-OtherZoneNames([string]$zoneName){
+    # every (type,name) that any other zone of the startup list, or the mod zone, defines
+    $patches = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'src\client\component\patches.cpp'
+    $names = @{}
+    if (-not (Test-Path $patches)) { Say ("duplicates: $patches missing - exclusion skipped"); return $names }
+    $text = Get-Content $patches -Raw
+    $m = [regex]::Match($text, 'std::vector<std::string>\s+zones\s*\{(.*?)\};', 'Singleline')
+    if (-not $m.Success) { Say 'duplicates: startup list not found - exclusion skipped'; return $names }
+    $startup = @([regex]::Matches($m.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+    $startup += 'mod'
+    # always loaded before ours (stock MWR + HMW patch zones): their assets are not ours
+    $startup += @('common_mp', 'patch_common_mp', 'ui_mp', 'patch_ui_mp', 'code_post_gfx_mp', 'pre_gfx', 'post_gfx', 'hmw_patch_common_mp', 'hmw_patch_ui_mp')
+    foreach ($z in $startup)
+    {
+        if ($z -eq $zoneName) { continue }
+        $list = Get-ZoneAssetListPath $z
+        if (-not $list) { Say ("duplicates: $z has no asset list (skipped)"); continue }
+        if (Test-Path $list -PathType Leaf)
+        {
+            foreach ($r in Read-ZoneCsv $list) { $names[(Get-AssetKey $r.type $r.name)] = $z }
+        }
+        else
+        {
+            # a dump/source dir: <dir>\<asset type dir>\<name>.<ext>
+            foreach ($typeDir in Get-ChildItem $list -Directory)
+            {
+                $t = $typeDir.Name -replace '\..*$', ''
+                foreach ($f in Get-ChildItem $typeDir.FullName -Recurse -File)
+                {
+                    $rel = $f.FullName.Substring($typeDir.FullName.Length).TrimStart('\')
+                    $names[(Get-AssetKey $t ($rel -replace '\.[^.]*$', ''))] = $z
+                }
+            }
+        }
+    }
+    Say ("duplicates: {0} names from {1} other loaded zones" -f $names.Count, ($startup.Count - 1))
+    return $names
+}
+
+function Invoke-ZoneTool([string[]]$arguments, [string]$logName)
+{
+    $log = Join-Path $env:TEMP "repack-$logName.log"
+    if ($DryRun) { Say ("would run: x64zt " + ($arguments -join ' ')); return $true }
+    $p = Start-Process -FilePath $tool -ArgumentList $arguments -WorkingDirectory $game -PassThru `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    if (-not $p.WaitForExit(3600 * 1000))
+    {
+        try { $p.Kill() } catch {}
+        throw ("x64zt $($arguments -join ' ') timed out (log $log)")
+    }
+    $text = (Get-Content $log -Tail 20 -ErrorAction SilentlyContinue) -join "`n"
+    # zonetool's own exit code is not reliable (0/empty either way) and the build log carries
+    # harmless "failed to load ..." warnings, so only a missing zone is fatal here; the callers
+    # verify the expected output file as well
+    if ($text -match 'could not be found')
+    {
+        throw ("x64zt $($arguments -join ' ') failed: " + ($text -replace "\s+", ' '))
+    }
+    return $true
+}
+
+function Ensure-Dump([string]$source, [switch]$Force)
+{
+    $csv = Join-Path $dumpRoot "$source\$source.csv"
+    $dir = Join-Path $dumpRoot $source
+    if ((Test-Path $csv) -and -not $Force)
+    {
+        Say ("dump ${source}: present ({0} rows)" -f (Read-ZoneCsv $csv).Count)
+        return $csv
+    }
+    if ($Force -and (Test-Path $dir))
+    {
+        $old = Join-Path $archive "zone-dumps-old\$source-$stamp"
+        Say ("dump ${source}: moving the old dump to $old")
+        if (-not $DryRun)
+        {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $old) | Out-Null
+            Move-Item $dir $old
+        }
+    }
+
+    # x64zt resolves "zone\<name>.ff" only, so a source zone that lives in hmw-mod\zone has to be
+    # copied into GAME\zone for the dump (hmw-mod wins the client's search order, so the copy is
+    # never what the game loads) and goes to the archive afterwards
+    $ff = Join-Path $zoneDir "$source.ff"
+    $copied = $false
+    if (-not (Test-Path $ff))
+    {
+        $hmwFf = Join-Path $hmwZoneDir "$source.ff"
+        if (-not (Test-Path $hmwFf)) { throw "source zone $source not found in $zoneDir or $hmwZoneDir" }
+        Say ("dump ${source}: copying $hmwFf into GAME\zone for the dump")
+        if (-not $DryRun) { Copy-Item $hmwFf $ff }
+        $copied = $true
+    }
+    try
+    {
+        Say ("dump ${source}: x64zt -dumpzone")
+        Invoke-ZoneTool @('dumpzone', $source) "dump-$source" | Out-Null
+    }
+    finally
+    {
+        if ($copied -and (Test-Path $ff) -and -not $DryRun)
+        {
+            $keep = Join-Path $archive "zone-dump-copies"
+            New-Item -ItemType Directory -Force -Path $keep | Out-Null
+            Move-Item $ff (Join-Path $keep "$source.ff") -Force
+            Say ("dump ${source}: temporary GAME\zone copy moved to $keep")
+        }
+    }
+    if (-not (Test-Path $csv)) { throw "no CSV after dumping $source (expected $csv)" }
+    Say ("dump ${source}: {0} rows" -f (Read-ZoneCsv $csv).Count)
+    return $csv
+}
+
+function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
+{
+    $rows = Read-ZoneCsv $csv
+    $selected = switch ($part.filter)
+    {
+        'all' { $rows }
+        'weapon' { $rows | Where-Object { $_.type -eq 'weapon' } }
+        'weapon+attachment' { $rows | Where-Object { $_.type -in @('weapon', 'attachment') } }
+        default { throw "unknown filter $($part.filter)" }
+    }
+    if ($part.include) { $selected = $selected | Where-Object { $_.name -match $part.include } }
+    if ($part.exclude) { $selected = $selected | Where-Object { $_.name -notmatch $part.exclude } }
+    $selected = @($selected | Sort-Object type, name -Unique)
+    if ($selected.Count -eq 0) { throw ("part {0} of {1} selected nothing from {2}" -f $part.part, $zoneName, $csv) }
+
+    $outDir = Join-Path $sourceRoot $zoneName
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    $out = Join-Path $outDir ($part.part + '.csv')
+    $lines = @(
+        ("// part `"{0}`" of zone `"{1}`" - {2}" -f $part.part, $zoneName, $part.note),
+        ("// source zone `"{0}`", {1} rows; generated by tools\zone\repack.ps1, do not edit by hand" -f $part.source, $selected.Count)
+    ) + @($selected | ForEach-Object { "$($_.type),$($_.name)" })
+    if (-not $DryRun) { Set-Content -Path $out -Value $lines -Encoding UTF8 }
+    Say ("part {0,-12} {1,5} rows  <- {2}" -f $part.part, $selected.Count, $part.source)
+    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source }
+}
+
+function Merge-Parts([string]$zoneName, $parts)
+{
+    # dedup by (type,name): an image and a material may share a name, and so may a pixel and a
+    # vertex shader - the zone CSV lists the type, so those are different assets
+    $seen = @{}
+    $rows = New-Object System.Collections.Generic.List[string]
+    $duplicates = 0
+    foreach ($p in $parts)
+    {
+        foreach ($r in $p.rows)
+        {
+            $key = "$($r.type),$($r.name)"
+            if ($seen.ContainsKey($key)) { $duplicates++; continue }
+            $seen[$key] = $true
+            $rows.Add($key)
+        }
+    }
+
+    # STALL-1B follow-up: an image whose pixel data is streamed lives in the source zone's .pak
+    # (dump\<source>\streamed_images\<name>.h1Image). The dependency closure declares the image
+    # but does not pack its stream data, so hmw_weapons.pak stayed 0 bytes and ~50 streamed
+    # images came up with a NULL pixel base (the hidden Sys_Error dialog = the startup stall).
+    # Listing the image row makes x64zt include the stream file.
+    $streamed = 0
+    $staleStreams = 0
+    foreach ($p in $parts)
+    {
+        $streamDir = Join-Path (Join-Path $dumpRoot $p.source) 'streamed_images'
+        if (-not (Test-Path $streamDir)) { continue }
+        # Only the images the source zone's own list declares. A dump folder accumulates
+        # .h1Image files from earlier dumps (e.g. the old hmw_nightshade build): those carry
+        # a header with no valid stream entry, and the engine then creates the texture empty
+        # during the next zone's load (the 106 `created empty` lines, N9/ZONE-5).
+        $listed = @{}
+        $srcCsv = Join-Path (Join-Path $dumpRoot $p.source) ($p.source + '.csv')
+        if (Test-Path $srcCsv)
+        {
+            foreach ($r in Read-ZoneCsv $srcCsv)
+            {
+                if ($r.type -eq 'image') { $listed[(Get-AssetKey 'image' $r.name)] = $true }
+            }
+        }
+        foreach ($file in Get-ChildItem $streamDir -Filter '*.h1Image')
+        {
+            $assetKey = Get-AssetKey 'image' $file.BaseName
+            if ($listed.Count -gt 0 -and -not $listed.ContainsKey($assetKey)) { $staleStreams++; continue }
+
+            $key = "image,$($file.BaseName)"
+            if ($seen.ContainsKey($key)) { continue }
+            $seen[$key] = $true
+            $rows.Add($key)
+            $streamed++
+        }
+    }
+    if ($staleStreams -gt 0) { Say ("streamed images: {0} stale file(s) not listed by the source zone skipped" -f $staleStreams) }
+    $out = Join-Path $sourceRoot "$zoneName.csv"
+    # ZONE-5: drop every asset that another loaded zone already defines. The parts stay
+    # generated; nothing here is a hand-edited part file.
+    $other = @{}
+    $allow = @{}
+    if ($DropDuplicates)
+    {
+        $other = Get-OtherZoneNames $zoneName
+        $allow = Get-DuplicateAllowList $AllowList
+    }
+    $kept = New-Object System.Collections.Generic.List[string]
+    $dropped = 0
+    $keptByAllow = 0
+    foreach ($key in $rows)
+    {
+        $comma = $key.IndexOf(',')
+        $assetKey = Get-AssetKey $key.Substring(0, $comma) $key.Substring($comma + 1)
+        if ($other.ContainsKey($assetKey))
+        {
+            $allowKey = $key.Substring(0, $comma) + '/' + $key.Substring($comma + 1)
+            if ($allow.ContainsKey($allowKey))
+            {
+                $keptByAllow++
+                if ($DryRun) { Say ("allowlist: keep {0}" -f $allowKey) }
+            }
+            else
+            {
+                $dropped++
+                if ($DryRun) { Say ("drop {0} (also in {1})" -f $assetKey, $other[$assetKey]) }
+                continue
+            }
+        }
+        $kept.Add($key)
+    }
+    $rows = $kept
+    Say ("dropped {0} duplicates, kept {1} by allowlist ({2})" -f $dropped, $keptByAllow, $zoneName)
+    $header = @(
+        ("// zone `"{0}`" - built by tools\zone\repack.ps1 from {1} part files in zone_source\{0}\" -f $zoneName, $parts.Count),
+        ("// parts: " + (($parts | ForEach-Object { "{0} ({1} rows)" -f (Split-Path -Leaf $_.path), $_.count }) -join ', ')),
+        ("// {0} unique assets ({1} streamed images with their .h1Image data), {2} rows dropped as exact duplicates, {3} dropped as duplicates of another loaded zone" -f $rows.Count, $streamed, $duplicates, $dropped)
+    )
+    if (-not $DryRun) { Set-Content -Path $out -Value ($header + $rows) -Encoding UTF8 }
+    Say ("merged {0}: {1} unique assets, {2} exact duplicates dropped -> {3}" -f $zoneName, $rows.Count, $duplicates, $out)
+    return $out
+}
+
+function Copy-Source([string]$zoneName, $parts)
+{
+    $target = Join-Path $zonetoolRoot $zoneName
+    if ($Clean -and (Test-Path $target) -and -not $DryRun)
+    {
+        $old = Join-Path $archive "zonetool-$zoneName-$stamp"
+        Say ("clean: moving the old source to $old")
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $old) | Out-Null
+        Move-Item $target $old
+    }
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    $copied = 0
+    $skipped = 0
+    foreach ($p in $parts)
+    {
+        $src = Join-Path $dumpRoot $p.source
+        $manifest = Join-Path $src ($p.source + '.csv')
+        foreach ($file in Get-ChildItem $src -Recurse -File)
+        {
+            if ($file.FullName -eq $manifest) { continue }
+            $rel = $file.FullName.Substring($src.Length).TrimStart('\')
+            # a dump also contains a nested <zone>\<zone>.csv (x64zt writes the manifest twice)
+            # and a stray 28-byte extensionless file named after the zone; neither belongs in the
+            # source (the latter lands on a directory of the same name and breaks the copy)
+            if ($rel -like "$($p.source)\*") { continue }
+            if ($file.Name -eq $p.source -or $file.Name -eq ($p.source + '.csv')) { continue }
+            $dst = Join-Path $target $rel
+            if (Test-Path $dst) { $skipped++; continue }
+            if (-not $DryRun)
+            {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+                # a dump can hold stray root files (x64zt writes a 28-byte file named after the
+                # zone, and the manifest twice); a copy that cannot be placed is not an asset
+                try { Copy-Item $file.FullName $dst -ErrorAction Stop }
+                catch { $skipped++; continue }
+            }
+            $copied++
+        }
+    }
+    Say ("source {0}: {1} files copied, {2} already present (shared assets keep the first copy)" -f $zoneName, $copied, $skipped)
+    return $target
+}
+
+function Build-Zone([string]$zoneName)
+{
+    # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
+    # (or a killed process) used to leave it there and the old Test-Path check called that a
+    # success with the old size. Keep the timestamp and require the build to rewrite the file.
+    $before = @{}
+    foreach ($ext in @('ff', 'pak'))
+    {
+        $file = Join-Path $zoneDir "$zoneName.$ext"
+        if (Test-Path $file)
+        {
+            $bak = "$file.bak-$stamp"
+            Say ("backup {0} -> {1}" -f $file, (Split-Path -Leaf $bak))
+            if (-not $DryRun) { Copy-Item $file $bak }
+            $before[$ext] = (Get-Item $file).LastWriteTimeUtc
+        }
+    }
+    $started = (Get-Date).ToUniversalTime()
+    Say ("build {0}: x64zt buildzone" -f $zoneName)
+    Invoke-ZoneTool @('buildzone', $zoneName) "build-$zoneName" | Out-Null
+    $ff = Join-Path $zoneDir "$zoneName.ff"
+    $rewritten = (Test-Path $ff) -and ((Get-Item $ff).LastWriteTimeUtc -ge $started) -and
+        (-not $before.ContainsKey('ff') -or (Get-Item $ff).LastWriteTimeUtc -ne $before['ff'])
+    if (-not $rewritten)
+    {
+        # x64zt exited without writing: put the previous zone back and fail, do not report the
+        # old file as a fresh build
+        foreach ($ext in @('ff', 'pak'))
+        {
+            $bak = (Join-Path $zoneDir "$zoneName.$ext.bak-$stamp")
+            if (Test-Path $bak)
+            {
+                Copy-Item $bak (Join-Path $zoneDir "$zoneName.$ext") -Force
+                Say ("build {0}: restored the previous {1} from {2}" -f $zoneName, $ext, (Split-Path -Leaf $bak))
+            }
+        }
+        throw ("x64zt did not rewrite $ff (the build failed or was killed; the previous zone is back)")
+    }
+    $pak = Join-Path $zoneDir "$zoneName.pak"
+    $size = (Get-Item $ff).Length / 1MB
+    if (Test-Path $pak) { Say ("built {0}: {1:N1} MB + pak {2:N1} MB" -f $zoneName, $size, ((Get-Item $pak).Length / 1MB)) }
+    else { Say ("built {0}: {1:N1} MB (no pak)" -f $zoneName, $size) }
+}
+
+Say ("game: $game")
+foreach ($zoneName in $Zone)
+{
+    Say ("=== zone $zoneName ===")
+    # not $parts: PowerShell variable names are case-insensitive and would shadow $PARTS
+    $zoneParts = New-Object System.Collections.Generic.List[object]
+    foreach ($part in $PARTS[$zoneName])
+    {
+        $csv = Ensure-Dump $part.source -Force:$ForceDump
+        $zoneParts.Add((Write-Part $zoneName $part $csv))
+    }
+    Merge-Parts $zoneName $zoneParts | Out-Null
+    if ($NoBuild) { continue }
+    Copy-Source $zoneName $zoneParts | Out-Null
+    Build-Zone $zoneName
+}
+
+Say 'done'

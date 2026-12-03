@@ -1,10 +1,61 @@
 # zone-check: asset name collisions between our zones and the zones loaded before them
 
+## Our zones (repack-1, 1 Dec 2026)
+
+Two content packs, both built from **dumps of HMW's zones** by `tools\zone\repack.ps1`
+(the user's rule change of 1 Dec: our own zones may repack HMW assets, built only by script;
+dumps and built zones never go into a repo):
+
+| zone | holds | replaces |
+|---|---|---|
+| `hmw_weapons` | every weapon outside HMW's six zones: HMW's DLC weapons (CM901, ACR 6.8, L118A, AS50, D25S, MSR, M320 GLM, KSG, ...), the MWR stock DLC weapons + melee, future weapons, with their CAC icons, names, preview and world/view models | `hmw_nightshade`, `hmw_mwr_weapons` |
+| `hmw_gameplay` | everything else extra: killstreaks, factions/team emblems, game-mode objects, non-weapon leftovers | `hmw_dlc_killstreaks`, `hmw_dlc_factions` |
+
+Budget: 6 HMW + these 2 = 8 startup zones, + the loaded mod = 9 fastfiles, the measured limit
+(`investigations/zone-load-stall.md`, ZL-5: a 10th fastfile stalls the next map that streams
+`imagefile48`). **Never add a third zone without lifting that limit**; new content goes into a new
+*part* of one of the two.
+
+### Parts: how to add content
+
+Each zone is assembled from part files, one per content group, so new content = a new part:
+
+```
+GAME\zone_source\hmw_weapons\{hmw_dlc,mwr_dlc,mwr_melee}.csv
+GAME\zone_source\hmw_gameplay\{killstreaks,factions}.csv
+```
+
+The part table is `$PARTS` in `tools\zone\repack.ps1`: `part`, `source` (a zone name that is dumped
+from `GAME\zone` or `hmw-mod\zone`), `filter` (`weapon`, `weapon+attachment`, `all`) and an optional
+`include`/`exclude` regex on the asset name. To add content:
+
+1. add an entry to `$PARTS` (a new part name, the source zone, the filter);
+2. run `powershell -File tools\zone\repack.ps1` - it dumps the source zone if
+   `GAME\dump\<zone>\<zone>.csv` is missing, writes the part file, merges the parts into
+   `GAME\zone_source\<zone>.csv` (de-duplicated by `type,name`), **drops every asset that another
+   loaded zone already defines** (ZONE-5: the startup list + the always-loaded stock/patch zones +
+   the mod zone, logged as `[repack] dropped <n> duplicates (<zone>)`), copies the source assets into
+   `GAME\zonetool\<zone>` and builds `GAME\zone\<zone>.ff/.pak` (the previous `.ff/.pak` is kept as
+   `.bak-<stamp>`);
+3. `-Zone hmw_weapons` builds one zone, `-NoDump` reuses the dumps, `-Clean` throws the generated
+   sources away first, `-NoBuild` stops after the merged CSV.
+
+Options: `-GameDir`, or `HMW_GAME_DIR`, or `paths.json` (`games.mwr_hmw`). The tool is
+`GAME\x64zt.exe`. A source zone that only exists in `hmw-mod\zone` is copied into `GAME\zone` for
+the dump and moved to `_migration\archive\zone-dump-copies\` afterwards (the client searches
+`hmw-mod` first, so that copy is never what the game loads).
+
+A build must rewrite the zone after the `.bak-<stamp>` copy was taken; `repack.ps1` restores the
+backup and fails otherwise (a killed `x64zt` used to be reported as a successful build with the old
+size). The `hmw_dlc` part is `weapon+attachment`, not `all`: with all 4,525 nightshade rows the
+`x64zt -buildzone` link phase did not finish in 52 minutes (one saturated core, no I/O) in WCAP-3,
+so the whole zone is not a buildable part; add the missing content as a smaller part instead.
+
 ## Why
 
-The engine loads our zones (`hmw_aw_weapons`, `hmw_mwr_weapons`) **after** the stock MWR
-zones and HMW's own zones. An asset with the same name as one of theirs replaces it for the
-whole game, not only for our weapons. The AW pilot did exactly that with generic materials,
+The engine loads our zones (`hmw_weapons`, `hmw_gameplay`, and the parked `hmw_aw_weapons`) **after**
+the stock MWR zones and HMW's own zones. An asset with the same name as one of theirs replaces it for
+the whole game, not only for our weapons. The AW pilot did exactly that with generic materials,
 techsets and images and broke Create-a-Class previews (docs/weapons/aw-plan.md, the regression
 section).
 
@@ -36,6 +87,19 @@ powershell -File tools\zone-check\build-index.ps1          # (re)build index\pri
 powershell -File tools\zone-check\build-index.ps1 -List    # what is indexed
 py -3 tools\zone-check\zone_check.py check --zone-source "<GAME>\zonetool\hmw_aw_weapons" --index tools\zone-check\index\prior.json
 ```
+
+`check` also enforces the **startup zone list** of `src\client\component\patches.cpp`: more than the
+measured limit (9 loaded fastfiles, `STARTUP_ZONE_LIMIT`, see
+`investigations/zone-load-stall.md`) fails the check, so a build cannot silently add a 10th startup
+zone. On its own:
+
+```
+py -3 tools\zone-check\zone_check.py startup [--limit N]
+py -3 tools\zone-check\zone_check.py duplicates --zone-source <zonetool dir> --zone-source <dir> --index index\prior.json
+```
+
+`duplicates` lists asset names that appear in more than one of our zones, or in one of ours and one
+of HMW's (the index has to contain that HMW zone).
 
 `build-zone.ps1` runs the check after every build and throws on a collision. `overrides.txt`
 holds the deliberate exceptions, one `type/name` per line.

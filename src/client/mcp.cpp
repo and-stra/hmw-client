@@ -501,7 +501,19 @@ namespace mcp
 
 			try
 			{
-				return json::parse(file);
+				auto manifest = json::parse(file);
+				// entries with "disabled": true stay in the file (the zone or content they need
+				// is not loaded) but are not offered to the runner
+				json enabled = json::array();
+				for (const auto& entry : manifest)
+				{
+					if (entry.value("disabled", false))
+					{
+						continue;
+					}
+					enabled.push_back(entry);
+				}
+				return enabled;
 			}
 			catch (const std::exception& e)
 			{

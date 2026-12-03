@@ -15,6 +15,8 @@
 #>
 param(
     [string]$Name = "all",
+    # regex on the test name (e.g. "^(mwr_|hmw_)" runs only the T1 weapon tests)
+    [string]$Match = "",
     # default: the game folder from the host env (bin\env.ps1 sets HMW_GAME_DIR)
     [string]$GameDir = $env:HMW_GAME_DIR,
     [string]$Manifest = "",
@@ -26,19 +28,33 @@ param(
     # result file and used to stall the parallel parent forever.
     [int]$ChildTimeoutSec = 360,
     # child-runner mode: write the summary here instead of the default location
-    [string]$JsonOut = ""
+    [string]$JsonOut = "",
+    # QUEUE-14: run a build that is not the deployed mwx.exe (e.g. GAME\mwx-pageheap.exe)
+    [string]$Exe = ""
 )
 
 $ErrorActionPreference = "Stop"
 
+# TOOLS-1: a client/server that writes no new load_times line for 60 s is hung; the client's
+# mwx_hang_dump writes the full dump itself. Returns the newest hang dump path for the report.
+function Get-HangDumpPath {
+    $d = Get-ChildItem (Join-Path $GameDir "minidumps") -Filter "hang-*.dmp" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($d) { return $d.FullName } else { return "none" }
+}
+
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 if (-not $Manifest) { $Manifest = Join-Path $GameDir "mwx\tests\tests.json" }
-$exe = Join-Path $GameDir "mwx.exe"
+$exe = if ($Exe) { $Exe } else { Join-Path $GameDir "mwx.exe" }
 if (-not (Test-Path $exe)) { throw "missing $exe" }
 if (-not (Test-Path $Manifest)) { throw "missing $Manifest" }
 
-$tests = Get-Content $Manifest -Raw | ConvertFrom-Json
-if ($Name -ne "all") { $tests = @($tests | Where-Object { $_.name -eq $Name }) ; if (-not $tests) { throw "unknown test $Name" } }
+# "disabled": true entries stay in the file (the zone or the content they need is not loaded);
+# they only run when the test is asked for by name
+$all = Get-Content $Manifest -Raw | ConvertFrom-Json
+$tests = @($all | Where-Object { -not $_.disabled })
+if ($Match) { $tests = @($all | Where-Object { $_.name -match $Match }); if (-not $tests) { throw "no test matches $Match" } }
+elseif ($Name -ne "all") { $tests = @($all | Where-Object { $_.name -eq $Name }) ; if (-not $tests) { throw "unknown test $Name" } }
 
 $script:portCounter = $BasePort
 $script:netPortCounter = $BaseNetPort
@@ -156,13 +172,31 @@ function Run-TestOnce($test) {
         # a listen client boots to the menu: wait for its debug server, set the gametype/map
         # dvars, then issue `map` (the engine's `map` works from the menu; a map on the command
         # line would load before the client is up)
+        # TOOLS-1 stall check: use this process's own console log, not load_times.log (the
+        # parallel runners share that one, so another server's lines would mask a stall).
+        # Script scope: the check runs in a child scope and must see the updates.
+        $stallLog = $log
+        $script:ltSize = if (Test-Path $stallLog) { (Get-Item $stallLog).Length } else { 0 }
+        $script:ltChanged = Get-Date
+        $stalled = $false
+        $checkStall = {
+            $now = if (Test-Path $stallLog) { (Get-Item $stallLog).Length } else { 0 }
+            if ($now -ne $script:ltSize) { $script:ltSize = $now; $script:ltChanged = Get-Date; return $false }
+            return (((Get-Date) - $script:ltChanged).TotalSeconds -ge 60)
+        }
+
         if ($listen) {
             $up = $false
             $status = $null
             for ($i = 0; $i -lt 240; $i++) {
                 $status = Rpc $port "status" @{} 2
-                if ($status.result) { $up = $true; break }
+                # ZONE-4: the debug server answers before the startup zones are loaded, and a
+                # `map`/`set_dvar` sent then is a lookup during the load that stalls the loader
+                # (main thread in DB_FindXAssetHeader, hang dumps 23:02-00:26). Wait for the
+                # main menu (the startup zones are loaded) instead of the first answer.
+                if ($status.result -and $status.result.main_menu) { $up = $true; break }
                 if ($process.HasExited) { break }
+                if (& $checkStall) { $stalled = $true; break }
                 Start-Sleep -Seconds 1
             }
 
@@ -184,11 +218,21 @@ function Run-TestOnce($test) {
             $status = Rpc $port "status" @{} 2
             if ($status.result -and $status.result.sv_running -and (-not $listen -or $status.result.in_game)) { $running = $true; break }
             if ($process.HasExited) { break }
+            if (& $checkStall) { $stalled = $true; break }
             Start-Sleep -Seconds 1
         }
 
         if (-not $running) {
-            $result.error = if ($process.HasExited) { "server exited (code $($process.ExitCode), log $log)" } else { "the server did not start the map" }
+            if ($stalled) {
+                # the client writes its own full dump at the same 60 s mark; one is 11.6 GB and
+                # takes ~25 s, so give it time before the caller kills the process (a dump cut
+                # short is useless)
+                Write-Host "  $($test.name): no load progress, waiting for the hang dump"
+                Start-Sleep -Seconds 45
+            }
+            $result.error = if ($stalled) { "hung: no load_times progress for 60 s, dump: $(Get-HangDumpPath)" }
+                elseif ($process.HasExited) { "server exited (code $($process.ExitCode), log $log)" }
+                else { "the server did not start the map" }
             if ($process.HasExited -and (Test-Path $log) -and (Get-Item $log).Length -eq 0) {
                 # Startup hazard: the engine can exit before it writes a single console line
                 # ("silent startup exit", no dump). A huge process-spacing window or a failed
@@ -356,6 +400,7 @@ if ($Parallel -gt 1 -and @($tests).Count -gt 1)
     $workerArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
     $workerArgs += " -GameDir `"$GameDir`""
     if ($Manifest) { $workerArgs += " -Manifest `"$Manifest`"" }
+    if ($Exe) { $workerArgs += " -Exe `"$Exe`"" }
 
     $running = @()
     $results = @($null) * (@($tests).Count)

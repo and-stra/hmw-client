@@ -4,6 +4,10 @@ Text parts of the zone sources that are in git. The binary, game-derived parts a
 they live in the migration archive (`_migration\archive\game\zonetool\`) and are re-created with the
 zonetool dump commands below. The current built zones stay in the game's `zone\` folder.
 
+**Since repack-1 (1 Dec 2026) the shipped zones are `hmw_weapons` and `hmw_gameplay`**, built by
+`tools\zone\repack.ps1` from dumps of HMW's zones (`docs\guides\zones.md`, "Our zones"). The
+`hmw_mwr_weapons` part below is one of the sources it repacks; the zone itself is no longer loaded.
+
 ## `hmw_aw_weapons`
 
 - `hmw_aw_weapons.csv` — the zone manifest (weapons, models, surfaces, materials, images, anims).

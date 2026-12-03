@@ -9,11 +9,16 @@
 # No sv_cheats / give: the weapon comes from the class, which is the thing under test.
 param(
     [int]$Port = 27270,
-    [string]$GameDir = $env:HMW_GAME_DIR
+    # the class weapon: DDL name without _mp, and the weapon name the spawn must show
+    [string]$Weapon = 'iw5_dlcgun23',
+    [string]$SpawnWeapon = 'iw5_dlcgun23_mp',
+    [string]$GameDir = $env:HMW_GAME_DIR,
+    # QUEUE-14: run a build that is not the deployed mwx.exe
+    [string]$Exe = ""
 )
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
-$Exe = Join-Path $GameDir "mwx.exe"
+$Exe = if ($Exe) { $Exe } else { Join-Path $GameDir "mwx.exe" }
 
 function Rpc([int]$p, [string]$method, $params = @{}, [int]$timeout = 30) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
@@ -51,12 +56,12 @@ Rpc $Port "ui_click" @{ text = "PLAY ONLINE"; expect_menu = "menu_xboxlive"; exp
 Start-Sleep -Seconds 5
 $write = $null
 for ($try = 0; $try -lt 12; $try++) {
-    $write = Rpc $Port "lua_eval" @{ code = "Engine.SetPlayerData(0, CoD.GetStatsGroupForGameMode(), 'customClasses', 0, 'weaponSetups', 0, 'weapon', 'iw5_dlcgun23'); return tostring(Engine.GetPlayerData(0, CoD.GetStatsGroupForGameMode(), 'customClasses', 0, 'weaponSetups', 0, 'weapon'))" } 20
-    if ($write.result -and $write.result.ok -and $write.result.result -eq "iw5_dlcgun23") { break }
+    $write = Rpc $Port "lua_eval" @{ code = "Engine.SetPlayerData(0, CoD.GetStatsGroupForGameMode(), 'customClasses', 0, 'weaponSetups', 0, 'weapon', '$Weapon'); return tostring(Engine.GetPlayerData(0, CoD.GetStatsGroupForGameMode(), 'customClasses', 0, 'weaponSetups', 0, 'weapon'))" } 20
+    if ($write.result -and $write.result.ok -and $write.result.result -eq $Weapon) { break }
     Start-Sleep -Seconds 2
 }
-if (-not $write.result -or -not $write.result.ok -or $write.result.result -ne "iw5_dlcgun23") { throw "phase 1: class write failed: $($write.error) $($write.result.error)" }
-"phase 1: class saved (iw5_dlcgun23)"
+if (-not $write.result -or -not $write.result.ok -or $write.result.result -ne $Weapon) { throw "phase 1: class write failed: $($write.error) $($write.result.error)" }
+"phase 1: class saved ($Weapon)"
 # also *select* Custom Slot 1: the spawn uses the selected class, not slot 0 automatically
 Rpc $Port "ui_click" @{ text = "CREATE A CLASS"; expect_menu = "CacMenu"; expect_timeout_ms = 25000 } 45 | Out-Null
 Start-Sleep -Seconds 1
@@ -99,8 +104,8 @@ Rpc $Port "command" @{ command = "quit" } 10 | Out-Null
 Start-Sleep -Seconds 3
 if (-not $p2.HasExited) { Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue }
 
-if ($weapons -match "iw5_dlcgun23_mp") {
-    "PASS: spawned with the saved class weapon (iw5_dlcgun23_mp)"
+if ($weapons -match $SpawnWeapon) {
+    "PASS: spawned with the saved class weapon ($SpawnWeapon)"
     exit 0
 }
 "FAIL: the saved class weapon is not in the loadout ($weapons)"

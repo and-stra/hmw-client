@@ -72,10 +72,23 @@ end
 local function on_cac_open()
     install_restricted_guard()
     sync_cac_weapons()
+    -- the lazy HMW DLC zone (mwx_cac_zones) is obsolete since hmw_weapons carries that content
+    -- and is off by default (repack-1); the command stays wired for diagnostics
+    if Engine ~= nil then
+        pcall(function() Engine.ExecNow("mwx_cac_zone 1") end)
+    end
+end
+
+local function on_cac_closed()
+    if Engine ~= nil then
+        pcall(function() Engine.ExecNow("mwx_cac_zone 0") end)
+    end
 end
 
 if LUI ~= nil and LUI.onmenuopen ~= nil then
     LUI.onmenuopen("CacMenu", on_cac_open)
     LUI.onmenuopen("CacLoadoutEditorMenu", on_cac_open)
+    -- back in the lobby: release the zone again (a map load afterwards must not see it)
+    LUI.onmenuopen("menu_xboxlive", on_cac_closed)
     install_restricted_guard()
 end

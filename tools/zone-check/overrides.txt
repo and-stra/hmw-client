@@ -34,3 +34,54 @@ xanim/h1_wpn_asl_xmlar_sprint_out
 # animations collided with HMW and were removed (backup:
 # mwx-debug\backups\zone-collisions\hmw_aw_weapons\). Shared AW assets are referenced
 # from HMW instead; anything that differs keeps an AW-specific name.
+
+# --- hmw_weapons: 43 shared xsurfaces copied from the source zones (WCAP-3, 1 Dec 2026) ---
+# zonetool re-encodes an xsurface when it builds, so our copy of a shared surface never has the
+# bytes of the same-named surface in the HMW zone it is compared with (RP-C could not prove that
+# a zonetool eference row links instead of copying, so the names stay ours). They are the
+# view-model reticles, silencers, shells, the knife/staff melee surfaces and the heartbeat
+# attachment - the weapon that pulls them needs its own copy; overriding the HMW surface with
+# ours was accepted in the QUEUE-8 builds.
+xsurface/attach_h2_heartbeat_lod0_act1100
+xsurface/attach_h2_heartbeat_lod0100
+xsurface/attach_h2_heartbeat_vm100
+xsurface/fx100
+xsurface/npc_h1_silencer_556_lod0101
+xsurface/npc_h1_silencer_556_lod1100
+xsurface/npc_h1_silencer_556_lod2100
+xsurface/npc_h1_silencer_mp5_lod0101
+xsurface/npc_optics_reflex_lod0101
+xsurface/npc_optics_reflex_lod1100
+xsurface/npc_optics_reflex_lod2100
+xsurface/npc_optics_reflex_lod3100
+xsurface/vm_h1_desert_marines400
+xsurface/vm_h1_reticle_acog_lodvm100
+xsurface/vm_h1_reticle_acog_loot_lodvm100
+xsurface/vm_h1_reticle_lodvm100
+xsurface/vm_h1_reticle_reflex_loot_lodvm100
+xsurface/vm_h1_reticle_sniper_loot_lodvm100
+xsurface/vm_h1_reticle_tac330_lodvm100
+xsurface/vm_h1_scope_acog_lodvm100
+xsurface/vm_h1_scope_thermal_mp_lod0101
+xsurface/vm_h1_scope_thermal_mp_lodvm100
+xsurface/vm_h1_silencer_556_lodvm100
+xsurface/vm_h1_silencer_mp5_lodvm100
+xsurface/vm_optics_reflex_lodvm100
+xsurface/wpn_h1_melee_combat_knife_lod0101
+xsurface/wpn_h1_melee_combat_knife_lod1100
+xsurface/wpn_h1_melee_combat_knife_lod2100
+xsurface/wpn_h1_melee_combat_knife_lod3100
+xsurface/wpn_h1_melee_combat_knife_lod4100
+xsurface/wpn_h1_melee_combat_knife_lodvm100
+xsurface/wpn_h1_melee_staff_lod0100
+xsurface/wpn_h1_melee_staff_lod1100
+xsurface/wpn_h1_melee_staff_lod2100
+xsurface/wpn_h1_melee_staff_lod3100
+xsurface/wpn_h1_melee_staff_lodvm100
+xsurface/wpn_h1_projectile_m203_grenade100
+xsurface/wpn_h1_shell_12ga_lod0101
+xsurface/wpn_h1_shell_12ga_lod1100
+xsurface/wpn_h1_shell_12ga_lod2100
+xsurface/wpn_h1_shell_300_lod0001
+xsurface/wpn_h1_shell_300_lod1000
+xsurface/wpn_h1_shell_300_lod2000

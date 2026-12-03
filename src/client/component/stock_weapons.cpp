@@ -213,15 +213,23 @@ namespace stock_weapons
 				return nullptr;
 			}
 
-			// item 12: the 28 melee rows are new; with hmw_mwr_weapons 0 the CAC stays as before
-			const auto* mwr_weapons_dvar = game::Dvar_FindVar("hmw_mwr_weapons");
+			// item 12: the ported rows (MWR DLC/CoD4 guns and melee weapons) are switched by
+			// hmw_weapons; off means no ported row at all - the rows and their statstable
+			// entries both stay out (a row without its stats shows as a blank line).
+			const auto* mwr_weapons_dvar = game::Dvar_FindVar("hmw_weapons");
 			const bool mwr_weapons_on = !mwr_weapons_dvar || mwr_weapons_dvar->current.enabled;
+
+			// The switch gates our Create-a-Class *rows* only. The statstable entries are added
+			// for every loaded weapon either way: HMW's own rows for the same weapons (the MWR
+			// melee list, h1_ak47, ...) read their name and stats from them - skipping those
+			// left the rows behind as blank lines (STABLE-1 run B).
+			const auto add_this_table = mwr_weapons_on || is_stats;
 
 			std::vector<int> add;
 			std::vector<std::string> missing;
 			for (auto i = 0; i < row_count; ++i)
 			{
-				if (!mwr_weapons_on && std::strcmp(rows[i][2], "weapon_melee") == 0)
+				if (!add_this_table)
 				{
 					continue;
 				}
@@ -230,6 +238,13 @@ namespace stock_weapons
 				if (is_stats && id_exists(original, rows[i][0]))
 				{
 					missing.push_back(ref); // the weapon id is already used by an HMW weapon
+					continue;
+				}
+				// HMW's own customweapons.csv already lists most of the MWR melee weapons and
+				// several stock guns; its rows carry the right preview model, ours carried a
+				// placeholder (the duplicated shovel icons). Keep HMW's row, drop ours.
+				if (!is_stats && id_exists(original, ref.c_str()))
+				{
 					continue;
 				}
 				if (weapon_loaded(ref))
@@ -398,3 +413,5 @@ namespace stock_weapons
 		return entry.result ? entry.result : original;
 	}
 }
+
+

@@ -39,7 +39,8 @@ accounts or anti-cheat. Build, test and git rules for the worker are in
 ## Never
 
 - Overwrite or modify `hmw-mod.exe` (official v1.6.7 client) or HMW's zones.
-- Change game files or `.ff`/`.pak` without a backup; never delete (move to `F:\_migration\archive\`).
+- Change game files or `.ff`/`.pak` without a backup; never delete (move to
+  `F:\archive\<YYYY-MM-DD>_<topic>\<origin>\<path>` and add a row to `F:\archive\README.md`).
 
 ## Testing
 

@@ -2,13 +2,24 @@
 #include "loader/component_loader.hpp"
 
 #include "console.hpp"
+#include "exception.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
 
 #include "game/game.hpp"
+#include "game/dvars.hpp"
 
 #include <utils/io.hpp>
 #include <utils/string.hpp>
+#include <utils/thread.hpp>
+
+#include <exception/minidump.hpp>
+
+// TOOLS-1: a load that makes no progress for 60 s is a hang (the zone/DB stalls of
+// docs/investigations/zone-load-stall.md). A watchdog thread writes a full dump of this
+// process to minidumps\hang-<time>.dmp plus the load_times tail and every thread stack,
+// so the stall can be read with cdb instead of guessed. Never a debugger: the process
+// dumps itself. `mwx_hang_dump` (default 1 with mwx_test_mode, else 0) switches it on.
 
 // MWX: measures where startup and map load time goes.
 // Every fastfile the game starts reading is logged with the time since the process started
@@ -31,6 +42,35 @@ namespace load_timing
 		std::mutex startup_lock_mutex;
 		HANDLE startup_lock_handle = nullptr;
 		bool startup_lock_owned = false;
+
+		// ZONE-4: the last DB lookups that were not resident yet
+		struct lookup_entry
+		{
+			int type;
+			std::string name;
+			long long at_ms;
+		};
+
+		// DUMP-1: the watchdog must never block on a mutex the hung thread holds. The main
+		// thread can hang *inside* the log write (it holds `mutex` then), so the dump reads a
+		// snapshot with a short timeout instead of locking `mutex`.
+		std::timed_mutex snapshot_mutex;
+		std::string open_zone_snapshot;
+
+		void set_open_zone(const std::string& name)
+		{
+			std::lock_guard _guard(snapshot_mutex);
+			open_zone_snapshot = name;
+		}
+
+		std::timed_mutex lookup_mutex;
+		std::queue<lookup_entry> lookups;
+
+		// hang watchdog state
+		constexpr auto hang_timeout_ms = 60000;
+		std::atomic<long long> last_progress_ms{0};
+		std::atomic<bool> load_in_progress{false};
+		std::atomic<bool> watchdog_stop{false};
 
 		double since_start_ms(const clock::time_point t)
 		{
@@ -57,7 +97,254 @@ namespace load_timing
 			const auto took = std::chrono::duration<double, std::milli>(now - last_zone_start).count();
 			write_line(utils::string::va("%10.0f ms  done   %-40s %8.0f ms (%s)",
 				since_start_ms(now), last_zone.data(), took, reason));
+			trace("zone   done %s (%.0f ms, %s)", last_zone.data(), took, reason);
 			last_zone.clear();
+			set_open_zone("");
+
+			// DUMP-1: the batch is not over just because one zone finished - the next zone
+			// starts right after this and a stall in between (seen on 2 Dec: "done imagefile94"
+			// then nothing) must still dump. `mark` ends the load instead.
+			last_progress_ms = static_cast<long long>(since_start_ms(now));
+		}
+
+		std::string timestamp()
+		{
+			tm ltime{};
+			const auto time = _time64(nullptr);
+			_localtime64_s(&ltime, &time);
+
+			char buffer[64]{};
+			strftime(buffer, sizeof(buffer) - 1, "%Y-%m-%d-%H-%M-%S", &ltime);
+			return buffer;
+		}
+
+		// DUMP-1: the dump folder comes from the launcher environment (paths.json `hang_dumps`
+		// -> HMW_HANG_DUMP_DIR, exported by bin\env.ps1 to every runner), the game's own
+		// minidumps folder otherwise. It is never hard-coded: QUEUE-10 wrote 90 GB of full
+		// dumps onto F: and filled it.
+		std::string hang_dump_directory()
+		{
+			char buffer[MAX_PATH]{};
+			const auto length = GetEnvironmentVariableA("HMW_HANG_DUMP_DIR", buffer,
+				static_cast<DWORD>(sizeof(buffer)));
+			if (length > 0 && length < sizeof(buffer))
+			{
+				return std::string(buffer, length);
+			}
+
+			return "minidumps";
+		}
+
+		std::string absolute_path(const std::string& path)
+		{
+			char buffer[MAX_PATH * 2]{};
+			const auto length = GetFullPathNameA(path.data(), static_cast<DWORD>(sizeof(buffer)),
+				buffer, nullptr);
+			if (length == 0 || length >= sizeof(buffer))
+			{
+				return path;
+			}
+
+			return std::string(buffer, length);
+		}
+
+		// DUMP-1: a dump may never fill a disk. At 20 dumps in the folder or under 30 GB free
+		// on its drive nothing is written; the small text part (stacks + load_times tail) is.
+		bool hang_dump_budget(const std::string& directory, std::string& reason)
+		{
+			constexpr auto max_dumps = 20u;
+			constexpr auto min_free_bytes = 30ull * 1024 * 1024 * 1024;
+
+			auto dumps = 0u;
+			try
+			{
+				for (const auto& file : utils::io::list_files(directory))
+				{
+					const auto name = std::filesystem::path(file).filename().generic_string();
+					if (name.rfind("hang-", 0) == 0 && name.size() > 4 &&
+						name.substr(name.size() - 4) == ".dmp")
+					{
+						dumps++;
+					}
+				}
+			}
+			catch (...)
+			{
+			}
+
+			if (dumps >= max_dumps)
+			{
+				reason = utils::string::va("%u dumps in the folder", dumps);
+				return false;
+			}
+
+			const auto full = absolute_path(directory);
+			const auto colon = full.find(':');
+			const auto root = colon == std::string::npos ? full : full.substr(0, colon + 2) + "\\";
+
+			unsigned long long free_bytes = 0;
+			if (!GetDiskFreeSpaceExA(root.data(), nullptr,
+				reinterpret_cast<PULARGE_INTEGER>(&free_bytes), nullptr))
+			{
+				reason = utils::string::va("free space of %s unknown (%lu)", root.data(), GetLastError());
+				return false;
+			}
+
+			if (free_bytes < min_free_bytes)
+			{
+				reason = utils::string::va("%llu GB free on %s",
+					free_bytes / (1024ull * 1024 * 1024), root.data());
+				return false;
+			}
+
+			return true;
+		}
+
+		void write_hang_dump(const std::string& reason, const bool full_memory)
+		{
+			const auto directory = hang_dump_directory();
+			utils::io::create_directory(directory);
+
+			const auto stamp = timestamp();
+			const auto base = directory + "/hang-" + stamp;
+
+			std::string text = "MWX hang dump\r\n";
+			text += "Timestamp: " + stamp + "\r\n";
+			text += "Reason: " + reason + "\r\n";
+			{
+				// never take `mutex` here: the hung main thread may hold it inside the log write
+				std::string open_zone;
+				{
+					std::unique_lock lock(snapshot_mutex, std::defer_lock);
+					if (lock.try_lock_for(std::chrono::milliseconds(500)))
+					{
+						open_zone = open_zone_snapshot;
+					}
+					else
+					{
+						open_zone = "(logger busy)";
+					}
+				}
+				text += utils::string::va("Open zone: %s\r\n", open_zone.empty() ? "(none)" : open_zone.data());
+			}
+
+			text += "\r\n--- last 50 load_times lines ---\r\n";
+			std::string log;
+			if (utils::io::read_file("mwx-logs/load_times.log", &log))
+			{
+				std::vector<std::string> lines;
+				std::size_t start = 0;
+				while (start < log.size())
+				{
+					const auto end = log.find('\n', start);
+					lines.emplace_back(log.substr(start, end == std::string::npos ? std::string::npos : end - start));
+					if (end == std::string::npos)
+					{
+						break;
+					}
+					start = end + 1;
+				}
+
+				const auto first = lines.size() > 50 ? lines.size() - 50 : 0;
+				for (auto i = first; i < lines.size(); i++)
+				{
+					text += lines[i] + "\r\n";
+				}
+			}
+
+			text += "\r\n--- last 30 asset lookups that missed the database ---\r\n";
+			{
+				// same rule as the zone snapshot: a hung thread must not block the watchdog
+				std::unique_lock lock(lookup_mutex, std::defer_lock);
+				if (!lock.try_lock_for(std::chrono::milliseconds(500)))
+				{
+					text += "(lookup ring busy)\r\n";
+				}
+				else
+				{
+					std::queue<lookup_entry> copy = lookups;
+					for (; !copy.empty(); copy.pop())
+					{
+						const auto& entry = copy.front();
+						const auto* type_name = (entry.type >= 0 && entry.type < game::ASSET_TYPE_COUNT)
+							? game::g_assetNames[entry.type] : "?";
+						text += utils::string::va("%10lld ms  %-20s %s\r\n", entry.at_ms,
+							type_name, entry.name.data());
+					}
+				}
+			}
+
+			text += "\r\n--- thread stacks (walked from this watchdog thread) ---\r\n";
+			for (const auto& line : exception::get_thread_stacks(GetCurrentProcessId()))
+			{
+				text += line + "\r\n";
+			}
+
+			utils::io::write_file(base + ".txt", text);
+
+			// DUMP-1: the text part is always kept; the dump only within the budget.
+			std::string budget_reason;
+			if (!hang_dump_budget(directory, budget_reason))
+			{
+				utils::io::write_file("mwx-logs/hang.log", utils::string::va(
+					"%s  %s, dump skipped (%s), text %s.txt\n",
+					stamp.data(), reason.data(), budget_reason.data(), base.data()), true);
+				console::error("[hang] dump skipped (%s)\n", budget_reason.data());
+				return;
+			}
+
+			utils::io::write_file("mwx-logs/hang.log", utils::string::va(
+				"%s  %s, writing %s.dmp%s\n",
+				stamp.data(), reason.data(), base.data(),
+				full_memory ? " (full memory)" : ""), true);
+
+			const auto written = exception::create_hang_dump_file((base + ".dmp").data(), full_memory);
+			if (!written)
+			{
+				utils::io::write_file("mwx-logs/hang.log", utils::string::va(
+					"%s  the dump could not be written (%lu)\n", stamp.data(), GetLastError()), true);
+			}
+
+			// console last: its own lock can be the one the hung thread holds
+			if (written)
+			{
+				console::error("[hang] %s, writing %s.dmp%s\n",
+					reason.data(), base.data(), full_memory ? " (full memory)" : "");
+			}
+			else
+			{
+				console::error("[hang] the dump could not be written (%lu)\n", GetLastError());
+			}
+		}
+
+		void hang_watchdog()
+		{
+			utils::thread::set_name("mwx-hang-watchdog");
+
+			bool dumped_for_stall = false;
+			while (!watchdog_stop)
+			{
+				std::this_thread::sleep_for(std::chrono::seconds(2));
+
+				const auto* dvar = game::Dvar_FindVar("mwx_hang_dump");
+				const auto mode = dvar ? dvar->current.integer : 0;
+				if (mode <= 0 || !load_in_progress)
+				{
+					dumped_for_stall = false;
+					continue;
+				}
+
+				const auto idle = static_cast<long long>(since_start_ms(clock::now())) - last_progress_ms.load();
+				if (idle < hang_timeout_ms || dumped_for_stall)
+				{
+					continue;
+				}
+
+				// one dump per stall: a stuck load would otherwise fill the disk
+				dumped_for_stall = true;
+				write_hang_dump(utils::string::va("no load progress for %.0f s (limit %d s)",
+					static_cast<double>(idle) / 1000.0, hang_timeout_ms / 1000), mode >= 2);
+			}
 		}
 	}
 
@@ -70,7 +357,20 @@ namespace load_timing
 
 		last_zone = name ? name : "?";
 		last_zone_start = now;
+		set_open_zone(last_zone);
 		write_line(utils::string::va("%10.0f ms  start  %s", since_start_ms(now), last_zone.data()));
+		{
+			static bool first_zone = true;
+			if (first_zone)
+			{
+				first_zone = false;
+				trace("==== start ====");
+			}
+		}
+		trace("zone   start %s", last_zone.data());
+
+		last_progress_ms = static_cast<long long>(since_start_ms(now));
+		load_in_progress = true;
 	}
 
 	void begin(const bool dedicated)
@@ -140,6 +440,21 @@ namespace load_timing
 		}
 	}
 
+	void note_lookup(const int type, const char* name)
+	{
+		if (!name)
+		{
+			return;
+		}
+
+		std::lock_guard _(lookup_mutex);
+		lookups.push({type, name, static_cast<long long>(since_start_ms(clock::now()))});
+		while (lookups.size() > 30)
+		{
+			lookups.pop();
+		}
+	}
+
 	void mark(const std::string& event)
 	{
 		const auto now = clock::now();
@@ -147,6 +462,53 @@ namespace load_timing
 
 		finish_last_zone(now, event.data());
 		write_line(utils::string::va("%10.0f ms  ---- %s ----", since_start_ms(now), event.data()));
+		last_progress_ms = static_cast<long long>(since_start_ms(now));
+
+		// DUMP-1: a mark is a milestone outside a load (menu up, in game, server up), so the
+		// watchdog stops counting; the next zone_start arms it again.
+		load_in_progress = false;
+	}
+
+	void log_line(const std::string& line)
+	{
+		std::lock_guard _(mutex);
+		write_line(line);
+	}
+
+	double elapsed_ms()
+	{
+		return since_start_ms(clock::now());
+	}
+
+	bool trace_enabled()
+	{
+		const auto* dvar = game::Dvar_FindVar("mwx_image_trace");
+		return dvar && dvar->current.enabled;
+	}
+
+	void trace(const char* fmt, ...)
+	{
+		if (!trace_enabled())
+		{
+			return;
+		}
+
+		char buffer[1024]{};
+		va_list ap;
+		va_start(ap, fmt);
+		vsnprintf_s(buffer, sizeof(buffer), _TRUNCATE, fmt, ap);
+		va_end(ap);
+
+		utils::io::write_file("mwx-logs/image_trace.log",
+			utils::string::va("%10.2f ms tid=%5lu %s\n", elapsed_ms(),
+				static_cast<unsigned long>(GetCurrentThreadId()), buffer), true);
+	}
+
+	void write_diagnostic_dump(const std::string& reason)
+	{
+		// STALL-1B: a fatal error that used to open a MessageBox (which nobody clicks) leaves
+		// the same evidence as a stall instead: text + one dump in the hang dump folder.
+		write_hang_dump(reason, false);
 	}
 
 	class component final : public component_interface
@@ -156,6 +518,37 @@ namespace load_timing
 		{
 			console_ready = true;
 			mark("client hooks installed");
+
+			// TOOLS-1/DUMP-1: on by default for automated runs, off for a normal game. The value
+			// is a mode: 0 off, 1 the small diagnostic dump (well under 1 GB), 2 full memory
+			// (11.6 GB, only when a stall needs the whole address space). The flag has to be
+			// known before the first zone load (a hang there must dump too), and mwx_test_mode is
+			// only registered on the first main tick, so read the command line (same test as
+			// patches.cpp).
+			const auto* command_line = GetCommandLineW();
+			const auto test_mode = command_line &&
+				std::wstring_view(command_line).find(L"mwx_test_mode") != std::wstring_view::npos;
+
+			// DUMP-1: the command line wins over the test-mode default (`+set mwx_hang_dump 0`
+			// runs before post_unpack, so the registration used to overwrite it)
+			auto hang_mode = test_mode ? 1 : 0;
+			if (command_line)
+			{
+				const std::wstring_view cl(command_line);
+				for (auto mode = 0; mode <= 2; mode++)
+				{
+					if (cl.find(std::wstring(L"mwx_hang_dump ") + std::to_wstring(mode)) != std::wstring_view::npos)
+					{
+						hang_mode = mode;
+					}
+				}
+			}
+
+			dvars::register_int("mwx_hang_dump", hang_mode, 0, 2, game::DVAR_FLAG_NONE,
+				"Hang dump mode when a zone/map load makes no progress for 60 s: 0 off, 1 stacks/handles, 2 full memory");
+			std::thread(hang_watchdog).detach();
+			mark(test_mode ? "hang watchdog armed (mwx_hang_dump 1)"
+				: "hang watchdog idle (mwx_hang_dump 0)");
 
 			// first frame of the game's main thread
 			scheduler::once([]()

@@ -570,7 +570,60 @@
                   }
     },
     {
+        "name":  "hmw_cm901",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_cm901",
+                      "mwx_test_weapon_class":  "primary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "hmw_l118a",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_l118a",
+                      "mwx_test_weapon_class":  "primary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "hmw_ksg",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_ksg",
+                      "mwx_test_weapon_class":  "primary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "hmw_m320",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_m320",
+                      "mwx_test_weapon_class":  "secondary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
         "name":  "aw_crossbow",
+        "disabled":  true,
         "script":  "aw_crossbow",
         "gametype":  "war",
         "map":  "mp_shipment",
@@ -585,6 +638,7 @@
     },
     {
         "name":  "aw_m1garand",
+        "disabled":  true,
         "script":  "aw_pilot",
         "gametype":  "war",
         "map":  "mp_shipment",
@@ -599,6 +653,7 @@
     },
     {
         "name":  "aw_mp40",
+        "disabled":  true,
         "script":  "aw_pilot",
         "gametype":  "war",
         "map":  "mp_shipment",
@@ -613,6 +668,7 @@
     },
     {
         "name":  "aw_knife",
+        "disabled":  true,
         "script":  "aw_knife",
         "gametype":  "war",
         "map":  "mp_shipment",

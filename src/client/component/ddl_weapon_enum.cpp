@@ -13,6 +13,7 @@
 #include <utils/memory.hpp>
 #include <utils/string.hpp>
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <string>
@@ -125,23 +126,33 @@ namespace ddl_weapon_enum
 		}
 
 		// The enum hash table is a compact array of `count` entries **sorted by hash**
-		// (lookup is a binary search; `max` is the allocation capacity). The first
-		// attempt used open addressing (hash % max) and broke every name lookup.
+		// (lookup is a binary search). The first attempt used open addressing
+		// (hash % max) and broke every name lookup.
+		//
+		// STAB-10 (2 Dec 2026): `max` is NOT the capacity of the game's array. QUEUE-14's
+		// client PageHeap run caught the heap corruption (c0000374, clients and servers) at
+		// the memmove below: inserting into the game's own array wrote past its end. The
+		// table is now moved once into our own array, sized for every name we can add
+		// (the enum holds at most 256 members), before the first insert.
+		game::DDLHash* owned_list = nullptr;
+		int owned_capacity = 0;
+
 		bool insert_hash(game::DDLEnum& e, unsigned int hash, int index)
 		{
 			auto& table = e.hashTable;
-			if (!table.list || table.max <= 0)
+			if (!table.list || table.count < 0)
 			{
 				return false;
 			}
 
-			if (table.count >= table.max)
+			if (table.list != owned_list || table.count >= owned_capacity)
 			{
-				const auto new_max = table.max * 2;
-				auto* list = allocator.allocate_array<game::DDLHash>(static_cast<size_t>(new_max));
+				const auto capacity = std::max(table.count, 0) + 512;
+				auto* list = allocator.allocate_array<game::DDLHash>(static_cast<size_t>(capacity));
 				std::memcpy(list, table.list, sizeof(game::DDLHash) * static_cast<size_t>(table.count));
-				table.list = list;
-				table.max = new_max;
+				table.list = list; // `max` stays the game's value
+				owned_list = list;
+				owned_capacity = capacity;
 			}
 
 			auto lo = 0;

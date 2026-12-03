@@ -9,6 +9,7 @@
 #include "game/dvars.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/io.hpp>
 #include <utils/memory.hpp>
 
 namespace weapon
@@ -16,10 +17,108 @@ namespace weapon
 	namespace
 	{
 		utils::hook::detour g_setup_level_weapon_def_hook;
+
+		bool weapon_debug_enabled()
+		{
+			const auto* dvar = game::Dvar_FindVar("mwx_debug_weapons");
+			return dvar && dvar->current.enabled;
+		}
+
+		// WCAP-2: the stub used to register every weapon asset of every loaded zone; nightshade +
+		// MWR (or hmw_weapons + hmw_gameplay) push the 256-entry name table to 255 during the
+		// vlobby load and the next miss spins forever (WCAP-1: 128 level names + 127 new).
+		// WNUM-1: 0 = no budget (precache every weapon). The ported patch only stops the loops
+		// from spinning at 255; the engine still indexes its weapon tables with a byte
+		// (G_GetWeaponForName truncates the index at 0x4611FB, the def table write at 0x118673
+		// uses r8d+4), so a level with more than 255 weapon assets must stay on a budget.
+		unsigned int weapon_precache_limit()
+		{
+			const auto* dvar = game::Dvar_FindVar("mwx_weapon_precache_limit");
+			const auto limit = dvar ? dvar->current.integer : 230;
+			if (limit <= 0)
+			{
+				return 0;
+			}
+			return static_cast<unsigned int>(std::min(limit, 4096));
+		}
+
+		// The names the Create-a-Class rows and the class tables can select: column 0 of HMW's
+		// two weapon tables (h2_cm901 -> h2_cm901_mp). Everything else (killstreaks, projectiles,
+		// level-only weapons) is precached last, so the budget drops those first.
+		std::unordered_set<std::string> selectable_weapon_names()
+		{
+			std::unordered_set<std::string> names;
+			for (const auto* table_name : {"mp/customweapons.csv", "mp/statstable.csv"})
+			{
+				const auto* table = game::DB_FindXAssetHeader(game::ASSET_TYPE_STRINGTABLE, table_name, false).stringTable;
+				if (!table || table->columnCount < 1)
+				{
+					continue;
+				}
+
+				for (auto row = 0; row < table->rowCount; row++)
+				{
+					const auto* ref = table->values[static_cast<std::size_t>(row) * table->columnCount].string;
+					if (ref && ref[0])
+					{
+						names.emplace(std::string(ref) + "_mp");
+					}
+				}
+			}
+
+			return names;
+		}
+
+		// WCAP-2: the virtual lobby is a level like any other, but nothing in the frontend gives
+		// a weapon and the name table is frozen once the level is up (a lookup of an unknown name
+		// returns 0 and does not register it), so the precache there only burns the budget.
+		bool is_frontend_level()
+		{
+			const auto* mapname = game::Dvar_FindVar("mapname");
+			return mapname && mapname->current.string &&
+				std::string_view(mapname->current.string) == "mp_vlobby_room";
+		}
+
+		// WCAP-1: the table G_GetWeaponForName fills has 256 entries and is indexed by a byte, so
+		// at count 255 a miss can never exit (docs/investigations/zone-load-stall.md, RP-B).
+		// Written to a file, not the console: a quit loses the tail of the redirected stdout.
+		void weapon_log(const char* fmt, ...)
+		{
+			char buffer[0x400];
+			va_list ap;
+			va_start(ap, fmt);
+			vsnprintf_s(buffer, _TRUNCATE, fmt, ap);
+			va_end(ap);
+
+			utils::io::write_file("mwx-logs/weapon-precache.log", std::string(buffer) + "\n", true);
+		}
+
+		void log_weapon_names_per_zone()
+		{
+			std::unordered_map<int, unsigned int> counts;
+			fastfiles::enum_asset_entries(game::ASSET_TYPE_WEAPON,
+				[&counts](game::XAssetEntry* entry)
+				{
+					counts[entry->zoneIndex]++;
+				}, false);
+
+			const auto zone_count = *game::g_zoneCount;
+			for (const auto& [zone, count] : counts)
+			{
+				const auto* name = (zone >= 0 && static_cast<unsigned int>(zone) < zone_count)
+					? fastfiles::get_zone_name(static_cast<unsigned int>(zone))
+					: "(invalid)";
+				weapon_log("[weapon]   zone %d %s: %u weapon asset(s)", zone,
+					name ? name : "(null)", count);
+			}
+		}
+
 		void g_setup_level_weapon_def_stub()
 		{
 			// precache level weapons first
 			g_setup_level_weapon_def_hook.invoke<void>();
+
+			const auto level_count = *game::g_weaponNameCount;
 
 			std::vector<game::WeaponDef*> weapons;
 
@@ -29,6 +128,26 @@ namespace weapon
 				weapons.push_back(header.weapon);
 			}, false);
 
+			weapon_log("[weapon] load: table %u after the level weapons, %u weapon asset(s) in %u zone(s)",
+				level_count, static_cast<unsigned int>(weapons.size()), *game::g_zoneCount);
+
+			if (weapon_debug_enabled())
+			{
+				const auto* mapname = game::Dvar_FindVar("mapname");
+				weapon_log("[weapon]   mapname %s, fastfile %s",
+					mapname && mapname->current.string ? mapname->current.string : "(none)",
+					fastfiles::get_current_fastfile().data());
+				for (auto i = 0u; i < level_count && i < 256; i++)
+				{
+					const auto* def = game::bg_weaponDefs[i];
+					if (def)
+					{
+						weapon_log("[weapon]   level %u %s", i, def->name);
+					}
+				}
+				log_weapon_names_per_zone();
+			}
+
 			// sort weapons
 			std::sort(weapons.begin(), weapons.end(), [](game::WeaponDef* weapon1, game::WeaponDef* weapon2)
 			{
@@ -36,11 +155,75 @@ namespace weapon
 					std::string_view(weapon2->name);
 			});
 
-			// precache items
-			for (std::size_t i = 0; i < weapons.size(); i++)
+			const auto limit = weapon_precache_limit();
+
+			if (is_frontend_level())
 			{
-				//console::debug("precaching weapon \"%s\"\n", weapons[i]->name);
-				game::G_GetWeaponForName(weapons[i]->name);
+				weapon_log("[weapon] load: frontend, precache skipped (table %u, %u asset(s))",
+					*game::g_weaponNameCount, static_cast<unsigned int>(weapons.size()));
+				console::info("[weapon] precache: frontend, skipped (%u weapon assets)\n",
+					static_cast<unsigned int>(weapons.size()));
+				return;
+			}
+
+			const auto selectable = selectable_weapon_names();
+			if (weapon_debug_enabled())
+			{
+				weapon_log("[weapon]   budget %u, %u selectable name(s)", limit,
+					static_cast<unsigned int>(selectable.size()));
+			}
+
+			// WCAP-2: never let this push the table past the limit. The Create-a-Class / class
+			// table weapons go first; killstreaks and the rest are last and are the ones skipped.
+			// The table is frozen after the level init (a lookup of an unregistered name returns 0
+			// and does not register it - measured with mwxWeaponLookup), so a skipped name is
+			// simply absent for that level; the frontend skip above keeps that from mattering.
+			auto added = 0u;
+			auto skipped = 0u;
+			const auto precache_one = [&](game::WeaponDef* weapon)
+			{
+				if (limit != 0 && *game::g_weaponNameCount >= limit)
+				{
+					skipped++;
+					return;
+				}
+
+				const auto before = *game::g_weaponNameCount;
+				const auto index = game::G_GetWeaponForName(weapon->name);
+				const auto is_new = *game::g_weaponNameCount != before;
+				if (is_new)
+				{
+					added++;
+				}
+
+				if (weapon_debug_enabled())
+				{
+					weapon_log("[weapon]   %s -> %u%s", weapon->name, index, is_new ? " (new)" : "");
+				}
+			};
+
+			for (const auto selectable_pass : {true, false})
+			{
+				for (auto* weapon : weapons)
+				{
+					if (selectable.contains(weapon->name) != selectable_pass)
+					{
+						continue;
+					}
+
+					precache_one(weapon);
+				}
+			}
+
+			weapon_log("[weapon] load: table %u after the precache (%u of %u asset(s) added a name)",
+				*game::g_weaponNameCount, added, static_cast<unsigned int>(weapons.size()));
+			console::info("[weapon] precache: table %u -> %u (%u of %u weapon assets added a name)\n",
+				level_count, *game::g_weaponNameCount, added, static_cast<unsigned int>(weapons.size()));
+
+			if (skipped > 0)
+			{
+				console::info("[weapon] precache budget: skipped %u (limit %u, table %u)\n",
+					skipped, limit, *game::g_weaponNameCount);
 			}
 		}
 
@@ -332,6 +515,26 @@ namespace weapon
 			draw_clip_ammo_hook.create(0x2F15A0_b, draw_clip_ammo_stub);
 
 			dvars::register_bool("sv_disableCustomClasses", false, game::DVAR_FLAG_REPLICATED, "Disable custom classes on server");
+			dvars::register_bool("mwx_debug_weapons", false, game::DVAR_FLAG_NONE,
+				"Log every weapon name the precache registers and the weapon assets per zone");
+			dvars::register_int("mwx_weapon_precache_limit", 230, 0, 4096, game::DVAR_FLAG_NONE,
+				"Weapon name table budget: the precache stops registering new names at this count (0 = no budget, precache every weapon)");
+
+			// WCAP-2: prove what a name that the budget skipped does - a miss registers it in the
+			// 256-entry table (RP-B, 0x2E31B0), it does not fail.
+			command::add("mwxWeaponLookup", [](const command::params& params)
+			{
+				if (params.size() < 2)
+				{
+					console::info("usage: mwxWeaponLookup <weapon>\n");
+					return;
+				}
+
+				const auto before = *game::g_weaponNameCount;
+				const auto index = game::G_GetWeaponForName(params.get(1));
+				console::info("[weapon] lookup %s -> %u, table %u -> %u\n", params.get(1), index,
+					before, *game::g_weaponNameCount);
+			});
 
 #ifdef DEBUG
 			command::add("setWeaponFieldFloat", [](const command::params& params)

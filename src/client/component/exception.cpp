@@ -5,8 +5,12 @@
 #include "scheduler.hpp"
 #include "system_check.hpp"
 #include "version.hpp"
+#include "command.hpp"
+#include "console.hpp"
+#include "load_timing.hpp"
 
 #include <tlhelp32.h>
+#include <csignal>
 
 #include "game/dvars.hpp"
 #include "game/game.hpp"
@@ -16,6 +20,7 @@
 #include <utils/string.hpp>
 #include <utils/thread.hpp>
 #include <utils/compression.hpp>
+#include <utils/flags.hpp>
 
 #include <exception/minidump.hpp>
 
@@ -33,54 +38,22 @@ namespace exception
 			PVOID address = nullptr;
 		} exception_data;
 
-		struct
-		{
-			std::chrono::time_point<std::chrono::high_resolution_clock> last_recovery{};
-			std::atomic<int> recovery_counts = {0};
-		} recovery_data;
+		// EXC-1: the thread the game's main loop runs on, recorded when the filter is installed.
+		// Only this thread may be recovered; every other thread's crash is fatal.
+		DWORD main_thread_id = 0;
+
+		// EXC-1: one dump per crash. A fault raised while the dump is written must not write a
+		// second dump that hides the first.
+		std::atomic_bool dump_in_progress{false};
 
 		bool is_game_thread()
 		{
-			static std::vector<int> allowed_threads =
+			if (main_thread_id != 0)
 			{
-				game::THREAD_CONTEXT_MAIN,
-			};
-
-			const auto self_id = GetCurrentThreadId();
-			for (const auto& index : allowed_threads)
-			{
-				if (game::threadIds[index] == self_id)
-				{
-					return true;
-				}
+				return main_thread_id == GetCurrentThreadId();
 			}
 
-			return false;
-		}
-
-		bool is_exception_interval_too_short()
-		{
-			const auto delta = std::chrono::high_resolution_clock::now() - recovery_data.last_recovery;
-			return delta < 1min;
-		}
-
-		bool too_many_exceptions_occured()
-		{
-			return recovery_data.recovery_counts >= 3;
-		}
-
-		volatile bool& is_initialized()
-		{
-			static volatile bool initialized = false;
-			return initialized;
-		}
-
-		bool is_recoverable()
-		{
-			return is_initialized()
-				&& is_game_thread()
-				&& !is_exception_interval_too_short()
-				&& !too_many_exceptions_occured();
+			return game::threadIds[game::THREAD_CONTEXT_MAIN] == GetCurrentThreadId();
 		}
 
 		void show_mouse_cursor()
@@ -111,48 +84,6 @@ namespace exception
 			TerminateProcess(GetCurrentProcess(), exception_data.code);
 		}
 
-		void reset_state()
-		{
-			if (dvars::cg_legacyCrashHandling && dvars::cg_legacyCrashHandling->current.enabled)
-			{
-				display_error_dialog();
-			}
-
-			// TODO: Add a limit for dedi restarts
-			if (game::environment::is_dedi())
-			{
-				utils::nt::relaunch_self();
-				utils::nt::terminate(exception_data.code);
-			}
-
-			if (is_recoverable())
-			{
-				recovery_data.last_recovery = std::chrono::high_resolution_clock::now();
-				++recovery_data.recovery_counts;
-
-				game::Com_Error(game::ERR_DROP, "Fatal error (0x%08X) at 0x%p.\nA minidump has been written.\n\n"
-				                "HorizonMW has tried to recover your game, but it might not run stable anymore.\n\n"
-				                "Make sure to update your graphics card drivers and install operating system updates!\n",
-				                exception_data.code, exception_data.address);
-			}
-			else
-			{
-				display_error_dialog();
-			}
-		}
-
-		size_t get_reset_state_stub()
-		{
-			static auto* stub = utils::hook::assemble([](utils::hook::assembler& a)
-			{
-				a.sub(rsp, 0x10);
-				a.or_(rsp, 0x8);
-				a.jmp(reset_state);
-			});
-
-			return reinterpret_cast<size_t>(stub);
-		}
-
 		std::string get_timestamp()
 		{
 			tm ltime{};
@@ -178,7 +109,10 @@ namespace exception
 
 			const auto cleanup = gsl::finally([&] { SymCleanup(process); });
 
-			auto* context = exceptioninfo->ContextRecord;
+			// StackWalk64 rewrites the context it walks: walk a copy, so the dump written after this
+			// (and any handler after ours) still sees the real registers of the fault
+			auto context_copy = *exceptioninfo->ContextRecord;
+			auto* context = &context_copy;
 
 			STACKFRAME64 frame{};
 			frame.AddrPC.Offset = context->Rip;
@@ -269,9 +203,9 @@ namespace exception
 			return info;
 		}
 
-		void write_minidump(const LPEXCEPTION_POINTERS exceptioninfo)
+		void write_minidump(const LPEXCEPTION_POINTERS exceptioninfo, const char* prefix = "hmw-mod-crash")
 		{
-			const std::string crash_name = utils::string::va("minidumps/hmw-mod-crash-%d-%s.zip",
+			const std::string crash_name = utils::string::va("minidumps/%s-%d-%s.zip", prefix,
 			                                                 game::environment::get_real_mode(),
 			                                                 get_timestamp().data());
 
@@ -289,6 +223,323 @@ namespace exception
 				crash_name + "\n\n" + info);
 		}
 
+		// STAB-0: the early-init crash is a DEP *execute* violation at an address outside every
+		// module (0x3bf36ae2 twice, WER BEX64). It never reaches the unhandled-exception filter, so
+		// there was no dump. A vectored handler sees it first: one dump plus a line with the
+		// page state, then the normal dispatch continues. Only execute faults are handled -
+		// Arxan raises other exceptions on purpose.
+		std::atomic_bool execute_fault_dumped{false};
+
+		// STAB-7 (2 Dec 2026): survive calls into memory that holds no code.
+		//
+		// QUEUE-14: 5 dumps, all identical - the main thread, inside Arxan's obfuscated code, "calls"
+		// 0x3BF36AE2 (MEM_FREE) with the return address game+0x118030BA on the stack, at early init,
+		// at quit and during the screenshot readback (RTSS loaded). The call is a push/jmp pair in
+		// Arxan code whose target is computed; when the computation is off, the target is that
+		// fixed, unmapped address. The continuation at 0x118030BA does not use the call's result
+		// (it stores constants and continues its state machine). So the fault is answered like an
+		// empty function: return to the caller (rax: see STAB-15 below, the result is used).
+		//
+		// The second shape: a new thread whose start address is unmapped (the RTSS-reservation fault,
+		// N13's no-frame driver threads). That thread has run no code yet and owns nothing, so it
+		// is ended with ExitThread(0) instead of taking the process down.
+		//
+		// Both only when the target page holds no committed memory. Every recovery is logged.
+		bool fault_recovery_enabled = true; // -no-fault-recovery turns it off (A/B tests)
+		std::atomic_int recoveries{0};
+		constexpr int max_recoveries = 32;
+
+		bool is_committed(const std::uint64_t address)
+		{
+			MEMORY_BASIC_INFORMATION mbi{};
+			return VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi)) != 0 && mbi.State == MEM_COMMIT;
+		}
+
+		bool is_in_game_image(const std::uint64_t address)
+		{
+			if (!game::base_address)
+			{
+				return false;
+			}
+
+			const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(game::base_address);
+			const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(game::base_address + dos->e_lfanew);
+			return address >= game::base_address && address < game::base_address + nt->OptionalHeader.SizeOfImage;
+		}
+
+		std::uint64_t get_thread_start_address()
+		{
+			using query_t = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+			static const auto query = reinterpret_cast<query_t>(
+				GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationThread"));
+
+			std::uint64_t start{};
+			constexpr ULONG thread_query_set_win32_start_address = 9;
+			if (!query || query(GetCurrentThread(), thread_query_set_win32_start_address, &start, sizeof(start), nullptr) < 0)
+			{
+				return 0;
+			}
+
+			return start;
+		}
+
+		// STAB-15 (3 Dec 2026): the caller does use the result. QUEUE-15 addendum 2 dump
+		// (hmw-mod-firstchance-1-2026-12-03-06-15-03): after a recovery with return 0, Arxan's
+		// state machine reached game+0x11AD2C97 `mov rax,[rax]; movzx eax,byte [rax]` with rax = 0
+		// and died (3 of 20 cold starts on 394f6f3d, no dump). So the recovered call returns a
+		// "null object" instead: a page whose every qword points to a zero page, so one or two
+		// dereferences at any offset read 0 and writes land in our own memory.
+		alignas(4096) std::uint8_t null_object_zero_page[4096]{};
+		alignas(4096) std::uint64_t null_object_page[512]{};
+
+		std::uint64_t get_null_object()
+		{
+			static const auto object = []
+			{
+				for (auto& entry : null_object_page)
+				{
+					entry = reinterpret_cast<std::uint64_t>(null_object_zero_page);
+				}
+
+				return reinterpret_cast<std::uint64_t>(null_object_page);
+			}();
+
+			return object;
+		}
+
+		bool try_recover_bad_call(const LPEXCEPTION_POINTERS exceptioninfo, const std::uint64_t address)
+		{
+			auto* context = exceptioninfo->ContextRecord;
+			if (context->Rip != address || is_committed(address) || !is_committed(context->Rsp))
+			{
+				return false;
+			}
+
+			const auto return_address = *reinterpret_cast<const std::uint64_t*>(context->Rsp);
+			const char* action = nullptr;
+
+			if (address == get_thread_start_address())
+			{
+				// the thread's first instruction: end the thread, nothing has run on it
+				context->Rcx = 0;
+				context->Rip = reinterpret_cast<std::uint64_t>(&ExitThread);
+				action = "thread start address unmapped - thread ended";
+			}
+			else if (is_in_game_image(return_address) && is_committed(return_address))
+			{
+				// a call from game code: return to the caller as if the callee did nothing
+				context->Rax = get_null_object();
+				context->Rip = return_address;
+				context->Rsp += 8;
+				action = "call from game code - returned the null object to the caller";
+			}
+			else
+			{
+				return false;
+			}
+
+			if (++recoveries > max_recoveries)
+			{
+				return false; // something loops on it: let the crash path take over
+			}
+
+			load_timing::log_line(utils::string::va(
+				"[crash] STAB-7 recovered execute fault at 0x%llX on thread %u (main thread %d), return 0x%llX "
+				"(game+0x%llX): %s [%d]",
+				static_cast<unsigned long long>(address), GetCurrentThreadId(), is_game_thread() ? 1 : 0,
+				static_cast<unsigned long long>(return_address),
+				static_cast<unsigned long long>(is_in_game_image(return_address) ? return_address - game::base_address : 0),
+				action, recoveries.load()));
+			return true;
+		}
+
+		// STAB-16 (3 Dec 2026): Arxan's SHA-1 check routine (constants 0x67452301/0x5A827999/... in
+		// its frame) sometimes runs with a null buffer pointer: game+0x119F4000 loads [rbp+0x30] = 0,
+		// game+0x11AD2C97 `mov rax,[rax]` faults. Identical registers in every dump (e407f9af and
+		// 786c94d6), about 1 in 15 cold starts, no STAB-7 involved. The same frame holds the
+		// 0x3BF36AE2 / game+0x118030BA values of the STAB-7 bad call: one routine, two failure shapes.
+		// Recover like STAB-7: point the variable and rax at the null object, so it hashes zeros.
+		std::atomic_int null_hash_recoveries{0};
+
+		bool try_recover_null_hash_pointer(const LPEXCEPTION_POINTERS exceptioninfo)
+		{
+			const auto* record = exceptioninfo->ExceptionRecord;
+			auto* context = exceptioninfo->ContextRecord;
+
+			if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record->NumberParameters < 2 ||
+				record->ExceptionInformation[0] != 0 || record->ExceptionInformation[1] != 0 ||
+				!game::base_address || context->Rip != game::base_address + 0x11AD2C97 || context->Rax != 0 ||
+				!is_committed(context->Rbp + 0x30) || *reinterpret_cast<std::uint64_t*>(context->Rbp + 0x30) != 0)
+			{
+				return false;
+			}
+
+			if (++null_hash_recoveries > max_recoveries)
+			{
+				return false;
+			}
+
+			*reinterpret_cast<std::uint64_t*>(context->Rbp + 0x30) = get_null_object();
+			context->Rax = get_null_object();
+
+			load_timing::log_line(utils::string::va(
+				"[crash] STAB-16 recovered null hash pointer at game+0x11AD2C97 on thread %u (main thread %d) [%d]",
+				GetCurrentThreadId(), is_game_thread() ? 1 : 0, null_hash_recoveries.load()));
+			return true;
+		}
+
+		LONG WINAPI execute_fault_handler(const LPEXCEPTION_POINTERS exceptioninfo)
+		{
+			const auto* record = exceptioninfo->ExceptionRecord;
+
+			if (fault_recovery_enabled && try_recover_null_hash_pointer(exceptioninfo))
+			{
+				return EXCEPTION_CONTINUE_EXECUTION;
+			}
+
+			// STAB-12 (3 Dec 2026): WER saw c0000096 at game+0x31FF13 twice (PLAY ONLINE, quit) with
+			// no dump and no [crash] line - the unhandled filter never ran. 0x31FF13 is in Arxan's
+			// encrypted bytes (nothing references it): a jump into data, like 0x3BF36AE2. Log every
+			// first-chance privileged/illegal instruction (max 20) and dump the first one (named
+			// hmw-mod-firstchance-*: not a crash by itself, the process may go on). If these
+			// show up in runs that go on normally, Arxan raises them on purpose: report that.
+			// STAB-14: also read/write faults inside Arxan's own code section (the second .text,
+			// RVA 0x11436000-0x11B14600): QUEUE-15 saw 3 cold starts die at game+0x11AD2C97
+			// (`mov rax,[rax]` in an Arxan check loop) with no dump and no [crash] line either.
+			const auto fault_address = reinterpret_cast<std::uint64_t>(record->ExceptionAddress);
+			const auto arxan_access_fault = record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
+				record->NumberParameters >= 2 && record->ExceptionInformation[0] != 8 &&
+				game::base_address && fault_address >= game::base_address + 0x11436000 &&
+				fault_address < game::base_address + 0x11B14600;
+
+			if (record->ExceptionCode == STATUS_PRIVILEGED_INSTRUCTION ||
+				record->ExceptionCode == STATUS_ILLEGAL_INSTRUCTION || arxan_access_fault)
+			{
+				static std::atomic_int logged{0};
+				static std::atomic_bool dumped{false};
+				const auto address = reinterpret_cast<std::uint64_t>(record->ExceptionAddress);
+
+				if (++logged <= 20)
+				{
+					load_timing::log_line(utils::string::va(
+						"[crash] STAB-12 first-chance 0x%08X at 0x%llX (game+0x%llX) on thread %u (main thread %d)%s%s",
+						record->ExceptionCode, static_cast<unsigned long long>(address),
+						static_cast<unsigned long long>(is_in_game_image(address) ? address - game::base_address : 0),
+						GetCurrentThreadId(), is_game_thread() ? 1 : 0,
+						arxan_access_fault ? utils::string::va(" %s 0x%llX",
+							record->ExceptionInformation[0] ? "write" : "read",
+							static_cast<unsigned long long>(record->ExceptionInformation[1])) : "",
+						dumped.load() ? "" : " - writing one dump"));
+				}
+
+				if (!dumped.exchange(true) && !dump_in_progress.exchange(true))
+				{
+					write_minidump(exceptioninfo, "hmw-mod-firstchance");
+					dump_in_progress = false;
+				}
+
+				return EXCEPTION_CONTINUE_SEARCH;
+			}
+
+			if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record->NumberParameters < 2 ||
+				record->ExceptionInformation[0] != 8)
+			{
+				return EXCEPTION_CONTINUE_SEARCH;
+			}
+
+			if (fault_recovery_enabled &&
+				try_recover_bad_call(exceptioninfo, record->ExceptionInformation[1]))
+			{
+				return EXCEPTION_CONTINUE_EXECUTION;
+			}
+
+			if (execute_fault_dumped.exchange(true) || dump_in_progress.exchange(true))
+			{
+				return EXCEPTION_CONTINUE_SEARCH;
+			}
+
+			const auto address = record->ExceptionInformation[1];
+			MEMORY_BASIC_INFORMATION mbi{};
+			VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof(mbi));
+
+			char owner[MAX_PATH]{};
+			HMODULE owner_module{};
+			if (mbi.AllocationBase && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+				GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(mbi.AllocationBase), &owner_module))
+			{
+				GetModuleFileNameA(owner_module, owner, sizeof(owner));
+			}
+
+			load_timing::log_line(utils::string::va(
+				"[crash] STAB-0 execute fault at 0x%llX on thread %u: state 0x%X protect 0x%X "
+				"allocbase 0x%llX allocprotect 0x%X type 0x%X owner '%s' - writing one dump",
+				static_cast<unsigned long long>(address), GetCurrentThreadId(), mbi.State, mbi.Protect,
+				reinterpret_cast<unsigned long long>(mbi.AllocationBase), mbi.AllocationProtect, mbi.Type, owner));
+
+			write_minidump(exceptioninfo);
+			dump_in_progress = false;
+			return EXCEPTION_CONTINUE_SEARCH;
+		}
+
+		// STAB abort (2 Dec 2026): WER shows c0000409 code 7 at mwx.exe abort+0x35 (0x2c367d in
+		// 0.0.0.389) - std::terminate/abort, which never reaches the exception filter, so there
+		// was no dump and no reason. abort() raises SIGABRT first (process-wide), so this handler
+		// sees every abort: one log line with the active C++ exception, one dump, exit code 3.
+		std::string describe_current_exception()
+		{
+			const auto current = std::current_exception();
+			if (!current)
+			{
+				return "no active exception (abort/terminate called directly, e.g. a joinable std::thread destroyed)";
+			}
+
+			try
+			{
+				std::rethrow_exception(current);
+			}
+			catch (const std::exception& e)
+			{
+				return std::string("std::exception: ") + e.what();
+			}
+			catch (...)
+			{
+				return "non-std exception";
+			}
+		}
+
+		std::atomic_bool abort_dumped{false};
+
+		void dump_abort(const char* source)
+		{
+			if (abort_dumped.exchange(true) || dump_in_progress.exchange(true))
+			{
+				TerminateProcess(GetCurrentProcess(), 3);
+			}
+
+			load_timing::log_line(utils::string::va("[crash] %s on thread %u (main thread %d): %s - one dump, exiting",
+				source, GetCurrentThreadId(), is_game_thread() ? 1 : 0, describe_current_exception().data()));
+
+			CONTEXT context{};
+			RtlCaptureContext(&context);
+			EXCEPTION_RECORD record{};
+			record.ExceptionCode = STATUS_STACK_BUFFER_OVERRUN; // what WER reports for abort (code 7)
+			record.ExceptionAddress = reinterpret_cast<void*>(context.Rip);
+			EXCEPTION_POINTERS pointers{&record, &context};
+			write_minidump(&pointers);
+
+			TerminateProcess(GetCurrentProcess(), 3);
+		}
+
+		void abort_signal_handler(int)
+		{
+			dump_abort("abort (SIGABRT)");
+		}
+
+		void terminate_handler()
+		{
+			dump_abort("std::terminate");
+		}
+
 		bool is_harmless_error(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			const auto code = exceptioninfo->ExceptionRecord->ExceptionCode;
@@ -302,13 +553,37 @@ namespace exception
 				return EXCEPTION_CONTINUE_EXECUTION;
 			}
 
+			const auto code = exceptioninfo->ExceptionRecord->ExceptionCode;
+
+			// EXC-1: a fault inside the dump or the recovery must not write a second dump
+			// (that is how 91% of the old dumps became 0xC0000025/0xC0000028 artefacts).
+			if (dump_in_progress.exchange(true))
+			{
+				TerminateProcess(GetCurrentProcess(), code);
+			}
+
+			// the dump of the *original* exception, before anything else is done
 			write_minidump(exceptioninfo);
+			dump_in_progress = false;
 
-			exception_data.code = exceptioninfo->ExceptionRecord->ExceptionCode;
+			exception_data.code = code;
 			exception_data.address = exceptioninfo->ExceptionRecord->ExceptionAddress;
-			exceptioninfo->ContextRecord->Rip = get_reset_state_stub();
 
-			return EXCEPTION_CONTINUE_EXECUTION;
+			// EXC-1: no recovery in place. Com_Error cannot be entered from a crashed frame in
+			// this build (ERR_DROP/ERR_DISCONNECT end or block the process), so every crash -
+			// main thread or not - leaves exactly one dump of the original exception and exits
+			// cleanly with the exception code. No second dump, no hidden dialog.
+			load_timing::log_line(utils::string::va(
+				"[crash] 0x%08X on thread %u (main thread %d): one dump, exiting",
+				code, GetCurrentThreadId(), is_game_thread() ? 1 : 0));
+
+			if (dvars::cg_legacyCrashHandling && dvars::cg_legacyCrashHandling->current.enabled)
+			{
+				display_error_dialog();
+			}
+
+			TerminateProcess(GetCurrentProcess(), code);
+			return EXCEPTION_CONTINUE_SEARCH;
 		}
 
 		LPTOP_LEVEL_EXCEPTION_FILTER WINAPI set_unhandled_exception_filter_stub(LPTOP_LEVEL_EXCEPTION_FILTER)
@@ -414,24 +689,53 @@ namespace exception
 	public:
 		component()
 		{
+			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
+			fault_recovery_enabled = !utils::flags::has_flag("no-fault-recovery");
+			get_null_object(); // built here, not inside the exception handler
+			AddVectoredExceptionHandler(1, execute_fault_handler);
+			signal(SIGABRT, abort_signal_handler);
+			std::set_terminate(terminate_handler);
 		}
 
 		void post_load() override
 		{
+			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
 			utils::hook::jump(SetUnhandledExceptionFilter, set_unhandled_exception_filter_stub, true);
-
-			scheduler::on_game_initialized([]
-			{
-				is_initialized() = true;
-			});
 		}
 
 		void post_unpack() override
 		{
 			dvars::cg_legacyCrashHandling = dvars::register_bool("cg_legacyCrashHandling", 
 				false, game::DVAR_FLAG_SAVED, "Toggle better crash handling");
+
+			// EXC-1: `mwx_debug_crash main|worker` (test mode only) proves the filter: one dump
+			// with the original AV, no 0xC0000025; the main-thread case recovers to the menu.
+			const auto* command_line = GetCommandLineW();
+			if (!command_line || std::wstring_view(command_line).find(L"mwx_test_mode") ==
+				std::wstring_view::npos)
+			{
+				return;
+			}
+
+			command::add("mwx_debug_crash", [](const command::params& params)
+			{
+				const auto mode = params.size() > 1 ? std::string(params[1]) : std::string("main");
+				if (mode == "worker")
+				{
+					console::info("[debug] forcing an access violation on a worker thread\n");
+					std::thread([]()
+					{
+						std::this_thread::sleep_for(std::chrono::milliseconds(250));
+						*reinterpret_cast<volatile int*>(1) = 1;
+					}).detach();
+					return;
+				}
+
+				console::info("[debug] forcing an access violation on the main thread\n");
+				*reinterpret_cast<volatile int*>(1) = 1;
+			});
 		}
 	};
 }

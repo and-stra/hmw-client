@@ -11,6 +11,7 @@
 #include "filesystem.hpp"
 #include "menus.hpp"
 #include "mods.hpp"
+#include "load_timing.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -331,6 +332,10 @@ namespace patches
 
 			GET_FORMATTED_BUFFER()
 
+			// STALL-1B: this is the path that hangs the game: the Stream thread calls Sys_Error,
+			// which opens a MessageBox nobody can see, and the main thread waits on the DB lock.
+			// The Sys_Error detour (sys_error_stub) logs the text and, in a test run, writes one
+			// dump and exits instead of showing the box.
 			game::Sys_Error("%s", buffer);
 		}
 
@@ -342,6 +347,46 @@ namespace patches
 			GET_FORMATTED_BUFFER()
 
 			game::Com_Error(code, "%s", buffer);
+		}
+
+		// STALL-1B: Sys_Error shows a MessageBox. On the Stream thread that box is invisible
+		// and blocks the whole load (the "stall"); even on the main thread an unattended test
+		// run must not wait for a click. Log the text first, then: test mode -> one dump and
+		// exit, non-main thread -> exit, main thread -> the engine's own error path.
+		utils::hook::detour sys_error_hook;
+
+		bool is_test_mode()
+		{
+			const auto* command_line = GetCommandLineW();
+			return command_line && std::wstring_view(command_line).find(L"mwx_test_mode") !=
+				std::wstring_view::npos;
+		}
+
+		void sys_error_stub(const char* fmt, ...)
+		{
+			char buffer[4096]{};
+			va_list ap;
+			va_start(ap, fmt);
+			vsnprintf_s(buffer, sizeof(buffer), _TRUNCATE, fmt, ap);
+			va_end(ap);
+
+			console::error("[sys_error] %s\n", buffer);
+			load_timing::log_line(std::string("[sys_error] ") + buffer);
+
+			if (is_test_mode())
+			{
+				load_timing::write_diagnostic_dump(std::string("Sys_Error: ") + buffer);
+				TerminateProcess(GetCurrentProcess(), 1);
+			}
+
+			const auto main_thread = game::threadIds[game::THREAD_CONTEXT_MAIN];
+			if (main_thread != 0 && main_thread != GetCurrentThreadId())
+			{
+				// a dialog on a worker thread is hidden behind the game window: exit cleanly
+				TerminateProcess(GetCurrentProcess(), 1);
+			}
+
+			sys_error_hook.invoke<void>("%s", buffer);
 		}
 
 		void swap_chain_stub(game::errorParm code, const char* fmt, ...)
@@ -393,12 +438,18 @@ namespace patches
 
 		bool try_load_all_zones(std::vector<std::string>& zones)
 		{
+			// ZONE-4: one batch, async (the pre-ZONE-4 behaviour). Per-zone DB_LOAD_SYNC
+			// calls hung 5 of 5 server starts (00:11-00:16), a batch DB_LOAD_SYNC 1 of 2, the
+			// async batch ~1 of 3 - and 0 of 60 client starts. The stall is triggered by a
+			// console command that arrives while the zones are still loading (the test runner
+			// sent `map`/`set_dvar` as soon as the debug server answered); the runner now waits
+			// for status.db_ready. See reports\ZONE-4.md.
 			auto* info = utils::memory::get_allocator()->allocate_array<game::XZoneInfo>(zones.size());
-			const auto _ = gsl::finally([&]() 
+			const auto _ = gsl::finally([&]()
 			{
 				utils::memory::get_allocator()->free(info);
 			});
-			
+
 			int counter = 0;
 			for (auto& zone : zones)
 			{
@@ -428,6 +479,14 @@ namespace patches
 			// game folder, and its read fails the load; we have our own launcher.)
 			// (the rest of HMW's weapon/content zones that sit in hmw-mod/zone;
 			// each is loaded only if its file exists)
+			// HMW's six zones + our content zone + HMW's own factions zone = 8 startup zones
+			// (+ the mod zone = 9, the limit at which a map that streams imagefile48 still
+			// loads: docs/investigations/zone-load-stall.md, ZL-5). hmw_weapons carries the HMW
+			// DLC weapons (ex-nightshade), the MWR DLC/melee weapons, their CAC content and
+			// (since ZONE-4) the DLC killstreaks; hmw_dlc_factions is HMW's original zone, not
+			// rebuilt - the rebuilt hmw_gameplay was what the startup stall kept pointing at
+			// (hang dumps 23:02:32/23:09:06: open zone hmw_gameplay). Never add a ninth
+			// startup zone, one more fastfile stalls the next map.
 			std::vector<std::string> zones
 			{
 				"hmw_killstreak",
@@ -436,14 +495,8 @@ namespace patches
 				"hmw_smg",
 				"hmw_shotgun",
 				"hmw_rangers",
-				// (hmw_nightshade, hmw_dlc_factions and hmw_dlc_killstreaks are not loaded at
-				// startup: HMW itself does not load them either, and a 10th startup zone makes
-				// the map's >2 GB imagefile load hang - docs/investigations/zone-load-stall.md)
-				// ported AW weapons (W1: the crossbow), loaded after every HMW zone and before the
-				// mod zone so it can use HMW hands/attachments/anims
-				"hmw_aw_weapons",
-				// ported MWR DLC + melee weapons (B); 8 startup zones in total
-				"hmw_mwr_weapons"
+				"hmw_weapons",
+				"hmw_dlc_factions"
 			};
 
 			// MWX: the loaded mod's zone last, so it can reference HMW's assets (hands models, anims, ...) and
@@ -453,6 +506,37 @@ namespace patches
 			{
 				console::info("[mods] loading mod.ff of %s\n", mods::get_mod().value().data());
 				zones.emplace_back("mod");
+			}
+
+			// MWX test hook: with "+set mwx_test_mode 1" on the command line,
+			// mwx-logs\zone-list.txt (one zone per line) replaces the startup list, so one build
+			// can test several zone lists (the zone-count experiments of QUEUE-8/9). A normal
+			// game never passes the flag. (Not Dvar_FindVar: the dvar is registered on the first
+			// main-pipeline tick, after this point.)
+			const auto* command_line = GetCommandLineW();
+			if (command_line && std::wstring_view(command_line).find(L"mwx_test_mode") != std::wstring_view::npos)
+			{
+				std::string list;
+				if (utils::io::read_file("mwx-logs/zone-list.txt", &list))
+				{
+					std::vector<std::string> from_file;
+					for (auto& line : utils::string::split(list, '\n'))
+					{
+						const auto first = line.find_first_not_of(" \t\r");
+						const auto last = line.find_last_not_of(" \t\r");
+						if (first != std::string::npos)
+						{
+							from_file.emplace_back(line.substr(first, last - first + 1));
+						}
+					}
+
+					if (!from_file.empty())
+					{
+						zones = std::move(from_file);
+						console::info("[zones] startup list from mwx-logs/zone-list.txt (%u zones)\n",
+							static_cast<unsigned int>(zones.size()));
+					}
+				}
 			}
 
 			try_load_all_zones(zones);
@@ -539,6 +623,13 @@ namespace patches
 			utils::hook::call(0x681A69_b, create_2d_texture_stub_1); 	// Sys_Error for "Create2DTexture( %s, %i, %i, %i, %i ) failed"
 			utils::hook::call(0x681C1B_b, create_2d_texture_stub_2); 	// Com_Error for ^
 			utils::hook::call(0x6CB1BC_b, swap_chain_stub); 			// Com_Error for "IDXGISwapChain::Present failed: %s"
+
+			// STALL-1B: a Sys_Error on a worker thread (the Stream/zone loader) opens a hidden
+			// MessageBox and the game "stalls"; the dedi has its own handler (dedicated.cpp)
+			if (!game::environment::is_dedi())
+			{
+				sys_error_hook.create(0x1D8710_b, sys_error_stub);
+			}
 
 			// Uncheat protect gamepad-related dvars
 			dvars::override::register_float("gpad_button_deadzone", 0.13f, 0, 1, game::DVAR_FLAG_SAVED);

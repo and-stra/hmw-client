@@ -248,11 +248,26 @@ def cmd_check(args):
     index = load_index(args.index)
     overrides = load_overrides(args.overrides)
 
-    ours = hash_zone(args.zone_source)
+    startup_failed = check_startup_list(
+        args.patches or os.path.join(REPO_ROOT, "src", "client", "component", "patches.cpp"),
+        args.limit) != 0
+
+    if args.zone_list:
+        # ZONE-5: the zone's own asset list (the merged build CSV) instead of the source
+        # directory, which also holds files that are not in the zone. Names only, so an
+        # overlap is a collision (the `dups` command is the duplicate gate).
+        source = args.zone_list
+        names = names_from_csv(source)
+        ours = {}
+        for asset_type, name in names:
+            ours.setdefault(asset_type, {})[name] = None
+    else:
+        source = args.zone_source
+        ours = hash_zone(source)
     collisions, identical = find_collisions(ours, index, overrides)
 
     print("zone-check %s: %d assets, %d identical duplicates, %d collisions"
-          % (os.path.basename(os.path.normpath(args.zone_source)),
+          % (os.path.basename(os.path.normpath(source)),
              sum(len(v) for v in ours.values()), len(identical), len(collisions)))
     for asset_type, name, zone in identical:
         print("  identical  %-10s %-46s (also in %s)" % (asset_type, name, zone))
@@ -263,7 +278,7 @@ def cmd_check(args):
               "or add the name to tools/zone-check/overrides.txt")
     if args.json:
         report = {
-            "zone": os.path.basename(os.path.normpath(args.zone_source)),
+            "zone": os.path.basename(os.path.normpath(source)),
             "assets": sum(len(v) for v in ours.values()),
             "collisions": [{"type": t, "name": n, "zone": z} for t, n, z in collisions],
             "identical": [{"type": t, "name": n, "zone": z} for t, n, z in identical],
@@ -273,7 +288,7 @@ def cmd_check(args):
         print("report: %s" % args.json)
     if collisions:
         return 1
-    return 0
+    return 1 if startup_failed else 0
 
 
 def cmd_list(args):
@@ -282,6 +297,243 @@ def cmd_list(args):
         print(zone)
         for asset_type, entries in sorted(zones.items()):
             print("  %-12s %d" % (asset_type, len(entries)))
+    return 0
+
+
+# --- startup zone list guard (ZL-4) ----------------------------------------
+#
+# Measured limit (ZL-1/ZL-3/ZL-5, docs/investigations/zone-load-stall.md): with a 10th
+# loaded fastfile the next map's imagefile48 load never finishes, whatever the 10th
+# zone contains (a 180-byte rawfile-only zone is enough). A map that does not stream
+# imagefile48 loads with 10 (ZL-5, mp_rust), so this is a margin, not a table limit.
+# The count below is the list plus the mod zone. Keep the total at or below this.
+STARTUP_ZONE_LIMIT = 9
+
+# Our own content zones. They share HMW's `hmw_` prefix, so they are named here instead of being
+# told apart from HMW's zones by prefix (QUEUE-7 zone plan). hmw_aw_weapons is the parked AW zone
+# (not a startup zone); hmw_mwr_weapons and hmw_nightshade are the zones REPACK-1 replaced.
+OUR_ZONES = ("hmw_weapons", "hmw_gameplay", "hmw_nightshade", "hmw_mwr_weapons", "hmw_aw_weapons")
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+STARTUP_LIST_RE = re.compile(r"std::vector<std::string>\s+zones\s*\{(.*?)\};", re.S)
+
+
+def startup_zones(patches_path):
+    """The names in the startup zone list of patches.cpp (the literal, without the mod)."""
+    with open(patches_path, "r", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    match = STARTUP_LIST_RE.search(text)
+    if not match:
+        return None
+    return re.findall(r'"([^"]+)"', match.group(1))
+
+
+def check_startup_list(patches_path, limit=STARTUP_ZONE_LIMIT):
+    """Print the startup list and return 0/1 (1 = over the measured limit).
+
+    The mod zone is counted: `ui_init_stub` appends "mod" when a mod is loaded, so the fastfiles a
+    map load sees are this list plus one (8 in the list = 9 loaded).
+    """
+    if not patches_path or not os.path.exists(patches_path):
+        print("startup list: patches.cpp not found (%s), skipped" % patches_path)
+        return 0
+    names = startup_zones(patches_path)
+    if names is None:
+        print("startup list: no `std::vector<std::string> zones { ... }` in %s" % patches_path)
+        return 1
+    total = len(names) + 1  # + the mod zone
+    print("startup list: %d zone(s) + the mod zone = %d loaded, limit %d" % (len(names), total, limit))
+    for name in names:
+        print("  %s" % name)
+    if total > limit:
+        print("STARTUP LIST OVER THE LIMIT: %d > %d - a map load stalls at imagefile (see "
+              "docs/investigations/zone-load-stall.md)" % (total, limit))
+        return 1
+    return 0
+
+
+def cmd_startup(args):
+    patches = args.patches or os.path.join(REPO_ROOT, "src", "client", "component", "patches.cpp")
+    return check_startup_list(patches, args.limit)
+
+
+# --- duplicate check across every loaded zone (ZCHECK-1) --------------------
+#
+# Rule (ZONE-5): an asset lives in exactly one loaded zone. Any name defined by two
+# zones of the startup list (or the mod zone) is a duplicate - identical or not,
+# every asset type including images and streamed images. The lists come from the
+# zones themselves: a zonetool dump CSV (`type,name` per line, e.g.
+# `GAME\dump\<zone>\<zone>.csv`), a merged build CSV (`GAME\zone_source\<zone>.csv`,
+# written by repack.ps1 - not a hand-edited part file), or a dump/source directory.
+
+TYPE_ALIASES = {
+    "xmodelsurfs": "xsurface", "xmodelsurf": "xsurface", "xsurfaces": "xsurface",
+    "streamedimage": "image", "streamed_image": "image", "streamed_images": "image",
+    "images": "image", "materials": "material", "techsets": "techset",
+    "weapons": "weapon", "attachments": "attachment", "effects": "fx",
+    "localizedstrings": "localizedstring", "physpresets": "physpreset",
+    "physcollmaps": "physcollmap", "xanims": "xanim", "anims": "xanim",
+    "vertexdecls": "vertexdecl", "rawfiles": "rawfile", "sounds": "sound",
+    "loaded_sounds": "sound",
+}
+
+
+def normalize_name(name):
+    """Asset name for comparison.
+
+    zonetool's dumpcsv marks a streamed image with a leading `~` and appends the
+    content hash (`~weapon_acog_iw6_spc-rgb&weap~de073c2f`); the hash differs per
+    build even for the same asset, so it is not part of the name.
+    """
+    low = name.strip().lower()
+    if low.startswith("~") and "~" in low[1:]:
+        head, tail = low.rsplit("~", 1)
+        if tail and all(c in "0123456789abcdef" for c in tail):
+            return head
+    return low
+
+
+def names_from_csv(path):
+    """{(type, name)} from a zonetool dump/build CSV (`type,name` per line)."""
+    out = set()
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("//") or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) < 2 or not parts[0] or not parts[1]:
+                continue
+            asset_type = TYPE_ALIASES.get(parts[0].lower(), parts[0].lower())
+            out.add((asset_type, normalize_name(parts[1])))
+    return out
+
+
+def names_from_dir(root):
+    """{(type, name)} from a dump or zone source directory (names only, no hashing)."""
+    return {(asset_type, name.lower()) for asset_type, name, _path in primary_files(root)}
+
+
+def zone_assets(path):
+    if os.path.isfile(path) and path.lower().endswith(".csv"):
+        return names_from_csv(path)
+    if os.path.isdir(path):
+        return names_from_dir(path)
+    return None
+
+
+def load_dup_allowlist(path):
+    """{`type/name`} from `tools/zone/dup-allow.txt`; one `type/name  # reason` per line."""
+    allow = {}
+    if path and os.path.exists(path):
+        for raw in open(path, "r", encoding="utf-8"):
+            body = raw.split("#", 1)[0].strip()
+            if not body:
+                continue
+            key = body.split()[0].lower()
+            reason = raw.split("#", 1)[1].strip() if "#" in raw else ""
+            allow[key] = reason
+    return allow
+
+
+def cmd_dups(args):
+    """Every name defined by more than one loaded zone: FAIL unless allowlisted."""
+    allow = load_dup_allowlist(args.allow)
+    ours = {z.strip() for z in (args.ours or ",".join(OUR_ZONES)).split(",") if z.strip()}
+    zones, skipped = [], []
+    for spec in args.zone_list:
+        if "=" not in spec:
+            print("error: --zone-list wants name=path, got %r" % spec)
+            return 2
+        name, path = spec.split("=", 1)
+        assets = zone_assets(path)
+        if assets is None:
+            skipped.append((name, path))
+            continue
+        zones.append((name, assets))
+
+    seen = {}
+    for name, assets in zones:
+        for key in assets:
+            seen.setdefault(key, []).append(name)
+
+    dupes = sorted((t, n, zs) for (t, n), zs in seen.items() if len(zs) > 1)
+    # Our zones may not redefine anything (ZONE-5 gate). HMW's own zones overlap each
+    # other (shaders, sounds, ...): listed for information, not fixed here.
+    failed, hmw_internal = [], []
+    for asset_type, name, zs in dupes:
+        key = "%s/%s" % (asset_type, name)
+        if key in allow:
+            continue
+        if ours & set(zs):
+            failed.append((asset_type, name, zs))
+        else:
+            hmw_internal.append((asset_type, name, zs))
+    allowed = [(t, n, zs) for (t, n, zs) in dupes if "%s/%s" % (t, n) in allow]
+
+    print("dups: %d loaded zone(s), %d asset name(s) in more than one zone "
+          "(%d FAIL involving our zones, %d allowlisted, %d HMW-internal)"
+          % (len(zones), len(dupes), len(failed), len(allowed), len(hmw_internal)))
+    for name, assets in zones:
+        print("  zone %-24s %6d names  (%s)" % (name, len(assets), "list"))
+    for name, path in skipped:
+        print("  SKIP %-24s no asset list (%s)" % (name, path))
+    for asset_type, name, zs in failed:
+        print("  DUPLICATE %-12s %-46s in %s" % (asset_type, name, ",".join(zs)))
+    for asset_type, name, zs in allowed:
+        print("  allowed   %-12s %-46s in %s" % (asset_type, name, ",".join(zs)))
+    if hmw_internal:
+        print("  (HMW-internal overlaps: %d, listed in the report only)" % len(hmw_internal))
+
+    if args.json:
+        report = {
+            "zones": {name: len(assets) for name, assets in zones},
+            "skipped": [{"zone": n, "path": p} for n, p in skipped],
+            "duplicates": [{"type": t, "name": n, "zones": zs} for t, n, zs in failed],
+            "allowed": [{"type": t, "name": n, "zones": zs} for t, n, zs in allowed],
+            "hmw_internal": [{"type": t, "name": n, "zones": zs} for t, n, zs in hmw_internal],
+        }
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=1, sort_keys=True)
+        print("report: %s" % args.json)
+    return 1 if failed else 0
+
+
+def cmd_duplicates(args):
+    """Asset names that appear in more than one of our zones, or in ours and HMW's."""
+    index = load_index(args.index)
+    sources = []
+    zone_sources = args.zone_source
+    if not zone_sources:
+        game = os.environ.get("HMW_GAME_DIR", "")
+        if not game:
+            print("duplicates: pass --zone-source (or set HMW_GAME_DIR to use OUR_ZONES)")
+            return 1
+        zone_sources = [os.path.join(game, "zonetool", z) for z in OUR_ZONES]
+        print("duplicates: our zones %s" % ", ".join(OUR_ZONES))
+    for src in zone_sources:
+        sources.append((os.path.basename(os.path.normpath(src)), hash_zone(src)))
+
+    seen = {}
+    for zone, assets in sources:
+        for asset_type, entries in assets.items():
+            for name in entries:
+                seen.setdefault((asset_type, name), []).append(zone)
+
+    ours_dupes = sorted((t, n, z) for (t, n), z in seen.items() if len(z) > 1)
+    hmw_dupes = []
+    for (asset_type, name), zones in sorted(seen.items()):
+        for hmw_zone, hmw_assets in index["zones"].items():
+            if name in hmw_assets.get(asset_type, {}):
+                hmw_dupes.append((asset_type, name, ",".join(zones), hmw_zone))
+                break
+
+    print("duplicates: %d name(s) in more than one of our zones, %d also in an HMW zone"
+          % (len(ours_dupes), len(hmw_dupes)))
+    for asset_type, name, zones in ours_dupes:
+        print("  ours   %-10s %-46s in %s" % (asset_type, name, ",".join(zones)))
+    for asset_type, name, zones, hmw_zone in hmw_dupes:
+        print("  vs hmw %-10s %-46s ours %s / %s" % (asset_type, name, zones, hmw_zone))
     return 0
 
 
@@ -351,11 +603,38 @@ def main():
     p_index.set_defaults(func=cmd_index)
 
     p_check = sub.add_parser("check", help="check a zone source against the index")
-    p_check.add_argument("--zone-source", required=True)
+    p_check.add_argument("--zone-source", default="")
+    p_check.add_argument("--zone-list", default="",
+                         help="the zone's merged build CSV (names only) instead of a source dir")
     p_check.add_argument("--index", required=True)
     p_check.add_argument("--overrides", default=os.path.join(os.path.dirname(__file__), "overrides.txt"))
     p_check.add_argument("--json", help="write the full report (collisions/identical per zone) here")
+    p_check.add_argument("--patches", default="", help="patches.cpp with the startup zone list")
+    p_check.add_argument("--limit", type=int, default=STARTUP_ZONE_LIMIT,
+                         help="startup zone limit (default: the measured %d)" % STARTUP_ZONE_LIMIT)
     p_check.set_defaults(func=cmd_check)
+
+    p_startup = sub.add_parser("startup", help="check the startup zone list in patches.cpp against the limit")
+    p_startup.add_argument("--patches", default="")
+    p_startup.add_argument("--limit", type=int, default=STARTUP_ZONE_LIMIT)
+    p_startup.set_defaults(func=cmd_startup)
+
+    p_dups = sub.add_parser("dups", help="names defined by more than one loaded zone (any type, FAIL)")
+    p_dups.add_argument("--zone-list", action="append", required=True,
+                        help="name=asset list (a dump CSV, a merged build CSV, or a dump/source dir)")
+    p_dups.add_argument("--allow", default="",
+                        help="allowlist file: one `type/name  # reason` per line")
+    p_dups.add_argument("--ours", default="",
+                        help="comma list of our zones (default: %s); only duplicates that "
+                             "involve one of them FAIL" % ",".join(OUR_ZONES))
+    p_dups.add_argument("--json", help="write the report here")
+    p_dups.set_defaults(func=cmd_dups)
+
+    p_dupes = sub.add_parser("duplicates", help="asset names shared between our zones / an HMW zone")
+    p_dupes.add_argument("--zone-source", action="append",
+                         help="zone source folder (default: OUR_ZONES under $HMW_GAME_DIR\\zonetool)")
+    p_dupes.add_argument("--index", required=True)
+    p_dupes.set_defaults(func=cmd_duplicates)
 
     p_list = sub.add_parser("list", help="show an index")
     p_list.add_argument("--index", required=True)

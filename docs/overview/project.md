@@ -23,9 +23,10 @@ The game install is a sibling of the repo:
 
 ## Rules (summary; the full set is in `AGENTS.md`)
 
-- Work only inside `C:\Games\cod-hwm`; keep ≥20 GB free on C:.
+- Work only inside `F:\`; keep ≥20 GB free on `F:`.
 - Back up before changing an existing game/zone file; never edit HMW's zones.
-- Never delete — move to `_migration\archive\` (migration archive).
+- Never delete — move to `F:\archive\<YYYY-MM-DD>_<topic>\<origin>\<path>` and add a row to
+  `F:\archive\README.md` (`E:\archive` for files on `E:`).
 - Stop only processes you started.
 - Nothing new named `mwx`; the startup zone budget is ≤9 zones (8 used).
 - No secrets, game binaries or large game-derived binaries in git.
