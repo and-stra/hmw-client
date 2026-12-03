@@ -488,19 +488,24 @@ namespace screenshot
 			return true;
 		}
 
+		// STAB-13: the command runs on the main thread, and the readback needs later frames that the
+		// main thread produces - so the wait runs on its own thread, never on the main one.
 		void save_command()
 		{
-			nlohmann::json params = nlohmann::json::object();
-			params["path"] = "mwx-screenshots/" + timestamp() + ".png";
-			const auto answer = capture(params);
-			if (answer.contains("path"))
+			std::thread([]
 			{
-				console::info("Screenshot saved: %s\n", answer["path"].get<std::string>().data());
-			}
-			else
-			{
-				console::error("Screenshot failed: %s\n", answer.value("error", "unknown error").data());
-			}
+				nlohmann::json params = nlohmann::json::object();
+				params["path"] = "mwx-screenshots/" + timestamp() + ".png";
+				const auto answer = capture(params);
+				if (answer.contains("path"))
+				{
+					console::info("Screenshot saved: %s\n", answer["path"].get<std::string>().data());
+				}
+				else
+				{
+					console::error("Screenshot failed: %s\n", answer.value("error", "unknown error").data());
+				}
+			}).detach();
 		}
 	}
 

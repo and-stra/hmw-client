@@ -203,9 +203,9 @@ namespace exception
 			return info;
 		}
 
-		void write_minidump(const LPEXCEPTION_POINTERS exceptioninfo)
+		void write_minidump(const LPEXCEPTION_POINTERS exceptioninfo, const char* prefix = "hmw-mod-crash")
 		{
-			const std::string crash_name = utils::string::va("minidumps/hmw-mod-crash-%d-%s.zip",
+			const std::string crash_name = utils::string::va("minidumps/%s-%d-%s.zip", prefix,
 			                                                 game::environment::get_real_mode(),
 			                                                 get_timestamp().data());
 
@@ -332,6 +332,39 @@ namespace exception
 		LONG WINAPI execute_fault_handler(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			const auto* record = exceptioninfo->ExceptionRecord;
+
+			// STAB-12 (3 Dec 2026): WER saw c0000096 at game+0x31FF13 twice (PLAY ONLINE, quit) with
+			// no dump and no [crash] line - the unhandled filter never ran. 0x31FF13 is in Arxan's
+			// encrypted bytes (nothing references it): a jump into data, like 0x3BF36AE2. Log every
+			// first-chance privileged/illegal instruction (max 20) and dump the first one (named
+			// hmw-mod-firstchance-*: not a crash by itself, the process may go on). If these
+			// show up in runs that go on normally, Arxan raises them on purpose: report that.
+			if (record->ExceptionCode == STATUS_PRIVILEGED_INSTRUCTION ||
+				record->ExceptionCode == STATUS_ILLEGAL_INSTRUCTION)
+			{
+				static std::atomic_int logged{0};
+				static std::atomic_bool dumped{false};
+				const auto address = reinterpret_cast<std::uint64_t>(record->ExceptionAddress);
+
+				if (++logged <= 20)
+				{
+					load_timing::log_line(utils::string::va(
+						"[crash] STAB-12 first-chance 0x%08X at 0x%llX (game+0x%llX) on thread %u (main thread %d)%s",
+						record->ExceptionCode, static_cast<unsigned long long>(address),
+						static_cast<unsigned long long>(is_in_game_image(address) ? address - game::base_address : 0),
+						GetCurrentThreadId(), is_game_thread() ? 1 : 0,
+						dumped.load() ? "" : " - writing one dump"));
+				}
+
+				if (!dumped.exchange(true) && !dump_in_progress.exchange(true))
+				{
+					write_minidump(exceptioninfo, "hmw-mod-firstchance");
+					dump_in_progress = false;
+				}
+
+				return EXCEPTION_CONTINUE_SEARCH;
+			}
+
 			if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record->NumberParameters < 2 ||
 				record->ExceptionInformation[0] != 8)
 			{
