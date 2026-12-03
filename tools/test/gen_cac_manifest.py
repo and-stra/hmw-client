@@ -43,6 +43,6 @@ for row_id, _id2, cls, namekey, ref in rows:
         continue
     cat, tab = TABS[cls]
     out.append({"ref": ref, "class": cls, "name": namekey, "cat": cat, "tab": tab,
-                "slot": "melee" if cls == "weapon_melee" else ("0" if cat == "Primary" else "1")})
+                "slot": "0" if cat == "Primary" else "1"})  # melee: Secondary pick (meleeWeapon is HMW's deathstreak)
 
 json.dump(out, sys.stdout, indent=1)

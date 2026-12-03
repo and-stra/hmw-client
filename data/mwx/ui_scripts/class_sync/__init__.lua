@@ -106,9 +106,59 @@ if rawget(_G, "__mwx_class_sync") == nil then
     }
 end
 
+-- WEAPONS-1 (3 Dec 2026): HMW's DEATH STREAK row stores into "meleeWeapon" (a Weapon enum
+-- field). Before the ddl_weapon_enum fix, writing "none" could land on a reused duplicate
+-- index that now carries a ported weapon, so saved classes show a gun (AK-47, G3) as their
+-- deathstreak. Anything that is not one of the deathstreaks is reset to "none".
+local function valid_deathstreaks()
+    local valid = { none = true }
+    local list = Cac ~= nil and type(Cac.Weapons) == "table" and type(Cac.Weapons.Melee) == "table"
+        and Cac.Weapons.Melee.weapon_melee or nil
+    if type(list) ~= "table" or #list == 0 then
+        return nil
+    end
+    for _, item in ipairs(list) do
+        local name = type(item) == "table" and item[1] or item
+        if type(name) == "string" then
+            valid[name] = true
+        end
+    end
+    return valid
+end
+
+local function fix_deathstreaks(controller)
+    local valid = valid_deathstreaks()
+    local ranked, private = groups()
+    if valid == nil or ranked == nil then
+        return 0
+    end
+    local fixed = 0
+    for _, set in ipairs({ { ranked, RANKED_KEY }, { private, PRIVATE_KEY } }) do
+        for slot = 0, PRIVATE_SLOTS - 1 do
+            local got, value = pcall(Engine.GetPlayerData, controller, set[1], set[2], slot, "meleeWeapon")
+            if got and type(value) == "string" and not valid[value] then
+                if pcall(Engine.SetPlayerData, controller, set[1], set[2], slot, "meleeWeapon", "none") then
+                    fixed = fixed + 1
+                end
+            end
+        end
+    end
+    return fixed
+end
+
 local function sync_once()
     local state = rawget(_G, "__mwx_class_sync")
-    if state == nil or state.synced then
+    if state == nil then
+        return
+    end
+    if not state.deathstreaks_fixed then
+        local ok, fixed = pcall(fix_deathstreaks, 0)
+        if ok and valid_deathstreaks() ~= nil then
+            state.deathstreaks_fixed = true
+            state.deathstreaks_reset = fixed
+        end
+    end
+    if state.synced then
         return
     end
     state.synced = true
@@ -118,4 +168,6 @@ end
 if LUI ~= nil and LUI.onmenuopen ~= nil then
     -- PLAY ONLINE (the private lobby) is where every LAN match starts
     LUI.onmenuopen("menu_xboxlive", sync_once)
+    -- Cac.Weapons (the deathstreak list) can still be empty in the lobby; retry in the CAC
+    LUI.onmenuopen("CacMenu", sync_once)
 end
