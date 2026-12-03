@@ -59,7 +59,7 @@ $PARTS = @{
         @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
            note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
         @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
-           note = 'MWR stock DLC melee weapons' }
+           note = 'MWR stock DLC melee weapons. W2-b (QUEUE-16): their textures are STREAMED images; x64zt dumpasset image <name> patch_common_mp -dump_streamed_image writes streamed_images\<name>.h1Image + <name>_streamN.pixels, which must be staged in dump\hmw_mwr_weapons\streamed_images (the bare images\<name>.h1Image headers are dropped by Copy-Source, and the imagefile pak must be regenerated: delete %LOCALAPPDATA%\zonetool\h1\hmw_weapons.pak.streams after adding them)' }
         # WEAPONS-1 (3 Dec): the CAC builds an MWR sniper as <gun>_mp + the furniture kit's scope
         # attachment. HMW ships barrettscope/m21scope/m40a3scope (hmw_smg) but no loaded zone has
         # these three, so the Dragunov, R700 and S-Tac failed with "Unknown attachment". No zone
@@ -313,7 +313,10 @@ function Ensure-Dump([string]$source, [switch]$Force)
     try
     {
         Say ("dump ${source}: x64zt -dumpzone")
-        Invoke-ZoneTool @('dumpzone', $source) "dump-$source" | Out-Null
+        # W2-b (QUEUE-16): -dump_streamed_image reads imagefile*.pak. Without it a streamed image
+        # is dumped as a bare header (name + flags, no pixels): the MWR melee textures came out
+        # flat red because every dump so far had skipped the stream data.
+        Invoke-ZoneTool @('dumpzone', $source, '-dump_streamed_image') "dump-$source" | Out-Null
     }
     finally
     {
@@ -531,6 +534,28 @@ function Copy-Source([string]$zoneName, $parts)
         }
     }
     Say ("source {0}: {1} files copied, {2} already present (shared assets keep the first copy)" -f $zoneName, $copied, $skipped)
+
+    # W2-b (QUEUE-16): an image whose pixels are streamed also has a bare `images\<name>.h1Image`
+    # header in the dump (x64zt writes both when the dump did not read imagefile*.pak). x64zt's
+    # gfx_image::parse() tries `images\` first and only then `streamed_images\`, so the bare header
+    # wins and the texture loads without pixels (flat red in the CAC/menu). Drop the bare copy
+    # whenever a streamed copy of the same image exists; the streamed one carries the data.
+    $shadowed = 0
+    $streamRoot = Join-Path $target 'streamed_images'
+    if (Test-Path $streamRoot)
+    {
+        foreach ($file in Get-ChildItem $streamRoot -Filter '*.h1Image')
+        {
+            $bare = Join-Path (Join-Path $target 'images') ($file.BaseName + '.h1Image')
+            if (-not (Test-Path $bare)) { continue }
+            $shadowed++
+            if ($DryRun) { Say ("shadowed image: {0} (bare header dropped, streamed copy kept)" -f $file.BaseName); continue }
+            $old = Join-Path $archive ("zone-source-shadowed-images\$zoneName-" + $stamp)
+            New-Item -ItemType Directory -Force -Path $old | Out-Null
+            Move-Item $bare (Join-Path $old ($file.BaseName + '.h1Image')) -Force
+        }
+    }
+    if ($shadowed -gt 0) { Say ("source {0}: {1} bare image header(s) shadowed by a streamed copy dropped" -f $zoneName, $shadowed) }
     return $target
 }
 
