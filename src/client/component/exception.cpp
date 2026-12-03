@@ -238,7 +238,7 @@ namespace exception
 		// Arxan code whose target is computed; when the computation is off, the target is that
 		// fixed, unmapped address. The continuation at 0x118030BA does not use the call's result
 		// (it stores constants and continues its state machine). So the fault is answered like an
-		// empty function: return to the caller with rax = 0.
+		// empty function: return to the caller (rax: see STAB-15 below, the result is used).
 		//
 		// The second shape: a new thread whose start address is unmapped (the RTSS-reservation fault,
 		// N13's no-frame driver threads). That thread has run no code yet and owns nothing, so it
@@ -283,6 +283,30 @@ namespace exception
 			return start;
 		}
 
+		// STAB-15 (3 Dec 2026): the caller does use the result. QUEUE-15 addendum 2 dump
+		// (hmw-mod-firstchance-1-2026-12-03-06-15-03): after a recovery with return 0, Arxan's
+		// state machine reached game+0x11AD2C97 `mov rax,[rax]; movzx eax,byte [rax]` with rax = 0
+		// and died (3 of 20 cold starts on 394f6f3d, no dump). So the recovered call returns a
+		// "null object" instead: a page whose every qword points to a zero page, so one or two
+		// dereferences at any offset read 0 and writes land in our own memory.
+		alignas(4096) std::uint8_t null_object_zero_page[4096]{};
+		alignas(4096) std::uint64_t null_object_page[512]{};
+
+		std::uint64_t get_null_object()
+		{
+			static const auto object = []
+			{
+				for (auto& entry : null_object_page)
+				{
+					entry = reinterpret_cast<std::uint64_t>(null_object_zero_page);
+				}
+
+				return reinterpret_cast<std::uint64_t>(null_object_page);
+			}();
+
+			return object;
+		}
+
 		bool try_recover_bad_call(const LPEXCEPTION_POINTERS exceptioninfo, const std::uint64_t address)
 		{
 			auto* context = exceptioninfo->ContextRecord;
@@ -304,10 +328,10 @@ namespace exception
 			else if (is_in_game_image(return_address) && is_committed(return_address))
 			{
 				// a call from game code: return to the caller as if the callee did nothing
-				context->Rax = 0;
+				context->Rax = get_null_object();
 				context->Rip = return_address;
 				context->Rsp += 8;
-				action = "call from game code - returned 0 to the caller";
+				action = "call from game code - returned the null object to the caller";
 			}
 			else
 			{
@@ -628,6 +652,7 @@ namespace exception
 			main_thread_id = GetCurrentThreadId();
 			SetUnhandledExceptionFilter(exception_filter);
 			fault_recovery_enabled = !utils::flags::has_flag("no-fault-recovery");
+			get_null_object(); // built here, not inside the exception handler
 			AddVectoredExceptionHandler(1, execute_fault_handler);
 			signal(SIGABRT, abort_signal_handler);
 			std::set_terminate(terminate_handler);
