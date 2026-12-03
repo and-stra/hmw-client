@@ -137,7 +137,10 @@ public static class MwxWin32 {
 }
 
 function Get-GameWindowHandle {
-    $procs = @(Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+    # the process this run started (-Exe may be e.g. mwx-w1.exe), else any mwx.exe
+    $procs = @()
+    if ($script:process -and -not $script:process.HasExited) { $script:process.Refresh(); $procs = @($script:process | Where-Object { $_.MainWindowHandle -ne 0 }) }
+    if ($procs.Count -eq 0) { $procs = @(Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) }
     if ($procs.Count -eq 0) { return [IntPtr]::Zero }
     return $procs[0].MainWindowHandle
 }

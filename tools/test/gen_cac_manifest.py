@@ -33,9 +33,13 @@ TABS = {
     "weapon_melee": ("Secondary", 4),
 }
 
+# WEAPONS-1: never listed in the CAC (data/mwx/ui_scripts/cac_weapons, docs/weapons/mwr.md):
+# the D1 duplicates, the two MWR rows outside the 11-gun DLC set, and the AW port (iw5_*)
+OUT_OF_SCOPE = {"h1_janpst", "h1_junsho", "h1_feblmg", "h1_febsnp"}
+
 out = []
 for row_id, _id2, cls, namekey, ref in rows:
-    if cls not in TABS:
+    if cls not in TABS or ref in OUT_OF_SCOPE or ref.startswith("iw5_"):
         continue
     cat, tab = TABS[cls]
     out.append({"ref": ref, "class": cls, "name": namekey, "cat": cat, "tab": tab,

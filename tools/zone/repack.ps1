@@ -42,11 +42,17 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # --- part table: one part per content group, so new content is a new part -------------------
-# filter values: 'weapon' (weapon rows), 'weapon+attachment', 'all'
+# filter values: 'weapon' (weapon rows), 'weapon+attachment', 'ui' (material, image, localize), 'all'
 $PARTS = @{
     hmw_weapons  = @(
         @{ part = 'hmw_dlc'; source = 'hmw_nightshade'; filter = 'weapon+attachment'
            note = 'the HMW DLC weapons and attachments with their dependency closure; the all-parts build (4,525 rows) did not finish in 52 min in WCAP-3, so the UI-only assets are added as their own part when they are known' }
+        # WEAPONS-1 (N17): the CAC icons (weapon_cm901, weapon_iw5acr, ...) and the WEAPON_* names
+        # of the HMW DLC weapons. No weapon asset references them (only the CAC Lua and the
+        # statstable do), so the weapon closure of hmw_dlc never pulled them; -match is
+        # case-insensitive, so '^weapon_' takes the weapon_* materials and the WEAPON_* strings.
+        @{ part = 'hmw_dlc_ui'; source = 'hmw_nightshade'; filter = 'ui'; include = '^weapon_[a-z0-9]+$'
+           note = 'CAC icons (weapon_*) and names (WEAPON_*) of the HMW DLC weapons' }
         @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
            note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
         @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
@@ -207,7 +213,8 @@ function Get-OtherZoneNames([string]$zoneName){
     $startup = @([regex]::Matches($m.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
     $startup += 'mod'
     # always loaded before ours (stock MWR + HMW patch zones): their assets are not ours
-    $startup += @('common_mp', 'patch_common_mp', 'ui_mp', 'patch_ui_mp', 'code_post_gfx_mp', 'pre_gfx', 'post_gfx', 'hmw_patch_common_mp', 'hmw_patch_ui_mp')
+    # (not patch_common_mp / patch_ui_mp: fastfiles.cpp loads the hmw_ zones in their place)
+    $startup += @('common_mp', 'ui_mp', 'code_post_gfx_mp', 'pre_gfx', 'post_gfx', 'hmw_patch_common_mp', 'hmw_patch_ui_mp')
     foreach ($z in $startup)
     {
         if ($z -eq $zoneName) { continue }
@@ -318,6 +325,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
         'all' { $rows }
         'weapon' { $rows | Where-Object { $_.type -eq 'weapon' } }
         'weapon+attachment' { $rows | Where-Object { $_.type -in @('weapon', 'attachment') } }
+        'ui' { $rows | Where-Object { $_.type -in @('material', 'image', 'localize') } }
         default { throw "unknown filter $($part.filter)" }
     }
     if ($part.include) { $selected = $selected | Where-Object { $_.name -match $part.include } }

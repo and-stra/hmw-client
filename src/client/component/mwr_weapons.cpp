@@ -41,6 +41,11 @@ namespace mwr_weapons
 			{"WEAPON_SAW", "M249 SAW"},
 			{"WEAPON_DRAGUNOV", "Dragunov"},
 			{"WEAPON_REMINGTON700", "R700"},
+			// WEAPONS-1 (N17): HMW's own strings for these three (hmw_nightshade, now in the
+			// hmw_dlc_ui part of hmw_weapons) end in "\r\n"; the same text without it
+			{"WEAPON_L118A", "L118A"},
+			{"WEAPON_D25S", "D25S"},
+			{"WEAPON_MP412", "MP412"},
 		};
 
 		constexpr std::pair<const char*, const char*> melee_names[] =

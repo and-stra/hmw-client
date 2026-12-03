@@ -104,7 +104,32 @@ local function install_restricted_guard()
     LUI.CacDataProvider.__mwx_guard = true
 end
 
+-- WEAPONS-1 (N17): the loot weapons (MWR DLC: PROKOLOT, BR9, XM-LAR, ...) carry depot loot data,
+-- so their CAC rows got the depot rarity frame (left strip, glow, corner). Its materials live in
+-- stock patch_ui_mp, which HMW replaces with hmw_patch_ui_mp, so the frame was a checkerboard.
+-- There is no depot on LAN: every row gets the plain background of the other weapons.
+local function install_plain_rows()
+    local bg = LUI ~= nil and LUI.H1ButtonBackground or nil
+    if bg == nil or type(bg.new) ~= "function" or bg.__mwx_plain then
+        return
+    end
+    local raw_new = bg.new
+    bg.new = function(data, ...)
+        if type(data) == "table" and (data.strip ~= nil or data.glow ~= nil or data.corner ~= nil) then
+            local plain = {}
+            for k, v in pairs(data) do
+                plain[k] = v
+            end
+            plain.strip, plain.glow, plain.corner, plain.rarity = nil, nil, nil, nil
+            data = plain
+        end
+        return raw_new(data, ...)
+    end
+    bg.__mwx_plain = true
+end
+
 local function on_cac_open()
+    install_plain_rows()
     install_restricted_guard()
     sync_cac_weapons()
     -- the lazy HMW DLC zone (mwx_cac_zones) is obsolete since hmw_weapons carries that content
@@ -126,4 +151,5 @@ if LUI ~= nil and LUI.onmenuopen ~= nil then
     -- back in the lobby: release the zone again (a map load afterwards must not see it)
     LUI.onmenuopen("menu_xboxlive", on_cac_closed)
     install_restricted_guard()
+    install_plain_rows()
 end

@@ -21,12 +21,12 @@ Budget: 6 HMW + these 2 = 8 startup zones, + the loaded mod = 9 fastfiles, the m
 Each zone is assembled from part files, one per content group, so new content = a new part:
 
 ```
-GAME\zone_source\hmw_weapons\{hmw_dlc,mwr_dlc,mwr_melee}.csv
+GAME\zone_source\hmw_weapons\{hmw_dlc,hmw_dlc_ui,mwr_dlc,mwr_melee,killstreaks}.csv
 GAME\zone_source\hmw_gameplay\{killstreaks,factions}.csv
 ```
 
 The part table is `$PARTS` in `tools\zone\repack.ps1`: `part`, `source` (a zone name that is dumped
-from `GAME\zone` or `hmw-mod\zone`), `filter` (`weapon`, `weapon+attachment`, `all`) and an optional
+from `GAME\zone` or `hmw-mod\zone`), `filter` (`weapon`, `weapon+attachment`, `ui` = material/image/localize, `all`) and an optional
 `include`/`exclude` regex on the asset name. To add content:
 
 1. add an entry to `$PARTS` (a new part name, the source zone, the filter);
