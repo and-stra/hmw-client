@@ -177,6 +177,13 @@ main()
         }
 
         attachments = maps\mp\_utility::getweaponattachmentarrayfromstats(ref);
+        // QUEUE-18 7c: the CAC takes a weapon's attachment list from mp/attachkits.csv +
+        // Engine.DoesWeaponSupportAttachment (ui_scripts\mp\create_a_class\utils.lua:9-20), not
+        // from the statstable columns above. A dvar list overrides the row for that check.
+        override_att = getdvar("mwx_test_attachments", "");
+        if (isdefined(override_att) && override_att != "")
+            attachments = strtok(override_att, ",");
+
         count = 0;
         att_names = "";
         foreach (attachment in attachments)
