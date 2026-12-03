@@ -563,6 +563,44 @@ function Copy-Source([string]$zoneName, $parts)
         }
     }
     if ($shadowed -gt 0) { Say ("source {0}: {1} bare image header(s) shadowed by a streamed copy dropped" -f $zoneName, $shadowed) }
+
+    # Q17 (3 Dec 2026): an image that is still a bare header here (size = 123 + name length: no
+    # pixels, no stream) came from a dump of a zone that only references it. Built into our zone,
+    # the engine never creates its texture and the GfxImage keeps header bytes where the shader
+    # view belongs: SetShaderResources got 0x487100130000FFFF and the h2_usr preview crashed in
+    # d3d11 (dumps 19-26-55, 20-55-30; same value every time). All 100 such images are defined by
+    # a zone the game always loads (common, common_mp, code_post_gfx_mp, hmw_nightshade, ...), so
+    # write them as references (`image,,<name>`) and let the loaded copy be used.
+    $imageDir = Join-Path $target 'images'
+    $bareNames = New-Object System.Collections.Generic.List[string]
+    if (Test-Path $imageDir)
+    {
+        foreach ($file in Get-ChildItem $imageDir -Filter '*.h1Image')
+        {
+            if ($file.Length -ne (123 + $file.BaseName.Length)) { continue }
+            $bareNames.Add($file.BaseName)
+            if ($DryRun) { continue }
+            $old = Join-Path $archive ("zone-source-bare-images\$zoneName-" + $stamp)
+            New-Item -ItemType Directory -Force -Path $old | Out-Null
+            Move-Item $file.FullName (Join-Path $old $file.Name) -Force
+        }
+    }
+    if ($bareNames.Count -gt 0)
+    {
+        $csvPath = Join-Path $sourceRoot "$zoneName.csv"
+        $bareKeys = @{}
+        foreach ($n in $bareNames) { $bareKeys[(Get-AssetKey 'image' $n)] = $true }
+        $lines = New-Object System.Collections.Generic.List[string]
+        foreach ($n in $bareNames) { $lines.Add("image,,$n") }
+        foreach ($line in [IO.File]::ReadAllLines($csvPath))
+        {
+            $parts2 = $line.Split(',')
+            if ($parts2.Length -ge 2 -and $parts2[0] -eq 'image' -and $bareKeys.ContainsKey((Get-AssetKey 'image' $parts2[1]))) { continue }
+            $lines.Add($line)
+        }
+        if (-not $DryRun) { [IO.File]::WriteAllLines($csvPath, $lines) }
+        Say ("source {0}: {1} bare image header(s) written as references to the loaded copies" -f $zoneName, $bareNames.Count)
+    }
     return $target
 }
 

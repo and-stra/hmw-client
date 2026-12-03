@@ -9,6 +9,8 @@
 #include "game/scripting/execution.hpp"
 #include "ui_scripting.hpp"
 #include <utils/hook.hpp>
+#include <utils/string.hpp>
+#include "load_timing.hpp"
 
 
 namespace renderer
@@ -21,6 +23,85 @@ namespace renderer
 		utils::hook::detour r_update_front_end_dvar_options_hook;
 
 		utils::hook::detour db_load_xassets_hook;
+
+		// Q17 (3 Dec 2026): the h2_usr CAC preview crashed in d3d11 SetShaderResources on the same
+		// shader view value every time (0x487100130000FFFF, dumps 19-26-55, 20-55-30, 21-05-56). The
+		// game's R_SetPixelShaderResources (game+0x6B2790) reads GfxTexture::shaderView (+8) of each
+		// bound image without a check. A non-canonical view is never a D3D object: unbind it, log
+		// the image once, and keep drawing (the surface samples black instead of killing the game).
+		utils::hook::detour r_set_ps_resources_hook;
+
+		bool is_canonical_user_pointer(const std::uint64_t value)
+		{
+			return value != 0 && value < 0x00007FFFFFFFFFFFull;
+		}
+
+		void copy_image_name(const game::GfxImage* image, char* buffer, const size_t size)
+		{
+			__try
+			{
+				const auto* name = image->name;
+				if (!is_canonical_user_pointer(reinterpret_cast<std::uint64_t>(name)))
+				{
+					return;
+				}
+
+				for (size_t i = 0; i + 1 < size && name[i]; i++)
+				{
+					buffer[i] = name[i];
+				}
+			}
+			__except (EXCEPTION_EXECUTE_HANDLER)
+			{
+				buffer[0] = '?';
+				buffer[1] = 0;
+			}
+		}
+
+		// the entry itself can be garbage (0x51006 in the h2_usr case): an unreadable one counts as bad
+		std::uint64_t read_shader_view(const game::GfxImage* image)
+		{
+			__try
+			{
+				return reinterpret_cast<std::uint64_t>(image->texture.shaderView);
+			}
+			__except (EXCEPTION_EXECUTE_HANDLER)
+			{
+				return ~0ull;
+			}
+		}
+
+		void r_set_ps_resources_stub(void* context, const unsigned int start, const unsigned int count, game::GfxImage** images)
+		{
+			for (auto i = 0u; images && i < count; i++)
+			{
+				auto* image = images[i];
+				if (!image)
+				{
+					continue;
+				}
+
+				const auto view = read_shader_view(image);
+				if (view == 0 || is_canonical_user_pointer(view))
+				{
+					continue;
+				}
+
+				static std::unordered_set<const void*> logged;
+				if (logged.insert(image).second)
+				{
+					char name[96]{};
+					copy_image_name(image, name, sizeof(name));
+					load_timing::log_line(utils::string::va(
+						"[render] Q17 image '%s' (%p) has shader view 0x%llX, not a D3D object: unbound",
+						name, image, view));
+				}
+
+				images[i] = nullptr;
+			}
+
+			r_set_ps_resources_hook.invoke<void>(context, start, count, images);
+		}
 
 		game::dvar_t* r_red_dot_brightness_scale;
 		game::dvar_t* r_use_custom_red_dot_brightness;
@@ -372,6 +453,7 @@ namespace renderer
 
 			r_init_draw_method_hook.create(0x669580_b, &r_init_draw_method_stub);
 			r_update_front_end_dvar_options_hook.create(0x6A78C0_b, &r_update_front_end_dvar_options_stub);
+			r_set_ps_resources_hook.create(0x6B2790_b, &r_set_ps_resources_stub);
 
 			// use "saved" flags
 			dvars::override::register_enum("r_normalMap", game::DVAR_FLAG_SAVED);
