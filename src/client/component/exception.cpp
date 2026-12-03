@@ -339,8 +339,17 @@ namespace exception
 			// first-chance privileged/illegal instruction (max 20) and dump the first one (named
 			// hmw-mod-firstchance-*: not a crash by itself, the process may go on). If these
 			// show up in runs that go on normally, Arxan raises them on purpose: report that.
+			// STAB-14: also read/write faults inside Arxan's own code section (the second .text,
+			// RVA 0x11436000-0x11B14600): QUEUE-15 saw 3 cold starts die at game+0x11AD2C97
+			// (`mov rax,[rax]` in an Arxan check loop) with no dump and no [crash] line either.
+			const auto fault_address = reinterpret_cast<std::uint64_t>(record->ExceptionAddress);
+			const auto arxan_access_fault = record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
+				record->NumberParameters >= 2 && record->ExceptionInformation[0] != 8 &&
+				game::base_address && fault_address >= game::base_address + 0x11436000 &&
+				fault_address < game::base_address + 0x11B14600;
+
 			if (record->ExceptionCode == STATUS_PRIVILEGED_INSTRUCTION ||
-				record->ExceptionCode == STATUS_ILLEGAL_INSTRUCTION)
+				record->ExceptionCode == STATUS_ILLEGAL_INSTRUCTION || arxan_access_fault)
 			{
 				static std::atomic_int logged{0};
 				static std::atomic_bool dumped{false};
@@ -349,10 +358,13 @@ namespace exception
 				if (++logged <= 20)
 				{
 					load_timing::log_line(utils::string::va(
-						"[crash] STAB-12 first-chance 0x%08X at 0x%llX (game+0x%llX) on thread %u (main thread %d)%s",
+						"[crash] STAB-12 first-chance 0x%08X at 0x%llX (game+0x%llX) on thread %u (main thread %d)%s%s",
 						record->ExceptionCode, static_cast<unsigned long long>(address),
 						static_cast<unsigned long long>(is_in_game_image(address) ? address - game::base_address : 0),
 						GetCurrentThreadId(), is_game_thread() ? 1 : 0,
+						arxan_access_fault ? utils::string::va(" %s 0x%llX",
+							record->ExceptionInformation[0] ? "write" : "read",
+							static_cast<unsigned long long>(record->ExceptionInformation[1])) : "",
 						dumped.load() ? "" : " - writing one dump"));
 				}
 

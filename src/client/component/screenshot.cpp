@@ -577,13 +577,17 @@ namespace screenshot
 
 			scheduler::once([]
 			{
-				command::add("screenshot", [] { save_command(); });
+				// STAB-14: the game has its own "screenshot" (and "screenshotJpeg") command, so a
+				// command::add("screenshot") was dropped as already defined and F12 ran the game's
+				// command, which writes nothing here.
+				command::add("mwx_screenshot", [] { save_command(); });
 
-				// F12, if it is not bound to something else
-				if (game::playerKeys[0].keys[VK_F12].binding == 0)
+				// F12, if it is unbound or still bound to the game's command by an older build
+				const auto binding = game::playerKeys[0].keys[VK_F12].binding;
+				if (binding == 0 || binding == game::Key_GetBindingForCmd("screenshot"))
 				{
-					command::execute("bind F12 screenshot", false);
-					console::info("[screenshot] bound to F12\n");
+					command::execute("bind F12 mwx_screenshot", false);
+					console::info("[screenshot] mwx_screenshot bound to F12\n");
 				}
 			}, scheduler::pipeline::main);
 		}
