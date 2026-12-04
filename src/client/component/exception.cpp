@@ -749,6 +749,102 @@ namespace exception
 		return result;
 	}
 
+	// QUEUE-19 arm W: hardware write watchpoint on the pointer table the Arxan guard probe reads
+	// (arm D: game+0x29BAE08, all zero at the crash, a pointer table once init has run). DR0, LEN 8,
+	// RW = write, on this thread and every existing one; the first hit logs the writer's RIP, thread
+	// id, the value and the load time, then disarms that thread only.
+	constexpr std::uintptr_t n20_watch_offset = 0x29BAE08;
+	constexpr std::uint64_t n20_dr7_arm = 0x1ULL | (0x1ULL << 16) | (0x3ULL << 18);
+	std::atomic_bool n20_armed{false};
+
+	bool n20_set_context(const HANDLE thread)
+	{
+		CONTEXT context{};
+		context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+		if (!GetThreadContext(thread, &context))
+		{
+			return false;
+		}
+
+		context.Dr0 = game::base_address + n20_watch_offset;
+		context.Dr7 |= n20_dr7_arm;
+		return SetThreadContext(thread, &context) != 0;
+	}
+
+	void n20_arm_all_threads()
+	{
+		if (!game::base_address)
+		{
+			return;
+		}
+
+		n20_set_context(GetCurrentThread());
+
+		const auto process_id = GetCurrentProcessId();
+		const auto thread_id = GetCurrentThreadId();
+		const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+		if (snapshot != INVALID_HANDLE_VALUE)
+		{
+			const auto close_snapshot = gsl::finally([&] { CloseHandle(snapshot); });
+
+			THREADENTRY32 entry{};
+			entry.dwSize = sizeof(entry);
+
+			for (auto ok = Thread32First(snapshot, &entry); ok; ok = Thread32Next(snapshot, &entry))
+			{
+				if (entry.th32OwnerProcessID != process_id || entry.th32ThreadID == thread_id)
+				{
+					continue;
+				}
+
+				const auto thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT,
+					FALSE, entry.th32ThreadID);
+				if (thread == nullptr)
+				{
+					continue;
+				}
+
+				const auto close_thread = gsl::finally([&] { CloseHandle(thread); });
+				if (SuspendThread(thread) == static_cast<DWORD>(-1))
+				{
+					continue;
+				}
+
+				n20_set_context(thread);
+				ResumeThread(thread);
+			}
+		}
+
+		n20_armed = true;
+		load_timing::log_line(utils::string::va("[n20-watch] armed on game+0x%llX (all threads)",
+			static_cast<unsigned long long>(n20_watch_offset)));
+	}
+
+	LONG CALLBACK n20_single_step_handler(PEXCEPTION_POINTERS info)
+	{
+		const auto* record = info->ExceptionRecord;
+		auto* context = info->ContextRecord;
+
+		if (!n20_armed || record->ExceptionCode != EXCEPTION_SINGLE_STEP || (context->Dr6 & 0x1) == 0)
+		{
+			return EXCEPTION_CONTINUE_SEARCH;
+		}
+
+		const auto address = game::base_address + n20_watch_offset;
+		const auto value = *reinterpret_cast<volatile std::uint64_t*>(address);
+		// a data breakpoint reports the instruction *after* the store
+		const auto rip = context->Rip >= game::base_address ? context->Rip - game::base_address : context->Rip;
+
+		load_timing::log_line(utils::string::va(
+			"[n20-watch] write at %.0f ms, thread %lu, after-store rip game+0x%llX, value 0x%llX",
+			load_timing::elapsed_ms(), GetCurrentThreadId(), static_cast<unsigned long long>(rip),
+			static_cast<unsigned long long>(value)));
+
+		context->Dr7 &= ~0x1ULL;
+		context->Dr6 = 0;
+		return EXCEPTION_CONTINUE_EXECUTION;
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -759,6 +855,7 @@ namespace exception
 			fault_recovery_enabled = !utils::flags::has_flag("no-fault-recovery");
 			get_null_object(); // built here, not inside the exception handler
 			AddVectoredExceptionHandler(1, execute_fault_handler);
+			AddVectoredExceptionHandler(1, n20_single_step_handler);
 			signal(SIGABRT, abort_signal_handler);
 			std::set_terminate(terminate_handler);
 		}
@@ -772,6 +869,14 @@ namespace exception
 
 		void post_unpack() override
 		{
+			// QUEUE-19 arm W (REPLY-Q19-12e): game+0x29BAE08 is the pointer table the Arxan guard
+			// probe reads before the game's init fills it (arm D dump). Watch its first write and
+			// log the writer so the init can be run earlier (or the probe held back).
+			if (utils::flags::has_flag("n20-watch"))
+			{
+				n20_arm_all_threads();
+			}
+
 			dvars::cg_legacyCrashHandling = dvars::register_bool("cg_legacyCrashHandling", 
 				false, game::DVAR_FLAG_SAVED, "Toggle better crash handling");
 
