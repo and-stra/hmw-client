@@ -26,6 +26,14 @@ once per client, at the first lobby.
 - `mwx_cac_enum` (default 1) switches the extension off; `rpc ddl_dump` shows the table,
   `rpc ddl_extend` runs it once and reports.
 
+### Open question: the weapon-name table ceiling (QUEUE-19 part 9, 4 Dec 2026)
+
+The frontend's weapon-name table is the *engine's* 256-entry table (`zone-load-stall.md`, WCAP-1:
+at count 255 a failed lookup spins), so the vlobby can hold ~254 names whatever the enum width:
+today 128 level names + 105 selectable names = 233 (limit 240 in the frontend). Part 11 (512-member
+enum) and any Ghosts port (~40 more guns) need **lazy per-tab registration** or a bigger/patched name
+table - the enum extension alone does not lift this.
+
 ## In-scope refs and their index (ddl_dump after the extension, 4 Dec 2026)
 
 | index | weapon ref | slot |

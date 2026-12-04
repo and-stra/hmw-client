@@ -134,6 +134,7 @@ renderer.
 ## Checklist
 
 - [ ] statstable row in `stock_weapons_data.hpp` (ids free, class, ref, icon, attachments) + `row_count`
+- [ ] `<ref>_mp` in the frontend selectable set (`weapon.cpp`), level + selectable names under the budget
 - [ ] name: stock `WEAPON_*` key, or an override in `mwr_weapons.cpp` (melee: always)
 - [ ] whitelist entry in `mwr_weapons.gsc` (primary / secondary / melee)
 - [ ] asset `<ref>_mp` in the zone: a part in `repack.ps1`, streamed images staged, pak cache cleared
@@ -194,6 +195,18 @@ renderer.
   Their attachment kits come from the def (`iw5*` names in `mp/attachkits.csv`); `iw5heartbeat`
   had to be renamed to `heartbeat` by the `hmw_dlc` post-process in `repack.ps1` (QUEUE-19 part 3).
 - The CAC preview requests camo 0; camos are checked in QUEUE-18 step 2 (see `reports\Q18-audit.md`).
+
+### CAC preview shows the previous gun / no model (QUEUE-19 part 9, 4 Dec 2026)
+- The vlobby frontend precaches only the statstable/customweapons names plus the level's own names,
+  under `weapon_precache_limit` (230 before, 240 now in the frontend).
+- A weapon whose CAC row comes only from the playerdata `Weapon` enum (no statstable row - e.g.
+  `iw5_exocrossbow`) is not registered: `mwxWeaponLookup <name>_mp` returns 0, the preview's
+  `setpickupweapon` gets index 0 and the room keeps the previous model (or stays empty on a fresh
+  start). The row/card icon also comes from the statstable (col 6, `Cac.GetImageNameFromStatsTable`),
+  so an enum-only row needs its icon on the def or in the compiled `stock_weapons_data.hpp` row.
+- Fix: add the `_mp` name to the selectable set in `weapon.cpp` and keep level + selectable names
+  under the budget (255 count spin, WCAP-1). Diagnose with `mwxWeaponLookup <name>_mp` and
+  `mwx-logs\weapon-precache.log` (enable `mwx_debug_weapons`).
 
 ### Stability (open)
 - Startup crash: ~5% of cold starts with one client, ~17% with four starting at once (QUEUE-18 step 6,

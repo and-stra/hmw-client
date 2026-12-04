@@ -70,6 +70,23 @@ $PARTS = @{
         @{ part = 'mwr_scopes'; source = 'mwr_scopes'; filter = 'weapon+attachment'
            stage = '2026-12-03_weapons1-zone\mwr_scopes'
            note = 'scope attachments of the MWR Dragunov, R700 and S-Tac (H1 JSON staged from the archive)' }
+        # QUEUE-19 part 4c: the Sarsaparilla model. The jun6 def names the bottle's model, but the stock
+        # mp_vm/mp_wm_meleejun6_base_tr zones carry a distinct broken_bottle_2 model. Both transient
+        # zones are dumped flat into dump\weapon_models; their CSVs already list the black materials
+        # and techsets as references (`material,,m/...`), so the zone holds only the xmodels and
+        # xsurfaces and resolves the materials from patch_common_mp (loaded before our zones).
+        # $DEF_RENAMES below points h1_meleejun6_mp at the _2 models.
+        @{ part = 'mwr_melee_models_vm'; source = 'mp_vm_meleejun6_base_tr'; filter = 'all'
+           exclude = '^mp_vm_meleejun6_base_tr$'
+           note = 'Sarsaparilla view model (wpn_h1_melee_broken_bottle_2_vm + surfaces; the stock black materials are references)' }
+        @{ part = 'mwr_melee_models_wm'; source = 'mp_wm_meleejun6_base_tr'; filter = 'all'
+           exclude = '^mp_wm_meleejun6_base_tr$'
+           note = 'Sarsaparilla world model (wpn_h1_melee_broken_bottle_2_npc + surfaces; the stock black materials are references)' }
+        # QUEUE-19 part 4b: the MAC-10 lobby camo material without the reflection techset
+        # ($MATERIAL_FIXES below), so the CAC preview shades it like the XM-LAR.
+        @{ part = 'mwr_fixes'; source = 'hmw_mwr_weapons'; filter = 'all'
+           include = '^m/mtl_wpn_h1_smg_mac10_(patch|rail)_camo$'
+           note = 'MAC-10 lobby camo materials (part 4b: patch_camo gets the XM-LAR camo techset and no reflectionRa)' }
         # QUEUE-19 part 9: the AW exo crossbow moves out of its own (unloaded) hmw_aw_weapons zone
         # into hmw_weapons - the startup list stays at 8 fastfiles. Only the base def and its
         # models/fx/sounds/scope images; the acog/reflex attachments are already in hmw_dlc.
@@ -107,6 +124,22 @@ $ATTACH_RENAMES = @{
     }
 }
 
+# QUEUE-19 part 4b: the MAC-10 lobby (patch) camo material uses the reflection techset
+# m_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0sr0om0_nfwpf + the reflectionRa constant, which renders
+# as a mirror in the CAC preview. Copy it into our zone with the XM-LAR's camo techset
+# (m_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf, no reflectionRa). Key: zone -> part ->
+# material -> @{ techset = ...; drop_constants = @(...) }.
+$MATERIAL_FIXES = @{
+    hmw_weapons = @{
+        mwr_fixes = @{
+            'm/mtl_wpn_h1_smg_mac10_patch_camo' = @{
+                techset = 'm_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf'
+                drop_constants = @('reflectionRa')
+            }
+        }
+    }
+}
+
 # QUEUE-19 part 4c: whole-string fixes in a part's weapon defs (the Sarsaparilla def names the
 # bottle's model; the stock jun6 zones carry a distinct broken_bottle_2 model). Empty until the
 # model's material/image closure is dumped from the stock patch_common_mp (CHECKPOINT-Q19-4c2).
@@ -120,7 +153,17 @@ $ATTACH_RENAMES = @{
 #       '"ammoCounterIcon": "hud_icon_exocrossbow"' = '"ammoCounterIcon": "wpn_iw5_exocrossbow_icon_hud"'
 #       '"dpadIcon": "hud_icon_exocrossbow"' = '"dpadIcon": "wpn_iw5_exocrossbow_icon_hud"'
 #   }
-$DEF_RENAMES = @{}
+# QUEUE-19 part 4c: the Sarsaparilla def names the bottle's model; point it at the stock _2 model.
+$DEF_RENAMES = @{
+    hmw_weapons = @{
+        mwr_melee = @{
+            'h1_meleejun6_mp' = @{
+                'wpn_h1_melee_broken_bottle_vm' = 'wpn_h1_melee_broken_bottle_2_vm'
+                'wpn_h1_melee_broken_bottle_npc' = 'wpn_h1_melee_broken_bottle_2_npc'
+            }
+        }
+    }
+}
 
 function Get-GameDir
 {
@@ -316,10 +359,19 @@ function Invoke-ZoneTool([string[]]$arguments, [string]$logName)
     return $true
 }
 
+function Get-SourceDir([string]$source)
+{
+    # QUEUE-19 part 4c: the AW dump script writes the transient weapon-zone dumps flat into
+    # dump\weapon_models\ (<zone>.csv + shared xmodel/xsurface dirs) instead of dump\<zone>\.
+    $flat = Join-Path $dumpRoot "weapon_models"
+    if (Test-Path (Join-Path $flat ($source + '.csv'))) { return $flat }
+    return (Join-Path $dumpRoot $source)
+}
+
 function Ensure-Dump([string]$source, [switch]$Force)
 {
-    $csv = Join-Path $dumpRoot "$source\$source.csv"
-    $dir = Join-Path $dumpRoot $source
+    $dir = Get-SourceDir $source
+    $csv = Join-Path $dir "$source.csv"
     if ((Test-Path $csv) -and -not $Force)
     {
         Say ("dump ${source}: present ({0} rows)" -f (Read-ZoneCsv $csv).Count)
@@ -573,7 +625,7 @@ function Copy-Source([string]$zoneName, $parts)
 
     foreach ($p in $parts)
     {
-        $src = Join-Path $dumpRoot $p.source
+        $src = Get-SourceDir $p.source
         $manifest = Join-Path $src ($p.source + '.csv')
         foreach ($file in Get-ChildItem $src -Recurse -File)
         {
@@ -673,11 +725,40 @@ function Edit-PartSource([string]$zoneName, $parts)
     # QUEUE-19 part 4c: $DEF_RENAMES applies whole-string fixes (the Sarsaparilla model) the same way.
     $has_attach = $ATTACH_RENAMES.ContainsKey($zoneName)
     $has_def = $DEF_RENAMES.ContainsKey($zoneName)
-    if (-not $has_attach -and -not $has_def) { return }
+    $has_material = $MATERIAL_FIXES.ContainsKey($zoneName)
+    if (-not $has_attach -and -not $has_def -and -not $has_material) { return }
     $target = Join-Path $zonetoolRoot $zoneName
     foreach ($p in $parts)
     {
         $partName = [IO.Path]::GetFileNameWithoutExtension($p.path)
+        if ($has_material -and $MATERIAL_FIXES[$zoneName].ContainsKey($partName))
+        {
+            # QUEUE-19 part 4b: material JSON edits (techset swap, constant removal) on the part's
+            # own material files, redone on every rebuild.
+            $fixes = $MATERIAL_FIXES[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
+            {
+                if ($r.type -ne 'material' -or -not $fixes.ContainsKey($r.name)) { continue }
+                $file = Join-Path (Join-Path $target 'materials') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $json = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+                $fix = $fixes[$r.name]
+                if ($fix.techset) { $json.'techniqueSet->name' = $fix.techset }
+                if ($fix.drop_constants -and $json.constantTable)
+                {
+                    $json.constantTable = @($json.constantTable | Where-Object { $_.name -notin $fix.drop_constants })
+                }
+                if (-not $DryRun)
+                {
+                    [IO.File]::WriteAllText($file, ($json | ConvertTo-Json -Depth 12),
+                        (New-Object System.Text.UTF8Encoding($false)))
+                }
+                $changed++
+                Say ("post {0}: material {1}" -f $partName, $r.name)
+            }
+            if ($changed -gt 0) { Say ("post {0}: {1} material(s) edited" -f $partName, $changed) }
+        }
         if ($has_attach -and $ATTACH_RENAMES[$zoneName].ContainsKey($partName))
         {
             $map = $ATTACH_RENAMES[$zoneName][$partName]

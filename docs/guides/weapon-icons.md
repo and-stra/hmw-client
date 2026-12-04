@@ -1,54 +1,45 @@
 # Weapon icons (MWR style) - tool and status
 
-Goal: turn a ported weapon into the icons the game uses (CAC list, big CAC header, kill feed, HUD)
-in the MWR style, with unique names, and wire them into the zone + weapon def.
+Goal: turn a ported weapon into the icons the game uses (CAC list, CAC header, kill feed, HUD) in
+the MWR style, with unique names, and wire them into the zone + weapon def.
 
-## State (4 Dec 2026, QUEUE-19 part 9): working
+## State (4 Dec 2026, QUEUE-19 part 9): render pipeline done, in-game wiring waits for approval
 
-The three old blockers are gone:
-
-1. **Background** - the hmw-workbench MCP `screenshot` tool (and the CLI) has `grid` (default true),
-   `background` (`scene` / `transparent` / `#rrggbb`) and `light` (albedo boost) since branch
-   `icons-1`. `-nogrid -alpha` on the CLI, `"grid": false, "background": "transparent"` on MCP.
-2. **Textures** - the workbench's asset roots now include `GAME\zonetool\hmw_weapons` (plus
-   `F:\refs\dumps\*` and `GAME\dump\*`), so the ported weapon renders with its own materials.
-3. **Format** - no converter needed: x64-zt builds a custom image from
-   `images\<name>.png|.dds|.tga` (`gfx_image::parse_custom`, non-streamed, mips from the file).
-   List `image,<name>` in the part and the PNG ships.
-
-## Pipeline (crossbow example)
+`hmw-workbench` branch `icons-1` has an **icon render mode** (`-icon`): a studio pixel shader
+(linear HDR, three view-space lights, hemisphere ambient, two-band reflection, ACES tonemap, sRGB
+encode), 4x supersampling with 4x MSAA, near-ortho side view, transparency. Details and the
+calibration numbers are in the workbench's `docs/porting/guide.md` section 9.
 
 ```
-powershell -File tools\weapon-icons\make-icons.ps1
+powershell -File tools\weapon-icons\make-icons.ps1        # crossbow by default
 ```
 
-Renders the world model once at 1024x512 with hmw-workbench
-(`-world -view orbit -nogrid -alpha -yaw 90 -pitch 9 -dist 58 -fov 30 -light 1.5`), gamma-lifts the
-RGB (0.45: the AW crossbow's albedo is almost black, the MWR icons are lit much brighter), trims to
-the alpha bounding box, centres it on 2:1 canvases and writes into the dump:
+1. `hmw-workbench.exe -icon -weapon <def> -world -out <tmp>` renders `<def>_icon_{cac,header,hud}`
+   (TGA + PNG);
+2. the script trims each render to its alpha box, pads it to 512x256 / 512x256 / 256x128 with a 4%
+   margin and writes `wpn_iw5_exocrossbow_icon_*.tga` (+ `.png` for review) into
+   `GAME\dump\hmw_aw_weapons\images` and the three 2d materials (`2d_s1`, the AW HUD-icon material
+   with the image swapped) into `...\materials`;
+3. `tools\zone\repack.ps1` lists the six assets as the `aw_crossbow` part's `extra` rows.
 
-- `GAME\dump\hmw_aw_weapons\images\wpn_iw5_exocrossbow_icon_{cac,header,hud}.png` (512x256, 512x256,
-  256x128)
-- `GAME\dump\hmw_aw_weapons\materials\wpn_iw5_exocrossbow_icon_*.json` (the AW HUD-icon material
-  `hud_icon_exocrossbow`, techset `2d_s1`, with the image name swapped)
+**TGA, not PNG**: x64-zt builds a custom image from `images\<name>.dds|.tga|.png`, but the PNG path
+is `LoadFromWICFile` and WIC needs COM (no `CoInitialize` in x64-zt), so a PNG builds as zonetool's
+1x1 red placeholder. TGA (`LoadFromTGAFile`, uncompressed 32-bit BGRA, descriptor 0x28) works.
 
-`tools\zone\repack.ps1` lists the six assets as the `aw_crossbow` part's `extra` rows (they are not
-in the dumped zone manifest) and `$DEF_RENAMES` points the def at them: `hudIcon` -> `_icon_cac`
-(CAC row + header; the crossbow has no statstable row to carry a col-6 icon material) and
-`killIcon`/`ammoCounterIcon`/`dpadIcon` -> `_icon_hud`. `_icon_header` is built for a future
-statstable row, unused today.
+**Not wired yet**: the client-side icon pointing (stock statstable row 6100 col 6 and the def's
+`hudIcon`/`killIcon`) is prepared but disabled until the user approves the render mode - see
+`CHECKPOINT-Q19-9d/9f` in the workspace. Note the CAC row icon comes from the *statstable* col 6
+(`Cac.GetImageNameFromStatsTable`), and the crossbow's row lives in the compiled
+`stock_weapons_data.hpp` (id 6100), not in a zone CSV.
 
-Then rebuild the zone (`repack.ps1 -Zone hmw_weapons -DropDuplicates`) and `zone-check.ps1`.
+## Style
 
-## Style (measured against the MWR sniper rows)
-
-The MWR CAC rows are side-on renders, muzzle to the left, ~2:1, the weapon filling the cell with a
-small margin, lit from the upper left. Calibration for the crossbow: yaw 90, pitch 9, fov 30,
-dist 58, light 1.5, gamma 0.45. Contact sheet (`hmw-workbench\review\icons\contact-sheet.png`):
-crossbow next to an L118A render from the same pipeline and the in-game R700/Dragunov rows.
+Side-on render, muzzle to the left, ~2:1, the weapon filling the frame with a small margin, lit from
+the upper left. The stock MWR rows are darker and more contrasty than a flat render: the studio
+shader's key/fill/rim and ACES curve are what produce that look; no gamma lift.
 
 ## Old batch renderer
 
 `render_icons.py` (MCP driver `mcp_client.py`) still renders `<ref>-{list,header,hud}.png` into
-`out/` for arbitrary refs; it now passes `grid: false, background: transparent, light` too. It stops
-at the render - use `make-icons.ps1` for the assets the game loads.
+`out/` for arbitrary refs (it now passes `grid: false, background: transparent`). It stops at the
+render - use `make-icons.ps1` / the `-icon` command for the assets the game loads.
