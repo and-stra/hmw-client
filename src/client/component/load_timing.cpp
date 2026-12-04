@@ -375,8 +375,11 @@ namespace load_timing
 
 	void begin(const bool dedicated)
 	{
+		// QUEUE-19 12: the pid + main thread id let start-rate.ps1 attribute a STAB-16/STAB-0
+		// line to this start when 4 clients start at once (the log is shared).
 		utils::io::write_file("mwx-logs/load_times.log",
-			utils::string::va("\n==== MWX start (%s) ====\n", dedicated ? "dedicated" : "client"), true);
+			utils::string::va("\n==== MWX start (%s pid %u thread %u) ====\n",
+				dedicated ? "dedicated" : "client", GetCurrentProcessId(), GetCurrentThreadId()), true);
 	}
 
 	void acquire_startup_lock()

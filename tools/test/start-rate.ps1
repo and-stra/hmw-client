@@ -2,7 +2,9 @@
 #
 # Starts the client N times, waits for the main menu, quits it, and counts:
 #   clean  - reached the main menu
-#   crash  - exited (or hung past the timeout) with a STAB-16 / "execute fault at 0x0" line for that start
+#   crash  - exited (or hung past the timeout) with a STAB-16 / "execute fault at 0x0" line for that
+#            start (the line's thread id matches the "==== MWX start (client pid N thread T) ===="
+#            header, so a parallel start's crash is not attributed to this run)
 #   silent - exited before the main menu and wrote no load_times line at all (the engine's silent exit)
 #   hang   - no main menu within -TimeoutSec and still running (killed)
 #
@@ -84,8 +86,16 @@ while ($next -lt $Runs) {
             $after = Get-LogLines
             $new = @()
             if ($after -gt $before) { $new = @(Get-Content $loadLog | Select-Object -Skip $before) }
-            $stab = @($new | Where-Object { $_ -match 'STAB-16' }).Count
-            $fault = @($new | Where-Object { $_ -match 'execute fault at 0x0' }).Count
+            # QUEUE-19 12: attribute the STAB lines to this process. The start header carries
+            # "pid <n> thread <t>" (load_timing.cpp); a STAB-16/STAB-0 line names its thread, so a
+            # parallel start's crash no longer lands in this run (the old clean+stab column).
+            $thread = $null
+            $header = @($new | Where-Object { $_ -match "==== MWX start \(.*pid $($p.Id) thread (\d+)" } | Select-Object -Last 1)
+            if ($header -and $header -match 'thread (\d+)') { $thread = $Matches[1] }
+            $mine = $new
+            if ($thread) { $mine = @($new | Where-Object { $_ -match "on thread $thread\b" -or $_ -notmatch 'STAB-|execute fault' }) }
+            $stab = @($mine | Where-Object { $_ -match 'STAB-16' }).Count
+            $fault = @($mine | Where-Object { $_ -match 'execute fault at 0x0' }).Count
             $lines = $after - $before
             if ($state -eq "clean") {
                 if (-not $NoRpc) {
@@ -95,13 +105,13 @@ while ($next -lt $Runs) {
                     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
                     Start-Sleep -Milliseconds 800
                 }
-                if ($stab -gt 0 -or $fault -gt 0) { $state = "clean+stab" }
+                if ($stab -gt 0 -or $fault -gt 0) { $state = "crash" }
             } else {
                 if ($stab -gt 0 -or $fault -gt 0) { $state = "crash" }
                 elseif ($lines -eq 0) { $state = "silent" }
                 if (-not $p.HasExited) { Start-Sleep -Seconds 2; try { $p.Kill() } catch {} }
             }
-            [pscustomobject]@{ run = 0; slot = $slot; state = $state; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1); lines = $lines; stab16 = $stab; fault0 = $fault; pid = $p.Id }
+            [pscustomobject]@{ run = 0; slot = $slot; state = $state; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1); lines = $lines; stab16 = $stab; fault0 = $fault; thread = $thread; pid = $p.Id }
         } -ArgumentList $exePath, $ExtraArgs, $GameDir, $loadLog, $NoRpc.IsPresent, $TimeoutSec, $slot, $PortBase
         $next++
     }
@@ -119,7 +129,6 @@ $summary = [ordered]@{
     args     = $ExtraArgs
     runs     = $results.Count
     clean    = @($results | Where-Object { $_.state -eq "clean" }).Count
-    cleanstab = @($results | Where-Object { $_.state -eq "clean+stab" }).Count
     crash    = @($results | Where-Object { $_.state -eq "crash" }).Count
     silent   = @($results | Where-Object { $_.state -eq "silent" }).Count
     hang     = @($results | Where-Object { $_.state -eq "hang" }).Count
@@ -129,6 +138,6 @@ $summary = [ordered]@{
 }
 $out = Join-Path $PSScriptRoot ("start-rate-{0}-{1}.json" -f $Label, (Get-Date -Format "yyyyMMdd-HHmmss"))
 $summary | ConvertTo-Json -Depth 6 | Set-Content $out -Encoding UTF8
-"SUMMARY {0}: runs={1} clean={2} clean+stab={3} crash={4} silent={5} hang={6} exit={7} avg={8}s" -f $Label, $summary.runs, $summary.clean, $summary.cleanstab, $summary.crash, $summary.silent, $summary.hang, $summary.exit, $summary.avg_s
+"SUMMARY {0}: runs={1} clean={2} crash={3} silent={4} hang={5} exit={6} avg={7}s" -f $Label, $summary.runs, $summary.clean, $summary.crash, $summary.silent, $summary.hang, $summary.exit, $summary.avg_s
 "json: $out"
 
