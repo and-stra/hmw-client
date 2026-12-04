@@ -1211,6 +1211,26 @@ namespace gamemodes
 				dvars::register_bool("mwx_gsc_print", false, game::DVAR_FLAG_NONE, "Print GSC print()/println() output to the console (release builds)");
 				dvars::register_bool("mwx_debug_gamemodes", false, game::DVAR_FLAG_NONE,
 					"Log gamemode dvar writes and the loading screen menu");
+
+				// QUEUE-19 N34: the pre-match mode description fills its "&&1" from the score-limit
+				// dvar, but the map scripts register it only on a map load - before the first map
+				// the lobby showed the raw placeholder. Register the stock defaults once; an
+				// existing dvar is never overwritten (a map load keeps its own values).
+				const struct { const char* mode; int limit; } stock[] = {
+					{"war", 75}, {"dm", 30}, {"sd", 4}, {"dom", 200},
+					{"sab", 0}, {"hp", 300}, {"dz", 7500},
+				};
+				for (const auto& entry : stock)
+				{
+					const auto name = std::string("scr_") + entry.mode + "_scorelimit";
+					if (game::Dvar_FindVar(name.data()) == nullptr)
+					{
+						game::Dvar_RegisterInt(game::generateHashValue(name.data()), name.data(),
+							entry.limit, 0, 100000, game::DVAR_FLAG_NONE);
+						console::info("[gamemodes] registered %s = %i (pre-match hint)\n",
+							name.data(), entry.limit);
+					}
+				}
 			}, scheduler::pipeline::main);
 		}
 	};
