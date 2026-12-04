@@ -380,6 +380,25 @@ namespace load_timing
 		utils::io::write_file("mwx-logs/load_times.log",
 			utils::string::va("\n==== MWX start (%s pid %u thread %u) ====\n",
 				dedicated ? "dedicated" : "client", GetCurrentProcessId(), GetCurrentThreadId()), true);
+
+		// QUEUE-19 12 (N20): -boost-startup raises the process to ABOVE_NORMAL for the startup
+		// window (first hook -> main menu) and -boost-startup-thread also the main thread to
+		// HIGHEST; both go back to NORMAL when the main menu is up. A/B/C measurement switch, not a
+		// default (the CPU-contention hypothesis for the Arxan STAB-16 rate).
+		const auto* command_line = GetCommandLineW();
+		const std::wstring_view line = command_line != nullptr ? std::wstring_view(command_line)
+		                                                       : std::wstring_view();
+		if (line.find(L"-boost-startup") != std::wstring_view::npos)
+		{
+			SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+			const bool thread_boost = line.find(L"-boost-startup-thread") != std::wstring_view::npos;
+			if (thread_boost)
+			{
+				SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+			}
+			mark(thread_boost ? "startup boost: process ABOVE_NORMAL, thread HIGHEST"
+			                  : "startup boost: process ABOVE_NORMAL");
+		}
 	}
 
 	void acquire_startup_lock()
@@ -581,6 +600,14 @@ namespace load_timing
 				if (game::VirtualLobby_Loaded())
 				{
 					mark("main menu (virtual lobby loaded)");
+					// QUEUE-19 12: the startup boost window ends here.
+					const auto* command_line = GetCommandLineW();
+					if (command_line != nullptr &&
+					    std::wstring_view(command_line).find(L"-boost-startup") != std::wstring_view::npos)
+					{
+						SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+						mark("startup boost: back to NORMAL");
+					}
 					return scheduler::cond_end;
 				}
 				return scheduler::cond_continue;

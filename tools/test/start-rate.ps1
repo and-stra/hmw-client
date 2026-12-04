@@ -72,6 +72,7 @@ while ($next -lt $Runs) {
             $start = Get-Date
             $p = Start-Process -FilePath $exePath -ArgumentList $argList -WorkingDirectory $GameDir -PassThru
             $state = "hang"
+            $crashSeen = $null
             while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSec) {
                 if ($p.HasExited) { $state = "exit"; break }
                 if ($NoRpc) {
@@ -80,6 +81,24 @@ while ($next -lt $Runs) {
                 } else {
                     $s = Rpc $port "status" @{} 2
                     if ($s -and $s.result -and $s.result.main_menu) { $state = "clean"; break }
+                }
+                # QUEUE-19 12: a crashed child can keep the startup mutex and deadlock the next
+                # starts (Q18 T2 attempt 1). After a crash line for this start, kill it once 30 s
+                # have passed without a main menu.
+                if (-not $crashSeen -and ((Get-Date) - $start).TotalSeconds -ge 30) {
+                    $now = Get-LogLines
+                    if ($now -gt $before) {
+                        $tail = @(Get-Content $loadLog | Select-Object -Skip $before)
+                        $mineThread = $null
+                        $mineHeader = @($tail | Where-Object { $_ -match "==== MWX start \(.*pid $($p.Id) thread (\d+)" } | Select-Object -Last 1)
+                        if ($mineHeader -and $mineHeader -match 'thread (\d+)') { $mineThread = $Matches[1] }
+                        if ($mineThread -and @($tail | Where-Object { $_ -match "on thread $mineThread\b" -and $_ -match 'STAB-|execute fault' }).Count -gt 0) {
+                            $crashSeen = "killed after crash + 30 s without a window"
+                            try { $p.Kill() } catch {}
+                            $state = "crash"
+                            break
+                        }
+                    }
                 }
                 Start-Sleep -Milliseconds 700
             }
