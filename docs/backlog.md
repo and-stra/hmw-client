@@ -86,7 +86,17 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 
 | ID | item | state | doc |
 |---|---|---|---|
-| N20 | **Rare Arxan startup crash at game+0x11AD2C97** (SHA-1 check, null buffer, ~1 in 15 cold starts, mostly right after a new build); stab-16 recovers it, watch for `STAB-16` lines. stab-18 (int 2D patch) did not fix it: weapons-1 T2 on 3 Dec 22:xx logged 4 STAB-16 -> STAB-0 execute fault at 0x0 in ~56 starts (+4 silent startup exits retried). Claude is analysing (frame already broken when the check runs). | open | reports/QUEUE-15.md |
+| N20 | **Arxan startup crash at game+0x11AD2C97** (SHA-1 guard jumps to garbage): ~5% of single cold starts, ~17% with 4 at once (QUEUE-18 step 6, `reports/Q18-startrate.md`); every STAB-16 start dies (STAB-0 at 0x0), the recoveries do not help; stab-18 and `-no-fault-recovery` do not change the rate. Old (dumps since 30 Nov). CPU contention raises it -> suspect Arxan timing checks. Runners retry once. | open | guides/weapons.md#stability-open |
 | N21 | **Gate dev tools** (debug server/debug_api, screenshot Present hook, hang watchdog, first-chance dumps, `mwx_debug_crash`) behind `-mwx-test`; shipping starts without them. | open | - |
 | N22 | **Party-mode loading screen shows TEAM DEATHMATCH** (same item as N11, kept here per the merge request). | open | features/game-modes.md |
 | N23 | **CAC: 7 weapons fail cac-smoke alone** (QUEUE-15 W a): empty display names / raw `WEAPON_*` keys (`h1_feblmg`, `h1_febsnp`, `iw5_dlcgun23`, `iw5_dlcgun18`; lists show WEAPON_L118A/AS50/D25S/MSR/CM901/IW5ACR), `h1_janpst` stores `h1_deserteagle55`, `iw5_combatknife` row shows a loot name, `iw5_exocrossbow` is AW (out of scope), `h1_rpg` tab fingerprint. | open | reports/QUEUE-15.md |
+
+## QUEUE-18 (4 Dec 2026) - MWR audit, cleanup, weapon guide
+
+| ID | item | state | doc |
+|---|---|---|---|
+| N24 | **Memory for 16 GB PCs**: a client commits ~10.3-11.9 GB at the menu (13.4 GB / 10.8 GB working set after a long CAC pass); 129-150 separate 32 MB zero blocks only on a client, scaling with texture resolution, not VirtualAlloc/heap (renderer/driver). Find their source (ETW VirtualAlloc stacks or a D3D11 allocation trace). | open | guides/weapons.md#memory |
+| N25 | **Five HMW DLC guns not in the CAC**: h2_bizon, h2_mp7, h2_fmg9, h2_pm9, h2_mp412 are in `hmw_weapons` but have no `mp/customweapons.csv` row (unreleased HMW DLC). Add rows = user decision ("additional weapons"). | decision | guides/weapons.md |
+| N26 | **MAC-10 (h1_febsmg) CAC preview shows no camo** (in a match it does); preview path (`weapon.cpp`), cosmetic. | open | reports/Q18-audit.md |
+| N27 | Small weapon defects: `h1_meleeaug4` + camo 368 gives no weapon; `h2_cm901_mp_iw5heartbeat` gives no weapon; Sarsaparilla/Brawler's Brew share the bottle model (HMW's data). | open | reports/Q18-audit.md |
+| - | Done in QUEUE-18: weapons-1 merged (OOM 29 fix, melee icons, h2_usr preview guard); `mwr_variants` test; CAC duplicate rows; `sas` test expects the M21 fallback (AW not loaded); `docs/guides/weapons.md`; F: cleanup 23 -> 44 GB free (archives on E:). | done | guides/weapons.md |
