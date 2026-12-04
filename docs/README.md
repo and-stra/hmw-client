@@ -21,6 +21,7 @@ Index of the project documentation. One line per document; the backlog is the on
 | [guides/zones.md](guides/zones.md) | zone build, zone-check, the startup zone list and budget |
 | [guides/aw-maps.md](guides/aw-maps.md) | AW map porting (paused, later) |
 | [guides/weapons.md](guides/weapons.md) | how to add a weapon end to end (row, name, whitelist, zone, CAC, camos, tests) and its pitfalls |
+| [guides/memory.md](guides/memory.md) | memory on a 16 GB PC: commit numbers, page file, texture quality (N24) |
 | [guides/aw-weapon-porting.md](guides/aw-weapon-porting.md) | the full AW weapon conversion process and its error list |
 | [guides/weapon-icons.md](guides/weapon-icons.md) | the MWR-style weapon icon renderer and its blockers |
 | [guides/localization.md](guides/localization.md) | localized strings, menu text, loading screens |

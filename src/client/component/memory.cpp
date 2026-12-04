@@ -5,11 +5,16 @@
 
 #include "fastfiles.hpp"
 #include "load_timing.hpp"
+#include "command.hpp"
+#include "scheduler.hpp"
 
 #include "game/game.hpp"
 
+#include <mutex>
+#include <unordered_map>
 #include <utils/hook.hpp>
 #include <utils/flags.hpp>
+#include <utils/io.hpp>
 #include <utils/string.hpp>
 
 namespace memory
@@ -184,6 +189,79 @@ namespace memory
 			return result;
 		}
 
+
+		// N24 (4 Dec 2026, diagnostic): ntdll!NtAllocateVirtualMemory catches the commits that
+		// bypass kernelbase (the 32 MB blocks of the display driver). Installed late, by the console
+		// command `mwx_trace_ntalloc` (an early ntdll hook broke startup), logs commits >= 4 MB.
+		utils::hook::detour nt_alloc_hook;
+		thread_local bool in_nt_trace = false;
+
+		LONG NTAPI nt_alloc_stub(HANDLE process, PVOID* base, ULONG_PTR zero_bits, PSIZE_T size,
+			ULONG type, ULONG protect)
+		{
+			const auto requested = size ? *size : 0;
+			const auto status = nt_alloc_hook.invoke<LONG>(process, base, zero_bits, size, type, protect);
+			if (in_nt_trace || (type & MEM_COMMIT) == 0 || requested < 4 * 1024 * 1024)
+			{
+				return status;
+			}
+
+			in_nt_trace = true;
+			void* frames[16]{};
+			const auto count = RtlCaptureStackBackTrace(1, 16, frames, nullptr);
+			std::string stack;
+			for (USHORT i = 0; i < count; ++i)
+			{
+				stack += (i ? " < " : "") + describe_address(frames[i]);
+			}
+			load_timing::log_line(utils::string::va("[ntalloc] commit %zu KB type 0x%X prot 0x%X -> %p status 0x%X: %s",
+				requested >> 10, type, protect, base ? *base : nullptr, static_cast<unsigned>(status), stack.data()));
+			in_nt_trace = false;
+			return status;
+		}
+
+
+		// N24 (diagnostic): the driver's 32 MB blocks are created by dxgkrnl, not through ntdll in this
+		// process. Count gdi32 D3DKMTCreateAllocation(2) calls per caller stack; `mwx_trace_kmt_dump` logs them.
+		utils::hook::detour kmt_alloc_hook;
+		utils::hook::detour kmt_alloc2_hook;
+		std::mutex kmt_mutex;
+		std::unordered_map<std::string, int> kmt_stacks;
+		thread_local bool in_kmt_trace = false;
+
+		void record_kmt(const char* which)
+		{
+			if (in_kmt_trace)
+			{
+				return;
+			}
+			in_kmt_trace = true;
+			void* frames[14]{};
+			const auto count = RtlCaptureStackBackTrace(2, 14, frames, nullptr);
+			std::string stack = which;
+			for (USHORT i = 0; i < count; ++i)
+			{
+				stack += " < " + describe_address(frames[i]);
+			}
+			{
+				std::lock_guard _(kmt_mutex);
+				++kmt_stacks[stack];
+			}
+			in_kmt_trace = false;
+		}
+
+		LONG APIENTRY kmt_alloc_stub(void* data)
+		{
+			record_kmt("CreateAllocation");
+			return kmt_alloc_hook.invoke<LONG>(data);
+		}
+
+		LONG APIENTRY kmt_alloc2_stub(void* data)
+		{
+			record_kmt("CreateAllocation2");
+			return kmt_alloc2_hook.invoke<LONG>(data);
+		}
+
 		int out_of_memory_text_stub(char* dest, int size, const char* fmt, ...)
 		{
 			fmt = "%s (%d)\n\n"
@@ -201,6 +279,239 @@ namespace memory
 			}
 
 			return utils::hook::invoke<int>(0x5AF0F0_b, dest, size, "%s", buffer);
+		}
+
+		// QUEUE-19 part M1 (N24, 4 Dec): a 16 GB PC needs a system-managed page file - the game
+		// commits ~15.6 GB in a match on top of Windows. Read the configuration (not the commit
+		// limit: a system-managed file grows on demand, so its initial limit is low by design),
+		// log it and show one plain message per install. Never a hard stop; tests/dedi never block.
+		std::string read_paging_files(bool& ok)
+		{
+			ok = false;
+			// HKLM\...\Memory Management\PagingFiles (REG_MULTI_SZ): one entry per page file,
+			// "path [initial_mb max_mb]"; an entry without numbers (or 0 0) is system managed.
+			wchar_t buffer[4096]{};
+			DWORD size = sizeof(buffer);
+			if (RegGetValueW(HKEY_LOCAL_MACHINE,
+				L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management",
+				L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, buffer, &size) != ERROR_SUCCESS)
+			{
+				return "";
+			}
+			ok = true;
+
+			std::string text;
+			const auto chars = size / sizeof(wchar_t);
+			for (DWORD i = 0; i < chars; ++i)
+			{
+				const auto c = buffer[i];
+				if (c == L'\0')
+				{
+					text += ';';
+					continue;
+				}
+				text += c < 128 ? static_cast<char>(c) : '?';
+			}
+			while (!text.empty() && text.back() == ';')
+			{
+				text.pop_back();
+			}
+			return text;
+		}
+
+		struct pagefile_state
+		{
+			bool any = false;
+			bool system_managed = false;
+			unsigned long long fixed_max_mb = 0;
+		};
+
+		pagefile_state parse_paging_files(const std::string& raw)
+		{
+			pagefile_state state;
+			size_t start = 0;
+			while (start < raw.size())
+			{
+				auto end = raw.find(';', start);
+				if (end == std::string::npos)
+				{
+					end = raw.size();
+				}
+				auto entry = raw.substr(start, end - start);
+				start = end + 1;
+				while (!entry.empty() && entry.front() == ' ') entry.erase(entry.begin());
+				while (!entry.empty() && entry.back() == ' ') entry.pop_back();
+				if (entry.empty())
+				{
+					continue;
+				}
+				state.any = true;
+
+				unsigned long long numbers[2] = {0, 0};
+				auto count = 0;
+				auto pos = entry.find(' ');
+				while (pos != std::string::npos && count < 2)
+				{
+					const auto next = entry.find(' ', pos + 1);
+					const auto token = entry.substr(pos + 1,
+						(next == std::string::npos ? entry.size() : next) - pos - 1);
+					if (!token.empty())
+					{
+						try
+						{
+							numbers[count] = std::stoull(token);
+							++count;
+						}
+						catch (...)
+						{
+							break;
+						}
+					}
+					pos = next;
+				}
+
+				if (count == 0 || (numbers[0] == 0 && numbers[1] == 0) || count < 2)
+				{
+					// no numbers, "0 0" or no maximum: Windows may grow it
+					state.system_managed = true;
+					continue;
+				}
+				state.fixed_max_mb += numbers[1];
+			}
+			return state;
+		}
+
+		void memory_advice()
+		{
+			MEMORYSTATUSEX status{};
+			status.dwLength = sizeof(status);
+			if (!GlobalMemoryStatusEx(&status))
+			{
+				return;
+			}
+
+			constexpr auto gb = 1024.0 * 1024.0 * 1024.0;
+			auto ram = status.ullTotalPhys / gb;
+			const auto limit = status.ullTotalPageFile / gb;
+			const auto free = status.ullAvailPageFile / gb;
+
+			const auto* command_line = GetCommandLineW();
+			const auto has = [command_line](const wchar_t* flag)
+			{
+				return command_line != nullptr &&
+					std::wstring_view(command_line).find(flag) != std::wstring_view::npos;
+			};
+			std::string command_line_narrow;
+			if (command_line != nullptr)
+			{
+				for (const auto* p = command_line; *p; ++p)
+				{
+					command_line_narrow += *p < 128 ? static_cast<char>(*p) : '?';
+				}
+			}
+			const auto is_test = has(L"-mwx-test");
+
+			bool registry_ok = false;
+			auto raw = read_paging_files(registry_ok);
+
+			// QUEUE-19 Mb: -memory-advice-test=<RAM GB>,<PagingFiles string> (quote the value: the
+			// page-file string contains spaces, e.g. -memory-advice-test="16,C:\pagefile.sys 1024
+			// 2048") feeds a fake RAM size and page-file string into the SAME decision - no forced
+			// branch - so the warning rules themselves are what gets tested.
+			bool test_override = false;
+			if (command_line != nullptr)
+			{
+				const std::wstring_view line(command_line);
+				const auto flag = line.find(L"-memory-advice-test");
+				if (flag != std::wstring_view::npos)
+				{
+					test_override = true;
+					std::wstring value = L"16,C:\\pagefile.sys 1024 2048";
+					const auto at = flag + wcslen(L"-memory-advice-test");
+					if (at < line.size() && line[at] == '=')
+					{
+						auto start = at + 1;
+						const bool quoted = start < line.size() && line[start] == '"';
+						if (quoted)
+						{
+							++start;
+							const auto end = line.find('"', start);
+							value = std::wstring(line.substr(start, end == std::wstring_view::npos ? std::wstring_view::npos : end - start));
+						}
+						else
+						{
+							auto end = line.find(' ', start);
+							value = std::wstring(line.substr(start, end == std::wstring_view::npos ? std::wstring_view::npos : end - start));
+						}
+					}
+
+					const auto comma = value.find(',');
+					if (comma != std::wstring::npos)
+					{
+						ram = std::wcstod(value.substr(0, comma).c_str(), nullptr);
+						std::string page_files;
+						for (const auto* p = value.c_str() + comma + 1; *p; ++p)
+						{
+							page_files += *p < 128 ? static_cast<char>(*p) : '?';
+						}
+						raw = page_files;
+					}
+				}
+			}
+
+			const auto state = parse_paging_files(raw);
+			const auto committed_gb = ram + static_cast<double>(state.fixed_max_mb) / 1024.0;
+			// QUEUE-19 I4: no page file is only a problem on a small-RAM PC (a 32/64 GB PC with the
+			// page file off has plenty of commit); a failed registry read is logged, not warned.
+			const auto warn = (!state.any && ram < 24.0) || (!state.system_managed && committed_gb < 24.0);
+
+			load_timing::log_line(utils::string::va(
+				"[memory] RAM %.1f GB, commit limit %.1f GB, free commit %.1f GB, pagefile \"%s\" -> %s, cmd \"%s\"",
+				ram, limit, free, raw.c_str(),
+				test_override ? (warn ? "test warning" : "test ok")
+				              : (!registry_ok ? "registry read failed, no advice" : (warn ? "warning" : "ok")),
+				command_line_narrow.c_str()));
+
+			if ((!warn && registry_ok) || (!test_override && !registry_ok) || game::environment::is_dedi())
+			{
+				return;
+			}
+
+			// QUEUE-19 I3: the test override must not touch the real "already warned" flag, or a
+			// test run on a shared install silences the next real warning.
+			const std::string flag = "players2\\mwx-pagefile-warned";
+			if (!test_override && utils::io::file_exists(flag))
+			{
+				return;
+			}
+			// a test run (the runners pass -mwx-test) must never block on the message box; the
+			// -memory-advice-test override is the one exception (it exists to show it)
+			if (is_test && !test_override)
+			{
+				return;
+			}
+
+			// QUEUE-19 I3: never write the real flag from a test override.
+			if (!test_override)
+			{
+				utils::io::write_file(flag, "shown");
+			}
+
+			const std::string text =
+				"HMW needs about 16 GB of virtual memory. Set the Windows page file to "
+				"'System managed' (or at least 16 GB) and lower texture quality one step on 16 GB PCs.";
+
+			load_timing::log_line(utils::string::va(
+				"[memory] warning: %s (RAM %.1f GB + page file %.1f GB) - system-managed page file "
+				"recommended", state.any ? "fixed page file too small" : "no page file",
+				ram, static_cast<double>(state.fixed_max_mb) / 1024.0));
+
+			// the box must not block the game loop (the hang watchdog would see a stall)
+			std::thread([text]
+			{
+				MessageBoxA(nullptr, text.c_str(), "Modern Warfare Remastered - memory",
+					MB_OK | MB_ICONWARNING | MB_TOPMOST);
+			}).detach();
 		}
 	}
 
@@ -230,11 +541,74 @@ namespace memory
 			// for 294 (150 used), and 10 more slots cost 72 MB of the reserved physical pool.
 			transient_pool_init_hook.create(0x74100_b, transient_pool_init_stub);
 
+
+
+			// QUEUE-19 I1 (premerge): the N24 trace commands are dev tools - register them only in a test
+// run (q19-mem predates test_mode.hpp, so the -mwx-test flag is checked directly), and never
+// create a hook whose export is missing.
+			const auto* memory_command_line = GetCommandLineW();
+			const bool memory_test_run = memory_command_line != nullptr &&
+				std::wstring_view(memory_command_line).find(L"-mwx-test") != std::wstring_view::npos;
+			if (memory_test_run)
+			{
+				command::add("mwx_trace_kmt", []
+				{
+					if (!kmt_alloc_hook.get_original())
+					{
+						const auto gdi = GetModuleHandleA("gdi32.dll");
+						const auto create = gdi != nullptr ? GetProcAddress(gdi, "D3DKMTCreateAllocation") : nullptr;
+						const auto create2 = gdi != nullptr ? GetProcAddress(gdi, "D3DKMTCreateAllocation2") : nullptr;
+						if (create == nullptr)
+						{
+							load_timing::log_line("[kmt] D3DKMTCreateAllocation export missing, not hooking");
+							return;
+						}
+						kmt_alloc_hook.create(create, kmt_alloc_stub);
+						if (create2 != nullptr)
+						{
+							kmt_alloc2_hook.create(create2, kmt_alloc2_stub);
+						}
+						load_timing::log_line("[kmt] trace installed");
+					}
+				});
+				command::add("mwx_trace_kmt_dump", []
+				{
+					std::lock_guard _(kmt_mutex);
+					for (const auto& [stack, n] : kmt_stacks)
+					{
+						load_timing::log_line(utils::string::va("[kmt] %d x %s", n, stack.data()));
+					}
+					kmt_stacks.clear();
+				});
+
+				command::add("mwx_trace_ntalloc", []
+				{
+					if (!nt_alloc_hook.get_original())
+					{
+						const auto nt = GetModuleHandleA("ntdll.dll");
+						const auto allocate = nt != nullptr ? GetProcAddress(nt, "NtAllocateVirtualMemory") : nullptr;
+						if (allocate == nullptr)
+						{
+							load_timing::log_line("[ntalloc] NtAllocateVirtualMemory export missing, not hooking");
+							return;
+						}
+						nt_alloc_hook.create(allocate, nt_alloc_stub);
+						load_timing::log_line("[ntalloc] trace installed");
+					}
+				});
+			}
+
 			if (utils::flags::has_flag("trace-valloc"))
 			{
 				virtual_alloc_hook.create(
 					GetProcAddress(GetModuleHandleA("kernelbase.dll"), "VirtualAlloc"), virtual_alloc_stub);
 			}
+
+			// QUEUE-19 M1: after the game is up, log the commit numbers and warn once per install.
+			scheduler::once([]()
+			{
+				memory_advice();
+			}, scheduler::pipeline::main, std::chrono::seconds(5));
 		}
 	};
 }
