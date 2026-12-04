@@ -235,7 +235,7 @@ foreach ($paths in @((Join-Path (Split-Path -Parent (Split-Path -Parent (Split-P
 }
 $sourceRoot = Join-Path $game 'zone_source'
 $zonetoolRoot = Join-Path $game 'zonetool'
-$zoneDir = Join-Path $game 'zone'
+$zoneDir = Join-Path $game 'mwx\zone'
 $hmwZoneDir = Join-Path $game 'hmw-mod\zone'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $archive = 'F:\archive'

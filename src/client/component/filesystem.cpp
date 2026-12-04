@@ -46,6 +46,9 @@ namespace filesystem
 			initialized = true;
 
 			filesystem::register_path(L".");
+			// CLEAN/Z1: our zones live in GAME\mwx\zone, registered before HMW's own zone folder
+			// so a name we build wins over HMW's file of the same name.
+			filesystem::register_path(L"mwx\\zone");
 			if (game::environment::is_dedi()) 
 			{
 				filesystem::register_path(L"hmw-mod\\zone");
