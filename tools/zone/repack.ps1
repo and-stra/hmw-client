@@ -77,6 +77,10 @@ $PARTS = @{
            include = '^(iw5_exocrossbow_mp|vfx/explosion/frag_grenade_default|wep_shared_gray_swatch_col|weapon_red_cross_background|emblem_temp_col|.*crossbow.*)$'
            references = @('xmodel,,viewhands_tf141')
            note = 'AW exo crossbow (QUEUE-19 part 9): the def, models, fx, sounds and scope images; the MWR hands model stays a reference (it lives in the loaded stock zones)' }
+        # QUEUE-19 part 4c: BLOCKED - the stock jun6 zones carry a distinct broken_bottle_2 model,
+        # but its materials (m/mtl_wpn_melee_broken_bottle_black*) and images live in the stock
+        # patch_common_mp, not in any dumped source. Parts + def rename are prepared but disabled
+        # until the material/image closure is dumped (CHECKPOINT-Q19-4c2).
         # ZONE-4 case (c): the killstreaks live here now, so hmw_gameplay can stay out of the
         # startup list (the rebuilt hmw_gameplay is what the startup stall kept pointing at).
         @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
@@ -97,6 +101,12 @@ $ATTACH_RENAMES = @{
         hmw_dlc = @{ 'iw5heartbeat' = 'heartbeat' }
     }
 }
+
+# QUEUE-19 part 4c: whole-string fixes in a part's weapon defs (the Sarsaparilla def names the
+# bottle's model; the stock jun6 zones carry a distinct broken_bottle_2 model). Empty until the
+# model's material/image closure is dumped from the stock patch_common_mp (CHECKPOINT-Q19-4c2).
+# Key: zone -> part -> weapon ref -> @{ <old string> = <new string> }.
+$DEF_RENAMES = @{}
 
 function Get-GameDir
 {
@@ -636,36 +646,63 @@ function Edit-PartSource([string]$zoneName, $parts)
     # DLC defs list the AW asset name (iw5heartbeat) while the kit uses heartbeat, which hid the
     # kit on h2_cm901/as50/l118a/msr/iw5acr (h2_g36c already used heartbeat). Rename after
     # Copy-Source, on the part's own weapon JSONs only - never by hand, and every rebuild redoes it.
-    if (-not $ATTACH_RENAMES.ContainsKey($zoneName)) { return }
+    # QUEUE-19 part 4c: $DEF_RENAMES applies whole-string fixes (the Sarsaparilla model) the same way.
+    $has_attach = $ATTACH_RENAMES.ContainsKey($zoneName)
+    $has_def = $DEF_RENAMES.ContainsKey($zoneName)
+    if (-not $has_attach -and -not $has_def) { return }
     $target = Join-Path $zonetoolRoot $zoneName
     foreach ($p in $parts)
     {
         $partName = [IO.Path]::GetFileNameWithoutExtension($p.path)
-        if (-not $ATTACH_RENAMES[$zoneName].ContainsKey($partName)) { continue }
-        $map = $ATTACH_RENAMES[$zoneName][$partName]
-        $changed = 0
-        foreach ($r in $p.rows)
+        if ($has_attach -and $ATTACH_RENAMES[$zoneName].ContainsKey($partName))
         {
-            if ($r.type -ne 'weapon') { continue }
-            $file = Join-Path (Join-Path $target 'weapons') ($r.name + '.json')
-            if (-not (Test-Path $file)) { continue }
-            $text = [IO.File]::ReadAllText($file)
-            $m = [regex]::Match($text, '"attachments"\s*:\s*\[(?<list>[\s\S]*?)\]')
-            if (-not $m.Success) { continue }
-            $list = $m.Groups['list'].Value
-            $new = $list
-            foreach ($key in $map.Keys)
+            $map = $ATTACH_RENAMES[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
             {
-                $new = $new -replace ('"' + [regex]::Escape($key) + '"'), ('"' + $map[$key] + '"')
+                if ($r.type -ne 'weapon') { continue }
+                $file = Join-Path (Join-Path $target 'weapons') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $text = [IO.File]::ReadAllText($file)
+                $m = [regex]::Match($text, '"attachments"\s*:\s*\[(?<list>[\s\S]*?)\]')
+                if (-not $m.Success) { continue }
+                $list = $m.Groups['list'].Value
+                $new = $list
+                foreach ($key in $map.Keys)
+                {
+                    $new = $new -replace ('"' + [regex]::Escape($key) + '"'), ('"' + $map[$key] + '"')
+                }
+                if ($new -eq $list) { continue }
+                $text = $text.Substring(0, $m.Groups['list'].Index) + $new +
+                    $text.Substring($m.Groups['list'].Index + $m.Groups['list'].Length)
+                if (-not $DryRun) { [IO.File]::WriteAllText($file, $text, (New-Object System.Text.UTF8Encoding($false))) }
+                $changed++
+                Say ("post {0}: attachments of {1}" -f $partName, $r.name)
             }
-            if ($new -eq $list) { continue }
-            $text = $text.Substring(0, $m.Groups['list'].Index) + $new +
-                $text.Substring($m.Groups['list'].Index + $m.Groups['list'].Length)
-            if (-not $DryRun) { [IO.File]::WriteAllText($file, $text, (New-Object System.Text.UTF8Encoding($false))) }
-            $changed++
-            Say ("post {0}: attachments of {1}" -f $partName, $r.name)
+            if ($changed -gt 0) { Say ("post {0}: {1} weapon def(s) renamed" -f $partName, $changed) }
         }
-        if ($changed -gt 0) { Say ("post {0}: {1} weapon def(s) renamed" -f $partName, $changed) }
+        if ($has_def -and $DEF_RENAMES[$zoneName].ContainsKey($partName))
+        {
+            $refs = $DEF_RENAMES[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
+            {
+                if ($r.type -ne 'weapon' -or -not $refs.ContainsKey($r.name)) { continue }
+                $file = Join-Path (Join-Path $target 'weapons') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $text = [IO.File]::ReadAllText($file)
+                $new = $text
+                foreach ($key in $refs[$r.name].Keys)
+                {
+                    $new = $new.Replace($key, $refs[$r.name][$key])
+                }
+                if ($new -eq $text) { continue }
+                if (-not $DryRun) { [IO.File]::WriteAllText($file, $new, (New-Object System.Text.UTF8Encoding($false))) }
+                $changed++
+                Say ("post {0}: model fields of {1}" -f $partName, $r.name)
+            }
+            if ($changed -gt 0) { Say ("post {0}: {1} def(s) rewritten" -f $partName, $changed) }
+        }
     }
 }
 

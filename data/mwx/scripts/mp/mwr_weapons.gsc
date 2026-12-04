@@ -32,7 +32,41 @@ mwx_mwr_weapons_apply()
     replacefunc(scripts\mp_patches\custom_weapons::isvalidprimary, ::mwx_isvalidprimary);
     replacefunc(scripts\mp_patches\custom_weapons::isvalidsecondary, ::mwx_isvalidsecondary);
 
+    // QUEUE-19 4a: camo 368 (wc_super_reward) has no variant for the Enforce baton; drop the camo
+    // suffix for that one combination so a saved class still spawns with the baton.
+    replacefunc(maps\mp\gametypes\_class::buildweaponnamecamo, ::mwx_buildweaponnamecamo);
+
     logprint("mwx mwr weapons: CAC whitelist installed");
+}
+
+mwx_buildweaponnamecamo(weapon, camo)
+{
+    if (!isdefined(weapon))
+    {
+        return weapon;
+    }
+
+    if (issubstr(weapon, "h1_meleeaug4") && isdefined(camo) && int(camo) == 368)
+    {
+        return weapon;
+    }
+
+    if (!isdefined(camo) || int(camo) <= 0)
+    {
+        return weapon;
+    }
+
+    if (int(camo) < 10)
+    {
+        return weapon + "_camo00" + int(camo);
+    }
+
+    if (int(camo) < 100)
+    {
+        return weapon + "_camo0" + int(camo);
+    }
+
+    return weapon + "_camo" + int(camo);
 }
 
 mwx_isvalidprimary(weapon, flag)
