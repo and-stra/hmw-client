@@ -1,0 +1,29 @@
+﻿{
+    "label":  "q19-boostcheck",
+    "exe":  "mwx.exe",
+    "args":  "",
+    "runs":  1,
+    "clean":  1,
+    "crash":  0,
+    "silent":  0,
+    "hang":  0,
+    "exit":  0,
+    "avg_s":  34.6,
+    "results":  [
+                    {
+                        "run":  1,
+                        "slot":  0,
+                        "state":  "clean",
+                        "seconds":  34.6,
+                        "lines":  84,
+                        "stab16":  0,
+                        "fault0":  0,
+                        "thread":  "35092",
+                        "pid":  36652,
+                        "PSComputerName":  "localhost",
+                        "RunspaceId":  "0f44a55c-3df4-492a-91ea-cf35d3efe5f7",
+                        "PSShowComputerName":  false,
+                        "PSSourceJobInstanceId":  "33282cd7-78a0-4f7e-84c7-0621d845645d"
+                    }
+                ]
+}

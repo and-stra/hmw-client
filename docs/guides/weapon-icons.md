@@ -1,56 +1,54 @@
-# Weapon icons (MWR style) — tool and status
+﻿# Weapon icons (MWR style) - tool and status
 
-Goal: one command that turns a ported weapon into the four icons the game uses (CAC list, big CAC
-header, kill feed, HUD), in the MWR style, with unique names, converted to the game's image format
-and wired into the zone + statstable.
+Goal: turn a ported weapon into the icons the game uses (CAC list, CAC header, kill feed, HUD) in
+the MWR style, with unique names, and wire them into the zone + weapon def.
 
-## Current state (27 Nov 2026)
+## State (4 Dec 2026, QUEUE-19 part 9): render pipeline done, in-game wiring waits for approval
 
-`tools/weapon-icons/` renders **the correct weapon model** from `hmw-workbench` (MCP, orbit, world
-model) and writes `out/<ref>-{list,header,hud}.png`. Working: the MCP driver
-(`mcp_client.py`), the batch renderer (`render_icons.py`), the camera style config
-(`style.json`, defaults yaw 90 / pitch 10 / fov 32 / dist 70, 2x sizes for downscaling).
-
-Not yet usable as game icons, three blockers:
-
-1. **Background**: the workbench's orbit view always draws its grid + axes; the `screenshot` MCP
-   tool has no flag to hide them (`showGrid_` is set from the view mode in `src/app/commands.cpp`).
-   The icon needs a plain (ideally transparent) background. Next: add a `grid`/`background`
-   argument to the workbench MCP screenshot (a workbench milestone, its repo), then re-render.
-2. **Textures**: the rendered gun is untextured/black - the workbench's asset roots do not include
-   our AW zone source, so it cannot find `m/mtl_m1garand_*` + the AW images. Next: add
-   `GAME\zonetool\hmw_aw_weapons` to its asset roots (workbench side) or render from a dump that
-   already contains them.
-3. **Format**: the game's images are `.h1Image` + `<name>_streamN.pixels`, and zonetool only
-   *reads* that format (`zonetool/h1/assets/gfximage.cpp`, `utils/iwi/iwi.cpp`); the workbench has
-   no writer either. Next: implement PNG → IWI (BC1/BC3 via DirectXTex/texconv, then the IWI
-   header + mip payloads, streamed split like the extracted assets), or add a write path to
-   zonetool. Until then no icon can be added to a zone.
-
-## Style (to calibrate once 1-2 are fixed)
-
-The MWR CAC list cell is a wide, slightly high 3/4 side view of the weapon, muzzle to the left,
-dark translucent background, roughly 2:1, the weapon filling ~90% of the width with a small
-margin, lighting from the upper left. `style.json` holds `yaw/pitch/fov/dist` and the output sizes;
-the renderer is resolution-independent, so the same camera gives the list (512x256), header
-(512x256) and HUD/kill feed (256x128) images.
-
-## Run
+`hmw-workbench` branch `icons-1` has an **icon render mode** (`-icon`): a studio pixel shader
+(linear HDR, three view-space lights **top-lit** - key at ~65 deg elevation with a weak low fill,
+hemisphere ambient, two-band reflection, ACES tonemap, sRGB encode, a studio contrast curve), 4x
+supersampling with 4x MSAA, near-ortho side view, transparency. The `mwr_*` presets (size, yaw 90,
+pitch 8, margin 0.01, exposure 1.0, contrast 1.40, the three lights, ambient) are in
+`tools\weapon-icons\style.json` and are the workbench defaults. Details and the calibration numbers
+are in the workbench's `docs/porting/guide.md` section 9.
 
 ```
-py -3 tools/weapon-icons/render_icons.py --refs iw5_exocrossbow,iw5_dlcgun23,iw5_dlcgun18,iw5_combatknife
+powershell -File tools\weapon-icons\make-icons.ps1        # crossbow by default
 ```
 
-The workbench writes into its own `review/icons/` (it only accepts paths inside its repo); the
-renderer copies the PNGs into `out/`. It needs `hmw-workbench.exe -mcp`
-(`C:\Games\cod-hwm\hmw-workbench\build\bin\Release\hmw-workbench.exe`).
+1. `hmw-workbench.exe -icon -weapon <def> -world -out <tmp>` renders `<def>_icon_{cac,header,hud}`
+   (TGA + PNG);
+2. the script trims each render to its alpha box, pads it to 512x256 / 512x256 / 256x128 with a 4%
+   margin and writes `wpn_iw5_exocrossbow_icon_*.tga` (+ `.png` for review) into
+   `GAME\dump\hmw_aw_weapons\images` and the three 2d materials (`2d_s1`, the AW HUD-icon material
+   with the image swapped) into `...\materials`;
+3. `tools\zone\repack.ps1` lists the six assets as the `aw_crossbow` part's `extra` rows.
 
-## When the blockers are gone
+**TGA, not PNG**: x64-zt builds a custom image from `images\<name>.dds|.tga|.png`, but the PNG path
+is `LoadFromWICFile` and WIC needs COM (no `CoInitialize` in x64-zt), so a PNG builds as zonetool's
+1x1 red placeholder. TGA (`LoadFromTGAFile`, uncompressed 32-bit BGRA, descriptor 0x28) works.
 
-1. render → mask/crop to the style bounds, alpha background;
-2. convert to `.h1Image` (+ streams) with names that cannot collide (`wpn_<ref>_icon_cac`, ...);
-3. copy into `GAME\zonetool\hmw_aw_weapons\images`, add to the zone CSV, rebuild, zone-check;
-4. point the statstable `image` column and the weapon def's `hudIcon`/`killIcon`/`dpadIcon` at the
-   new names;
-5. re-render the contact sheet (our icons next to the MWR ones) and take the CAC list/header,
-   kill-feed and HUD screenshots.
+**Not wired yet**: the client-side icon pointing (stock statstable row 6100 col 6 and the def's
+`hudIcon`/`killIcon`) is prepared but disabled until the user approves the render mode - see
+`CHECKPOINT-Q19-9d/9f` in the workspace. Note the CAC row icon comes from the *statstable* col 6
+(`Cac.GetImageNameFromStatsTable`), and the crossbow's row lives in the compiled
+`stock_weapons_data.hpp` (id 6100), not in a zone CSV.
+
+## Style
+
+Side-on render, muzzle to the left, ~2:1, the weapon filling the frame (97% width) with a small
+margin and sitting slightly low. The stock MWR icons are **top-lit**: bright scope/receiver/stock
+tops, darker undersides, magazines and grips. The studio shader's high key, weak low fill, rim and
+ACES curve plus the contrast curve produce that; no gamma lift. Calibration against the four stock
+CAC icons (`sni_dragunov`, `sni_r700`, `asl_ak47`, `smg_mp5`) with `icon-stats.ps1` (mean/p5/p50/p95
+luminance, saturation, bbox framing, top/bottom lighting ratio): the crossbow icon measures mean L
+0.305, p5 0.077, p50 0.278, p95 0.607, sat 0.123, bbox 97.3% width, top/bottom 1.20 - all inside
+the stock range. Contact sheets: `hmw-workbench\review\icons\contact-sheet-3/4.png` (sheet 4 is the
+top-lit one, also copied to the workspace `reports\q19-shots\`).
+
+## Old batch renderer
+
+`render_icons.py` (MCP driver `mcp_client.py`) still renders `<ref>-{list,header,hud}.png` into
+`out/` for arbitrary refs (it now passes `grid: false, background: transparent`). It stops at the
+render - use `make-icons.ps1` / the `-icon` command for the assets the game loads.

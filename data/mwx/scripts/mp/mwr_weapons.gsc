@@ -32,7 +32,44 @@ mwx_mwr_weapons_apply()
     replacefunc(scripts\mp_patches\custom_weapons::isvalidprimary, ::mwx_isvalidprimary);
     replacefunc(scripts\mp_patches\custom_weapons::isvalidsecondary, ::mwx_isvalidsecondary);
 
+    // QUEUE-19 4a: camo 368 (wc_super_reward) has no variant for the Enforce baton; drop the camo
+    // suffix for that one combination so a saved class still spawns with the baton.
+    replacefunc(maps\mp\gametypes\_class::buildweaponnamecamo, ::mwx_buildweaponnamecamo);
+
     logprint("mwx mwr weapons: CAC whitelist installed");
+}
+
+mwx_buildweaponnamecamo(weapon, camo)
+{
+    if (!isdefined(weapon))
+    {
+        return weapon;
+    }
+
+    // QUEUE-19 N7: the exact Enforce base name (a prefix match would also hit a future
+    // h1_meleeaug4x). HMW calls this with the base ref (without the "_mp"); accept both spellings
+    // of the same ref.
+    if ((weapon == "h1_meleeaug4" || weapon == "h1_meleeaug4_mp") && isdefined(camo) && int(camo) == 368)
+    {
+        return weapon;
+    }
+
+    if (!isdefined(camo) || int(camo) <= 0)
+    {
+        return weapon;
+    }
+
+    if (int(camo) < 10)
+    {
+        return weapon + "_camo00" + int(camo);
+    }
+
+    if (int(camo) < 100)
+    {
+        return weapon + "_camo0" + int(camo);
+    }
+
+    return weapon + "_camo" + int(camo);
 }
 
 mwx_isvalidprimary(weapon, flag)
@@ -66,6 +103,13 @@ mwx_isvalidprimary(weapon, flag)
         case "h2_aug":
         case "h2_m240":
         case "h2_inspect":
+        // QUEUE-19: three of the five unreleased HMW DLC guns (the other two are in
+        // isvalidsecondary); HMW's own validators do not know them
+        case "h2_bizon":
+        case "h2_mp7":
+        case "h2_pm9":
+        // QUEUE-19 part 9: the AW exo crossbow is a SNIPER (primary), not a launcher - the sas bug
+        case "iw5_exocrossbow":
         // AW pilot (D): M1 Garand (iw5_dlcgun23) and MP40 (iw5_dlcgun18)
         case "iw5_dlcgun23":
         case "iw5_dlcgun18":
@@ -128,14 +172,14 @@ mwx_isvalidsecondary(weapon, flag, isdefault)
         case "h2_hatchet":
         case "h2_icepick":
         case "h2_sickle":
+        // QUEUE-19: the two unreleased HMW DLC secondaries (machine pistol + revolver)
+        case "h2_fmg9":
+        case "h2_mp412":
         // MWR DLC pistols
         case "h1_aprpst":
         case "h1_augpst":
         // the MWR launcher
         case "h1_rpg":
-        // item 13: the ported AW crossbow (the AW script also adds it; this whitelist is the one
-        // that survives both replacefunc calls, so it must know the AW refs too)
-        case "iw5_exocrossbow":
             return 1;
         default:
             return 0;
@@ -153,8 +197,6 @@ mwx_isvalidmeleeweapon(weapon, flag)
         case "specialty_copycat":
         case "specialty_finalstand":
         case "specialty_grenadepulldeath":
-        // AW pilot (D): combat knife
-        case "iw5_combatknife":
         // MWR DLC melee (CQB Bayonet once: h1_meleebayonet)
         case "h1_meleeapr1":
         case "h1_meleeapr2":

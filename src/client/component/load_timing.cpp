@@ -35,6 +35,11 @@ namespace load_timing
 		using clock = std::chrono::steady_clock;
 		const auto process_start = clock::now();
 
+		// QUEUE-19 premerge: the boosted main thread's real handle, so the menu callback (which may
+		// run on another thread) can put it back to NORMAL - GetCurrentThread() is a pseudo handle
+		// there.
+		HANDLE startup_boost_thread = nullptr;
+
 		std::mutex mutex;
 		std::atomic_bool console_ready{false};
 		std::string last_zone;
@@ -71,6 +76,11 @@ namespace load_timing
 		constexpr auto hang_timeout_ms = 60000;
 		std::atomic<long long> last_progress_ms{0};
 		std::atomic<bool> load_in_progress{false};
+		// QUEUE-19 shots2 A: a zone load can start *inside* a match (a weapon give pulls its
+		// model zones); it never gets a "map loaded" mark, so the watchdog kept counting and
+		// wrote a 319 MB dump every 60 s of match idle. Only count while the client is not in
+		// a match.
+		std::atomic<bool> in_game{false};
 		std::atomic<bool> watchdog_stop{false};
 
 		double since_start_ms(const clock::time_point t)
@@ -329,7 +339,7 @@ namespace load_timing
 
 				const auto* dvar = game::Dvar_FindVar("mwx_hang_dump");
 				const auto mode = dvar ? dvar->current.integer : 0;
-				if (mode <= 0 || !load_in_progress)
+				if (mode <= 0 || !load_in_progress || in_game)
 				{
 					dumped_for_stall = false;
 					continue;
@@ -371,13 +381,46 @@ namespace load_timing
 		trace("zone   start %s", last_zone.data());
 
 		last_progress_ms = static_cast<long long>(since_start_ms(now));
-		load_in_progress = true;
+		if (!load_in_progress.exchange(true))
+		{
+			// one line per load batch, so a normal load visibly arms the watchdog again
+			write_line(utils::string::va("%10.0f ms  ---- hang watchdog armed (zone load) ----",
+				since_start_ms(now)));
+		}
 	}
 
 	void begin(const bool dedicated)
 	{
+		// QUEUE-19 12: the pid + main thread id let start-rate.ps1 attribute a STAB-16/STAB-0
+		// line to this start when 4 clients start at once (the log is shared).
 		utils::io::write_file("mwx-logs/load_times.log",
-			utils::string::va("\n==== MWX start (%s) ====\n", dedicated ? "dedicated" : "client"), true);
+			utils::string::va("\n==== MWX start (%s pid %u thread %u) ====\n",
+				dedicated ? "dedicated" : "client", GetCurrentProcessId(), GetCurrentThreadId()), true);
+
+		// QUEUE-19 12 (N20): -boost-startup raises the process to ABOVE_NORMAL for the startup
+		// window (first hook -> main menu) and -boost-startup-thread also the main thread to
+		// HIGHEST; both go back to NORMAL when the main menu is up. A/B/C measurement switch, not a
+		// default (the CPU-contention hypothesis for the Arxan STAB-16 rate).
+		const auto* command_line = GetCommandLineW();
+		const std::wstring_view line = command_line != nullptr ? std::wstring_view(command_line)
+		                                                       : std::wstring_view();
+		if (line.find(L"-boost-startup") != std::wstring_view::npos)
+		{
+			SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+			const bool thread_boost = line.find(L"-boost-startup-thread") != std::wstring_view::npos;
+			if (thread_boost)
+			{
+				HANDLE thread = nullptr;
+				if (DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &thread,
+				                    THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION, FALSE, 0))
+				{
+					SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST);
+					startup_boost_thread = thread;
+				}
+			}
+			mark(thread_boost ? "startup boost: process ABOVE_NORMAL, thread HIGHEST"
+			                  : "startup boost: process ABOVE_NORMAL");
+		}
 	}
 
 	void acquire_startup_lock()
@@ -578,6 +621,20 @@ namespace load_timing
 				if (game::VirtualLobby_Loaded())
 				{
 					mark("main menu (virtual lobby loaded)");
+					// QUEUE-19 12: the startup boost window ends here.
+					const auto* command_line = GetCommandLineW();
+					if (command_line != nullptr &&
+					    std::wstring_view(command_line).find(L"-boost-startup") != std::wstring_view::npos)
+					{
+						SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+						if (startup_boost_thread != nullptr)
+						{
+							SetThreadPriority(startup_boost_thread, THREAD_PRIORITY_NORMAL);
+							CloseHandle(startup_boost_thread);
+							startup_boost_thread = nullptr;
+						}
+						mark("startup boost: back to NORMAL");
+					}
 					return scheduler::cond_end;
 				}
 				return scheduler::cond_continue;
@@ -594,6 +651,7 @@ namespace load_timing
 					mark(utils::string::va("in game on %s", mapname ? mapname->current.string : "?"));
 				}
 				was_ingame = ingame;
+				in_game = ingame;
 			}, scheduler::pipeline::main, 50ms);
 		}
 	};

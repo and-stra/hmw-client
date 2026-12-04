@@ -57,8 +57,10 @@ def render(ref, style, mcp):
         rel = "review/icons/%s-%s.png" % (ref, name)
         mcp.call("screenshot", {"path": rel, "view": "orbit", "width": w, "height": h,
                                 "yaw": style["yaw"], "pitch": style["pitch"],
-                                "dist": style["dist"], "fov": style["fov"]})
-        src = os.path.join(r"C:\Games\cod-hwm\hmw-workbench", rel.replace("/", os.sep))
+                                "dist": style["dist"], "fov": style["fov"],
+                                "grid": False, "background": "transparent",
+                                "light": style.get("light", 1.5)})
+        src = os.path.join(r"F:\hmw-workbench", rel.replace("/", os.sep))
         dst = os.path.join(OUT, "%s-%s.png" % (ref, name))
         import time
         for _ in range(50):

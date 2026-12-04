@@ -53,11 +53,9 @@ main()
     weapon = getdvar("sas_weapon");
     test_assert(weapon == "iw5_exocrossbow_mp", "the crossbow is the weapon", "iw5_exocrossbow_mp", weapon);
 
-    // AW is out of scope (user, 30 Nov): hmw_aw_weapons is not a startup zone, so the crossbow asset
-    // does not exist and sas.gsc gives its h2_m21_mp fallback. Accept either primary; the hatchet and
-    // the throwing knife must always be there.
-    fallback = "h2_m21_mp";
-
+    // QUEUE-19 part 9: the crossbow is in hmw_weapons now (sniper, in scope), so every player must
+    // carry it - the M21 fallback of QUEUE-18 7a is gone. The hatchet and the throwing knife must
+    // always be there too.
     first = undefined;
     badloadout = 0;
     foreach (player in level.players)
@@ -68,11 +66,7 @@ main()
         if (!isdefined(first))
             first = player;
 
-        primary = weapon;
         if (!(player hasweapon(weapon)))
-            primary = fallback;
-
-        if (!(player hasweapon(primary)))
             badloadout++;
         if (!(player hasweapon("iw9_throwknife_mp")))
             badloadout++;
@@ -90,9 +84,6 @@ main()
             continue;
 
         primary = weapon;
-        if (!(player hasweapon(weapon)))
-            primary = fallback;
-
         missing = "";
         if (!(player hasweapon(primary)))
             missing = missing + "primary ";

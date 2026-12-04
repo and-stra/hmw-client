@@ -6,6 +6,8 @@
 -- (.44 Magnum, Rangers), the two MWR rows outside the 11-gun DLC set, and every iw5_* ref (the AW
 -- port; AW is out since 30 Nov). Their assets are not loaded, so they showed as nameless
 -- checkerboard rows and a pick fell back to another weapon (QUEUE-15 W a).
+-- QUEUE-19 (4 Dec): the one exception is the AW exo crossbow (iw5_exocrossbow), in scope as a
+-- sniper; its content is in hmw_weapons (part aw_crossbow).
 local out_of_scope = {
     h1_janpst = true,
     h1_junsho = true,
@@ -26,7 +28,14 @@ for _, ref in ipairs(hmw_duplicates) do
 end
 
 local function in_scope(weap)
-    return type(weap) == "string" and not out_of_scope[weap] and weap:sub(1, 4) ~= "iw5_"
+    if type(weap) ~= "string" or out_of_scope[weap] then
+        return false
+    end
+    -- QUEUE-19 part 9: the AW exo crossbow is in scope (sniper); every other iw5_ ref stays out
+    if weap:sub(1, 4) == "iw5_" and weap ~= "iw5_exocrossbow" then
+        return false
+    end
+    return true
 end
 
 local function remove_out_of_scope(node, depth)

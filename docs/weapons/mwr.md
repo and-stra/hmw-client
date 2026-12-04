@@ -16,6 +16,17 @@ Out as duplicates (D1): .44 Magnum (`h1_janpst`) and Rangers (`h1_junsho`), plus
 whose real gun HMW already offers (`h1_ak47`, `h1_m4`, ...). Those rows stay in the table but are
 not added to the whitelist.
 
+### QUEUE-19 additions (4 Dec 2026)
+
+- The five unreleased HMW DLC guns (`h2_bizon`, `h2_mp7`, `h2_fmg9`, `h2_pm9`, `h2_mp412`) are in the
+  CAC now. They are HMW rows, not MWR: HMW's `mp/customweapons.csv` has no row for them, so
+  `stock_weapons.cpp` appends one per ref; `h2_bizon` also gets a statstable row (id 6052, sort 9987 -
+  the gap in HMW's 6040-6071 block). Their assets are in the `hmw_dlc` part of `hmw_weapons`.
+- AW stays out **except the exo crossbow** (`iw5_exocrossbow`): in scope as a **sniper**
+  (`weapon_sniper` row -> Primary group), not a launcher. Its content moved from the unloaded
+  `hmw_aw_weapons` zone into `hmw_weapons` (part `aw_crossbow`), so the startup list stays at 8
+  fastfiles; the `sas` mode gives it as the primary again (no M21 fallback).
+
 ## Status (26 Nov, D0 runtime check)
 
 `asset_exists` over all 66 `h1_*_mp` in the manifest: **27 present, 39 missing**. The missing are
@@ -48,7 +59,9 @@ zonetool pulls xmodels/xanims/materials/techsets/images/sounds as dependencies, 
 asset shows up as a build warning instead of silently disappearing.
 
 Model-zone mapping found by scanning the zone headers for each weapon's `gunModel`/`worldModel`:
-`aprast`, `aprpst`, `augast`, `augpst`, `augsmg`, `febsmg`, `junlmg`, `meleejun6->meleebottle`,
+`aprast`, `aprpst`, `augast`, `augpst`, `augsmg`, `febsmg`, `junlmg`, `meleejun6` (`mp_vm_meleejun6_base_tr`
+carries its own broken-bottle model, `wpn_h1_melee_broken_bottle_2_vm/_2_npc`, whose black materials are
+built into `hmw_weapons`; the bottle no longer shares Brawler's Brew's model),
 `meleefuture*->meleebayonet`, `meleeshovel` (base and `_p`), `kam12` (base and `_p`), `xmlar`;
 `aprsmg` uses the Skorpion `vz61` model (`mp_vm_skorpion_base_tr`), `junsnp` the M40A3 model
 (`mp_vm_m40a3_base_tr`). No `mp_vm_mac10_base_tr` model is referenced by the MAC-10 weapon def;

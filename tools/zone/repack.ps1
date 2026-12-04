@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
     repack.ps1 - build our two content zones from dumps of HMW's zones.
 
@@ -70,6 +70,52 @@ $PARTS = @{
         @{ part = 'mwr_scopes'; source = 'mwr_scopes'; filter = 'weapon+attachment'
            stage = '2026-12-03_weapons1-zone\mwr_scopes'
            note = 'scope attachments of the MWR Dragunov, R700 and S-Tac (H1 JSON staged from the archive)' }
+        # QUEUE-19 part 4c: the Sarsaparilla model. The jun6 def names the bottle's model, but the stock
+        # mp_vm/mp_wm_meleejun6_base_tr zones carry a distinct broken_bottle_2 model. Both transient
+        # zones are dumped flat into dump\weapon_models; their CSVs list the black materials as
+        # references (`material,,m/...`), which only works while patch_common_mp is loaded - in a match
+        # it is not, so the bottle's surfaces had no material and rendered invisible (CHECKPOINT-Q19-shots).
+        # The two view-model materials and the two images they use are now dumped from patch_common_mp
+        # into dump\weapon_models and added as built rows here; the world model's _no_alpha material too.
+        # $DEF_RENAMES below points h1_meleejun6_mp at the _2 models.
+        @{ part = 'mwr_melee_models_vm'; source = 'mp_vm_meleejun6_base_tr'; filter = 'all'
+           exclude = '^mp_vm_meleejun6_base_tr$'
+           extra = @('material,m/mtl_wpn_melee_broken_bottle_black', 'material,m/mtl_wpn_melee_broken_bottle_inner_black',
+                     'image,mtl_wpn_melee_broken_bottle_black_col', 'image,~mtl_wpn_melee_broken_bottle_~c4fe0da3')
+           note = 'Sarsaparilla view model (wpn_h1_melee_broken_bottle_2_vm + surfaces; the black materials and their images are built here)' }
+        @{ part = 'mwr_melee_models_wm'; source = 'mp_wm_meleejun6_base_tr'; filter = 'all'
+           exclude = '^mp_wm_meleejun6_base_tr$'
+           extra = @('material,m/mtl_wpn_melee_broken_bottle_black_no_alpha',
+                     'image,mtl_wpn_melee_broken_bottle_black_col', 'image,~mtl_wpn_melee_broken_bottle_~c4fe0da3')
+           note = 'Sarsaparilla world model (wpn_h1_melee_broken_bottle_2_npc + surfaces; the black _no_alpha material is built here)' }
+        # QUEUE-19 part 4b: the MAC-10 lobby camo material without the reflection techset
+        # ($MATERIAL_FIXES below), so the CAC preview shades it like the XM-LAR.
+        @{ part = 'mwr_fixes'; source = 'hmw_mwr_weapons'; filter = 'all'
+           include = '^m/mtl_wpn_h1_smg_mac10_(patch|rail)_camo$'
+           note = 'MAC-10 lobby camo materials (part 4b: patch_camo gets the XM-LAR camo techset and no reflectionRa)' }
+        # QUEUE-19 part 9: the AW exo crossbow moves out of its own (unloaded) hmw_aw_weapons zone
+        # into hmw_weapons - the startup list stays at 8 fastfiles. Only the base def and its
+        # models/fx/sounds/scope images; the acog/reflex attachments are already in hmw_dlc.
+        @{ part = 'aw_crossbow'; source = 'hmw_aw_weapons'; filter = 'all'
+           include = '^(iw5_exocrossbow_mp|vfx/explosion/frag_grenade_default|wep_shared_gray_swatch_col|weapon_red_cross_background|emblem_temp_col|.*crossbow.*)$'
+           references = @('xmodel,,viewhands_tf141')
+           # QUEUE-19 part 9 icons: rendered by tools\weapon-icons\make-icons.ps1 into the dump's
+           # images\ + materials\ (not in the dumped zone manifest, so listed here).
+           extra = @('image,wpn_iw5_exocrossbow_icon_cac', 'image,wpn_iw5_exocrossbow_icon_header',
+                     'image,wpn_iw5_exocrossbow_icon_hud', 'material,wpn_iw5_exocrossbow_icon_cac',
+                     'material,wpn_iw5_exocrossbow_icon_header', 'material,wpn_iw5_exocrossbow_icon_hud',
+                     # QUEUE-19 4c: the model surfaces have hashed names, so the `.*crossbow.*` include
+                     # dropped them and both crossbow models rendered without geometry (no first-person
+                     # model in game, CHECKPOINT-Q19-shots). The .xsb files are in the dump already.
+                     'xmodelsurfs,010296ab_3f739e8a_100',
+                     'xmodelsurfs,4e571682_0c7feae6_100', 'xmodelsurfs,4e571682_7ea1c721_100',
+                     'xmodelsurfs,4e571682_b9ed472c_101', 'xmodelsurfs,4e571682_eaebb97c_100',
+                     'xmodelsurfs,4e571682_f71c7803_100')
+           note = 'AW exo crossbow (QUEUE-19 part 9): the def, models, fx, sounds, scope images and the rendered CAC/header/HUD icons; the MWR hands model stays a reference (it lives in the loaded stock zones)' }
+        # QUEUE-19 part 4c: BLOCKED - the stock jun6 zones carry a distinct broken_bottle_2 model,
+        # but its materials (m/mtl_wpn_melee_broken_bottle_black*) and images live in the stock
+        # patch_common_mp, not in any dumped source. Parts + def rename are prepared but disabled
+        # until the material/image closure is dumped (CHECKPOINT-Q19-4c2).
         # ZONE-4 case (c): the killstreaks live here now, so hmw_gameplay can stay out of the
         # startup list (the rebuilt hmw_gameplay is what the startup stall kept pointing at).
         @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
@@ -81,6 +127,70 @@ $PARTS = @{
         @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
            note = 'HMW DLC factions / team emblems (no weapon pulls them, so every row is listed)' }
     )
+}
+
+# QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
+# (see Edit-PartSource). Key: zone -> part -> @{ <def name> = <attachkits.csv name> }.
+$ATTACH_RENAMES = @{
+    hmw_weapons = @{
+        hmw_dlc = @{ 'iw5heartbeat' = 'heartbeat' }
+    }
+}
+
+# QUEUE-19 part 4b: the MAC-10 lobby (patch) camo material uses the reflection techset
+# m_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0sr0om0_nfwpf + the reflectionRa constant, which renders
+# as a mirror in the CAC preview. Copy it into our zone with the XM-LAR's camo techset
+# (m_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf, no reflectionRa). Key: zone -> part ->
+# material -> @{ techset = ...; drop_constants = @(...) }.
+$MATERIAL_FIXES = @{
+    hmw_weapons = @{
+        mwr_fixes = @{
+            'm/mtl_wpn_h1_smg_mac10_patch_camo' = @{
+                techset = 'm_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf'
+                drop_constants = @('reflectionRa')
+            }
+        }
+    }
+}
+
+# QUEUE-19 part 4c: whole-string fixes in a part's weapon defs (the Sarsaparilla def names the
+# bottle's model; the stock jun6 zones carry a distinct broken_bottle_2 model). Empty until the
+# model's material/image closure is dumped from the stock patch_common_mp (CHECKPOINT-Q19-4c2).
+# Key: zone -> part -> weapon ref -> @{ <old string> = <new string> }.
+# QUEUE-19 part 9 icons: DISABLED until x64zt parses the icon PNGs (gfx_image::init logs
+# "Image ... not found" and stores a 1x1 red placeholder; CHECKPOINT-Q19-9d). The def edit would
+# be:
+#   'iw5_exocrossbow_mp' = @{
+#       'hudIcon": "hud_icon_exocrossbow' = 'hudIcon": "wpn_iw5_exocrossbow_icon_cac'
+#       'killIcon": "hud_icon_exocrossbow' = 'killIcon": "wpn_iw5_exocrossbow_icon_hud'
+#       'ammoCounterIcon": "hud_icon_exocrossbow' = 'ammoCounterIcon": "wpn_iw5_exocrossbow_icon_hud'
+#       'dpadIcon": "hud_icon_exocrossbow' = 'dpadIcon": "wpn_iw5_exocrossbow_icon_hud'
+#   }
+# QUEUE-19 part 4c: the Sarsaparilla def names the bottle's model; point it at the stock _2 model.
+# QUEUE-19 part 9 icons: the crossbow def points its icons at the rendered CAC/HUD materials
+# (tools\weapon-icons\make-icons.ps1). hudIcon is the CAC row + header icon (the crossbow's statstable
+# col 6 in stock_weapons_data.hpp does the same for the row), killIcon/dpadIcon the HUD ones.
+# ammoCounterIcon stays the def's original `hud_icon_exocrossbow`: it selects the ammo-counter *style*,
+# and the rendered HUD icon made the counter print its raw value ("1.240625", REPLY-Q19-shots2 C).
+$DEF_RENAMES = @{
+    hmw_weapons = @{
+        mwr_melee = @{
+            'h1_meleejun6_mp' = @{
+                'wpn_h1_melee_broken_bottle_vm' = 'wpn_h1_melee_broken_bottle_2_vm'
+                'wpn_h1_melee_broken_bottle_npc' = 'wpn_h1_melee_broken_bottle_2_npc'
+            }
+        }
+        aw_crossbow = @{
+            'iw5_exocrossbow_mp' = @{
+                'hudIcon": "hud_icon_exocrossbow' = 'hudIcon": "wpn_iw5_exocrossbow_icon_cac'
+                'killIcon": "hud_icon_exocrossbow' = 'killIcon": "wpn_iw5_exocrossbow_icon_hud'
+                'dpadIcon": "hud_icon_exocrossbow' = 'dpadIcon": "wpn_iw5_exocrossbow_icon_hud'
+                # revert the counter style the 13:48 build renamed (the zone source keeps it, so this
+                # is a no-op on a fresh dump and an undo on an already-renamed source)
+                'ammoCounterIcon": "wpn_iw5_exocrossbow_icon_hud' = 'ammoCounterIcon": "hud_icon_exocrossbow'
+            }
+        }
+    }
 }
 
 function Get-GameDir
@@ -127,7 +237,11 @@ function Say([string]$text) { Write-Host ("[repack] " + $text) }
 
 function Read-ZoneCsv([string]$path)
 {
-    # "type,name" rows; comments (//) and blank lines ignored
+    # "type,name" rows; comments (//) and blank lines ignored. A row "type,,name" is a REFERENCE:
+    # zonetool writes it for an asset the source zone only references (no data in that zone). The
+    # marker must survive - a referenced row is declared from a loaded zone, never built, and the
+    # ZONE-5 duplicate check skips it (QUEUE-19 S1: dropping the marker built the Sarsaparilla's
+    # stock materials as full assets).
     $rows = New-Object System.Collections.Generic.List[object]
     foreach ($line in Get-Content $path)
     {
@@ -135,7 +249,8 @@ function Read-ZoneCsv([string]$path)
         if (-not $line -or $line.StartsWith('//')) { continue }
         $parts = $line.Split(',')
         if ($parts.Count -lt 2) { continue }
-        $rows.Add([pscustomobject]@{ type = $parts[0]; name = $parts[$parts.Count - 1] })
+        $ref = $parts.Count -ge 3 -and $parts[1] -eq ''
+        $rows.Add([pscustomobject]@{ type = $parts[0]; name = $parts[$parts.Count - 1]; ref = $ref })
     }
     return $rows
 }
@@ -277,10 +392,19 @@ function Invoke-ZoneTool([string[]]$arguments, [string]$logName)
     return $true
 }
 
+function Get-SourceDir([string]$source)
+{
+    # QUEUE-19 part 4c: the AW dump script writes the transient weapon-zone dumps flat into
+    # dump\weapon_models\ (<zone>.csv + shared xmodel/xsurface dirs) instead of dump\<zone>\.
+    $flat = Join-Path $dumpRoot "weapon_models"
+    if (Test-Path (Join-Path $flat ($source + '.csv'))) { return $flat }
+    return (Join-Path $dumpRoot $source)
+}
+
 function Ensure-Dump([string]$source, [switch]$Force)
 {
-    $csv = Join-Path $dumpRoot "$source\$source.csv"
-    $dir = Join-Path $dumpRoot $source
+    $dir = Get-SourceDir $source
+    $csv = Join-Path $dir "$source.csv"
     if ((Test-Path $csv) -and -not $Force)
     {
         Say ("dump ${source}: present ({0} rows)" -f (Read-ZoneCsv $csv).Count)
@@ -382,6 +506,16 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     }
     if ($part.include) { $selected = $selected | Where-Object { $_.name -match $part.include } }
     if ($part.exclude) { $selected = $selected | Where-Object { $_.name -notmatch $part.exclude } }
+    # QUEUE-19 part 9: a part can add rows whose assets are not in the source zone's manifest
+    # (the crossbow's rendered CAC/header/HUD icons; "type,name").
+    if ($part.extra)
+    {
+        $extra = @($part.extra | ForEach-Object {
+            $pair = $_ -split ',', 2
+            [pscustomobject]@{ type = $pair[0]; name = $pair[1] }
+        })
+        $selected = @($selected) + $extra
+    }
     $selected = @($selected | Sort-Object type, name -Unique)
     if ($selected.Count -eq 0) { throw ("part {0} of {1} selected nothing from {2}" -f $part.part, $zoneName, $csv) }
 
@@ -391,10 +525,10 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     $lines = @(
         ("// part `"{0}`" of zone `"{1}`" - {2}" -f $part.part, $zoneName, $part.note),
         ("// source zone `"{0}`", {1} rows; generated by tools\zone\repack.ps1, do not edit by hand" -f $part.source, $selected.Count)
-    ) + @($selected | ForEach-Object { "$($_.type),$($_.name)" })
+    ) + @($selected | ForEach-Object { if ($_.ref) { "$($_.type),,$($_.name)" } else { "$($_.type),$($_.name)" } })
     if (-not $DryRun) { Set-Content -Path $out -Value $lines -Encoding UTF8 }
     Say ("part {0,-12} {1,5} rows  <- {2}" -f $part.part, $selected.Count, $part.source)
-    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage }
+    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage; references = @($part.references) }
 }
 
 function Merge-Parts([string]$zoneName, $parts)
@@ -408,10 +542,22 @@ function Merge-Parts([string]$zoneName, $parts)
     {
         foreach ($r in $p.rows)
         {
-            $key = "$($r.type),$($r.name)"
+            # A referenced row ("type,,name") is not built: it is declared from a loaded zone. Keep
+            # the marker in the merged CSV so zonetool does not build it, and let a built row of the
+            # same asset win over a reference.
+            $key = if ($r.ref) { "$($r.type),,$($r.name)" } else { "$($r.type),$($r.name)" }
             if ($seen.ContainsKey($key)) { $duplicates++; continue }
             $seen[$key] = $true
             $rows.Add($key)
+        }
+        # QUEUE-19 part 9: a part can list reference-only rows ("type,,name"), which the zone
+        # builder must not build but declare from a loaded zone (the crossbow's MWR hands model).
+        foreach ($reference in @($p.references))
+        {
+            if (-not $reference) { continue }
+            if ($seen.ContainsKey($reference)) { continue }
+            $seen[$reference] = $true
+            $rows.Add($reference)
         }
     }
 
@@ -468,7 +614,16 @@ function Merge-Parts([string]$zoneName, $parts)
     foreach ($key in $rows)
     {
         $comma = $key.IndexOf(',')
-        $assetKey = Get-AssetKey $key.Substring(0, $comma) $key.Substring($comma + 1)
+        $rest = $key.Substring($comma + 1)
+        # a reference row ("type,,name") is not built by us - the asset lives in another zone by
+        # definition, so it is never a ZONE-5 duplicate.
+        $isReference = $rest.StartsWith(',')
+        $assetKey = Get-AssetKey $key.Substring(0, $comma) ($rest.TrimStart(','))
+        if ($isReference)
+        {
+            $kept.Add($key)
+            continue
+        }
         if ($other.ContainsKey($assetKey))
         {
             $allowKey = $key.Substring(0, $comma) + '/' + $key.Substring($comma + 1)
@@ -515,7 +670,7 @@ function Copy-Source([string]$zoneName, $parts)
 
     foreach ($p in $parts)
     {
-        $src = Join-Path $dumpRoot $p.source
+        $src = Get-SourceDir $p.source
         $manifest = Join-Path $src ($p.source + '.csv')
         foreach ($file in Get-ChildItem $src -Recurse -File)
         {
@@ -605,6 +760,104 @@ function Copy-Source([string]$zoneName, $parts)
     return $target
 }
 
+function Edit-PartSource([string]$zoneName, $parts)
+{
+    # QUEUE-19 part 3: the CAC asks Engine.DoesWeaponSupportAttachment(<ref>_mp, attach) with the
+    # attach1..4 names of mp/attachkits.csv, so a weapon def must list the kit's name. Some HMW
+    # DLC defs list the AW asset name (iw5heartbeat) while the kit uses heartbeat, which hid the
+    # kit on h2_cm901/as50/l118a/msr/iw5acr (h2_g36c already used heartbeat). Rename after
+    # Copy-Source, on the part's own weapon JSONs only - never by hand, and every rebuild redoes it.
+    # QUEUE-19 part 4c: $DEF_RENAMES applies whole-string fixes (the Sarsaparilla model) the same way.
+    $has_attach = $ATTACH_RENAMES.ContainsKey($zoneName)
+    $has_def = $DEF_RENAMES.ContainsKey($zoneName)
+    $has_material = $MATERIAL_FIXES.ContainsKey($zoneName)
+    if (-not $has_attach -and -not $has_def -and -not $has_material) { return }
+    $target = Join-Path $zonetoolRoot $zoneName
+    foreach ($p in $parts)
+    {
+        $partName = [IO.Path]::GetFileNameWithoutExtension($p.path)
+        if ($has_material -and $MATERIAL_FIXES[$zoneName].ContainsKey($partName))
+        {
+            # QUEUE-19 part 4b: material JSON edits (techset swap, constant removal) on the part's
+            # own material files, redone on every rebuild.
+            $fixes = $MATERIAL_FIXES[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
+            {
+                if ($r.type -ne 'material' -or -not $fixes.ContainsKey($r.name)) { continue }
+                $file = Join-Path (Join-Path $target 'materials') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $json = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+                $fix = $fixes[$r.name]
+                if ($fix.techset) { $json.'techniqueSet->name' = $fix.techset }
+                if ($fix.drop_constants -and $json.constantTable)
+                {
+                    $json.constantTable = @($json.constantTable | Where-Object { $_.name -notin $fix.drop_constants })
+                }
+                if (-not $DryRun)
+                {
+                    [IO.File]::WriteAllText($file, ($json | ConvertTo-Json -Depth 12),
+                        (New-Object System.Text.UTF8Encoding($false)))
+                }
+                $changed++
+                Say ("post {0}: material {1}" -f $partName, $r.name)
+            }
+            if ($changed -gt 0) { Say ("post {0}: {1} material(s) edited" -f $partName, $changed) }
+        }
+        if ($has_attach -and $ATTACH_RENAMES[$zoneName].ContainsKey($partName))
+        {
+            $map = $ATTACH_RENAMES[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
+            {
+                if ($r.type -ne 'weapon') { continue }
+                $file = Join-Path (Join-Path $target 'weapons') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $text = [IO.File]::ReadAllText($file)
+                $m = [regex]::Match($text, '"attachments"\s*:\s*\[(?<list>[\s\S]*?)\]')
+                if (-not $m.Success) { continue }
+                $list = $m.Groups['list'].Value
+                $new = $list
+                foreach ($key in $map.Keys)
+                {
+                    $new = $new -replace ('"' + [regex]::Escape($key) + '"'), ('"' + $map[$key] + '"')
+                }
+                if ($new -eq $list) { continue }
+                $text = $text.Substring(0, $m.Groups['list'].Index) + $new +
+                    $text.Substring($m.Groups['list'].Index + $m.Groups['list'].Length)
+                if (-not $DryRun) { [IO.File]::WriteAllText($file, $text, (New-Object System.Text.UTF8Encoding($false))) }
+                $changed++
+                Say ("post {0}: attachments of {1}" -f $partName, $r.name)
+            }
+            if ($changed -gt 0) { Say ("post {0}: {1} weapon def(s) renamed" -f $partName, $changed) }
+        }
+        if ($has_def -and $DEF_RENAMES[$zoneName].ContainsKey($partName))
+        {
+            $refs = $DEF_RENAMES[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
+            {
+                if ($r.type -ne 'weapon' -or -not $refs.ContainsKey($r.name)) { continue }
+                $file = Join-Path (Join-Path $target 'weapons') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $text = [IO.File]::ReadAllText($file)
+                $new = $text
+                foreach ($key in $refs[$r.name].Keys)
+                {
+                    # QUEUE-19 premerge: match the quoted whole string (like $ATTACH_RENAMES), so a
+                    # longer name that contains the key is never rewritten.
+                    $new = $new.Replace(('"' + $key + '"'), ('"' + $refs[$r.name][$key] + '"'))
+                }
+                if ($new -eq $text) { continue }
+                if (-not $DryRun) { [IO.File]::WriteAllText($file, $new, (New-Object System.Text.UTF8Encoding($false))) }
+                $changed++
+                Say ("post {0}: model fields of {1}" -f $partName, $r.name)
+            }
+            if ($changed -gt 0) { Say ("post {0}: {1} def(s) rewritten" -f $partName, $changed) }
+        }
+    }
+}
+
 function Build-Zone([string]$zoneName)
 {
     # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
@@ -663,6 +916,7 @@ foreach ($zoneName in $Zone)
     Merge-Parts $zoneName $zoneParts | Out-Null
     if ($NoBuild) { continue }
     Copy-Source $zoneName $zoneParts | Out-Null
+    Edit-PartSource $zoneName $zoneParts
     Build-Zone $zoneName
 }
 

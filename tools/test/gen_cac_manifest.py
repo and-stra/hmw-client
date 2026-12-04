@@ -43,7 +43,10 @@ OUT_OF_SCOPE |= {"h1_ak47", "h1_g36c", "h1_m16", "h1_m4", "h1_ak74u", "h1_mp5", 
 
 out = []
 for row_id, _id2, cls, namekey, ref in rows:
-    if cls not in TABS or ref in OUT_OF_SCOPE or ref.startswith("iw5_"):
+    if cls not in TABS or ref in OUT_OF_SCOPE:
+        continue
+    # QUEUE-19 part 9: the AW exo crossbow is in scope (sniper); every other AW ref is not
+    if ref.startswith("iw5_") and ref != "iw5_exocrossbow":
         continue
     cat, tab = TABS[cls]
     out.append({"ref": ref, "class": cls, "name": namekey, "cat": cat, "tab": tab,

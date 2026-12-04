@@ -559,6 +559,71 @@
                   }
     },
     {
+        "name":  "mwr_h2_bizon",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_bizon",
+                      "mwx_test_weapon_class":  "primary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "mwr_h2_mp7",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_mp7",
+                      "mwx_test_weapon_class":  "primary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "mwr_h2_pm9",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_pm9",
+                      "mwx_test_weapon_class":  "primary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "mwr_h2_fmg9",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_fmg9",
+                      "mwx_test_weapon_class":  "secondary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
+        "name":  "mwr_h2_mp412",
+        "script":  "mwr_weapon",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  300,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_weapon":  "h2_mp412",
+                      "mwx_test_weapon_class":  "secondary",
+                      "mwx_test_bots":  1
+                  }
+    },
+    {
         "name":  "mwr_melee",
         "script":  "mwr_melee",
         "gametype":  "war",
@@ -622,8 +687,20 @@
                   }
     },
     {
+        "name":  "shot_weapon",
+        "script":  "shot_weapon",
+        "gametype":  "war",
+        "map":  "mp_shipment",
+        "listen":  true,
+        "timeout_s":  180,
+        "dvars":  {
+                      "mwx_test_bots":  0,
+                      "mwx_test_weapon":  "h1_meleejun6_mp",
+                      "mwx_test_third":  "1"
+                  }
+    },
+    {
         "name":  "aw_crossbow",
-        "disabled":  true,
         "script":  "aw_crossbow",
         "gametype":  "war",
         "map":  "mp_shipment",
@@ -631,8 +708,8 @@
         "dvars":  {
                       "mwx_test_bots":  4,
                       "mwx_aw_weapon":  "iw5_exocrossbow",
-                      "mwx_aw_class":  "secondary",
-                      "mwx_aw_attachments":  "reflex,acog",
+                      "mwx_aw_class":  "primary",
+                      "mwx_aw_attachments":  "acog",
                       "mwx_aw_camo":  42
                   }
     },
@@ -664,17 +741,6 @@
                       "mwx_aw_class":  "primary",
                       "mwx_aw_attachments":  "",
                       "mwx_aw_camo":  0
-                  }
-    },
-    {
-        "name":  "aw_knife",
-        "disabled":  true,
-        "script":  "aw_knife",
-        "gametype":  "war",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4
                   }
     },
     {
