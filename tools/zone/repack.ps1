@@ -893,6 +893,17 @@ function Build-Zone([string]$zoneName)
     $started = (Get-Date).ToUniversalTime()
     Say ("build {0}: x64zt buildzone" -f $zoneName)
     Invoke-ZoneTool @('buildzone', $zoneName) "build-$zoneName" | Out-Null
+    # CLEAN/Z1: x64zt always writes GAME\zone\<name>.ff/.pak; our zones live in GAME\mwx\zone
+    # (registered first in filesystem.cpp), so move the fresh output there before checking it.
+    $builtDir = Join-Path $game 'zone'
+    foreach ($ext in @('ff', 'pak'))
+    {
+        $built = Join-Path $builtDir "$zoneName.$ext"
+        if ((Test-Path $built) -and ((Get-Item $built).LastWriteTimeUtc -ge $started))
+        {
+            Move-Item $built (Join-Path $zoneDir "$zoneName.$ext") -Force
+        }
+    }
     $ff = Join-Path $zoneDir "$zoneName.ff"
     $rewritten = (Test-Path $ff) -and ((Get-Item $ff).LastWriteTimeUtc -ge $started) -and
         (-not $before.ContainsKey('ff') -or (Get-Item $ff).LastWriteTimeUtc -ne $before['ff'])
