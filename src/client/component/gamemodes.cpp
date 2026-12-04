@@ -765,7 +765,8 @@ namespace gamemodes
 		};
 
 		std::mutex loading_screen_mutex;
-		saved_keys saved_war_keys;
+		std::map<std::string, saved_keys> saved_keys_by_base;
+		std::string patched_base;
 		bool table_checked = false;
 
 		gametype_entry* gametype_table_entry(const char* ref, int* out_count = nullptr)
@@ -846,30 +847,56 @@ namespace gamemodes
 			}
 
 			const auto* mode = active_party_mode();
-			if (mode && std::strcmp(mode->base, "war") == 0)
+			const std::string base = mode && mode->base ? mode->base : "";
+
+			// QUEUE-19 6b: every party mode patches the entry of its own base (war, dm, koth, dom,
+			// sd). Restore all saved entries when the active base changes or no party mode runs.
+			if (base != patched_base)
 			{
-				if (!saved_war_keys.saved)
+				for (const auto& [ref, keys] : saved_keys_by_base)
 				{
-					std::memcpy(saved_war_keys.name, war->name, sizeof(war->name));
-					std::memcpy(saved_war_keys.desc, war->desc, sizeof(war->desc));
-					saved_war_keys.saved = true;
+					if (auto* saved_entry = gametype_table_entry(ref.c_str()))
+					{
+						std::memcpy(saved_entry->name, keys.name, sizeof(saved_entry->name));
+						std::memcpy(saved_entry->desc, keys.desc, sizeof(saved_entry->desc));
+					}
 				}
-				write_key(war->name, mode->name);
-				write_key(war->desc, mode->desc);
-				if (debug_enabled())
+				if (!saved_keys_by_base.empty() && debug_enabled())
 				{
-					console::info("[gamemodes] loading screen name <- %s\n", mode->name);
+					console::info("[gamemodes] loading screen names restored (%i base(s))\n",
+						static_cast<int>(saved_keys_by_base.size()));
 				}
+				saved_keys_by_base.clear();
+				patched_base = base;
 			}
-			else if (saved_war_keys.saved)
+
+			if (!mode || base.empty())
 			{
-				std::memcpy(war->name, saved_war_keys.name, sizeof(war->name));
-				std::memcpy(war->desc, saved_war_keys.desc, sizeof(war->desc));
-				saved_war_keys.saved = false;
+				return;
+			}
+
+			auto* entry = gametype_table_entry(base.c_str());
+			if (!entry)
+			{
 				if (debug_enabled())
 				{
-					console::info("[gamemodes] loading screen name restored\n");
+					console::warn("[gamemodes] no gametype table entry for base '%s'\n", base.c_str());
 				}
+				return;
+			}
+
+			auto& keys = saved_keys_by_base[base];
+			if (!keys.saved)
+			{
+				std::memcpy(keys.name, entry->name, sizeof(entry->name));
+				std::memcpy(keys.desc, entry->desc, sizeof(entry->desc));
+				keys.saved = true;
+			}
+			write_key(entry->name, mode->name);
+			write_key(entry->desc, mode->desc);
+			if (debug_enabled())
+			{
+				console::info("[gamemodes] loading screen name <- %s (base %s)\n", mode->name, base.c_str());
 			}
 		}
 
