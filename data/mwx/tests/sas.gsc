@@ -53,6 +53,11 @@ main()
     weapon = getdvar("sas_weapon");
     test_assert(weapon == "iw5_exocrossbow_mp", "the crossbow is the weapon", "iw5_exocrossbow_mp", weapon);
 
+    // AW is out of scope (user, 30 Nov): hmw_aw_weapons is not a startup zone, so the crossbow asset
+    // does not exist and sas.gsc gives its h2_m21_mp fallback. Accept either primary; the hatchet and
+    // the throwing knife must always be there.
+    fallback = "h2_m21_mp";
+
     first = undefined;
     badloadout = 0;
     foreach (player in level.players)
@@ -63,7 +68,11 @@ main()
         if (!isdefined(first))
             first = player;
 
+        primary = weapon;
         if (!(player hasweapon(weapon)))
+            primary = fallback;
+
+        if (!(player hasweapon(primary)))
             badloadout++;
         if (!(player hasweapon("iw9_throwknife_mp")))
             badloadout++;
@@ -71,7 +80,35 @@ main()
             badloadout++;
     }
 
-    test_assert(badloadout == 0, "crossbow, hatchet and throwing knife", "0", badloadout);
+    test_assert(badloadout == 0, "primary, hatchet and throwing knife", "0", badloadout);
+
+    // QUEUE-18 (3 Dec): name which of the three each player lacks, and the whole inventory, so a
+    // failure says whether the primary, the hatchet or the throwing knife is missing.
+    foreach (player in level.players)
+    {
+        if (!isdefined(player.team) || !isalive(player))
+            continue;
+
+        primary = weapon;
+        if (!(player hasweapon(weapon)))
+            primary = fallback;
+
+        missing = "";
+        if (!(player hasweapon(primary)))
+            missing = missing + "primary ";
+        if (!(player hasweapon("iw9_throwknife_mp")))
+            missing = missing + "throwknife ";
+        if (!(player hasweapon("h2_hatchet_mp")))
+            missing = missing + "hatchet ";
+
+        test_log("sas " + player.name + " (" + player.team + ") primary=" + primary + " missing=[" + missing + "]");
+
+        text = "";
+        list = player getweaponslistall();
+        foreach (entry in list)
+            text = text + entry + " ";
+        test_log("sas " + player.name + " inventory: " + text);
+    }
 
     if (!isdefined(first))
     {
