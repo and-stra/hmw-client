@@ -70,6 +70,13 @@ $PARTS = @{
         @{ part = 'mwr_scopes'; source = 'mwr_scopes'; filter = 'weapon+attachment'
            stage = '2026-12-03_weapons1-zone\mwr_scopes'
            note = 'scope attachments of the MWR Dragunov, R700 and S-Tac (H1 JSON staged from the archive)' }
+        # QUEUE-19 part 9: the AW exo crossbow moves out of its own (unloaded) hmw_aw_weapons zone
+        # into hmw_weapons - the startup list stays at 8 fastfiles. Only the base def and its
+        # models/fx/sounds/scope images; the acog/reflex attachments are already in hmw_dlc.
+        @{ part = 'aw_crossbow'; source = 'hmw_aw_weapons'; filter = 'all'
+           include = '^(iw5_exocrossbow_mp|vfx/explosion/frag_grenade_default|wep_shared_gray_swatch_col|weapon_red_cross_background|emblem_temp_col|.*crossbow.*)$'
+           references = @('xmodel,,viewhands_tf141')
+           note = 'AW exo crossbow (QUEUE-19 part 9): the def, models, fx, sounds and scope images; the MWR hands model stays a reference (it lives in the loaded stock zones)' }
         # ZONE-4 case (c): the killstreaks live here now, so hmw_gameplay can stay out of the
         # startup list (the rebuilt hmw_gameplay is what the startup stall kept pointing at).
         @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
@@ -81,6 +88,14 @@ $PARTS = @{
         @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
            note = 'HMW DLC factions / team emblems (no weapon pulls them, so every row is listed)' }
     )
+}
+
+# QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
+# (see Edit-PartSource). Key: zone -> part -> @{ <def name> = <attachkits.csv name> }.
+$ATTACH_RENAMES = @{
+    hmw_weapons = @{
+        hmw_dlc = @{ 'iw5heartbeat' = 'heartbeat' }
+    }
 }
 
 function Get-GameDir
@@ -394,7 +409,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     ) + @($selected | ForEach-Object { "$($_.type),$($_.name)" })
     if (-not $DryRun) { Set-Content -Path $out -Value $lines -Encoding UTF8 }
     Say ("part {0,-12} {1,5} rows  <- {2}" -f $part.part, $selected.Count, $part.source)
-    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage }
+    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage; references = @($part.references) }
 }
 
 function Merge-Parts([string]$zoneName, $parts)
@@ -412,6 +427,15 @@ function Merge-Parts([string]$zoneName, $parts)
             if ($seen.ContainsKey($key)) { $duplicates++; continue }
             $seen[$key] = $true
             $rows.Add($key)
+        }
+        # QUEUE-19 part 9: a part can list reference-only rows ("type,,name"), which the zone
+        # builder must not build but declare from a loaded zone (the crossbow's MWR hands model).
+        foreach ($reference in @($p.references))
+        {
+            if (-not $reference) { continue }
+            if ($seen.ContainsKey($reference)) { continue }
+            $seen[$reference] = $true
+            $rows.Add($reference)
         }
     }
 
@@ -605,6 +629,46 @@ function Copy-Source([string]$zoneName, $parts)
     return $target
 }
 
+function Edit-PartSource([string]$zoneName, $parts)
+{
+    # QUEUE-19 part 3: the CAC asks Engine.DoesWeaponSupportAttachment(<ref>_mp, attach) with the
+    # attach1..4 names of mp/attachkits.csv, so a weapon def must list the kit's name. Some HMW
+    # DLC defs list the AW asset name (iw5heartbeat) while the kit uses heartbeat, which hid the
+    # kit on h2_cm901/as50/l118a/msr/iw5acr (h2_g36c already used heartbeat). Rename after
+    # Copy-Source, on the part's own weapon JSONs only - never by hand, and every rebuild redoes it.
+    if (-not $ATTACH_RENAMES.ContainsKey($zoneName)) { return }
+    $target = Join-Path $zonetoolRoot $zoneName
+    foreach ($p in $parts)
+    {
+        $partName = [IO.Path]::GetFileNameWithoutExtension($p.path)
+        if (-not $ATTACH_RENAMES[$zoneName].ContainsKey($partName)) { continue }
+        $map = $ATTACH_RENAMES[$zoneName][$partName]
+        $changed = 0
+        foreach ($r in $p.rows)
+        {
+            if ($r.type -ne 'weapon') { continue }
+            $file = Join-Path (Join-Path $target 'weapons') ($r.name + '.json')
+            if (-not (Test-Path $file)) { continue }
+            $text = [IO.File]::ReadAllText($file)
+            $m = [regex]::Match($text, '"attachments"\s*:\s*\[(?<list>[\s\S]*?)\]')
+            if (-not $m.Success) { continue }
+            $list = $m.Groups['list'].Value
+            $new = $list
+            foreach ($key in $map.Keys)
+            {
+                $new = $new -replace ('"' + [regex]::Escape($key) + '"'), ('"' + $map[$key] + '"')
+            }
+            if ($new -eq $list) { continue }
+            $text = $text.Substring(0, $m.Groups['list'].Index) + $new +
+                $text.Substring($m.Groups['list'].Index + $m.Groups['list'].Length)
+            if (-not $DryRun) { [IO.File]::WriteAllText($file, $text, (New-Object System.Text.UTF8Encoding($false))) }
+            $changed++
+            Say ("post {0}: attachments of {1}" -f $partName, $r.name)
+        }
+        if ($changed -gt 0) { Say ("post {0}: {1} weapon def(s) renamed" -f $partName, $changed) }
+    }
+}
+
 function Build-Zone([string]$zoneName)
 {
     # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
@@ -663,6 +727,7 @@ foreach ($zoneName in $Zone)
     Merge-Parts $zoneName $zoneParts | Out-Null
     if ($NoBuild) { continue }
     Copy-Source $zoneName $zoneParts | Out-Null
+    Edit-PartSource $zoneName $zoneParts
     Build-Zone $zoneName
 }
 
