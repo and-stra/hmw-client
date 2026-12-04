@@ -253,6 +253,14 @@ namespace stock_weapons
 					// not count as "missing": the table would then rebuild every 2 s, and every
 					// rebuild allocates a new table (a slow leak). In-scope rows still wait for
 					// their zone (a weapon zone that loads later).
+					// QUEUE-19 N3: a Create-a-Class row (customweapons) of a weapon whose asset is
+					// not loaded is hidden, not "missing" - HMW's own customweapons.csv has no row
+					// for the five DLC guns, so an install without the hmw_dlc part would otherwise
+					// show them as untranslated rows with the default preview.
+					if (!is_stats)
+					{
+						continue;
+					}
 					if (is_stats && !in_cac_scope(ref))
 					{
 						continue;

@@ -23,6 +23,7 @@ param(
     [int]$PortBase = 27300,
     [int]$TimeoutSec = 120,
     [switch]$NoRpc,
+    [switch]$LogMenu,
     [string]$Label = "",
     [string]$GameDir = $env:HMW_GAME_DIR
 )
@@ -72,33 +73,49 @@ while ($next -lt $Runs) {
             $start = Get-Date
             $p = Start-Process -FilePath $exePath -ArgumentList $argList -WorkingDirectory $GameDir -PassThru
             $state = "hang"
-            $crashSeen = $null
+            $crashAt = $null
+            $mineThread = $null
+            $lastCheck = $start
             while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSec) {
                 if ($p.HasExited) { $state = "exit"; break }
                 if ($NoRpc) {
                     $p.Refresh()
                     if ($p.MainWindowHandle -ne 0) { $state = "clean"; break }
+                } elseif ($LogMenu) {
+                    # QUEUE-19 12d arm F: no debug-server request during startup - read the menu mark
+                    # from mwx-logs\load_times.log, attributed by the "==== MWX start (pid N" header
+                    # that precedes it (4 clients interleave their blocks).
+                    $tail = @(Get-Content $loadLog -Tail 400 -ErrorAction SilentlyContinue)
+                    $owner = 0
+                    $menu = $false
+                    foreach ($line in $tail) {
+                        if ($line -match "==== MWX start \(.*pid (\d+) ") { $owner = [int]$Matches[1] }
+                        if ($owner -eq $p.Id -and $line -match "main menu \(virtual lobby loaded\)") { $menu = $true; break }
+                    }
+                    if ($menu) { $state = "clean"; break }
                 } else {
                     $s = Rpc $port "status" @{} 2
                     if ($s -and $s.result -and $s.result.main_menu) { $state = "clean"; break }
                 }
-                # QUEUE-19 12: a crashed child can keep the startup mutex and deadlock the next
-                # starts (Q18 T2 attempt 1). After a crash line for this start, kill it once 30 s
-                # have passed without a main menu.
-                if (-not $crashSeen -and ((Get-Date) - $start).TotalSeconds -ge 30) {
-                    $now = Get-LogLines
-                    if ($now -gt $before) {
-                        $tail = @(Get-Content $loadLog | Select-Object -Skip $before)
-                        $mineThread = $null
+                # QUEUE-19 12/S9: a crashed child can keep the startup mutex and deadlock the next
+                # starts. Watch for THIS process's own STAB line (its start header carries the thread
+                # id) and kill it 30 s after that line, never 30 s after the start.
+                if (((Get-Date) - $lastCheck).TotalSeconds -ge 2) {
+                    $lastCheck = Get-Date
+                    $tail = @(Get-Content $loadLog -Tail 300 -ErrorAction SilentlyContinue)
+                    if (-not $mineThread) {
                         $mineHeader = @($tail | Where-Object { $_ -match "==== MWX start \(.*pid $($p.Id) thread (\d+)" } | Select-Object -Last 1)
                         if ($mineHeader -and $mineHeader -match 'thread (\d+)') { $mineThread = $Matches[1] }
-                        if ($mineThread -and @($tail | Where-Object { $_ -match "on thread $mineThread\b" -and $_ -match 'STAB-|execute fault' }).Count -gt 0) {
-                            $crashSeen = "killed after crash + 30 s without a window"
-                            try { $p.Kill() } catch {}
-                            $state = "crash"
-                            break
-                        }
                     }
+                    if ($mineThread -and -not $crashAt -and
+                        @($tail | Where-Object { $_ -match "on thread $mineThread\b" -and $_ -match 'STAB-|execute fault' }).Count -gt 0) {
+                        $crashAt = Get-Date
+                    }
+                }
+                if ($crashAt -and ((Get-Date) - $crashAt).TotalSeconds -ge 30) {
+                    try { $p.Kill() } catch {}
+                    $state = "crash"
+                    break
                 }
                 Start-Sleep -Milliseconds 700
             }

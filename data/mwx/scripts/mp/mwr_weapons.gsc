@@ -46,7 +46,10 @@ mwx_buildweaponnamecamo(weapon, camo)
         return weapon;
     }
 
-    if (issubstr(weapon, "h1_meleeaug4") && isdefined(camo) && int(camo) == 368)
+    // QUEUE-19 N7: the exact Enforce base name (a prefix match would also hit a future
+    // h1_meleeaug4x). HMW calls this with the base ref (without the "_mp"); accept both spellings
+    // of the same ref.
+    if ((weapon == "h1_meleeaug4" || weapon == "h1_meleeaug4_mp") && isdefined(camo) && int(camo) == 368)
     {
         return weapon;
     }

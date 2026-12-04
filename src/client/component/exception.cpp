@@ -379,6 +379,33 @@ namespace exception
 				return false;
 			}
 
+			// QUEUE-19 12d arm D: -stab16-fulldump writes one diagnostic dump for the first
+			// STAB-16 first-chance (game image + registers, no full memory), then lets the crash
+			// happen. Two dumps per process at most.
+			if (utils::flags::has_flag("stab16-fulldump"))
+			{
+				static std::atomic_int stab16_dumps{0};
+				const auto index = stab16_dumps.fetch_add(1);
+				if (index < 2)
+				{
+					const std::string path = utils::string::va("minidumps/n20-d-%d.dmp", index + 1);
+					CreateDirectoryA("minidumps", nullptr);
+					const std::uintptr_t image_begin = static_cast<std::uintptr_t>(game::base_address);
+					std::uintptr_t image_end = image_begin;
+					if (image_begin != 0)
+					{
+						const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image_begin);
+						const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image_begin + dos->e_lfanew);
+						image_end = image_begin + nt->OptionalHeader.SizeOfImage;
+					}
+					const auto written =
+					    exception::create_stab16_dump(path.data(), exceptioninfo, image_begin, image_end);
+					load_timing::log_line(utils::string::va(
+						"[crash] STAB-16 arm D dump %s: %s", path.data(), written ? "written" : "failed"));
+				}
+				return false;
+			}
+
 			*reinterpret_cast<std::uint64_t*>(context->Rbp + 0x30) = get_null_object();
 			context->Rax = get_null_object();
 

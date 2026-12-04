@@ -34,6 +34,11 @@ namespace load_timing
 		using clock = std::chrono::steady_clock;
 		const auto process_start = clock::now();
 
+		// QUEUE-19 premerge: the boosted main thread's real handle, so the menu callback (which may
+		// run on another thread) can put it back to NORMAL - GetCurrentThread() is a pseudo handle
+		// there.
+		HANDLE startup_boost_thread = nullptr;
+
 		std::mutex mutex;
 		std::atomic_bool console_ready{false};
 		std::string last_zone;
@@ -394,7 +399,13 @@ namespace load_timing
 			const bool thread_boost = line.find(L"-boost-startup-thread") != std::wstring_view::npos;
 			if (thread_boost)
 			{
-				SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+				HANDLE thread = nullptr;
+				if (DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &thread,
+				                    THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION, FALSE, 0))
+				{
+					SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST);
+					startup_boost_thread = thread;
+				}
 			}
 			mark(thread_boost ? "startup boost: process ABOVE_NORMAL, thread HIGHEST"
 			                  : "startup boost: process ABOVE_NORMAL");
@@ -606,6 +617,12 @@ namespace load_timing
 					    std::wstring_view(command_line).find(L"-boost-startup") != std::wstring_view::npos)
 					{
 						SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+						if (startup_boost_thread != nullptr)
+						{
+							SetThreadPriority(startup_boost_thread, THREAD_PRIORITY_NORMAL);
+							CloseHandle(startup_boost_thread);
+							startup_boost_thread = nullptr;
+						}
 						mark("startup boost: back to NORMAL");
 					}
 					return scheduler::cond_end;

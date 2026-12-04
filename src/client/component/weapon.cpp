@@ -199,6 +199,13 @@ namespace weapon
 			{
 				if (limit != 0 && *game::g_weaponNameCount >= limit)
 				{
+					// QUEUE-19 N1: a CAC row that cannot be registered is a broken preview and
+					// icon, so name it instead of only counting it (the dvar clamp is silent).
+					if (frontend && selectable.contains(weapon->name))
+					{
+						console::warn("[weapon] frontend budget: selectable \"%s\" skipped (limit %u)\n",
+							weapon->name, limit);
+					}
 					skipped++;
 					return;
 				}
