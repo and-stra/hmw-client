@@ -65,6 +65,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | N29 | **Crossbow ammo counter shows `UI_MP/SCRIPTMENUS/.MENU`** (HUD only): the def's `ammoCounterIcon` is the original `hud_icon_exocrossbow`, so the icon wiring is not the cause - the AW counter style is not an MWR ammo counter. Find an MWR bolt-weapon style or leave it blank like the melee defs. | open | handoff/CHECKPOINT-Q19-shots2.md |
 | N30 | **L118A icon still bottom-lit** (top_bottom 0.77): `make-icons.ps1` flips normals per material/techset; find the rule that makes both the L118A (HMW/H2-sourced) and a stock MWR gun top-lit. | open | handoff/CHECKPOINT-Q19-9i.md |
 | N31 | **Kill-feed line with the crossbow icon not captured** (1b pass): `dodamage` credits the attacker's previous weapon, `magicbullet` credits the splash to the bot; needs a real bolt hit (aim + fire) in the spawn-helper session. | open | handoff/CHECKPOINT-Q19-shots2.md |
+| N32 | **Dedicated test server dies silently** (code 0, ~16 s at `techsets_common_mp`, no `ExitProcess`/`TerminateProcess`/queued `quit`, no dump) ~1/24 at `-Parallel 4`; test-only; next probe ntdll `NtTerminateProcess`. `run-tests` retries it once. | open | handoff/CHECKPOINT-Q19-exit0.md |
 
 ## QUEUE-11 (2 Dec 2026) — from the stall fix
 
