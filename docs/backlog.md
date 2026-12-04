@@ -57,6 +57,15 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | Weapon-stat saving off in matches (`level.disableweaponstats`); AW 3D previews in the lobby. | `weapons/aw-plan.md` |
 | Combat knife ported and in the zone (`aw_knife` 5/5); textures still N5. | `weapons/aw-plan.md` |
 
+## QUEUE-19 (4 Dec 2026) - full weapon set, merge
+
+| ID | item | state | doc |
+|---|---|---|---|
+| Q19 | **HMW + MWR weapon set in the CAC, MWR-style icons, crossbow + melee**: merged into `mwx` (06b6e3a5 q19-ui, cb601a6b q19-weapons, 32de815b q19-mem). 35 DLC guns in the CAC (part 4b), statstable rows/sort keys, AW exo crossbow (models + the 6 hashed `xmodelsurfs` rows + rendered CAC/header/HUD icons wired via statstable col 6 + def), MWR melee (Sarsaparilla's own `_2` model with its black bottle materials built in), MAC-10 desert/red-tiger preview, party-mode loading screens, hang watchdog armed only outside a match, memory advice for 16 GB PCs, `-mwx-test` in every client starter, GSC host-spawn helper for in-match shots, start-rate arms A/B/C/F/D documented. | done | reports/Q19.md, handoff/CHECKPOINT-Q19-*.md |
+| N29 | **Crossbow ammo counter shows `UI_MP/SCRIPTMENUS/.MENU`** (HUD only): the def's `ammoCounterIcon` is the original `hud_icon_exocrossbow`, so the icon wiring is not the cause - the AW counter style is not an MWR ammo counter. Find an MWR bolt-weapon style or leave it blank like the melee defs. | open | handoff/CHECKPOINT-Q19-shots2.md |
+| N30 | **L118A icon still bottom-lit** (top_bottom 0.77): `make-icons.ps1` flips normals per material/techset; find the rule that makes both the L118A (HMW/H2-sourced) and a stock MWR gun top-lit. | open | handoff/CHECKPOINT-Q19-9i.md |
+| N31 | **Kill-feed line with the crossbow icon not captured** (1b pass): `dodamage` credits the attacker's previous weapon, `magicbullet` credits the splash to the bot; needs a real bolt hit (aim + fire) in the spawn-helper session. | open | handoff/CHECKPOINT-Q19-shots2.md |
+
 ## QUEUE-11 (2 Dec 2026) — from the stall fix
 
 | ID | item | state | doc |
@@ -86,7 +95,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 
 | ID | item | state | doc |
 |---|---|---|---|
-| N20 | **Arxan startup crash at game+0x11AD2C97** (SHA-1 guard jumps to garbage): ~5% of single cold starts, ~17% with 4 at once (QUEUE-18 step 6, `reports/Q18-startrate.md`); every STAB-16 start dies (STAB-0 at 0x0), the recoveries do not help; stab-18 and `-no-fault-recovery` do not change the rate. Old (dumps since 30 Nov). CPU contention raises it -> suspect Arxan timing checks. Runners retry once. **QUEUE-19 12 (4 Dec)**: measured again per process, 40 starts x 4 arms (A 37/40, B `-boost-startup` 38/40, C `-boost-startup-thread` 34/40 clean; ~5-15%, noise at n=40) - priority does not change the rate, so the contention hypothesis is not supported; N20-ARXAN-FINDINGS says the crash after a bad hash draw is deterministic (STAB-16/17 jump into a ULEB128 decoder). | open | reports/Q19-N20.md, guides/weapons.md#stability-open |
+| N20 | **Arxan startup crash at game+0x11AD2C97** (SHA-1 guard jumps to garbage): ~5% of single cold starts, ~17% with 4 at once (QUEUE-18 step 6, `reports/Q18-startrate.md`); every STAB-16 start dies (STAB-0 at 0x0), the recoveries do not help; stab-18 and `-no-fault-recovery` do not change the rate. Old (dumps since 30 Nov). CPU contention raises it -> suspect Arxan timing checks. Runners retry once. **QUEUE-19 12 (4 Dec)**: measured again per process, 40 starts x 4 arms (A 37/40, B `-boost-startup` 38/40, C `-boost-startup-thread` 34/40 clean; ~5-15%, noise at n=40) - priority does not change the rate, so the contention hypothesis is not supported; N20-ARXAN-FINDINGS says the crash after a bad hash draw is deterministic (STAB-16/17 jump into a ULEB128 decoder). **Next**: arm W (tools\test\start-rate.ps1 -LogMenu, 40 starts, no zone build) per REPLY-Q19-12e, then decide the fix. | open | reports/Q19-N20.md, guides/weapons.md#stability-open |
 | N21 | **Gate dev tools** (debug server/debug_api, screenshot Present hook, hang watchdog, first-chance dumps, `mwx_debug_crash`) behind `-mwx-test`; shipping starts without them. | open | - |
 | N22 | **Party-mode loading screen shows TEAM DEATHMATCH** (same item as N11, kept here per the merge request). | open | features/game-modes.md |
 | N23 | **CAC: 7 weapons fail cac-smoke alone** (QUEUE-15 W a): empty display names / raw `WEAPON_*` keys (`h1_feblmg`, `h1_febsnp`, `iw5_dlcgun23`, `iw5_dlcgun18`; lists show WEAPON_L118A/AS50/D25S/MSR/CM901/IW5ACR), `h1_janpst` stores `h1_deserteagle55`, `iw5_combatknife` row shows a loot name, `iw5_exocrossbow` is AW (out of scope), `h1_rpg` tab fingerprint. | open | reports/QUEUE-15.md |
