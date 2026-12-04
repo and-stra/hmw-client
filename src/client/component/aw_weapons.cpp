@@ -3,9 +3,10 @@
 
 #include "localized_strings.hpp"
 
-// Ported Advanced Warfare weapons. The weapon assets live in hmw_aw_weapons.ff (loaded by
-// patches.cpp after the HMW zones); the statstable rows are in stock_weapons_data.hpp and the CAC
-// glue is data/mwx/ui_scripts/aw_weapons + data/mwx/scripts/mp/aw_weapons.gsc.
+// Ported Advanced Warfare weapons. The AW assets live in hmw_weapons.ff (the aw_crossbow part,
+// QUEUE-19 part 9; the old hmw_aw_weapons.ff is archived and no longer loaded); the statstable
+// rows are in stock_weapons_data.hpp and the CAC glue is data/mwx/ui_scripts/aw_weapons +
+// data/mwx/scripts/mp/aw_weapons.gsc.
 // The AW weapon definitions carry localization keys such as MDLC6_DLCGUN23; the rows use
 // WEAPON_AW_* keys so the real-world name shows in Create-a-Class and the kill feed.
 
