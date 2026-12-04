@@ -1,4 +1,4 @@
-<#
+﻿<#
   Measures client startup: time to the first main-thread frame (menu) and the first map load.
   Reads GAME\mwx-logs\load_times.log, so no MCP is needed.
 
@@ -48,7 +48,7 @@ $results = New-Object System.Collections.ArrayList
 
 for ($run = 1; $run -le $Runs; $run++) {
     Write-Host "=== $Label run $run (port $Port) ==="
-    $process = Start-Process -FilePath $exe -ArgumentList "-debugport $Port +set mwx_test_mode 1" `
+    $process = Start-Process -FilePath $exe -ArgumentList "-mwx-test -debugport Port +set mwx_test_mode 1" `
         -WorkingDirectory $GameDir -PassThru
 
     try {
@@ -105,3 +105,4 @@ $results | ForEach-Object { [pscustomobject]$_ } | Format-Table -AutoSize
 $out = Join-Path (Split-Path $PSCommandPath) ("startup-{0}-{1}.json" -f $Label, (Get-Date -Format "yyyyMMdd-HHmmss"))
 $results | ConvertTo-Json -Depth 6 | Set-Content $out -Encoding UTF8
 Write-Host "written $out"
+

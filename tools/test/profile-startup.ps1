@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 if (-not $env:HMW_GAME_DIR) { throw "HMW_GAME_DIR is not set (bin\env.ps1)" }
 $G = $env:HMW_GAME_DIR
 $exe = Join-Path $G "mwx.exe"
@@ -10,7 +10,7 @@ function Rpc($port, $method, $params = @{}, $timeout = 2) {
     try { return Invoke-RestMethod -Uri "http://127.0.0.1:$port/rpc" -Method Post -Body $body -ContentType "application/json" -TimeoutSec $timeout } catch { return $null }
 }
 
-$p = Start-Process -FilePath $exe -ArgumentList "-debugport $port +set mwx_test_mode 1" -WorkingDirectory $G -PassThru
+$p = Start-Process -FilePath $exe -ArgumentList "-mwx-test -debugport port +set mwx_test_mode 1" -WorkingDirectory $G -PassThru
 $samples = New-Object System.Collections.ArrayList
 $menu = $false
 try {
@@ -61,3 +61,4 @@ $wall = ($fs - $zs) / 1000.0
     read_mb_s = if ($wall -gt 0) { [math]::Round(($read / 1MB) / $wall, 1) } else { 0 }
     samples = $inWin.Count
 } | ConvertTo-Json -Depth 4
+

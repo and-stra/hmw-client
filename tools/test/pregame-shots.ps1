@@ -1,4 +1,4 @@
-# pre-game screenshots - moved from _migration\archive\mwx-debug\autonomous\pregame-shots.ps1 on 27 Nov 2026.
+﻿# pre-game screenshots - moved from _migration\archive\mwx-debug\autonomous\pregame-shots.ps1 on 27 Nov 2026.
 param(
     [int]$Port = 27580,
     [string]$Map = "mp_crash",
@@ -23,7 +23,7 @@ function Rpc([string]$method, $params = @{}, [int]$timeout = 30) {
 
 $log = Join-Path $env:TEMP "pregame-$Tag-$Port.log"
 $err = Join-Path $env:TEMP "pregame-$Tag-$Port.err.log"
-$args = @("-memoryfix", "-debugport", "$Port")
+$args = @("-memoryfix", "-mwx-test", "-debugport", "$Port")
 if ($Gametype -eq "sas") { $args = @("-mod", "mods/sticksandstones") + $args }
 $process = Start-Process -FilePath $Exe -ArgumentList $args -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
 Write-Host "client pid=$($process.Id) gametype=$Gametype"
@@ -64,3 +64,4 @@ for ($i = 1; $i -le $Shots; $i++) {
 }
 
 if (-not $process.HasExited) { Rpc "command" @{ command = "quit" } 5 | Out-Null; if (-not $process.WaitForExit(10000)) { try { $process.Kill() } catch {} } }
+

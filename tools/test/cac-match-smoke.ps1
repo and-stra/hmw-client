@@ -1,4 +1,4 @@
-# cac-match-smoke: a weapon picked in Create-a-Class must spawn with it in a match.
+﻿# cac-match-smoke: a weapon picked in Create-a-Class must spawn with it in a match.
 #
 #   powershell -File tools\test\cac-match-smoke.ps1 [-Port 27270] [-Weapon h1_febsmg] [-Slot 0]
 #
@@ -106,7 +106,7 @@ function Start-Until([string[]]$arguments, [scriptblock]$ready, [string]$label, 
 }
 
 # --- phase 1: pick the weapon in the CAC ---------------------------------------------------
-$p1 = Start-Until @("-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $Port $proc } "phase 1"
+$p1 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $Port $proc } "phase 1"
 Click @{ text = "PLAY ONLINE"; expect_menu = "menu_xboxlive"; expect_timeout_ms = 40000 } "play online" | Out-Null
 if (-not (Wait-Menu "menu_xboxlive" 90)) { throw "phase 1: the lobby menu did not open" }
 Start-Sleep -Seconds 3   # class_sync copies the ranked classes to the private set here
@@ -221,7 +221,7 @@ if (-not $p1.HasExited) { Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyCo
 Start-Sleep -Seconds 3
 
 # --- phase 2: the match must spawn with it ------------------------------------------------
-$p2 = Start-Until @("-debugport", "$Port", "+set", "mwx_test_mode", "1", "+set", "g_gametype", "war", "+map", "mp_shipment") { param($proc) Wait-InGame $Port $proc } "phase 2"
+$p2 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1", "+set", "g_gametype", "war", "+map", "mp_shipment") { param($proc) Wait-InGame $Port $proc } "phase 2"
 Start-Sleep -Seconds 5
 # the listen host is a spectator: pick the team, then the class under test (the panel after the
 # team pick lists Custom Slot 1..5 and HMW's built-in classes; the old script picked "Assault",
@@ -272,3 +272,4 @@ if ($weapons -match [regex]::Escape($SpawnWeapon)) {
 }
 "FAIL: the class weapon is not in the loadout ($weapons)"
 exit 1
+

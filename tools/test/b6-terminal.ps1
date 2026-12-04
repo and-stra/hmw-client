@@ -1,4 +1,4 @@
-# usermap map-command test (moved from _migration\archive\mwx-debug\autonomous on 27 Nov 2026).
+﻿# usermap map-command test (moved from _migration\archive\mwx-debug\autonomous on 27 Nov 2026).
 param(
     [int]$Port = 27660,
     [int]$NetPort = 27860,
@@ -24,7 +24,7 @@ $log = Join-Path $env:TEMP "b6-terminal-$Port.log"
 $errLog = "$log.err"
 
 $process = Start-Process -FilePath $Exe -ArgumentList @(
-    "-dedicated", "-memoryfix", "-debugport", "$Port",
+    "-dedicated", "-memoryfix", "-mwx-test", "-debugport", "$Port",
     "+set", "net_port", "$NetPort",
     "+set", "g_gametype", "war",
     "+map", $seq[0]
@@ -92,3 +92,4 @@ Get-Content $log -Tail 20
 Rpc "command" @{ command = "quit" } 5 | Out-Null
 Start-Sleep -Seconds 3
 if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+

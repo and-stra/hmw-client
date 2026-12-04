@@ -100,7 +100,7 @@ function Wait-PreStart {
 for ($i = 1; $i -le $Runs; $i++) {
     Wait-PreStart
     $port = 27400 + (($i - 1) % 20)
-    $argList = @('-debugport', "$port", '+set', 'mwx_test_mode', '1',
+    $argList = @('-mwx-test', '-debugport', "$port", '+set', 'mwx_test_mode', '1',
         '+set', 'mwx_hang_dump', $(if ($Dump) { '1' } else { '0' }))
     if ($ExtraArgs.Count -gt 0) { $argList = @($ExtraArgs) + $argList }
     foreach ($k in $Dvars.Keys) { $argList += @('+set', $k, "$($Dvars[$k])") }

@@ -1,4 +1,4 @@
-# cac-attach-match: equip MWR attachments on the class-0 primary in Create-a-Class, then spawn
+﻿# cac-attach-match: equip MWR attachments on the class-0 primary in Create-a-Class, then spawn
 # with that class in a private match and report what the player carries.
 #
 #   powershell -File tools\test\cac-attach-match.ps1 [-Weapon h1_febsmg] [-Attachments acogmwr,reflexmwr,silencermwr]
@@ -97,7 +97,7 @@ function Start-Until([string[]]$arguments, [scriptblock]$ready, [string]$label, 
 }
 
 # --- phase 1: class + attachments ----------------------------------------------------------
-$p1 = Start-Until @("-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $Port $proc } "phase 1"
+$p1 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $Port $proc } "phase 1"
 Rpc $Port "ui_click" @{ text = "PLAY ONLINE"; expect_menu = "menu_xboxlive"; expect_timeout_ms = 40000 } 45 | Out-Null
 if (-not (Wait-Menu "menu_xboxlive" 90)) { throw "phase 1: the lobby menu did not open" }
 Start-Sleep -Seconds 3
@@ -253,7 +253,7 @@ Start-Sleep -Seconds 4
 
 # --- phase 2: private match ----------------------------------------------------------------
 $log = Join-Path $env:TEMP "cac-attach-match-$Port.log"
-$p2 = Start-Until @("-debugport", "$Port", "+set", "mwx_test_mode", "1", "+set", "g_gametype", "war", "+map", "mp_shipment") { param($proc) Wait-InGame $Port $proc } "phase 2"
+$p2 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1", "+set", "g_gametype", "war", "+map", "mp_shipment") { param($proc) Wait-InGame $Port $proc } "phase 2"
 Start-Sleep -Seconds 5
 $team = $false
 for ($t = 0; $t -lt 3 -and -not $team; $t++) {
@@ -293,3 +293,4 @@ if ($weapons -match [regex]::Escape($Weapon) -and $missing.Count -eq 0) {
 }
 "FAIL: weapon=$weapons missing=$($missing.Count)"
 exit 1
+

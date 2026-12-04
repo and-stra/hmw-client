@@ -66,7 +66,7 @@ while ($next -lt $Runs) {
             function Get-LogLines { if (Test-Path $loadLog) { return (Get-Content $loadLog | Measure-Object -Line).Lines } return 0 }
             $port = $PortBase + $slot
             $before = Get-LogLines
-            $argList = @('-debugport', "$port") + ($ExtraArgs -split '\s+' | Where-Object { $_ })
+            $argList = @('-mwx-test', '-debugport', "$port") + ($ExtraArgs -split '\s+' | Where-Object { $_ })
             $start = Get-Date
             $p = Start-Process -FilePath $exePath -ArgumentList $argList -WorkingDirectory $GameDir -PassThru
             $state = "hang"

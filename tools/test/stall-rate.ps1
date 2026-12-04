@@ -77,7 +77,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     $port = 27500 + (($i - 1) % 40)
     # -NoTestMode: stable-1 ignores the dump-dir env and writes 11.6 GB full dumps at the 60 s
     # mark; without test mode its watchdog stays off (and nothing else in the run changes).
-    $argList = @('-memoryfix', '-debugport', "$port")
+    $argList = @('-mwx-test', '-memoryfix', '-debugport', "$port")
     if (-not $NoTestMode) {
         $argList += @('+set', 'mwx_test_mode', '1',
             '+set', 'mwx_hang_dump', $(if ($Dump) { '1' } else { '0' }))
