@@ -314,7 +314,7 @@ function Run-TestOnce($test) {
                     # an exception code, a plain exit as 0 or a small number.
                     $null = $process.WaitForExit(2000)
                     $code = $process.ExitCode
-                    "server exited (code $code 0x{0:X8}, log $log)" -f [uint32]$code
+                    "server exited (code $code 0x{0:X8}, log $log)" -f ([int64]$code -band 0xFFFFFFFFL)
                 }
                 else { "the server did not start the map" }
             if ($process.HasExited -and (Test-Path $log) -and (Get-Item $log).Length -eq 0) {
@@ -395,7 +395,7 @@ function Run-TestOnce($test) {
         $result.duration_s = if ($doneMs -gt $startedMs) { [math]::Round(($doneMs - $startedMs) / 1000.0, 1) } else { 0 }
         if (-not ($events | Where-Object { $_.type -eq "test_done" })) {
             if ($process.HasExited) {
-                $result.error = "server exited (code $($process.ExitCode) 0x$([Convert]::ToString([uint32]$process.ExitCode, 16).PadLeft(8, '0')))"
+                $result.error = "server exited (code $($process.ExitCode) 0x$([Convert]::ToString(([int64]$process.ExitCode -band 0xFFFFFFFFL), 16).PadLeft(8, '0')))"
             } else {
                 $result.error = "timeout waiting for test_done"
             }
