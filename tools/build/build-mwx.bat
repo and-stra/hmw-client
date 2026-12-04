@@ -66,9 +66,11 @@ msbuild build\hmw-mod.sln /m /p:Configuration=Release /p:Platform=x64 /v:minimal
 
 echo [5/5] copy mwx.exe >> "%LOG%"
 rem A running mwx.exe cannot be overwritten, but it can be renamed. Use a unique backup name: a
-rem fixed mwx.exe.old may itself be held by a stale process.
-for %%F in ("%GAME%\mwx-prev-*.exe") do del /f /q "%%F" >> "%LOG%" 2>&1
-if exist "%GAME%\mwx.exe" ren "%GAME%\mwx.exe" "mwx-prev-%RANDOM%.exe" >> "%LOG%" 2>&1
+rem fixed mwx.exe.old may itself be held by a stale process. CLEAN-1: keep at most 2 previous builds
+rem in GAME\mwx\prev (not the game root).
+if not exist "%GAME%\mwx\prev" mkdir "%GAME%\mwx\prev" >> "%LOG%" 2>&1
+for /f "skip=2 delims=" %%F in ('dir /b /o-d "%GAME%\mwx\prev\mwx-prev-*.exe" 2^>nul') do del /f /q "%GAME%\mwx\prev\%%F" >> "%LOG%" 2>&1
+if exist "%GAME%\mwx.exe" move /y "%GAME%\mwx.exe" "%GAME%\mwx\prev\mwx-prev-%RANDOM%.exe" >> "%LOG%" 2>&1
 copy /y "build\bin\x64\Release\mwx.exe" "%GAME%\mwx.exe" >> "%LOG%" 2>&1 || goto :fail
 
 rem Archive the PDB per commit so crashes in this build can be symbolised later.

@@ -1,0 +1,60 @@
+﻿{
+    "label":  "q19-Y",
+    "exe":  "mwx.exe",
+    "args":  "-n20-force-restart",
+    "runs":  3,
+    "clean":  0,
+    "crash":  0,
+    "silent":  0,
+    "hang":  0,
+    "exit":  2,
+    "restarted":  1,
+    "avg_s":  41.2,
+    "results":  [
+                    {
+                        "run":  1,
+                        "slot":  0,
+                        "state":  "exit",
+                        "seconds":  40.4,
+                        "lines":  93,
+                        "stab16":  0,
+                        "fault0":  0,
+                        "thread":  "34400",
+                        "pid":  11880,
+                        "PSComputerName":  "localhost",
+                        "RunspaceId":  "c09ffb7c-7d41-4362-8838-fbc09770f0f7",
+                        "PSShowComputerName":  false,
+                        "PSSourceJobInstanceId":  "675042cb-9e20-479c-9c7e-ad3313cc6797"
+                    },
+                    {
+                        "run":  2,
+                        "slot":  0,
+                        "state":  "restarted",
+                        "seconds":  42.3,
+                        "lines":  92,
+                        "stab16":  0,
+                        "fault0":  0,
+                        "thread":  "14500",
+                        "pid":  25152,
+                        "PSComputerName":  "localhost",
+                        "RunspaceId":  "dab752dd-067e-48a8-9865-c4ea4e318c20",
+                        "PSShowComputerName":  false,
+                        "PSSourceJobInstanceId":  "2642bdc7-970b-41b8-b492-60ce94aa2495"
+                    },
+                    {
+                        "run":  3,
+                        "slot":  0,
+                        "state":  "exit",
+                        "seconds":  40.8,
+                        "lines":  92,
+                        "stab16":  0,
+                        "fault0":  0,
+                        "thread":  "33728",
+                        "pid":  3168,
+                        "PSComputerName":  "localhost",
+                        "RunspaceId":  "d77fe02e-ccba-4598-9b90-06d5d72638b0",
+                        "PSShowComputerName":  false,
+                        "PSSourceJobInstanceId":  "ea6ed2a6-46a9-4e7e-94e3-4695ce3695e1"
+                    }
+                ]
+}
