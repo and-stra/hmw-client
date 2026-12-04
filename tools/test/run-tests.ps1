@@ -241,6 +241,11 @@ function Run-TestOnce($test) {
                 # startup lock is the usual reason - retry once like menu-smoke does.
                 $result.silent_exit = $true
             }
+            elseif ($process.HasExited -and -not $stalled) {
+                # QUEUE-19 N32: the same family with console output (code 0 or unavailable at the
+                # techsets_common_mp load, ~16 s, no [exit], no dump), ~1/24 at -Parallel 4. Retry once.
+                $result.silent_exit = $true
+            }
             if (Test-Path $log) { $result.console_tail = Get-Content $log -Tail 25 }
             return $result
         }
