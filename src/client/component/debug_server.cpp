@@ -12,6 +12,7 @@
 #include "party.hpp"
 #include "scheduler.hpp"
 #include "screenshot.hpp"
+#include "test_mode.hpp"
 #include "ui_debug.hpp"
 
 #include "game/game.hpp"
@@ -857,6 +858,14 @@ namespace debug_server
 	public:
 		void post_unpack() override
 		{
+			// QUEUE-19 N21: the debug HTTP interface is a test tool. A normal start must not open
+			// it (the runners and the MCP pass -mwx-test).
+			if (!test_mode::is_test_run())
+			{
+				console::info("[debug] debug server off (not a -mwx-test run)\n");
+				return;
+			}
+
 			const auto port = get_port();
 			if (port == 0)
 			{

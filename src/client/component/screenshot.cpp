@@ -5,6 +5,7 @@
 #include "command.hpp"
 #include "scheduler.hpp"
 #include "screenshot.hpp"
+#include "test_mode.hpp"
 
 #include "game/game.hpp"
 
@@ -563,6 +564,13 @@ namespace screenshot
 		{
 			if (game::environment::is_dedi())
 			{
+				return;
+			}
+
+			// QUEUE-19 N21: the Present call-site patch is a test tool (the runners pass -mwx-test).
+			if (!test_mode::is_test_run())
+			{
+				console::info("[screenshot] frame capture off (not a -mwx-test run)\n");
 				return;
 			}
 

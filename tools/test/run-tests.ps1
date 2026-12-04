@@ -127,7 +127,9 @@ function Run-TestOnce($test) {
 
     # the mod flag must come before +set commands (the game flag parser ignores it after them)
     $listen = [bool]$test.listen
-    $argList = if ($listen) { "-memoryfix -debugport $port" } else { "-dedicated -memoryfix -debugport $port" }
+    # QUEUE-19 N21: -mwx-test enables the dev tools (debug HTTP server, screenshot hook, hang
+    # watchdog, first-chance dumps); a normal start has none of them.
+    $argList = if ($listen) { "-mwx-test -memoryfix -debugport $port" } else { "-mwx-test -dedicated -memoryfix -debugport $port" }
     if ($test.mod) { $argList += " -mod `"$($test.mod)`"" }
     $argList += " +set mwx_test_mode 1"
     foreach ($k in ($dvars.Keys | Sort-Object)) { $argList += " +set $k `"$($dvars[$k])`"" }
