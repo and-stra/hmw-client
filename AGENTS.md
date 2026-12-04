@@ -51,8 +51,8 @@ accounts or anti-cheat. Build, test and git rules for the worker are in
 - Without the MCP: `F:\hmw-workspace\bin\test-client.ps1 -Name <test>` / `-Parallel 4`
   (full suite ~15 min parallel, ~38 min serial; `-Parallel 1` when load times matter).
 - Test rule: affected tests 3x while working, one full suite at the end of a work part, never
-  two full suites in a row (flakes need a targeted rerun). Known failures until fixed: `sas`
-  (crossbow/mod ownership, part C2).
+  two full suites in a row (flakes need a targeted rerun). Known: ~5% of cold starts die in Arxan
+  (STAB-16, docs/guides/weapons.md "Stability"); runners retry once.
 - GSC check before every commit: `powershell -File tools\gsc-check\check-all.ps1`.
 - Logs (game folder): `mwx-logs\load_times.log`, `mwx-logs\repack.log`,
   `hmw-mod\logs\games_mp.log`; crash dumps in `minidumps\`. Details: [docs/guides/testing.md](docs/guides/testing.md).

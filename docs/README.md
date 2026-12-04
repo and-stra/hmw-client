@@ -20,6 +20,7 @@ Index of the project documentation. One line per document; the backlog is the on
 | [guides/mcp.md](guides/mcp.md) | the debug MCP server and the RPC bridge |
 | [guides/zones.md](guides/zones.md) | zone build, zone-check, the startup zone list and budget |
 | [guides/aw-maps.md](guides/aw-maps.md) | AW map porting (paused, later) |
+| [guides/weapons.md](guides/weapons.md) | how to add a weapon end to end (row, name, whitelist, zone, CAC, camos, tests) and its pitfalls |
 | [guides/aw-weapon-porting.md](guides/aw-weapon-porting.md) | the full AW weapon conversion process and its error list |
 | [guides/weapon-icons.md](guides/weapon-icons.md) | the MWR-style weapon icon renderer and its blockers |
 | [guides/localization.md](guides/localization.md) | localized strings, menu text, loading screens |
