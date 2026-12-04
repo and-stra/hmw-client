@@ -72,16 +72,22 @@ $PARTS = @{
            note = 'scope attachments of the MWR Dragunov, R700 and S-Tac (H1 JSON staged from the archive)' }
         # QUEUE-19 part 4c: the Sarsaparilla model. The jun6 def names the bottle's model, but the stock
         # mp_vm/mp_wm_meleejun6_base_tr zones carry a distinct broken_bottle_2 model. Both transient
-        # zones are dumped flat into dump\weapon_models; their CSVs already list the black materials
-        # and techsets as references (`material,,m/...`), so the zone holds only the xmodels and
-        # xsurfaces and resolves the materials from patch_common_mp (loaded before our zones).
+        # zones are dumped flat into dump\weapon_models; their CSVs list the black materials as
+        # references (`material,,m/...`), which only works while patch_common_mp is loaded - in a match
+        # it is not, so the bottle's surfaces had no material and rendered invisible (CHECKPOINT-Q19-shots).
+        # The two view-model materials and the two images they use are now dumped from patch_common_mp
+        # into dump\weapon_models and added as built rows here; the world model's _no_alpha material too.
         # $DEF_RENAMES below points h1_meleejun6_mp at the _2 models.
         @{ part = 'mwr_melee_models_vm'; source = 'mp_vm_meleejun6_base_tr'; filter = 'all'
            exclude = '^mp_vm_meleejun6_base_tr$'
-           note = 'Sarsaparilla view model (wpn_h1_melee_broken_bottle_2_vm + surfaces; the stock black materials are references)' }
+           extra = @('material,m/mtl_wpn_melee_broken_bottle_black', 'material,m/mtl_wpn_melee_broken_bottle_inner_black',
+                     'image,mtl_wpn_melee_broken_bottle_black_col', 'image,~mtl_wpn_melee_broken_bottle_~c4fe0da3')
+           note = 'Sarsaparilla view model (wpn_h1_melee_broken_bottle_2_vm + surfaces; the black materials and their images are built here)' }
         @{ part = 'mwr_melee_models_wm'; source = 'mp_wm_meleejun6_base_tr'; filter = 'all'
            exclude = '^mp_wm_meleejun6_base_tr$'
-           note = 'Sarsaparilla world model (wpn_h1_melee_broken_bottle_2_npc + surfaces; the stock black materials are references)' }
+           extra = @('material,m/mtl_wpn_melee_broken_bottle_black_no_alpha',
+                     'image,mtl_wpn_melee_broken_bottle_black_col', 'image,~mtl_wpn_melee_broken_bottle_~c4fe0da3')
+           note = 'Sarsaparilla world model (wpn_h1_melee_broken_bottle_2_npc + surfaces; the black _no_alpha material is built here)' }
         # QUEUE-19 part 4b: the MAC-10 lobby camo material without the reflection techset
         # ($MATERIAL_FIXES below), so the CAC preview shades it like the XM-LAR.
         @{ part = 'mwr_fixes'; source = 'hmw_mwr_weapons'; filter = 'all'

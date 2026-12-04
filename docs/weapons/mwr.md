@@ -59,7 +59,9 @@ zonetool pulls xmodels/xanims/materials/techsets/images/sounds as dependencies, 
 asset shows up as a build warning instead of silently disappearing.
 
 Model-zone mapping found by scanning the zone headers for each weapon's `gunModel`/`worldModel`:
-`aprast`, `aprpst`, `augast`, `augpst`, `augsmg`, `febsmg`, `junlmg`, `meleejun6->meleebottle`,
+`aprast`, `aprpst`, `augast`, `augpst`, `augsmg`, `febsmg`, `junlmg`, `meleejun6` (`mp_vm_meleejun6_base_tr`
+carries its own broken-bottle model, `wpn_h1_melee_broken_bottle_2_vm/_2_npc`, whose black materials are
+built into `hmw_weapons`; the bottle no longer shares Brawler's Brew's model),
 `meleefuture*->meleebayonet`, `meleeshovel` (base and `_p`), `kam12` (base and `_p`), `xmlar`;
 `aprsmg` uses the Skorpion `vz61` model (`mp_vm_skorpion_base_tr`), `junsnp` the M40A3 model
 (`mp_vm_m40a3_base_tr`). No `mp_vm_mac10_base_tr` model is referenced by the MAC-10 weapon def;
