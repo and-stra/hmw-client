@@ -1,0 +1,48 @@
+﻿# zone-check duplicates allowlist (ZCHECK-1) - one line per allowed name:
+#   type/name   # reason (required)
+# Empty on purpose: an asset must live in exactly one loaded zone. Add a line only
+# for a name that cannot be removed from a zone (and say why), never to silence a
+# real duplicate.
+#
+# ZCHECK-2: the 39 MWR weapons. The stock copy in patch_common_mp has no CAC name row,
+# so dropping ours breaks the Create-a-Class row (row '' not rendered, ZONE-5).
+# The 13 duplicated attachments are NOT allowlisted: they are dropped from the build.
+weapon/h1_aprast_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_aprpst_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_aprsmg_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_augast_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_augpst_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_augsmg_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_febsmg_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_junlmg_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_junsnp_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_kam12_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_xmlar_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeapr1_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeapr2_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeapr3_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeapr4_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeaug1_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeaug2_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeaug3_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeaug4_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleebayonet_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeblade_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleebottle_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleefeb1_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleefeb2_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleefeb3_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleefeb4_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleefeb5_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleegladius_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleehatchet_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeicepick_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleejun1_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleejun2_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleejun3_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleejun4_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleejun5_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleejun6_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleepaddle_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleeshovel_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)
+weapon/h1_meleesickle_mp  # stock patch_common_mp copy has no CAC name row; our copy is required (ZONE-5/N12)

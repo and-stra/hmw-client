@@ -85,3 +85,70 @@ xsurface/wpn_h1_shell_12ga_lod2100
 xsurface/wpn_h1_shell_300_lod0001
 xsurface/wpn_h1_shell_300_lod1000
 xsurface/wpn_h1_shell_300_lod2000
+
+# --- QUEUE-19 (4 Dec 2026): the 39 MWR weapon copies and 21 of their textures ----------------
+# The stock patch_common_mp weapon has no CAC name row, so our copy is the one the game uses
+# (ZCHECK-2 / tools\zone\dup-allow.txt allowlist). patch_common_mp itself is not loaded:
+# fastfiles.cpp loads hmw_patch_common_mp in its place, so these are not a real cross-zone
+# duplicate at runtime; the check only sees the stock dump in the prior index. The 21 images are
+# the re-encoded copies from the HMW dump that the MWR weapon models reference.
+weapon/h1_aprast_mp
+weapon/h1_aprpst_mp
+weapon/h1_aprsmg_mp
+weapon/h1_augast_mp
+weapon/h1_augpst_mp
+weapon/h1_augsmg_mp
+weapon/h1_febsmg_mp
+weapon/h1_junlmg_mp
+weapon/h1_junsnp_mp
+weapon/h1_kam12_mp
+weapon/h1_meleeapr1_mp
+weapon/h1_meleeapr2_mp
+weapon/h1_meleeapr3_mp
+weapon/h1_meleeapr4_mp
+weapon/h1_meleeaug1_mp
+weapon/h1_meleeaug2_mp
+weapon/h1_meleeaug3_mp
+weapon/h1_meleeaug4_mp
+weapon/h1_meleebayonet_mp
+weapon/h1_meleeblade_mp
+weapon/h1_meleebottle_mp
+weapon/h1_meleefeb1_mp
+weapon/h1_meleefeb2_mp
+weapon/h1_meleefeb3_mp
+weapon/h1_meleefeb4_mp
+weapon/h1_meleefeb5_mp
+weapon/h1_meleegladius_mp
+weapon/h1_meleehatchet_mp
+weapon/h1_meleeicepick_mp
+weapon/h1_meleejun1_mp
+weapon/h1_meleejun2_mp
+weapon/h1_meleejun3_mp
+weapon/h1_meleejun4_mp
+weapon/h1_meleejun5_mp
+weapon/h1_meleejun6_mp
+weapon/h1_meleepaddle_mp
+weapon/h1_meleeshovel_mp
+weapon/h1_meleesickle_mp
+weapon/h1_xmlar_mp
+image/mtl_wpn_h1_sni_dmr25s_slate_scope_col
+image/mtl_wpn_h1_sni_dmr25s_slate_scope_nml
+image/mtl_wpn_sni_tac330_agressor_scope_ads_col
+image/mtl_wpn_sni_tac330_agressor_scope_ads_nml
+image/wpn_h1_asl_bos14_sling_col
+image/wpn_h1_asl_bos14_sling_nml
+image/wpn_h1_asl_xmlar_furniture_camo_mask
+image/wpn_h1_asl_xmlar_receiver_camo_mask
+image/wpn_h1_asl_xmlar_sights_col
+image/wpn_h1_asl_xmlar_sights_nml
+image/wpn_h1_lmg_mk8_dust_cover_col
+image/wpn_h1_lmg_mk8_dust_cover_nml
+image/wpn_h1_lmg_mk8_nse_receiver_upper_mask
+image/wpn_h1_lmg_mk8_receiver_lower_mask
+image/wpn_h1_lmg_mk8_stock_mask
+image/wpn_h1_sgn_kam12_furniture_mask_01
+image/wpn_h1_sgn_kam12_receiver_mask_01
+image/wpn_h1_sni_tac330_scope_mask
+image/~wpn_h1_asl_bos14_sling_occ-l
+image/~wpn_h1_asl_xmlar_sights_occ-l
+image/~wpn_h1_lmg_mk8_dust_cover_occ-l
