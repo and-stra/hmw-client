@@ -414,3 +414,18 @@ Remaining work (C++/Lua, after the gamemodes phases are merged):
 gamemodes.cpp (whitelist entry and gametypesTable row only if missing; infect row copied from war,
 dz row from koth), strings for both, `infect` first in the Weekend Warfare list, Standard list set
 explicitly without `gtnw` (with `dz`). Only testing is left.
+
+## Phase 2g results (QUEUE-19 part 6, commit 7febafe6)
+
+Cause (REPLY-Q19-6, decrypted module dump): the engine gametype table lives at `game+0xA9C29C0`:
+int count at +4, entries from +8, stride 0x6C; entry +0 = ref char[12], +0x0C = name key char[32],
++0x2C = desc key char[32]. The load screen (and two other draw paths) translate the entry at the
+index of an int dvar directly, not through `UI_GetGameTypeDisplayName`.
+
+Fix: `gamemodes.cpp` validates the table at startup (count 10..64 and an entry with ref "war"; logs
+both) and, while a party mode is active (`mwx_gamemode` on the host, `ui_gametype` on a joining
+client), writes the mode's `MWX_GAMETYPE_*` name/desc keys into the base "war" entry (250 ms main
+loop + the cbuf hook before map/connect); the saved keys are restored as soon as no party mode is
+active. Screenshots (`reports\q19-shots`): `loading-slasher-12.png` (SLASHER),
+`loading-ph-12.png` (PROP HUNT), `loading-tdm-12.png` (TEAM DEATHMATCH). The lobby label and the
+browser Type column keep the Phase 2e/2f wrappers.
