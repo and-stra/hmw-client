@@ -67,7 +67,7 @@ namespace gamemodes
 			{"mugger", "dm", "MWX_GAMETYPE_MUGGER", "MWX_GAMETYPE_MUGGER_DESC"},
 			{"arena", "war", "MWX_GAMETYPE_ARENA", "MWX_GAMETYPE_ARENA_DESC"},
 			// Sticks and Stones: native gametype (part C). It used to be the mods/sticksandstones
-			// PoC; the mod is gone and the crossbow comes from hmw_aw_weapons.ff.
+			// PoC; the mod is gone and the crossbow comes from hmw_weapons.ff (aw_crossbow part).
 			{"sas", "dm", "MWX_GAMETYPE_SAS", "MWX_GAMETYPE_SAS_DESC", "0"},
 		};
 
