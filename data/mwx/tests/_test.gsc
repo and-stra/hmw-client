@@ -133,6 +133,72 @@ test_wait_players(count, timeout)
     return 0;
 }
 
+// QUEUE-19: a listen host stays a spectator because nothing answers the team + class menus. Do what
+// the menus do, in order: join a team (_menus::setteam -> addtoteam + waitforclassselect), then send
+// the class select the UI sends (`luinotifyserver "class_select", <class>`) - istestclient() (the
+// -mwx-test client) then takes the class name as-is and setteam spawns. Returns the host or undefined.
+// main() runs on the level entity, so the host is the first non-bot player (a listen client).
+test_find_host()
+{
+    foreach (player in level.players)
+    {
+        if (!isdefined(player) || isbot(player))
+            continue;
+
+        return player;
+    }
+
+    return undefined;
+}
+
+test_spawn_host(team, class)
+{
+    // the test script runs at map start, before the client is in level.players
+    host = undefined;
+    waited = 0;
+    while (!isdefined(host) && waited < 30)
+    {
+        host = test_find_host();
+        if (!isdefined(host))
+        {
+            wait 0.25;
+            waited = waited + 0.25;
+        }
+    }
+
+    if (!isdefined(host))
+        return undefined;
+
+    if (!isdefined(team))
+        team = "allies";
+    if (!isdefined(class))
+        class = "class0";
+
+    if (!isdefined(host.pers["team"]) || host.pers["team"] == "spectator" || !isdefined(host.pers["class"]))
+    {
+        host thread maps\mp\gametypes\_menus::setteam(team);
+        wait 0.5;
+        host notify("luinotifyserver", "class_select", class);
+    }
+
+    // the team/class menus are LUI popups; the menu scripts close them by clearing this omnvar
+    // (_menus::watchforclasschange does the same after a class select)
+    host setclientomnvar("ui_options_menu", 0);
+    host setclientomnvar("ui_team_selected", team == "axis" ? 1 : 2);
+
+    waited = 0;
+    while (waited < 30)
+    {
+        if (isalive(host) && isdefined(host.team) && (host.team == "allies" || host.team == "axis"))
+            return host;
+
+        wait 0.25;
+        waited = waited + 0.25;
+    }
+
+    return undefined;
+}
+
 test_alive_on_team(team)
 {
     count = 0;
