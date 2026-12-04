@@ -7,7 +7,6 @@
 #include "load_timing.hpp"
 #include "command.hpp"
 #include "scheduler.hpp"
-#include "test_mode.hpp"
 
 #include "game/game.hpp"
 
@@ -282,9 +281,104 @@ namespace memory
 			return utils::hook::invoke<int>(0x5AF0F0_b, dest, size, "%s", buffer);
 		}
 
-		// QUEUE-19 part M1 (N24, 4 Dec): a 16 GB PC needs a system-managed pagefile - the game
-		// commits ~15.6 GB in a match on top of Windows. Log the numbers and show one plain
-		// message per install (flag file in players2). Never a hard stop; tests never see the box.
+		// QUEUE-19 part M1 (N24, 4 Dec): a 16 GB PC needs a system-managed page file - the game
+		// commits ~15.6 GB in a match on top of Windows. Read the configuration (not the commit
+		// limit: a system-managed file grows on demand, so its initial limit is low by design),
+		// log it and show one plain message per install. Never a hard stop; tests/dedi never block.
+		std::string read_paging_files()
+		{
+			// HKLM\...\Memory Management\PagingFiles (REG_MULTI_SZ): one entry per page file,
+			// "path [initial_mb max_mb]"; an entry without numbers (or 0 0) is system managed.
+			wchar_t buffer[4096]{};
+			DWORD size = sizeof(buffer);
+			if (RegGetValueW(HKEY_LOCAL_MACHINE,
+				L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management",
+				L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, buffer, &size) != ERROR_SUCCESS)
+			{
+				return "";
+			}
+
+			std::string text;
+			const auto chars = size / sizeof(wchar_t);
+			for (DWORD i = 0; i < chars; ++i)
+			{
+				const auto c = buffer[i];
+				if (c == L'\0')
+				{
+					text += ';';
+					continue;
+				}
+				text += c < 128 ? static_cast<char>(c) : '?';
+			}
+			while (!text.empty() && text.back() == ';')
+			{
+				text.pop_back();
+			}
+			return text;
+		}
+
+		struct pagefile_state
+		{
+			bool any = false;
+			bool system_managed = false;
+			unsigned long long fixed_max_mb = 0;
+		};
+
+		pagefile_state parse_paging_files(const std::string& raw)
+		{
+			pagefile_state state;
+			size_t start = 0;
+			while (start < raw.size())
+			{
+				auto end = raw.find(';', start);
+				if (end == std::string::npos)
+				{
+					end = raw.size();
+				}
+				auto entry = raw.substr(start, end - start);
+				start = end + 1;
+				while (!entry.empty() && entry.front() == ' ') entry.erase(entry.begin());
+				while (!entry.empty() && entry.back() == ' ') entry.pop_back();
+				if (entry.empty())
+				{
+					continue;
+				}
+				state.any = true;
+
+				unsigned long long numbers[2] = {0, 0};
+				auto count = 0;
+				auto pos = entry.find(' ');
+				while (pos != std::string::npos && count < 2)
+				{
+					const auto next = entry.find(' ', pos + 1);
+					const auto token = entry.substr(pos + 1,
+						(next == std::string::npos ? entry.size() : next) - pos - 1);
+					if (!token.empty())
+					{
+						try
+						{
+							numbers[count] = std::stoull(token);
+							++count;
+						}
+						catch (...)
+						{
+							break;
+						}
+					}
+					pos = next;
+				}
+
+				if (count == 0 || (numbers[0] == 0 && numbers[1] == 0) || count < 2)
+				{
+					// no numbers, "0 0" or no maximum: Windows may grow it
+					state.system_managed = true;
+					continue;
+				}
+				state.fixed_max_mb += numbers[1];
+			}
+			return state;
+		}
+
 		void memory_advice()
 		{
 			MEMORYSTATUSEX status{};
@@ -298,37 +392,72 @@ namespace memory
 			const auto ram = status.ullTotalPhys / gb;
 			const auto limit = status.ullTotalPageFile / gb;
 			const auto free = status.ullAvailPageFile / gb;
-			load_timing::log_line(utils::string::va(
-				"[memory] RAM %.1f GB, commit limit %.1f GB, free commit %.1f GB", ram, limit, free));
 
-			if (limit >= 24.0 && free >= 12.0)
+			const auto* command_line = GetCommandLineW();
+			const auto has = [command_line](const wchar_t* flag)
+			{
+				return command_line != nullptr &&
+					std::wstring_view(command_line).find(flag) != std::wstring_view::npos;
+			};
+			std::string command_line_narrow;
+			if (command_line != nullptr)
+			{
+				for (const auto* p = command_line; *p; ++p)
+				{
+					command_line_narrow += *p < 128 ? static_cast<char>(*p) : '?';
+				}
+			}
+			const auto is_test = has(L"-mwx-test");
+			const auto forced = has(L"-memory-advice-test");
+
+			auto raw = read_paging_files();
+			if (forced)
+			{
+				raw = "C:\\pagefile.sys 1024 2048";
+			}
+			const auto state = parse_paging_files(raw);
+			const auto committed_gb = ram + static_cast<double>(state.fixed_max_mb) / 1024.0;
+			const auto warn = forced || !state.any || (!state.system_managed && committed_gb < 24.0);
+
+			load_timing::log_line(utils::string::va(
+				"[memory] RAM %.1f GB, commit limit %.1f GB, free commit %.1f GB, pagefile \"%s\" -> %s, cmd \"%s\"",
+				ram, limit, free, raw.c_str(),
+				forced ? "forced test" : (warn ? "warning" : "ok"), command_line_narrow.c_str()));
+
+			if (!warn || game::environment::is_dedi())
 			{
 				return;
 			}
 
-			const std::string flag = "players2\\mwx-memory-warning.txt";
+			const std::string flag = "players2\\mwx-pagefile-warned";
 			if (utils::io::file_exists(flag))
 			{
 				return;
 			}
+			// a test run (the runners pass -mwx-test) must never block on the message box; the
+			// forced test is the one exception (it exists to show it)
+			if (is_test && !forced)
+			{
+				return;
+			}
+
 			utils::io::write_file(flag, "shown");
 
-			const auto text =
-				"This PC's page file is too small for Call of Duty: Modern Warfare Remastered with "
-				"this client.\n\n"
-				"The game can need about 16 GB of commit memory in a match. Set the page file to "
-				"'system managed' (or at least 16 GB) to avoid out-of-memory errors.\n\n"
-				"Lowering the texture quality one step also saves about 1.6 GB.";
+			const std::string text =
+				"HMW needs about 16 GB of virtual memory. Set the Windows page file to "
+				"'System managed' (or at least 16 GB) and lower texture quality one step on 16 GB PCs.";
 
 			load_timing::log_line(utils::string::va(
-				"[memory] warning: commit limit %.1f GB / free %.1f GB is below 24 / 12 GB - "
-				"system-managed page file recommended", limit, free));
+				"[memory] warning: %s (RAM %.1f GB + page file %.1f GB) - system-managed page file "
+				"recommended", state.any ? "fixed page file too small" : "no page file",
+				ram, static_cast<double>(state.fixed_max_mb) / 1024.0));
 
-			if (!test_mode::is_test_run())
+			// the box must not block the game loop (the hang watchdog would see a stall)
+			std::thread([text]
 			{
-				MessageBoxA(nullptr, text, "Modern Warfare Remastered - memory",
+				MessageBoxA(nullptr, text.c_str(), "Modern Warfare Remastered - memory",
 					MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
-			}
+			}).detach();
 		}
 	}
 
