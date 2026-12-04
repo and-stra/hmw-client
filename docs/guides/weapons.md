@@ -103,15 +103,20 @@ renderer.
 
 ## 6. Camos and attachments
 
-- **Attachments**: the statstable columns 11-31 are the list the CAC offers
-  (`maps\mp\_utility::getweaponattachmentarrayfromstats`), so the row *is* the whitelist. Each variant
-  is `<ref>_mp_<attachment>` and must give a weapon (clip > 0). MWR snipers get their furniture-kit
-  scope even with "no attachment" (that is why `buildweaponname(ref,"none","none",0,[])` returns
-  `_dragunovscope` etc.).
+- **Attachments**: the CAC does *not* read the statstable columns. HMW's
+  `Cac.GetValidAttachKits` (`ui_scripts\mp\create_a_class\utils.lua`, in `hmw_files`) walks the attach kits
+  of `mp/attachkits.csv` (attach1..4 + a `Valid` weapon-type column), takes the weapon type from the
+  `Cac.Weapons` group the ref sits in (`Cac.H2MGetWeaponTypeFromWeaponWithoutCategory` +
+  `Cac.KitWeaponTypes`), and keeps a kit only if `Engine.DoesWeaponSupportAttachment(<ref>_mp, attach)`
+  is true for every attach of the kit - i.e. the weapon asset's own `attachments` list decides. The
+  statstable columns 11-31 are only what `maps\mp\_utility::getweaponattachmentarrayfromstats` returns
+  to GSC (HMW's own `h2_*` rows list just `reflexmwr` there). Each variant is `<ref>_mp_<attachment>`;
+  `giveweapon` also accepts an unknown suffix, so a give test proves less than it seems.
+  MWR snipers get their furniture-kit scope even with "no attachment" (`_dragunovscope` etc.).
 - **Camos**: `mp/camotable.csv` (369 rows) is global; the CAC stores the camo *name* (`camo016` = snake
   skin), not the row index. The class script appends `_camoNNN` (`_camo00N`/`_camo0NN`/`_camoNNN`) and
-  the engine applies the camo to the weapon's camo-ready material — a weapon without one shows the
-  plain model (the MAC-10 does; `reports/Q18-audit.md`).
+  the engine applies the camo to the weapon's camo-ready material. In a match every audited gun shows
+  its camo; only the CAC *preview* of the MAC-10 (`h1_febsmg`) stays plain (cosmetic, preview path).
 - A weapon with neither list is fine (melee), but the audit table is the place to record what works.
 
 ## 7. Tests — `data\mwx\tests\tests.json`
@@ -133,7 +138,7 @@ renderer.
 - [ ] whitelist entry in `mwr_weapons.gsc` (primary / secondary / melee)
 - [ ] asset `<ref>_mp` in the zone: a part in `repack.ps1`, streamed images staged, pak cache cleared
 - [ ] CAC: in scope (not in `out_of_scope`/`hmw_duplicates`), icon in the zone
-- [ ] attachments/camos: statstable columns 11-31, camo-ready material
+- [ ] attachments: the weapon asset's `attachments` names match kits in `mp/attachkits.csv`; camo-ready material
 - [ ] `tests.json` entry + `mwr_weapon`/`mwr_variants`/`mwr_melee` pass 3x, gsc-check clean
 - [ ] docs: `docs\weapons\mwr.md` scope table and this guide's pitfalls
 
@@ -141,7 +146,7 @@ renderer.
 
 (from `QUEUE-18`, Claude, 3 Dec 2026 — paths verified against the tree)
 
-## Zones and images
+### Zones and images
 - Our weapon content lives in one zone, `hmw_weapons`, built only by `tools\zone\repack.ps1` from dumps of
   HMW's zones (`$PARTS` table: one part per content group; `source` = HMW zone, `filter`, `include`/`exclude`).
   `hmw_nightshade` and `hmw_mwr_weapons` are NOT loaded by the game; their content is repacked into hmw_weapons.
@@ -161,7 +166,7 @@ renderer.
   `F:\hmw-workspace\logs\q17-claude\bare40.ps1` pattern); 2 engine images stay bare on purpose
   (`$grey_specular`, `white_square`).
 
-## Memory
+### Memory
 - "Out of memory (29)" in Create-a-Class was not a RAM shortage: every previewed weapon streams its view model
   into the transient pool `mp_viewweap` (6 slots x 7.1 MB in the stock game). Switching faster than a
   view-model zone loads (~3 s) filled all slots; the next zone got slot 0xFFFF → bad address → error 487 → code 29.
@@ -169,24 +174,30 @@ renderer.
   (global slot table has room for 294, 150 used). A byte patch at game+0x74451 does NOT work (Arxan restores it).
   Other pools: mp_char_head 18, mp_char_shirt 18, mp_viewarm 4, mp_worldweap 104. More weapons in the CAC
   do not need more slots; faster switching does.
-- A client at the main menu commits ~13 GB (no leak over a 17-min preview pass). ~2.9 GB is the game's
-  physical pool (also on the dedicated server); ~6.6 GB are ~208 separate 32 MB zero blocks that only a client
-  has (renderer/driver side, not VirtualAlloc, not heap) — open, measured in QUEUE-18 step 6 (16 GB PCs).
+- Memory per client (RTX 5070 12 GB, 4 Dec): ~10.3-11.9 GB private commit at the main menu, up to
+  ~13.4 GB commit / ~10.8 GB working set after a long CAC preview pass (no leak over 17 min). ~2.9 GB is
+  the game's physical pool (the dedicated server has it too). 129-150 separate 32 MB zero blocks exist
+  only on a client, scale with texture resolution (150 high, 129 lowest) and are untouched commit
+  (pagefile reservation, not RAM): renderer/driver side, not VirtualAlloc, not heap. A 16 GB PC needs a
+  system-managed pagefile and lower texture settings; the source of the 32 MB blocks is still open.
 - Diagnostics: `-trace-valloc` logs every commit >= 8 MB with its caller stack to mwx-logs\load_times.log.
 
-## Weapon rows and UI
+### Weapon rows and UI
 - MWR DLC melee rows had the shovel icon: each row needs its own icon in `stock_weapons_data.hpp`
   (melee_rpgdud, melee_razor, melee_pointknife, melee_baton, melee_wrench, melee_chuckknife, melee_katana,
   melee_shillelagh, melee_graves_knife, melee_bottleranger).
 - Out-of-scope weapons (AW) are kept out of the CAC (`data\mwx\ui_scripts\aw_weapons` returns early);
-  the AW zone still loads (the `sas` game mode uses the crossbow).
+  `hmw_aw_weapons.ff` is not a startup zone either, so `sas` plays with its sniper fallback (`h2_m21_mp`).
 - The CAC preview requests camo 0; camos are checked in QUEUE-18 step 2 (see `reports\Q18-audit.md`).
 
-## Stability (open)
-- Startup crash ~1 in 10 cold starts (more with 4 parallel clients): an Arxan SHA-1 guard computes a jump
-  target from a code hash and jumps to garbage (0x3BF36AE2 or 0 after the STAB-16/17 recoveries). Old (dumps
-  since 30 Nov), not caused by weapons. stab-18 (int 2D patch) did not change it. The integrity tables equal
-  upstream h1-mod's; no hook is created at runtime. Measured in QUEUE-18 step 6 (vs official hmw-mod.exe).
-- `sas` test fails on mwx since 2 Dec ("crossbow, hatchet and throwing knife"); cause found in QUEUE-18
-  step 3: `iw5_exocrossbow` is missing from `mwx_isvalidprimary` (`data\mwx\scripts\mp\mwr_weapons.gsc:38-97`),
-  so the gametype's crossbow is replaced by the default primary.
+### Stability (open)
+- Startup crash: ~5% of cold starts with one client, ~17% with four starting at once (QUEUE-18 step 6,
+  `reports\Q18-startrate.md`, 40 starts per arm). Every start that logs `STAB-16` dies right after
+  (`STAB-0 execute fault at 0x0`); the recoveries do not save it. An Arxan SHA-1 guard computes a jump
+  target from a code hash and jumps to garbage. Old (dumps since 30 Nov), not caused by weapons; stab-18
+  (int 2D patch) and `-no-fault-recovery` do not change the rate; the integrity tables equal upstream
+  h1-mod's; no hook is created at runtime. CPU contention raises the rate, which points at Arxan's timing
+  checks. Runners retry such a start once.
+- `sas`: the crossbow (AW) is not loaded, so the mode uses its M21 fallback; the test expects that.
+- HMW DLC guns with no CAC attachments: h2_bizon, h2_fmg9, h2_mp7, h2_pm9, h2_mp412, h2_m320
+  (QUEUE-18 7c/7e). `h2_cm901_mp_iw5heartbeat` gives no weapon.
