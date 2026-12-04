@@ -346,6 +346,8 @@ namespace stock_weapons
 			"h1_remington700",
 			// HMW DLC guns without a customweapons row (QUEUE-19)
 			"h2_bizon", "h2_mp7", "h2_fmg9", "h2_pm9", "h2_mp412",
+			// the AW exo crossbow (QUEUE-19 part 9: in scope as a sniper; AW stays out otherwise)
+			"iw5_exocrossbow",
 		};
 		return guns.contains(ref) || ref.rfind("h1_melee", 0) == 0;
 	}

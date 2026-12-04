@@ -186,8 +186,13 @@ renderer.
 - MWR DLC melee rows had the shovel icon: each row needs its own icon in `stock_weapons_data.hpp`
   (melee_rpgdud, melee_razor, melee_pointknife, melee_baton, melee_wrench, melee_chuckknife, melee_katana,
   melee_shillelagh, melee_graves_knife, melee_bottleranger).
-- Out-of-scope weapons (AW) are kept out of the CAC (`data\mwx\ui_scripts\aw_weapons` returns early);
-  `hmw_aw_weapons.ff` is not a startup zone either, so `sas` plays with its sniper fallback (`h2_m21_mp`).
+- Out-of-scope weapons (AW) are kept out of the CAC (`data\mwx\ui_scripts\aw_weapons` returns early).
+  QUEUE-19 part 9: the AW exo crossbow is the one exception - a `weapon_sniper` row in scope, its
+  content moved into `hmw_weapons` (part `aw_crossbow`), and `sas` gives it as the primary again.
+- The five unreleased HMW DLC guns (h2_bizon/mp7/fmg9/pm9/mp412) need their `mp/customweapons.csv`
+  rows appended (`stock_weapons.cpp in_cac_scope`); h2_bizon also needs a statstable row (id 6052).
+  Their attachment kits come from the def (`iw5*` names in `mp/attachkits.csv`); `iw5heartbeat`
+  had to be renamed to `heartbeat` by the `hmw_dlc` post-process in `repack.ps1` (QUEUE-19 part 3).
 - The CAC preview requests camo 0; camos are checked in QUEUE-18 step 2 (see `reports\Q18-audit.md`).
 
 ### Stability (open)
@@ -198,8 +203,8 @@ renderer.
   (int 2D patch) and `-no-fault-recovery` do not change the rate; the integrity tables equal upstream
   h1-mod's; no hook is created at runtime. CPU contention raises the rate, which points at Arxan's timing
   checks. Runners retry such a start once.
-- `sas`: the crossbow (AW) is not loaded, so the mode uses its M21 fallback; the test expects that.
-- In `hmw_weapons` but not in the CAC: h2_bizon, h2_mp7, h2_fmg9, h2_pm9, h2_mp412 have no row in HMW's
-  `mp/customweapons.csv` (unreleased HMW DLC). Adding one = a customweapons row (class + type) + the
-  steps above; candidates for "additional weapons". h2_m320 is listed but launchers have no attach kits.
-  `h2_cm901_mp_iw5heartbeat` gives no weapon (QUEUE-18 7c/7e).
+- `sas`: the crossbow (AW) is in `hmw_weapons` since QUEUE-19 part 9 (sniper, in scope); the test
+  requires it again and has no fallback.
+- In `hmw_weapons` and in the CAC since QUEUE-19: h2_bizon, h2_mp7, h2_fmg9, h2_pm9, h2_mp412 (HMW's
+  `mp/customweapons.csv` has no row; the five rows are appended). h2_m320 is listed but launchers have
+  no attach kits. `h2_cm901_mp_iw5heartbeat` gives a weapon since the heartbeat rename (part 3).

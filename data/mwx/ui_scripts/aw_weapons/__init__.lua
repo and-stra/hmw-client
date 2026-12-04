@@ -17,6 +17,9 @@
 -- gamemodes/__init__.lua). In a VM without the class menus (Cac absent) there is nothing to wrap;
 -- return without touching any engine binding.
 -- WEAPONS-1 (3 Dec 2026): AW is out of scope (user, 30 Nov); the crossbow is no longer added to CAC.
+-- QUEUE-19 part 9 (4 Dec): the crossbow is back in scope as a SNIPER (weapon_sniper row + the
+-- normal customweapons path in cac_weapons/__init__.lua), so this launcher-tab glue stays off;
+-- the CAC offers the kits the def supports (acog is a sniper kit in mp/attachkits.csv).
 if true then
     return
 end
