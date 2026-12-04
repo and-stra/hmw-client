@@ -60,6 +60,53 @@ $script:portCounter = $BasePort
 $script:netPortCounter = $BaseNetPort
 $script:assignedNetPorts = @{}
 
+# QUEUE-19 N32: every process this script starts goes into one job that kills its members when the
+# runner dies, so a killed batch cannot leave 12 GB servers behind; and a batch refuses to start
+# when the commit limit is nearly used up (4 servers x ~12 GB).
+if (-not ("MwxJobApi" -as [type]))
+{
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MwxJobApi
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+    [DllImport("kernel32.dll")] public static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length);
+    [DllImport("kernel32.dll")] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [StructLayout(LayoutKind.Sequential)] public struct BasicLimit { public long PerProcessUserTimeLimit; public long PerJobUserTimeLimit; public uint LimitFlags; public UIntPtr MinimumWorkingSetSize; public UIntPtr MaximumWorkingSetSize; public uint ActiveProcessLimit; public UIntPtr Affinity; public uint PriorityClass; public uint SchedulingClass; }
+    [StructLayout(LayoutKind.Sequential)] public struct IoCounters { public ulong ReadOperationCount; public ulong WriteOperationCount; public ulong OtherOperationCount; public ulong ReadTransferCount; public ulong WriteTransferCount; public ulong OtherTransferCount; }
+    [StructLayout(LayoutKind.Sequential)] public struct ExtendedLimit { public BasicLimit BasicLimitInformation; public IoCounters IoInfo; public UIntPtr ProcessMemoryLimit; public UIntPtr JobMemoryLimit; public UIntPtr PeakProcessMemoryUsed; public UIntPtr PeakJobMemoryUsed; }
+    public static IntPtr CreateKillOnClose()
+    {
+        var job = CreateJobObject(IntPtr.Zero, null);
+        var info = new ExtendedLimit();
+        info.BasicLimitInformation.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        var size = Marshal.SizeOf(info);
+        var ptr = Marshal.AllocHGlobal(size);
+        try { Marshal.StructureToPtr(info, ptr, false); SetInformationJobObject(job, 9, ptr, (uint)size); }
+        finally { Marshal.FreeHGlobal(ptr); }
+        return job;
+    }
+}
+'@
+}
+$script:killJob = [MwxJobApi]::CreateKillOnClose()
+function Add-ToKillJob($process)
+{
+    if ($process -and $script:killJob -ne [IntPtr]::Zero)
+    {
+        [MwxJobApi]::AssignProcessToJobObject($script:killJob, $process.Handle) | Out-Null
+    }
+}
+$osInfo = Get-CimInstance Win32_OperatingSystem
+$freeCommitGb = [math]::Round($osInfo.FreeVirtualMemory / 1MB, 1)
+if ($freeCommitGb -lt 15)
+{
+    Write-Host ("refusing to start: free commit {0} GB (floor 15 GB); top commit holders:" -f $freeCommitGb)
+    Get-Process | Sort-Object -Property PrivateMemorySize64 -Descending | Select-Object -First 5 Id, ProcessName, @{n = 'GB'; e = { [math]::Round($_.PrivateMemorySize64 / 1GB, 1) } } | Format-Table -AutoSize | Out-String | Write-Host
+    throw "free commit below 15 GB"
+}
+
 function Find-FreeNetPort([int]$start) {
     # Steam holds UDP ports in the 2700x-2704x range on some PCs (27036 here). A port that is
     # taken by another program never becomes free, so do not wait for it - take the next one.
@@ -148,6 +195,7 @@ function Run-TestOnce($test) {
     # output goes to files: no console window opens, so the run does not take the focus
     $process = Start-Process -FilePath $exe -ArgumentList $argList -WorkingDirectory $GameDir -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError $errLog
+    Add-ToKillJob $process
     # the parallel parent reads this to kill exactly this game process when the child hangs
     if ($JsonOut) { Set-Content -Path ($JsonOut + ".pid") -Value $process.Id -Encoding ASCII }
 
@@ -197,7 +245,21 @@ function Run-TestOnce($test) {
                 # (main thread in DB_FindXAssetHeader, hang dumps 23:02-00:26). Wait for the
                 # main menu (the startup zones are loaded) instead of the first answer.
                 if ($status.result -and $status.result.main_menu) { $up = $true; break }
-                if ($process.HasExited) { break }
+                if ($process.HasExited) {
+                    $null = $process.WaitForExit(2000)
+                    # QUEUE-19 12f: N20 self-restart (0xA20) - the child binds the same debug port.
+                    if ($process.ExitCode -eq 0xA20) {
+                        Start-Sleep -Seconds 3
+                        $child = Get-CimInstance Win32_Process -Filter "name='mwx.exe'" -ErrorAction SilentlyContinue |
+                            Where-Object { $_.CommandLine -match ("-debugport " + $port + "(\s|$)") } | Select-Object -First 1
+                        if ($child) {
+                            $process = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+                            Write-Host "  $($test.name): N20 self-restart, following pid $($child.ProcessId)"
+                            continue
+                        }
+                    }
+                    break
+                }
                 if (& $checkStall) { $stalled = $true; break }
                 Start-Sleep -Seconds 1
             }
@@ -219,7 +281,21 @@ function Run-TestOnce($test) {
         for ($i = 0; $i -lt 240; $i++) {
             $status = Rpc $port "status" @{} 2
             if ($status.result -and $status.result.sv_running -and (-not $listen -or $status.result.in_game)) { $running = $true; break }
-            if ($process.HasExited) { break }
+            if ($process.HasExited) {
+                $null = $process.WaitForExit(2000)
+                # QUEUE-19 12f: N20 self-restart (0xA20) - the child binds the same debug port.
+                if ($process.ExitCode -eq 0xA20) {
+                    Start-Sleep -Seconds 3
+                    $child = Get-CimInstance Win32_Process -Filter "name='mwx.exe'" -ErrorAction SilentlyContinue |
+                        Where-Object { $_.CommandLine -match ("-debugport " + $port + "(\s|$)") } | Select-Object -First 1
+                    if ($child) {
+                        $process = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+                        Write-Host "  $($test.name): N20 self-restart, following pid $($child.ProcessId)"
+                        continue
+                    }
+                }
+                break
+            }
             if (& $checkStall) { $stalled = $true; break }
             Start-Sleep -Seconds 1
         }
@@ -233,7 +309,13 @@ function Run-TestOnce($test) {
                 Start-Sleep -Seconds 45
             }
             $result.error = if ($stalled) { "hung: no load_times progress for 60 s, dump: $(Get-HangDumpPath)" }
-                elseif ($process.HasExited) { "server exited (code $($process.ExitCode), log $log)" }
+                elseif ($process.HasExited) {
+                    # QUEUE-19 16:20 note: record the code (dec + hex) - a STAB-16 path shows up as
+                    # an exception code, a plain exit as 0 or a small number.
+                    $null = $process.WaitForExit(2000)
+                    $code = $process.ExitCode
+                    "server exited (code $code 0x{0:X8}, log $log)" -f [uint32]$code
+                }
                 else { "the server did not start the map" }
             if ($process.HasExited -and (Test-Path $log) -and (Get-Item $log).Length -eq 0) {
                 # Startup hazard: the engine can exit before it writes a single console line
@@ -242,8 +324,9 @@ function Run-TestOnce($test) {
                 $result.silent_exit = $true
             }
             elseif ($process.HasExited -and -not $stalled) {
-                # QUEUE-19 N32: the same family with console output (code 0 or unavailable at the
-                # techsets_common_mp load, ~16 s, no [exit], no dump), ~1/24 at -Parallel 4. Retry once.
+                # QUEUE-19 N32: the same shape with console output - the death reports an empty
+                # or 0 exit code at techsets_common_mp (~16 s, no [exit], no dump), ~1/24 at
+                # -Parallel 4. Retry every pre-test server exit once.
                 $result.silent_exit = $true
             }
             if (Test-Path $log) { $result.console_tail = Get-Content $log -Tail 25 }
@@ -312,7 +395,7 @@ function Run-TestOnce($test) {
         $result.duration_s = if ($doneMs -gt $startedMs) { [math]::Round(($doneMs - $startedMs) / 1000.0, 1) } else { 0 }
         if (-not ($events | Where-Object { $_.type -eq "test_done" })) {
             if ($process.HasExited) {
-                $result.error = "server exited (code $($process.ExitCode))"
+                $result.error = "server exited (code $($process.ExitCode) 0x$([Convert]::ToString([uint32]$process.ExitCode, 16).PadLeft(8, '0')))"
             } else {
                 $result.error = "timeout waiting for test_done"
             }
@@ -332,7 +415,7 @@ function Run-Test($test) {
     $first = Run-TestOnce $test
     if (-not $first.silent_exit) { return $first }
 
-    Write-Host ("  {0}: silent startup exit; retrying once" -f $test.name)
+    Write-Host ("  {0}: startup exit (code 0 / empty log); retrying once" -f $test.name)
     Start-Sleep -Seconds 20
     $second = Run-TestOnce $test
     $second.retried_after_silent_exit = $true
@@ -421,6 +504,7 @@ if ($Parallel -gt 1 -and @($tests).Count -gt 1)
         $a = $workerArgs + " -Name `"$($item.test.name)`" -BasePort $($item.port) -BaseNetPort $($item.netPort) -JsonOut `"$outJson`""
         $p = Start-Process -FilePath powershell.exe -ArgumentList $a -NoNewWindow -PassThru `
             -RedirectStandardOutput $outLog -RedirectStandardError ($outLog + ".err")
+        Add-ToKillJob $p
         return [pscustomobject]@{ process = $p; item = $item; json = $outJson; log = $outLog; start = (Get-Date) }
     }
 

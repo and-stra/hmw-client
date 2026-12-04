@@ -35,6 +35,17 @@ if (-not (Test-Path $exePath)) { throw "missing $exePath" }
 $loadLog = Join-Path $GameDir "mwx-logs\load_times.log"
 if (-not $Label) { $Label = ($Exe -replace '\.exe$', '') + $(if ($ExtraArgs) { "-" + ($ExtraArgs -replace '[^a-z0-9]+', '') } else { "" }) }
 
+# QUEUE-19 N32: refuse a batch when the commit limit is nearly used up (each client/server commits
+# ~12 GB); free commit < 15 GB prints the top holders and stops.
+$osInfo = Get-CimInstance Win32_OperatingSystem
+$freeCommitGb = [math]::Round($osInfo.FreeVirtualMemory / 1MB, 1)
+if ($freeCommitGb -lt 15)
+{
+    Write-Host ("refusing to start: free commit {0} GB (floor 15 GB); top commit holders:" -f $freeCommitGb)
+    Get-Process | Sort-Object -Property PrivateMemorySize64 -Descending | Select-Object -First 5 Id, ProcessName, @{n = 'GB'; e = { [math]::Round($_.PrivateMemorySize64 / 1GB, 1) } } | Format-Table -AutoSize | Out-String | Write-Host
+    throw "free commit below 15 GB"
+}
+
 function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 3) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress
     try {
@@ -73,11 +84,30 @@ while ($next -lt $Runs) {
             $start = Get-Date
             $p = Start-Process -FilePath $exePath -ArgumentList $argList -WorkingDirectory $GameDir -PassThru
             $state = "hang"
+            $restarted = $false
             $crashAt = $null
             $mineThread = $null
             $lastCheck = $start
             while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSec) {
-                if ($p.HasExited) { $state = "exit"; break }
+                if ($p.HasExited) {
+                    # QUEUE-19 n20: read the code only after the process object is final (1 of 3
+                    # forced-restart runs was counted as "exit" when the code was read too early).
+                    $null = $p.WaitForExit(2000)
+                    # QUEUE-19 12f: N20 self-restart (0xA20) - follow the child (same debug port).
+                    if ($p.ExitCode -eq 0xA20) {
+                        $restarted = $true
+                        $child = $null
+                        for ($k = 0; $k -lt 20 -and -not $child; $k++) {
+                            Start-Sleep -Milliseconds 500
+                            $c = Get-CimInstance Win32_Process -Filter "name='mwx.exe'" -ErrorAction SilentlyContinue |
+                                Where-Object { $_.CommandLine -match ("-debugport " + $port + "(\s|$)") } | Select-Object -First 1
+                            if ($c) { $child = Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue }
+                        }
+                        if ($child) { $p = $child; $state = "clean"; continue }
+                        $state = "crash"; break
+                    }
+                    $state = "exit"; break
+                }
                 if ($NoRpc) {
                     $p.Refresh()
                     if ($p.MainWindowHandle -ne 0) { $state = "clean"; break }
@@ -147,7 +177,9 @@ while ($next -lt $Runs) {
                 elseif ($lines -eq 0) { $state = "silent" }
                 if (-not $p.HasExited) { Start-Sleep -Seconds 2; try { $p.Kill() } catch {} }
             }
-            [pscustomobject]@{ run = 0; slot = $slot; state = $state; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1); lines = $lines; stab16 = $stab; fault0 = $fault; thread = $thread; pid = $p.Id }
+            # QUEUE-19 12f: a 0xA20 restart that reached the menu counts as "restarted", not clean.
+            if ($restarted -and $state -eq "clean") { $state = "restarted" }
+            [pscustomobject]@{ run = 0; slot = $slot; state = $state; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1); lines = $lines; stab16 = $stab; fault0 = $fault; thread = $thread; pid = $p.Id; exit_code = $(if ($p.HasExited) { $p.ExitCode } else { $null }) }
         } -ArgumentList $exePath, $ExtraArgs, $GameDir, $loadLog, $NoRpc.IsPresent, $TimeoutSec, $slot, $PortBase
         $next++
     }
@@ -169,11 +201,12 @@ $summary = [ordered]@{
     silent   = @($results | Where-Object { $_.state -eq "silent" }).Count
     hang     = @($results | Where-Object { $_.state -eq "hang" }).Count
     exit     = @($results | Where-Object { $_.state -eq "exit" }).Count
+    restarted = @($results | Where-Object { $_.state -eq "restarted" }).Count
     avg_s    = [math]::Round((($results | Measure-Object seconds -Average).Average), 1)
     results  = @($results)
 }
 $out = Join-Path $PSScriptRoot ("start-rate-{0}-{1}.json" -f $Label, (Get-Date -Format "yyyyMMdd-HHmmss"))
 $summary | ConvertTo-Json -Depth 6 | Set-Content $out -Encoding UTF8
-"SUMMARY {0}: runs={1} clean={2} crash={3} silent={4} hang={5} exit={6} avg={7}s" -f $Label, $summary.runs, $summary.clean, $summary.crash, $summary.silent, $summary.hang, $summary.exit, $summary.avg_s
+"SUMMARY {0}: runs={1} clean={2} crash={3} silent={4} hang={5} exit={6} restarted={7} avg={8}s" -f $Label, $summary.runs, $summary.clean, $summary.crash, $summary.silent, $summary.hang, $summary.exit, $summary.restarted, $summary.avg_s
 "json: $out"
 
