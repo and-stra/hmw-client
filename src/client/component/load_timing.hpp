@@ -18,6 +18,10 @@ namespace load_timing
 	// Writes one line (with the time since start) to the console and to mwx-logs\load_times.log.
 	void mark(const std::string& event);
 
+	// QUEUE-19 12f (N20): the first main-thread frame was reached - a crash before it is inside
+	// the Arxan startup window and may self-restart.
+	bool first_frame_done();
+
 	// STALL-1B: a plain line in load_times.log + the console (no zone state change). Used by
 	// the fatal-error paths so the reason is in the log even when no dialog is shown.
 	void log_line(const std::string& line);

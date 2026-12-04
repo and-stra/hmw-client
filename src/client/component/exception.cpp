@@ -354,6 +354,46 @@ namespace exception
 			return true;
 		}
 
+		// QUEUE-19 12f (N20): the Arxan guard probe reads UI_Init's dvar table (game+0x29BAE08)
+		// before Com_Init fills it - the rdtsc draw alone decides, nothing to reorder. Before the
+		// first main-thread frame the process restarts itself once with -n20-restarted (a
+		// restarted process crashes normally, so a bad draw cannot loop).
+		void n20_restart_self(const char* shape)
+		{
+			load_timing::log_line(utils::string::va(
+				"[crash] N20 self-restart (%s): releasing the startup lock and starting a fresh process",
+				shape));
+			load_timing::release_startup_lock();
+
+			std::string command_line = GetCommandLineA();
+			command_line += " -n20-restarted";
+
+			STARTUPINFOA startup_info{};
+			startup_info.cb = sizeof(startup_info);
+			PROCESS_INFORMATION process_info{};
+			if (CreateProcessA(nullptr, command_line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
+				&startup_info, &process_info))
+			{
+				CloseHandle(process_info.hThread);
+				CloseHandle(process_info.hProcess);
+			}
+
+			TerminateProcess(GetCurrentProcess(), 0xA20);
+			Sleep(1000);
+			std::abort();
+		}
+
+		bool n20_try_restart(const char* shape)
+		{
+			if (utils::flags::has_flag("n20-restarted") || load_timing::first_frame_done())
+			{
+				return false;
+			}
+
+			n20_restart_self(shape);
+			return true;
+		}
+
 		// STAB-16 (3 Dec 2026): Arxan's SHA-1 check routine (constants 0x67452301/0x5A827999/... in
 		// its frame) sometimes runs with a null buffer pointer: game+0x119F4000 loads [rbp+0x30] = 0,
 		// game+0x11AD2C97 `mov rax,[rax]` faults. Identical registers in every dump (e407f9af and
@@ -376,6 +416,13 @@ namespace exception
 			}
 
 			if (++null_hash_recoveries > max_recoveries)
+			{
+				return false;
+			}
+
+			// QUEUE-19 12f: before the first frame this is the N20 startup race, not a recoverable
+			// hash glitch - restart instead of fabricating a null hash.
+			if (n20_try_restart("STAB-16 null hash pointer"))
 			{
 				return false;
 			}
@@ -540,6 +587,12 @@ namespace exception
 				"allocbase 0x%llX allocprotect 0x%X type 0x%X owner '%s' - writing one dump",
 				static_cast<unsigned long long>(address), GetCurrentThreadId(), mbi.State, mbi.Protect,
 				reinterpret_cast<unsigned long long>(mbi.AllocationBase), mbi.AllocationProtect, mbi.Type, owner));
+
+			// QUEUE-19 12f: the N20 startup race also ends as an execute fault at 0x0 before the menu.
+			if (address == 0 && n20_try_restart("execute fault at 0x0"))
+			{
+				return EXCEPTION_CONTINUE_SEARCH;
+			}
 
 			write_minidump(exceptioninfo);
 			dump_in_progress = false;

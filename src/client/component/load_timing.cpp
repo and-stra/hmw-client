@@ -80,8 +80,13 @@ namespace load_timing
 		// model zones); it never gets a "map loaded" mark, so the watchdog kept counting and
 		// wrote a 319 MB dump every 60 s of match idle. Only count while the client is not in
 		// a match.
+		// QUEUE-19 12f: N20 self-restart gate - a crash before this flag is inside the Arxan
+		// startup window (the guard's UI-dvar table is not filled yet); after it, behave as before.
 		std::atomic<bool> in_game{false};
 		std::atomic<bool> watchdog_stop{false};
+
+		// QUEUE-19 12f (N20 self-restart): set by the first-frame mark; nothing before it is "up".
+		std::atomic<bool> first_frame_reached{false};
 
 		double since_start_ms(const clock::time_point t)
 		{
@@ -519,6 +524,12 @@ namespace load_timing
 		write_line(line);
 	}
 
+	// QUEUE-19 12f (N20 self-restart): the first-frame mark is the end of the startup window.
+	bool first_frame_done()
+	{
+		return first_frame_reached;
+	}
+
 	double elapsed_ms()
 	{
 		return since_start_ms(clock::now());
@@ -596,6 +607,7 @@ namespace load_timing
 			// first frame of the game's main thread
 			scheduler::once([]()
 			{
+				first_frame_reached = true;
 				mark("first main-thread frame");
 				release_startup_lock();
 			}, scheduler::pipeline::main);
