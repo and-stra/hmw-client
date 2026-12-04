@@ -15,6 +15,8 @@ public class MbWin {
 '@
 
 $cases = @(
+    @{ name = 'fixed-16GB'; value = '16,C:\pagefile.sys 1024 2048'; expect = 'warning' },
+    @{ name = 'system-managed'; value = '16,?:\pagefile.sys'; expect = 'ok' },
     @{ name = 'none'; value = '16,'; expect = 'warning' }
 )
 
@@ -25,10 +27,10 @@ function Run-Case($value) {
         Move-Item $flag (Join-Path $archive ("mwx-pagefile-warned-" + [DateTime]::Now.Ticks)) -Force
     }
     $before = (Get-Content $log -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
-    $args = @('-debugport', '27707', '+set', 'mwx_test_mode', '1', '+set', 'r_mode', '-1',
+    $clientArgs = @('-debugport', '27707', '+set', 'mwx_test_mode', '1', '+set', 'r_mode', '-1',
               '+set', 'r_customwidth', '800', '+set', 'r_customheight', '450',
               ("-memory-advice-test=`"" + $value + "`""), '-mwx-test')
-    $p = Start-Process -FilePath (Join-Path $game 'mwx.exe') -ArgumentList $args -WorkingDirectory $game -PassThru
+    $p = Start-Process -FilePath (Join-Path $game 'mwx.exe') -ArgumentList $clientArgs -WorkingDirectory $game -PassThru
     Start-Sleep -Seconds 35
     $box = [MbWin]::FindWindow('#32770', 'Modern Warfare Remastered - memory')
     $line = (Get-Content $log | Select-Object -Skip $before | Where-Object { $_ -match '\[memory\]' } | Select-Object -Last 1)

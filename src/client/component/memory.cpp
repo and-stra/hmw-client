@@ -285,8 +285,9 @@ namespace memory
 		// commits ~15.6 GB in a match on top of Windows. Read the configuration (not the commit
 		// limit: a system-managed file grows on demand, so its initial limit is low by design),
 		// log it and show one plain message per install. Never a hard stop; tests/dedi never block.
-		std::string read_paging_files()
+		std::string read_paging_files(bool& ok)
 		{
+			ok = false;
 			// HKLM\...\Memory Management\PagingFiles (REG_MULTI_SZ): one entry per page file,
 			// "path [initial_mb max_mb]"; an entry without numbers (or 0 0) is system managed.
 			wchar_t buffer[4096]{};
@@ -297,6 +298,7 @@ namespace memory
 			{
 				return "";
 			}
+			ok = true;
 
 			std::string text;
 			const auto chars = size / sizeof(wchar_t);
@@ -409,7 +411,8 @@ namespace memory
 			}
 			const auto is_test = has(L"-mwx-test");
 
-			auto raw = read_paging_files();
+			bool registry_ok = false;
+			auto raw = read_paging_files(registry_ok);
 
 			// QUEUE-19 Mb: -memory-advice-test=<RAM GB>,<PagingFiles string> (quote the value: the
 			// page-file string contains spaces, e.g. -memory-advice-test="16,C:\pagefile.sys 1024
@@ -458,21 +461,26 @@ namespace memory
 
 			const auto state = parse_paging_files(raw);
 			const auto committed_gb = ram + static_cast<double>(state.fixed_max_mb) / 1024.0;
-			const auto warn = !state.any || (!state.system_managed && committed_gb < 24.0);
+			// QUEUE-19 I4: no page file is only a problem on a small-RAM PC (a 32/64 GB PC with the
+			// page file off has plenty of commit); a failed registry read is logged, not warned.
+			const auto warn = (!state.any && ram < 24.0) || (!state.system_managed && committed_gb < 24.0);
 
 			load_timing::log_line(utils::string::va(
 				"[memory] RAM %.1f GB, commit limit %.1f GB, free commit %.1f GB, pagefile \"%s\" -> %s, cmd \"%s\"",
 				ram, limit, free, raw.c_str(),
-				test_override ? (warn ? "test warning" : "test ok") : (warn ? "warning" : "ok"),
+				test_override ? (warn ? "test warning" : "test ok")
+				              : (!registry_ok ? "registry read failed, no advice" : (warn ? "warning" : "ok")),
 				command_line_narrow.c_str()));
 
-			if (!warn || game::environment::is_dedi())
+			if ((!warn && registry_ok) || (!test_override && !registry_ok) || game::environment::is_dedi())
 			{
 				return;
 			}
 
+			// QUEUE-19 I3: the test override must not touch the real "already warned" flag, or a
+			// test run on a shared install silences the next real warning.
 			const std::string flag = "players2\\mwx-pagefile-warned";
-			if (utils::io::file_exists(flag))
+			if (!test_override && utils::io::file_exists(flag))
 			{
 				return;
 			}
@@ -483,7 +491,11 @@ namespace memory
 				return;
 			}
 
-			utils::io::write_file(flag, "shown");
+			// QUEUE-19 I3: never write the real flag from a test override.
+			if (!test_override)
+			{
+				utils::io::write_file(flag, "shown");
+			}
 
 			const std::string text =
 				"HMW needs about 16 GB of virtual memory. Set the Windows page file to "
@@ -498,7 +510,7 @@ namespace memory
 			std::thread([text]
 			{
 				MessageBoxA(nullptr, text.c_str(), "Modern Warfare Remastered - memory",
-					MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+					MB_OK | MB_ICONWARNING | MB_TOPMOST);
 			}).detach();
 		}
 	}
@@ -531,35 +543,60 @@ namespace memory
 
 
 
-			command::add("mwx_trace_kmt", []
+			// QUEUE-19 I1 (premerge): the N24 trace commands are dev tools - register them only in a test
+// run (q19-mem predates test_mode.hpp, so the -mwx-test flag is checked directly), and never
+// create a hook whose export is missing.
+			const auto* memory_command_line = GetCommandLineW();
+			const bool memory_test_run = memory_command_line != nullptr &&
+				std::wstring_view(memory_command_line).find(L"-mwx-test") != std::wstring_view::npos;
+			if (memory_test_run)
 			{
-				if (!kmt_alloc_hook.get_original())
+				command::add("mwx_trace_kmt", []
 				{
-					const auto gdi = GetModuleHandleA("gdi32.dll");
-					kmt_alloc_hook.create(GetProcAddress(gdi, "D3DKMTCreateAllocation"), kmt_alloc_stub);
-					kmt_alloc2_hook.create(GetProcAddress(gdi, "D3DKMTCreateAllocation2"), kmt_alloc2_stub);
-					load_timing::log_line("[kmt] trace installed");
-				}
-			});
-			command::add("mwx_trace_kmt_dump", []
-			{
-				std::lock_guard _(kmt_mutex);
-				for (const auto& [stack, n] : kmt_stacks)
+					if (!kmt_alloc_hook.get_original())
+					{
+						const auto gdi = GetModuleHandleA("gdi32.dll");
+						const auto create = gdi != nullptr ? GetProcAddress(gdi, "D3DKMTCreateAllocation") : nullptr;
+						const auto create2 = gdi != nullptr ? GetProcAddress(gdi, "D3DKMTCreateAllocation2") : nullptr;
+						if (create == nullptr)
+						{
+							load_timing::log_line("[kmt] D3DKMTCreateAllocation export missing, not hooking");
+							return;
+						}
+						kmt_alloc_hook.create(create, kmt_alloc_stub);
+						if (create2 != nullptr)
+						{
+							kmt_alloc2_hook.create(create2, kmt_alloc2_stub);
+						}
+						load_timing::log_line("[kmt] trace installed");
+					}
+				});
+				command::add("mwx_trace_kmt_dump", []
 				{
-					load_timing::log_line(utils::string::va("[kmt] %d x %s", n, stack.data()));
-				}
-				kmt_stacks.clear();
-			});
+					std::lock_guard _(kmt_mutex);
+					for (const auto& [stack, n] : kmt_stacks)
+					{
+						load_timing::log_line(utils::string::va("[kmt] %d x %s", n, stack.data()));
+					}
+					kmt_stacks.clear();
+				});
 
-			command::add("mwx_trace_ntalloc", []
-			{
-				if (!nt_alloc_hook.get_original())
+				command::add("mwx_trace_ntalloc", []
 				{
-					nt_alloc_hook.create(GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtAllocateVirtualMemory"),
-						nt_alloc_stub);
-					load_timing::log_line("[ntalloc] trace installed");
-				}
-			});
+					if (!nt_alloc_hook.get_original())
+					{
+						const auto nt = GetModuleHandleA("ntdll.dll");
+						const auto allocate = nt != nullptr ? GetProcAddress(nt, "NtAllocateVirtualMemory") : nullptr;
+						if (allocate == nullptr)
+						{
+							load_timing::log_line("[ntalloc] NtAllocateVirtualMemory export missing, not hooking");
+							return;
+						}
+						nt_alloc_hook.create(allocate, nt_alloc_stub);
+						load_timing::log_line("[ntalloc] trace installed");
+					}
+				});
+			}
 
 			if (utils::flags::has_flag("trace-valloc"))
 			{
