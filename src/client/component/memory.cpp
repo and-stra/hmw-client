@@ -5,9 +5,12 @@
 
 #include "fastfiles.hpp"
 #include "load_timing.hpp"
+#include "command.hpp"
 
 #include "game/game.hpp"
 
+#include <mutex>
+#include <unordered_map>
 #include <utils/hook.hpp>
 #include <utils/flags.hpp>
 #include <utils/string.hpp>
@@ -184,6 +187,79 @@ namespace memory
 			return result;
 		}
 
+
+		// N24 (4 Dec 2026, diagnostic): ntdll!NtAllocateVirtualMemory catches the commits that
+		// bypass kernelbase (the 32 MB blocks of the display driver). Installed late, by the console
+		// command `mwx_trace_ntalloc` (an early ntdll hook broke startup), logs commits >= 4 MB.
+		utils::hook::detour nt_alloc_hook;
+		thread_local bool in_nt_trace = false;
+
+		LONG NTAPI nt_alloc_stub(HANDLE process, PVOID* base, ULONG_PTR zero_bits, PSIZE_T size,
+			ULONG type, ULONG protect)
+		{
+			const auto requested = size ? *size : 0;
+			const auto status = nt_alloc_hook.invoke<LONG>(process, base, zero_bits, size, type, protect);
+			if (in_nt_trace || (type & MEM_COMMIT) == 0 || requested < 4 * 1024 * 1024)
+			{
+				return status;
+			}
+
+			in_nt_trace = true;
+			void* frames[16]{};
+			const auto count = RtlCaptureStackBackTrace(1, 16, frames, nullptr);
+			std::string stack;
+			for (USHORT i = 0; i < count; ++i)
+			{
+				stack += (i ? " < " : "") + describe_address(frames[i]);
+			}
+			load_timing::log_line(utils::string::va("[ntalloc] commit %zu KB type 0x%X prot 0x%X -> %p status 0x%X: %s",
+				requested >> 10, type, protect, base ? *base : nullptr, static_cast<unsigned>(status), stack.data()));
+			in_nt_trace = false;
+			return status;
+		}
+
+
+		// N24 (diagnostic): the driver's 32 MB blocks are created by dxgkrnl, not through ntdll in this
+		// process. Count gdi32 D3DKMTCreateAllocation(2) calls per caller stack; `mwx_trace_kmt_dump` logs them.
+		utils::hook::detour kmt_alloc_hook;
+		utils::hook::detour kmt_alloc2_hook;
+		std::mutex kmt_mutex;
+		std::unordered_map<std::string, int> kmt_stacks;
+		thread_local bool in_kmt_trace = false;
+
+		void record_kmt(const char* which)
+		{
+			if (in_kmt_trace)
+			{
+				return;
+			}
+			in_kmt_trace = true;
+			void* frames[14]{};
+			const auto count = RtlCaptureStackBackTrace(2, 14, frames, nullptr);
+			std::string stack = which;
+			for (USHORT i = 0; i < count; ++i)
+			{
+				stack += " < " + describe_address(frames[i]);
+			}
+			{
+				std::lock_guard _(kmt_mutex);
+				++kmt_stacks[stack];
+			}
+			in_kmt_trace = false;
+		}
+
+		LONG APIENTRY kmt_alloc_stub(void* data)
+		{
+			record_kmt("CreateAllocation");
+			return kmt_alloc_hook.invoke<LONG>(data);
+		}
+
+		LONG APIENTRY kmt_alloc2_stub(void* data)
+		{
+			record_kmt("CreateAllocation2");
+			return kmt_alloc2_hook.invoke<LONG>(data);
+		}
+
 		int out_of_memory_text_stub(char* dest, int size, const char* fmt, ...)
 		{
 			fmt = "%s (%d)\n\n"
@@ -229,6 +305,38 @@ namespace memory
 			// mp_vm_junsnp_base_tr in the preview pass. 16 slots: the global slot table has room
 			// for 294 (150 used), and 10 more slots cost 72 MB of the reserved physical pool.
 			transient_pool_init_hook.create(0x74100_b, transient_pool_init_stub);
+
+
+
+			command::add("mwx_trace_kmt", []
+			{
+				if (!kmt_alloc_hook.get_original())
+				{
+					const auto gdi = GetModuleHandleA("gdi32.dll");
+					kmt_alloc_hook.create(GetProcAddress(gdi, "D3DKMTCreateAllocation"), kmt_alloc_stub);
+					kmt_alloc2_hook.create(GetProcAddress(gdi, "D3DKMTCreateAllocation2"), kmt_alloc2_stub);
+					load_timing::log_line("[kmt] trace installed");
+				}
+			});
+			command::add("mwx_trace_kmt_dump", []
+			{
+				std::lock_guard _(kmt_mutex);
+				for (const auto& [stack, n] : kmt_stacks)
+				{
+					load_timing::log_line(utils::string::va("[kmt] %d x %s", n, stack.data()));
+				}
+				kmt_stacks.clear();
+			});
+
+			command::add("mwx_trace_ntalloc", []
+			{
+				if (!nt_alloc_hook.get_original())
+				{
+					nt_alloc_hook.create(GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtAllocateVirtualMemory"),
+						nt_alloc_stub);
+					load_timing::log_line("[ntalloc] trace installed");
+				}
+			});
 
 			if (utils::flags::has_flag("trace-valloc"))
 			{
