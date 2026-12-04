@@ -103,7 +103,14 @@ $PARTS = @{
            # images\ + materials\ (not in the dumped zone manifest, so listed here).
            extra = @('image,wpn_iw5_exocrossbow_icon_cac', 'image,wpn_iw5_exocrossbow_icon_header',
                      'image,wpn_iw5_exocrossbow_icon_hud', 'material,wpn_iw5_exocrossbow_icon_cac',
-                     'material,wpn_iw5_exocrossbow_icon_header', 'material,wpn_iw5_exocrossbow_icon_hud')
+                     'material,wpn_iw5_exocrossbow_icon_header', 'material,wpn_iw5_exocrossbow_icon_hud',
+                     # QUEUE-19 4c: the model surfaces have hashed names, so the `.*crossbow.*` include
+                     # dropped them and both crossbow models rendered without geometry (no first-person
+                     # model in game, CHECKPOINT-Q19-shots). The .xsb files are in the dump already.
+                     'xmodelsurfs,010296ab_3f739e8a_100',
+                     'xmodelsurfs,4e571682_0c7feae6_100', 'xmodelsurfs,4e571682_7ea1c721_100',
+                     'xmodelsurfs,4e571682_b9ed472c_101', 'xmodelsurfs,4e571682_eaebb97c_100',
+                     'xmodelsurfs,4e571682_f71c7803_100')
            note = 'AW exo crossbow (QUEUE-19 part 9): the def, models, fx, sounds, scope images and the rendered CAC/header/HUD icons; the MWR hands model stays a reference (it lives in the loaded stock zones)' }
         # QUEUE-19 part 4c: BLOCKED - the stock jun6 zones carry a distinct broken_bottle_2 model,
         # but its materials (m/mtl_wpn_melee_broken_bottle_black*) and images live in the stock
@@ -162,8 +169,9 @@ $MATERIAL_FIXES = @{
 # QUEUE-19 part 4c: the Sarsaparilla def names the bottle's model; point it at the stock _2 model.
 # QUEUE-19 part 9 icons: the crossbow def points its icons at the rendered CAC/HUD materials
 # (tools\weapon-icons\make-icons.ps1). hudIcon is the CAC row + header icon (the crossbow's statstable
-# col 6 in stock_weapons_data.hpp does the same for the row), killIcon/ammoCounterIcon/dpadIcon the
-# HUD ones.
+# col 6 in stock_weapons_data.hpp does the same for the row), killIcon/dpadIcon the HUD ones.
+# ammoCounterIcon stays the def's original `hud_icon_exocrossbow`: it selects the ammo-counter *style*,
+# and the rendered HUD icon made the counter print its raw value ("1.240625", REPLY-Q19-shots2 C).
 $DEF_RENAMES = @{
     hmw_weapons = @{
         mwr_melee = @{
@@ -176,8 +184,10 @@ $DEF_RENAMES = @{
             'iw5_exocrossbow_mp' = @{
                 'hudIcon": "hud_icon_exocrossbow' = 'hudIcon": "wpn_iw5_exocrossbow_icon_cac'
                 'killIcon": "hud_icon_exocrossbow' = 'killIcon": "wpn_iw5_exocrossbow_icon_hud'
-                'ammoCounterIcon": "hud_icon_exocrossbow' = 'ammoCounterIcon": "wpn_iw5_exocrossbow_icon_hud'
                 'dpadIcon": "hud_icon_exocrossbow' = 'dpadIcon": "wpn_iw5_exocrossbow_icon_hud'
+                # revert the counter style the 13:48 build renamed (the zone source keeps it, so this
+                # is a no-op on a fresh dump and an undo on an already-renamed source)
+                'ammoCounterIcon": "wpn_iw5_exocrossbow_icon_hud' = 'ammoCounterIcon": "hud_icon_exocrossbow'
             }
         }
     }

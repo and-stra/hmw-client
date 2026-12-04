@@ -75,6 +75,11 @@ namespace load_timing
 		constexpr auto hang_timeout_ms = 60000;
 		std::atomic<long long> last_progress_ms{0};
 		std::atomic<bool> load_in_progress{false};
+		// QUEUE-19 shots2 A: a zone load can start *inside* a match (a weapon give pulls its
+		// model zones); it never gets a "map loaded" mark, so the watchdog kept counting and
+		// wrote a 319 MB dump every 60 s of match idle. Only count while the client is not in
+		// a match.
+		std::atomic<bool> in_game{false};
 		std::atomic<bool> watchdog_stop{false};
 
 		double since_start_ms(const clock::time_point t)
@@ -333,7 +338,7 @@ namespace load_timing
 
 				const auto* dvar = game::Dvar_FindVar("mwx_hang_dump");
 				const auto mode = dvar ? dvar->current.integer : 0;
-				if (mode <= 0 || !load_in_progress)
+				if (mode <= 0 || !load_in_progress || in_game)
 				{
 					dumped_for_stall = false;
 					continue;
@@ -375,7 +380,12 @@ namespace load_timing
 		trace("zone   start %s", last_zone.data());
 
 		last_progress_ms = static_cast<long long>(since_start_ms(now));
-		load_in_progress = true;
+		if (!load_in_progress.exchange(true))
+		{
+			// one line per load batch, so a normal load visibly arms the watchdog again
+			write_line(utils::string::va("%10.0f ms  ---- hang watchdog armed (zone load) ----",
+				since_start_ms(now)));
+		}
 	}
 
 	void begin(const bool dedicated)
@@ -641,6 +651,7 @@ namespace load_timing
 					mark(utils::string::va("in game on %s", mapname ? mapname->current.string : "?"));
 				}
 				was_ingame = ingame;
+				in_game = ingame;
 			}, scheduler::pipeline::main, 50ms);
 		}
 	};
