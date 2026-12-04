@@ -100,7 +100,7 @@ function Add-ToKillJob($process)
 }
 $osInfo = Get-CimInstance Win32_OperatingSystem
 $freeCommitGb = [math]::Round($osInfo.FreeVirtualMemory / 1MB, 1)
-if ($freeCommitGb -lt 15)
+if (-not $JsonOut -and $freeCommitGb -lt 15)
 {
     Write-Host ("refusing to start: free commit {0} GB (floor 15 GB); top commit holders:" -f $freeCommitGb)
     Get-Process | Sort-Object -Property PrivateMemorySize64 -Descending | Select-Object -First 5 Id, ProcessName, @{n = 'GB'; e = { [math]::Round($_.PrivateMemorySize64 / 1GB, 1) } } | Format-Table -AutoSize | Out-String | Write-Host
