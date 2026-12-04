@@ -30,7 +30,10 @@ if type(Cac.GetValidAttachKits) == "function" then
     local base_get_valid_attach_kits = Cac.GetValidAttachKits
     Cac.GetValidAttachKits = function(controller, weaponName, storageCategory)
         local kits = base_get_valid_attach_kits(controller, weaponName, storageCategory)
-        if weaponName == CROSSBOW and type(kits) == "table" then
+        if weaponName == CROSSBOW then
+            if type(kits) ~= "table" then
+                kits = {}
+            end
             for i = 1, #OPTICS do
                 if not list_has(kits, OPTICS[i]) then
                     kits[#kits + 1] = { OPTICS[i], 0 }
