@@ -199,5 +199,7 @@ renderer.
   h1-mod's; no hook is created at runtime. CPU contention raises the rate, which points at Arxan's timing
   checks. Runners retry such a start once.
 - `sas`: the crossbow (AW) is not loaded, so the mode uses its M21 fallback; the test expects that.
-- HMW DLC guns with no CAC attachments: h2_bizon, h2_fmg9, h2_mp7, h2_pm9, h2_mp412, h2_m320
-  (QUEUE-18 7c/7e). `h2_cm901_mp_iw5heartbeat` gives no weapon.
+- In `hmw_weapons` but not in the CAC: h2_bizon, h2_mp7, h2_fmg9, h2_pm9, h2_mp412 have no row in HMW's
+  `mp/customweapons.csv` (unreleased HMW DLC). Adding one = a customweapons row (class + type) + the
+  steps above; candidates for "additional weapons". h2_m320 is listed but launchers have no attach kits.
+  `h2_cm901_mp_iw5heartbeat` gives no weapon (QUEUE-18 7c/7e).
