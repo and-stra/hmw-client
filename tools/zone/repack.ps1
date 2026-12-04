@@ -76,7 +76,12 @@ $PARTS = @{
         @{ part = 'aw_crossbow'; source = 'hmw_aw_weapons'; filter = 'all'
            include = '^(iw5_exocrossbow_mp|vfx/explosion/frag_grenade_default|wep_shared_gray_swatch_col|weapon_red_cross_background|emblem_temp_col|.*crossbow.*)$'
            references = @('xmodel,,viewhands_tf141')
-           note = 'AW exo crossbow (QUEUE-19 part 9): the def, models, fx, sounds and scope images; the MWR hands model stays a reference (it lives in the loaded stock zones)' }
+           # QUEUE-19 part 9 icons: rendered by tools\weapon-icons\make-icons.ps1 into the dump's
+           # images\ + materials\ (not in the dumped zone manifest, so listed here).
+           extra = @('image,wpn_iw5_exocrossbow_icon_cac', 'image,wpn_iw5_exocrossbow_icon_header',
+                     'image,wpn_iw5_exocrossbow_icon_hud', 'material,wpn_iw5_exocrossbow_icon_cac',
+                     'material,wpn_iw5_exocrossbow_icon_header', 'material,wpn_iw5_exocrossbow_icon_hud')
+           note = 'AW exo crossbow (QUEUE-19 part 9): the def, models, fx, sounds, scope images and the rendered CAC/header/HUD icons; the MWR hands model stays a reference (it lives in the loaded stock zones)' }
         # QUEUE-19 part 4c: BLOCKED - the stock jun6 zones carry a distinct broken_bottle_2 model,
         # but its materials (m/mtl_wpn_melee_broken_bottle_black*) and images live in the stock
         # patch_common_mp, not in any dumped source. Parts + def rename are prepared but disabled
@@ -106,6 +111,15 @@ $ATTACH_RENAMES = @{
 # bottle's model; the stock jun6 zones carry a distinct broken_bottle_2 model). Empty until the
 # model's material/image closure is dumped from the stock patch_common_mp (CHECKPOINT-Q19-4c2).
 # Key: zone -> part -> weapon ref -> @{ <old string> = <new string> }.
+# QUEUE-19 part 9 icons: DISABLED until x64zt parses the icon PNGs (gfx_image::init logs
+# "Image ... not found" and stores a 1x1 red placeholder; CHECKPOINT-Q19-9d). The def edit would
+# be:
+#   'iw5_exocrossbow_mp' = @{
+#       '"hudIcon": "hud_icon_exocrossbow"' = '"hudIcon": "wpn_iw5_exocrossbow_icon_cac"'
+#       '"killIcon": "hud_icon_exocrossbow"' = '"killIcon": "wpn_iw5_exocrossbow_icon_hud"'
+#       '"ammoCounterIcon": "hud_icon_exocrossbow"' = '"ammoCounterIcon": "wpn_iw5_exocrossbow_icon_hud"'
+#       '"dpadIcon": "hud_icon_exocrossbow"' = '"dpadIcon": "wpn_iw5_exocrossbow_icon_hud"'
+#   }
 $DEF_RENAMES = @{}
 
 function Get-GameDir
@@ -407,6 +421,16 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     }
     if ($part.include) { $selected = $selected | Where-Object { $_.name -match $part.include } }
     if ($part.exclude) { $selected = $selected | Where-Object { $_.name -notmatch $part.exclude } }
+    # QUEUE-19 part 9: a part can add rows whose assets are not in the source zone's manifest
+    # (the crossbow's rendered CAC/header/HUD icons; "type,name").
+    if ($part.extra)
+    {
+        $extra = @($part.extra | ForEach-Object {
+            $pair = $_ -split ',', 2
+            [pscustomobject]@{ type = $pair[0]; name = $pair[1] }
+        })
+        $selected = @($selected) + $extra
+    }
     $selected = @($selected | Sort-Object type, name -Unique)
     if ($selected.Count -eq 0) { throw ("part {0} of {1} selected nothing from {2}" -f $part.part, $zoneName, $csv) }
 

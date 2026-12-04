@@ -3,8 +3,8 @@ import subprocess
 import sys
 import time
 
-EXE = r"C:\Games\cod-hwm\hmw-workbench\build\bin\Release\hmw-workbench.exe"
-ROOT = r"C:\Games\cod-hwm\hmw-workbench"
+EXE = r"F:\hmw-workbench\build\bin\Release\hmw-workbench.exe"
+ROOT = r"F:\hmw-workbench"
 
 
 class Mcp:

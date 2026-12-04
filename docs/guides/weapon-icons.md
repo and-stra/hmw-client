@@ -1,56 +1,54 @@
-# Weapon icons (MWR style) — tool and status
+# Weapon icons (MWR style) - tool and status
 
-Goal: one command that turns a ported weapon into the four icons the game uses (CAC list, big CAC
-header, kill feed, HUD), in the MWR style, with unique names, converted to the game's image format
-and wired into the zone + statstable.
+Goal: turn a ported weapon into the icons the game uses (CAC list, big CAC header, kill feed, HUD)
+in the MWR style, with unique names, and wire them into the zone + weapon def.
 
-## Current state (27 Nov 2026)
+## State (4 Dec 2026, QUEUE-19 part 9): working
 
-`tools/weapon-icons/` renders **the correct weapon model** from `hmw-workbench` (MCP, orbit, world
-model) and writes `out/<ref>-{list,header,hud}.png`. Working: the MCP driver
-(`mcp_client.py`), the batch renderer (`render_icons.py`), the camera style config
-(`style.json`, defaults yaw 90 / pitch 10 / fov 32 / dist 70, 2x sizes for downscaling).
+The three old blockers are gone:
 
-Not yet usable as game icons, three blockers:
+1. **Background** - the hmw-workbench MCP `screenshot` tool (and the CLI) has `grid` (default true),
+   `background` (`scene` / `transparent` / `#rrggbb`) and `light` (albedo boost) since branch
+   `icons-1`. `-nogrid -alpha` on the CLI, `"grid": false, "background": "transparent"` on MCP.
+2. **Textures** - the workbench's asset roots now include `GAME\zonetool\hmw_weapons` (plus
+   `F:\refs\dumps\*` and `GAME\dump\*`), so the ported weapon renders with its own materials.
+3. **Format** - no converter needed: x64-zt builds a custom image from
+   `images\<name>.png|.dds|.tga` (`gfx_image::parse_custom`, non-streamed, mips from the file).
+   List `image,<name>` in the part and the PNG ships.
 
-1. **Background**: the workbench's orbit view always draws its grid + axes; the `screenshot` MCP
-   tool has no flag to hide them (`showGrid_` is set from the view mode in `src/app/commands.cpp`).
-   The icon needs a plain (ideally transparent) background. Next: add a `grid`/`background`
-   argument to the workbench MCP screenshot (a workbench milestone, its repo), then re-render.
-2. **Textures**: the rendered gun is untextured/black - the workbench's asset roots do not include
-   our AW zone source, so it cannot find `m/mtl_m1garand_*` + the AW images. Next: add
-   `GAME\zonetool\hmw_aw_weapons` to its asset roots (workbench side) or render from a dump that
-   already contains them.
-3. **Format**: the game's images are `.h1Image` + `<name>_streamN.pixels`, and zonetool only
-   *reads* that format (`zonetool/h1/assets/gfximage.cpp`, `utils/iwi/iwi.cpp`); the workbench has
-   no writer either. Next: implement PNG → IWI (BC1/BC3 via DirectXTex/texconv, then the IWI
-   header + mip payloads, streamed split like the extracted assets), or add a write path to
-   zonetool. Until then no icon can be added to a zone.
-
-## Style (to calibrate once 1-2 are fixed)
-
-The MWR CAC list cell is a wide, slightly high 3/4 side view of the weapon, muzzle to the left,
-dark translucent background, roughly 2:1, the weapon filling ~90% of the width with a small
-margin, lighting from the upper left. `style.json` holds `yaw/pitch/fov/dist` and the output sizes;
-the renderer is resolution-independent, so the same camera gives the list (512x256), header
-(512x256) and HUD/kill feed (256x128) images.
-
-## Run
+## Pipeline (crossbow example)
 
 ```
-py -3 tools/weapon-icons/render_icons.py --refs iw5_exocrossbow,iw5_dlcgun23,iw5_dlcgun18,iw5_combatknife
+powershell -File tools\weapon-icons\make-icons.ps1
 ```
 
-The workbench writes into its own `review/icons/` (it only accepts paths inside its repo); the
-renderer copies the PNGs into `out/`. It needs `hmw-workbench.exe -mcp`
-(`C:\Games\cod-hwm\hmw-workbench\build\bin\Release\hmw-workbench.exe`).
+Renders the world model once at 1024x512 with hmw-workbench
+(`-world -view orbit -nogrid -alpha -yaw 90 -pitch 9 -dist 58 -fov 30 -light 1.5`), gamma-lifts the
+RGB (0.45: the AW crossbow's albedo is almost black, the MWR icons are lit much brighter), trims to
+the alpha bounding box, centres it on 2:1 canvases and writes into the dump:
 
-## When the blockers are gone
+- `GAME\dump\hmw_aw_weapons\images\wpn_iw5_exocrossbow_icon_{cac,header,hud}.png` (512x256, 512x256,
+  256x128)
+- `GAME\dump\hmw_aw_weapons\materials\wpn_iw5_exocrossbow_icon_*.json` (the AW HUD-icon material
+  `hud_icon_exocrossbow`, techset `2d_s1`, with the image name swapped)
 
-1. render → mask/crop to the style bounds, alpha background;
-2. convert to `.h1Image` (+ streams) with names that cannot collide (`wpn_<ref>_icon_cac`, ...);
-3. copy into `GAME\zonetool\hmw_aw_weapons\images`, add to the zone CSV, rebuild, zone-check;
-4. point the statstable `image` column and the weapon def's `hudIcon`/`killIcon`/`dpadIcon` at the
-   new names;
-5. re-render the contact sheet (our icons next to the MWR ones) and take the CAC list/header,
-   kill-feed and HUD screenshots.
+`tools\zone\repack.ps1` lists the six assets as the `aw_crossbow` part's `extra` rows (they are not
+in the dumped zone manifest) and `$DEF_RENAMES` points the def at them: `hudIcon` -> `_icon_cac`
+(CAC row + header; the crossbow has no statstable row to carry a col-6 icon material) and
+`killIcon`/`ammoCounterIcon`/`dpadIcon` -> `_icon_hud`. `_icon_header` is built for a future
+statstable row, unused today.
+
+Then rebuild the zone (`repack.ps1 -Zone hmw_weapons -DropDuplicates`) and `zone-check.ps1`.
+
+## Style (measured against the MWR sniper rows)
+
+The MWR CAC rows are side-on renders, muzzle to the left, ~2:1, the weapon filling the cell with a
+small margin, lit from the upper left. Calibration for the crossbow: yaw 90, pitch 9, fov 30,
+dist 58, light 1.5, gamma 0.45. Contact sheet (`hmw-workbench\review\icons\contact-sheet.png`):
+crossbow next to an L118A render from the same pipeline and the in-game R700/Dragunov rows.
+
+## Old batch renderer
+
+`render_icons.py` (MCP driver `mcp_client.py`) still renders `<ref>-{list,header,hud}.png` into
+`out/` for arbitrary refs; it now passes `grid: false, background: transparent, light` too. It stops
+at the render - use `make-icons.ps1` for the assets the game loads.
