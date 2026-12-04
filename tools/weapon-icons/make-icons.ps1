@@ -1,4 +1,4 @@
-﻿# QUEUE-19 part 9 icons: render the CAC/header/HUD icons with hmw-workbench's icon mode and write
+# QUEUE-19 part 9 icons: render the CAC/header/HUD icons with hmw-workbench's icon mode and write
 # them (plus their 2d materials) into the aw_crossbow part source.
 #
 #   powershell -File tools\weapon-icons\make-icons.ps1 [-Weapon iw5_exocrossbow_mp] [-Dump <dir>]
@@ -11,7 +11,7 @@
 # tools\zone\repack.ps1 lists them as the aw_crossbow part's `extra` rows.
 param(
     [string]$Workbench = "F:\hmw-workbench\build\bin\Release\hmw-workbench.exe",
-    [string]$Dump = "F:\games\Call of Duty Modern Warfare Remastered\dump\hmw_aw_weapons",
+    [string]$Dump = "F:\hmw-workspace\work\dump\hmw_aw_weapons",
     [string]$Weapon = "iw5_exocrossbow_mp",
     [string]$Prefix = "wpn_iw5_exocrossbow",
     [double]$Margin = 0.01,

@@ -14,7 +14,15 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$game = Join-Path (Split-Path -Parent $repo) "Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$game = if ($env:HMW_GAME_DIR) { $env:HMW_GAME_DIR } else { "F:\games\Call of Duty Modern Warfare Remastered" }
+# CLEAN-1 step 4: the dumps live in the workspace (paths.json zones.dump).
+$dumpRoot = "F:\hmw-workspace\work\dump"
+$pathsFile = Join-Path (Split-Path -Parent $repo) "hmw-workspace\paths.json"
+if (Test-Path $pathsFile) {
+    $doc = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if ($doc.zones -and $doc.zones.dump) { $dumpRoot = $doc.zones.dump }
+    if ($doc.games -and $doc.games.mwr_hmw) { $game = $doc.games.mwr_hmw }
+}
 $tool = Join-Path $PSScriptRoot "zone_check.py"
 $python = Get-Command py -ErrorAction SilentlyContinue
 if ($python) { $pythonArgs = @("-3") } else { $python = Get-Command python -ErrorAction SilentlyContinue; $pythonArgs = @() }
@@ -37,12 +45,12 @@ $dumps = [ordered]@{
     (Join-Path $refs "ui_mp")                  = "ui_mp"
     (Join-Path $refs "hmw_patch_common_mp")    = "hmw_patch_common_mp"
     (Join-Path $refs "hmw_patch_ui_mp")        = "hmw_patch_ui_mp"
-    (Join-Path $game "dump\workbench_hmw_attachments") = "hmw_attachments"
-    (Join-Path $game "dump\workbench_hmw_ar1")         = "hmw_ar1"
-    (Join-Path $game "dump\workbench_hmw_rangers")     = "hmw_rangers"
-    (Join-Path $game "dump\workbench_hmw_patch_common_mp") = "hmw_patch_common_mp"
-    (Join-Path $game "dump\workbench_hmw_post_gfx")    = "post_gfx"
-    (Join-Path $game "dump\workbench_hmw_dlc_factions") = "hmw_dlc_factions"
+    (Join-Path $dumpRoot "workbench_hmw_attachments") = "hmw_attachments"
+    (Join-Path $dumpRoot "workbench_hmw_ar1")         = "hmw_ar1"
+    (Join-Path $dumpRoot "workbench_hmw_rangers")     = "hmw_rangers"
+    (Join-Path $dumpRoot "workbench_hmw_patch_common_mp") = "hmw_patch_common_mp"
+    (Join-Path $dumpRoot "workbench_hmw_post_gfx")    = "post_gfx"
+    (Join-Path $dumpRoot "workbench_hmw_dlc_factions") = "hmw_dlc_factions"
 }
 
 if ($List) {

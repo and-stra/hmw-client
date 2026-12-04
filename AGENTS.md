@@ -1,6 +1,6 @@
 # AGENTS.md
 
-HMW client (`mwx.exe`, mid-rename): a LAN-only fork of the HorizonMW client (H1 / Call of Duty:
+HMW client (`mwx.exe`): a LAN-only fork of the HorizonMW client (H1 / Call of Duty:
 Modern Warfare Remastered), based on the last open-source HMW code (Oct 2024). No master server,
 accounts or anti-cheat. Build, test and git rules for the worker are in
 `F:\hmw-workspace\opencode\AGENTS.md`; this file is the project knowledge.

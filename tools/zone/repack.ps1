@@ -222,7 +222,17 @@ function Get-GameDir
 
 $game = Get-GameDir $GameDir
 $tool = Join-Path $game 'x64zt.exe'
+# CLEAN-1 step 4: the dumps live in the workspace (paths.json zones.dump), not in the game folder.
 $dumpRoot = Join-Path $game 'dump'
+foreach ($paths in @((Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\paths.json'), 'F:\hmw-workspace\paths.json'))
+{
+    if (Test-Path $paths)
+    {
+        $doc = Get-Content $paths -Raw | ConvertFrom-Json
+        if ($doc.zones -and $doc.zones.dump) { $dumpRoot = $doc.zones.dump }
+        break
+    }
+}
 $sourceRoot = Join-Path $game 'zone_source'
 $zonetoolRoot = Join-Path $game 'zonetool'
 $zoneDir = Join-Path $game 'zone'
