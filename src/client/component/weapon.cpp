@@ -66,6 +66,12 @@ namespace weapon
 				}
 			}
 
+			// QUEUE-19 part 9: the CAC rows that exist only in the playerdata Weapon enum (no
+			// statstable/customweapons row) - the AW exo crossbow. Without it the frontend pass
+			// never reaches it (the budget runs out on the table names first) and the CAC preview
+			// shows no model.
+			names.emplace("iw5_exocrossbow_mp");
+
 			return names;
 		}
 
@@ -155,7 +161,7 @@ namespace weapon
 					std::string_view(weapon2->name);
 			});
 
-			const auto limit = weapon_precache_limit();
+			const auto frontend = is_frontend_level();
 
 			// WEAPONS-1 (3 Dec): the frontend DOES need names. The Create-a-Class preview is the
 			// vlobby GSC (_vl_cac::setcacweapon -> loadweapons/setpickupweapon), and a name the
@@ -163,7 +169,17 @@ namespace weapon
 			// no model, the red default or the previous gun (only the level's own 128 h1_* names
 			// worked). The frontend registers the selectable names only (the CAC rows); the
 			// killstreak/projectile rest is for matches.
-			const auto frontend = is_frontend_level();
+			//
+			// QUEUE-19 part 9: in the vlobby the selectable pass needs every CAC-previewable name
+			// (128 level names + 105 selectable assets = 233). The dvar default (230) dropped the
+			// last three - the AW crossbow among them - so setpickupweapon got index 0 and the
+			// CAC preview showed no model (mwxWeaponLookup iw5_exocrossbow_mp -> 0). 240 keeps 16
+			// entries of headroom below the count-255 spin (WCAP-1).
+			auto limit = weapon_precache_limit();
+			if (frontend && limit != 0 && limit < 240)
+			{
+				limit = 240;
+			}
 
 			const auto selectable = selectable_weapon_names();
 			if (weapon_debug_enabled())

@@ -1,12 +1,15 @@
 // Ported Advanced Warfare weapons (W1: the explosive crossbow).
 //
-// Two hooks are needed because HMW's own class script does not handle iw5_* weapon refs:
-// - isvalidsecondary(): HMW's whitelist only lists h2_* / h1_* refs, so a class with
-//   "iw5_exocrossbow" would be replaced by the default secondary.
-// - buildweaponname(): HMW's replacement (scripts/mp_patches/custom_weapons.gsc) builds
-//   "<ref>_mp_<attachment>" for iw5_* but has no return in that branch, so the class would get an
-//   undefined weapon name. AW/H1 assets are named "<ref>_mp[_<attachment>]" and attachment variants
-//   are resolved by the engine from the weapon def, so the name is built directly here.
+// QUEUE-19 part 9: the crossbow is a PRIMARY (sniper) now. The vlobby only loads scripts\mp_patches\,
+// so in the lobby HMW's own isvalidprimary (h2_/h1_ whitelist) is the one that decides whether the
+// CAC preview accepts the ref - it rejected iw5_exocrossbow and the preview kept the previous gun.
+// This script therefore hooks _class::isvalidprimary (and only that one; in a match
+// data\mwx\scripts\mp\mwr_weapons.gsc installs the full whitelist).
+//
+// buildweaponname(): HMW's replacement (scripts/mp_patches/custom_weapons.gsc) builds
+// "<ref>_mp_<attachment>" for iw5_* but has no return in that branch, so the class would get an
+// undefined weapon name. AW/H1 assets are named "<ref>_mp[_<attachment>]" and attachment variants
+// are resolved by the engine from the weapon def, so the name is built directly here.
 //
 // Camos (W1.1): HMW hands the engine the full name "<ref>_mp[_<attachment>]_camoNNN" and the camo
 // index; the engine strips the suffix and applies the mp/camoTable.csv design to the weapon's
@@ -18,16 +21,16 @@
 
 init()
 {
-	replacefunc(maps\mp\gametypes\_class::isvalidsecondary, ::aw_isvalidsecondary);
+	replacefunc(maps\mp\gametypes\_class::isvalidprimary, ::aw_isvalidprimary);
 	replacefunc(maps\mp\gametypes\_class::buildweaponname, ::aw_buildweaponname);
 }
 
-aw_isvalidsecondary(weapon, twoprimaries, report)
+aw_isvalidprimary(weapon, report)
 {
 	if (weapon == "iw5_exocrossbow")
 		return 1;
 
-	return scripts\mp_patches\custom_weapons::isvalidsecondary(weapon, twoprimaries, report);
+	return scripts\mp_patches\custom_weapons::isvalidprimary(weapon, report);
 }
 
 aw_buildweaponname(ref, attachment1, attachment2, camo, perks, unused)
