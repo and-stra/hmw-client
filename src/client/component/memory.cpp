@@ -6,6 +6,8 @@
 #include "fastfiles.hpp"
 #include "load_timing.hpp"
 #include "command.hpp"
+#include "scheduler.hpp"
+#include "test_mode.hpp"
 
 #include "game/game.hpp"
 
@@ -13,6 +15,7 @@
 #include <unordered_map>
 #include <utils/hook.hpp>
 #include <utils/flags.hpp>
+#include <utils/io.hpp>
 #include <utils/string.hpp>
 
 namespace memory
@@ -278,6 +281,55 @@ namespace memory
 
 			return utils::hook::invoke<int>(0x5AF0F0_b, dest, size, "%s", buffer);
 		}
+
+		// QUEUE-19 part M1 (N24, 4 Dec): a 16 GB PC needs a system-managed pagefile - the game
+		// commits ~15.6 GB in a match on top of Windows. Log the numbers and show one plain
+		// message per install (flag file in players2). Never a hard stop; tests never see the box.
+		void memory_advice()
+		{
+			MEMORYSTATUSEX status{};
+			status.dwLength = sizeof(status);
+			if (!GlobalMemoryStatusEx(&status))
+			{
+				return;
+			}
+
+			constexpr auto gb = 1024.0 * 1024.0 * 1024.0;
+			const auto ram = status.ullTotalPhys / gb;
+			const auto limit = status.ullTotalPageFile / gb;
+			const auto free = status.ullAvailPageFile / gb;
+			load_timing::log_line(utils::string::va(
+				"[memory] RAM %.1f GB, commit limit %.1f GB, free commit %.1f GB", ram, limit, free));
+
+			if (limit >= 24.0 && free >= 12.0)
+			{
+				return;
+			}
+
+			const std::string flag = "players2\\mwx-memory-warning.txt";
+			if (utils::io::file_exists(flag))
+			{
+				return;
+			}
+			utils::io::write_file(flag, "shown");
+
+			const auto text =
+				"This PC's page file is too small for Call of Duty: Modern Warfare Remastered with "
+				"this client.\n\n"
+				"The game can need about 16 GB of commit memory in a match. Set the page file to "
+				"'system managed' (or at least 16 GB) to avoid out-of-memory errors.\n\n"
+				"Lowering the texture quality one step also saves about 1.6 GB.";
+
+			load_timing::log_line(utils::string::va(
+				"[memory] warning: commit limit %.1f GB / free %.1f GB is below 24 / 12 GB - "
+				"system-managed page file recommended", limit, free));
+
+			if (!test_mode::is_test_run())
+			{
+				MessageBoxA(nullptr, text, "Modern Warfare Remastered - memory",
+					MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+			}
+		}
 	}
 
 	class component final : public component_interface
@@ -343,6 +395,12 @@ namespace memory
 				virtual_alloc_hook.create(
 					GetProcAddress(GetModuleHandleA("kernelbase.dll"), "VirtualAlloc"), virtual_alloc_stub);
 			}
+
+			// QUEUE-19 M1: after the game is up, log the commit numbers and warn once per install.
+			scheduler::once([]()
+			{
+				memory_advice();
+			}, scheduler::pipeline::main, std::chrono::seconds(5));
 		}
 	};
 }
