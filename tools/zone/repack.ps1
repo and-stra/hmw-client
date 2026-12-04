@@ -188,6 +188,11 @@ $DEF_RENAMES = @{
                 # revert the counter style the 13:48 build renamed (the zone source keeps it, so this
                 # is a no-op on a fresh dump and an undo on an already-renamed source)
                 'ammoCounterIcon": "wpn_iw5_exocrossbow_icon_hud' = 'ammoCounterIcon": "hud_icon_exocrossbow'
+                # N29: the AW def has empty ammo/clip names; the HUD counter then prints a bogus
+                # `UI_MP/SCRIPTMENUS/.MENU` path instead of the ammo text. Use the crossbow's own
+                # localized name (it resolves, the CAC shows CROSSBOW).
+                'szAmmoName": "' = 'szAmmoName": "WEAPON_EXPLOSIVE_EXO_CROSSBOW'
+                'szClipName": "' = 'szClipName": "WEAPON_EXPLOSIVE_EXO_CROSSBOW'
             }
         }
     }
