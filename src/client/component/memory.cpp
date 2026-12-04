@@ -389,7 +389,7 @@ namespace memory
 			}
 
 			constexpr auto gb = 1024.0 * 1024.0 * 1024.0;
-			const auto ram = status.ullTotalPhys / gb;
+			auto ram = status.ullTotalPhys / gb;
 			const auto limit = status.ullTotalPageFile / gb;
 			const auto free = status.ullAvailPageFile / gb;
 
@@ -408,21 +408,63 @@ namespace memory
 				}
 			}
 			const auto is_test = has(L"-mwx-test");
-			const auto forced = has(L"-memory-advice-test");
 
 			auto raw = read_paging_files();
-			if (forced)
+
+			// QUEUE-19 Mb: -memory-advice-test=<RAM GB>,<PagingFiles string> (quote the value: the
+			// page-file string contains spaces, e.g. -memory-advice-test="16,C:\pagefile.sys 1024
+			// 2048") feeds a fake RAM size and page-file string into the SAME decision - no forced
+			// branch - so the warning rules themselves are what gets tested.
+			bool test_override = false;
+			if (command_line != nullptr)
 			{
-				raw = "C:\\pagefile.sys 1024 2048";
+				const std::wstring_view line(command_line);
+				const auto flag = line.find(L"-memory-advice-test");
+				if (flag != std::wstring_view::npos)
+				{
+					test_override = true;
+					std::wstring value = L"16,C:\\pagefile.sys 1024 2048";
+					const auto at = flag + wcslen(L"-memory-advice-test");
+					if (at < line.size() && line[at] == '=')
+					{
+						auto start = at + 1;
+						const bool quoted = start < line.size() && line[start] == '"';
+						if (quoted)
+						{
+							++start;
+							const auto end = line.find('"', start);
+							value = std::wstring(line.substr(start, end == std::wstring_view::npos ? std::wstring_view::npos : end - start));
+						}
+						else
+						{
+							auto end = line.find(' ', start);
+							value = std::wstring(line.substr(start, end == std::wstring_view::npos ? std::wstring_view::npos : end - start));
+						}
+					}
+
+					const auto comma = value.find(',');
+					if (comma != std::wstring::npos)
+					{
+						ram = std::wcstod(value.substr(0, comma).c_str(), nullptr);
+						std::string page_files;
+						for (const auto* p = value.c_str() + comma + 1; *p; ++p)
+						{
+							page_files += *p < 128 ? static_cast<char>(*p) : '?';
+						}
+						raw = page_files;
+					}
+				}
 			}
+
 			const auto state = parse_paging_files(raw);
 			const auto committed_gb = ram + static_cast<double>(state.fixed_max_mb) / 1024.0;
-			const auto warn = forced || !state.any || (!state.system_managed && committed_gb < 24.0);
+			const auto warn = !state.any || (!state.system_managed && committed_gb < 24.0);
 
 			load_timing::log_line(utils::string::va(
 				"[memory] RAM %.1f GB, commit limit %.1f GB, free commit %.1f GB, pagefile \"%s\" -> %s, cmd \"%s\"",
 				ram, limit, free, raw.c_str(),
-				forced ? "forced test" : (warn ? "warning" : "ok"), command_line_narrow.c_str()));
+				test_override ? (warn ? "test warning" : "test ok") : (warn ? "warning" : "ok"),
+				command_line_narrow.c_str()));
 
 			if (!warn || game::environment::is_dedi())
 			{
@@ -435,8 +477,8 @@ namespace memory
 				return;
 			}
 			// a test run (the runners pass -mwx-test) must never block on the message box; the
-			// forced test is the one exception (it exists to show it)
-			if (is_test && !forced)
+			// -memory-advice-test override is the one exception (it exists to show it)
+			if (is_test && !test_override)
 			{
 				return;
 			}
