@@ -1,13 +1,13 @@
-# How to add a weapon (end to end)
+﻿# How to add a weapon (end to end)
 
-The short version: a weapon in this client needs **six** things — a statstable row, a name, a whitelist
+The short version: a weapon in this client needs **six** things â€” a statstable row, a name, a whitelist
 entry, the zone content, a CAC row (icon/attachments/camos) and a test. The MWR port
 (`docs\weapons\mwr.md`) is the reference implementation; this guide is the order that works and the
 places that bite.
 
 Examples below use the MWR stock gun `h1_xmlar` (XM-LAR) and the melee `h1_meleejun6` (Sarsaparilla).
 
-## 1. The statstable row — `src\client\component\stock_weapons_data.hpp`
+## 1. The statstable row â€” `src\client\component\stock_weapons_data.hpp`
 
 The file holds the stock MWR `mp/statstable.csv` rows verbatim, 68 columns
 (`column_count = 68`, `stock_weapons_data.hpp:5`), `row_count = 75` (`:86`). Columns that matter:
@@ -34,7 +34,7 @@ come first in the CAC (`:294`). Two hard rules from that file:
 Appending a row is not enough: the table patch is only valid while the assets are loaded, so the zone
 (step 4) has to ship them.
 
-## 2. The name — `src\client\component\mwr_weapons.cpp` / localized strings
+## 2. The name â€” `src\client\component\mwr_weapons.cpp` / localized strings
 
 `WEAPON_*` keys usually resolve from the game's language table. When they do not (the DLC guns ship
 their strings in `hmw_nightshade`, which is not loaded), override them:
@@ -45,7 +45,7 @@ an override; the 10 DLC melee rows also need their own icon in column 6 (shovel 
 The switch `hmw_weapons` (bool, default 1) is registered there too (`mwr_weapons.cpp:101`); a bool is
 safe in `post_unpack`, a string dvar is not (register it in `scheduler::once(main)`).
 
-## 3. The whitelist — `data\mwx\scripts\mp\mwr_weapons.gsc`
+## 3. The whitelist â€” `data\mwx\scripts\mp\mwr_weapons.gsc`
 
 HMW replaces the `_class` validators with hardcoded `h2_*` switches, so an `h1_*` ref is rejected and
 silently falls back to the class table's default weapon. `mwr_weapons.gsc` re-installs
@@ -57,7 +57,7 @@ Add the ref to the right switch. A primary that is only in the *secondary* list 
 bug: the gametype gives the crossbow as the primary, the whitelist rejects it and the player spawns
 with the M21 (`reports/Q18-audit.md`, step 3 of QUEUE-18).
 
-## 4. The zone — `tools\zone\repack.ps1` (+ streamed images)
+## 4. The zone â€” `tools\zone\repack.ps1` (+ streamed images)
 
 Our content lives in **one** zone, `hmw_weapons`, assembled from parts: `$PARTS` in
 `tools\zone\repack.ps1:46`, one entry per content group. For weapons:
@@ -88,9 +88,9 @@ hmw_ar1, hmw_smg, hmw_shotgun, hmw_rangers, hmw_weapons, hmw_dlc_factions`, then
 + `hmw_aw_weapons` + `hmw_weapons` = 8 startup zones; a 9th stalls the next `imagefile48` map
 (`docs\guides\zones.md:3-17`). New content goes into a new *part*, not a new zone.
 
-## 5. The CAC row — `data\mwx\ui_scripts\cac_weapons\__init__.lua`
+## 5. The CAC row â€” `data\mwx\ui_scripts\cac_weapons\__init__.lua`
 
-The CAC builds `Cac.Weapons` from `mp/customweapons.csv` once, when its UI script loads — before the
+The CAC builds `Cac.Weapons` from `mp/customweapons.csv` once, when its UI script loads â€” before the
 weapon zones finish loading, so appended rows are missed. `sync_cac_weapons()` (`:49`) re-scans the csv
 when the class menu opens and adds the missing refs; `remove_out_of_scope()` (`:92`) drops the deny-list
 (`out_of_scope` `:9`, `hmw_duplicates` `:19`) and every `iw5_*` ref (AW is out of scope). A row needs a
@@ -119,7 +119,7 @@ renderer.
   its camo; only the CAC *preview* of the MAC-10 (`h1_febsmg`) stays plain (cosmetic, preview path).
 - A weapon with neither list is fine (melee), but the audit table is the place to record what works.
 
-## 7. Tests — `data\mwx\tests\tests.json`
+## 7. Tests â€” `data\mwx\tests\tests.json`
 
 - `mwr_weapon.gsc`: one entry per gun, dvars `mwx_test_weapon` (ref without `_mp`) and
   `mwx_test_weapon_class`; gives the weapon, checks the clip, kills a bot (`mwr_weapon.gsc:14-53`).
@@ -138,20 +138,21 @@ renderer.
 - [ ] name: stock `WEAPON_*` key, or an override in `mwr_weapons.cpp` (melee: always)
 - [ ] whitelist entry in `mwr_weapons.gsc` (primary / secondary / melee)
 - [ ] asset `<ref>_mp` in the zone: a part in `repack.ps1`, streamed images staged, pak cache cleared
-- [ ] CAC: in scope (not in `out_of_scope`/`hmw_duplicates`), icon in the zone
+- [ ] CAC: in scope (not in `out_of_scope`/`hmw_duplicates`)
+- [ ] icons: `tools\weapon-icons\make-icons.ps1` / `hmw-workbench -icon` (CAC + header + HUD,TGA), never a HUD silhouette
 - [ ] attachments: the weapon asset's `attachments` names match kits in `mp/attachkits.csv`; camo-ready material
 - [ ] `tests.json` entry + `mwr_weapon`/`mwr_variants`/`mwr_melee` pass 3x, gsc-check clean
 - [ ] docs: `docs\weapons\mwr.md` scope table and this guide's pitfalls
 
 ## Findings and pitfalls
 
-(from `QUEUE-18`, Claude, 3 Dec 2026 — paths verified against the tree)
+(from `QUEUE-18`, Claude, 3 Dec 2026 â€” paths verified against the tree)
 
 ### Zones and images
 - Our weapon content lives in one zone, `hmw_weapons`, built only by `tools\zone\repack.ps1` from dumps of
   HMW's zones (`$PARTS` table: one part per content group; `source` = HMW zone, `filter`, `include`/`exclude`).
   `hmw_nightshade` and `hmw_mwr_weapons` are NOT loaded by the game; their content is repacked into hmw_weapons.
-- Load order (menu): hmw_pre_gfx, hmw_files, …, common_mp, hmw_killstreak, hmw_attachments, hmw_ar1, hmw_smg,
+- Load order (menu): hmw_pre_gfx, hmw_files, â€¦, common_mp, hmw_killstreak, hmw_attachments, hmw_ar1, hmw_smg,
   hmw_shotgun, hmw_rangers, hmw_weapons, hmw_dlc_factions, then vlobby. An asset of hmw_weapons may reference
   (not contain) anything loaded before it.
 - Image kinds in a dump: (1) full images, (2) STREAMED images (pixels in an imagefile/pak; x64zt
@@ -170,7 +171,7 @@ renderer.
 ### Memory
 - "Out of memory (29)" in Create-a-Class was not a RAM shortage: every previewed weapon streams its view model
   into the transient pool `mp_viewweap` (6 slots x 7.1 MB in the stock game). Switching faster than a
-  view-model zone loads (~3 s) filled all slots; the next zone got slot 0xFFFF → bad address → error 487 → code 29.
+  view-model zone loads (~3 s) filled all slots; the next zone got slot 0xFFFF â†’ bad address â†’ error 487 â†’ code 29.
   Fix: `src\client\component\memory.cpp` detours the pool creator (game+0x74100) and gives mp_viewweap 16 slots
   (global slot table has room for 294, 150 used). A byte patch at game+0x74451 does NOT work (Arxan restores it).
   Other pools: mp_char_head 18, mp_char_shirt 18, mp_viewarm 4, mp_worldweap 104. More weapons in the CAC
@@ -221,3 +222,4 @@ renderer.
 - In `hmw_weapons` and in the CAC since QUEUE-19: h2_bizon, h2_mp7, h2_fmg9, h2_pm9, h2_mp412 (HMW's
   `mp/customweapons.csv` has no row; the five rows are appended). h2_m320 is listed but launchers have
   no attach kits. `h2_cm901_mp_iw5heartbeat` gives a weapon since the heartbeat rename (part 3).
+

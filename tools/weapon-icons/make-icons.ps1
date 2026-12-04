@@ -14,7 +14,7 @@ param(
     [string]$Dump = "F:\games\Call of Duty Modern Warfare Remastered\dump\hmw_aw_weapons",
     [string]$Weapon = "iw5_exocrossbow_mp",
     [string]$Prefix = "wpn_iw5_exocrossbow",
-    [double]$Margin = 0.04,
+    [double]$Margin = 0.01,
     [switch]$DryRun
 )
 $ErrorActionPreference = "Stop"
@@ -88,7 +88,7 @@ foreach ($kind in $sizes.Keys) {
     $drawW = [int]($contentW * $scale)
     $drawH = [int]($contentH * $scale)
     $dstX = [int](($w - $drawW) / 2)
-    $dstY = [int](($h - $drawH) / 2)
+    $dstY = [int](($h - $drawH) / 2) + [int]($h * 0.04)
 
     $canvas = New-Object System.Drawing.Bitmap ([int]$w), ([int]$h)
     $graphics = [System.Drawing.Graphics]::FromImage($canvas)
