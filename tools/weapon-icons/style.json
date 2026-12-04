@@ -76,13 +76,13 @@
       "top_bottom_ratio": [0.92, 2.17]
     },
     "crossbow": {
-      "mean_l": 0.305,
-      "p5": 0.077,
-      "p50": 0.278,
-      "p95": 0.607,
-      "mean_sat": 0.123,
-      "bbox_width_pct": 97.3,
-      "top_bottom_ratio": 1.20
+      "mean_l": 0.288,
+      "p5": 0.059,
+      "p50": 0.239,
+      "p95": 0.654,
+      "mean_sat": 0.069,
+      "bbox_width_pct": 97.7,
+      "top_bottom_ratio": 1.46
     },
     "reference_icons": ["sni_dragunov", "sni_r700", "asl_ak47", "smg_mp5"]
   }
