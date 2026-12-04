@@ -6,6 +6,7 @@
 #include "dvars.hpp"
 #include "scheduler.hpp"
 #include "stock_weapons_data.hpp"
+#include "stock_weapons.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -28,11 +29,14 @@
 // SetPlayerData return false, so the pick silently does nothing. The ported
 // weapons (h1_* MWR, iw5_* AW) are not members.
 //
-// The enum has no free indices (228 of 256 used) and it must stay index stable:
-// saved classes store the index. But it repeats names at separate indices
-// ("none" three times, camo016..camo062 twice, ...). A repeated index is
-// unreachable through the name hash (lookups resolve to the first occurrence),
-// so it is a free slot that can carry one of the ported names.
+// The enum repeats names at separate indices ("none" three times,
+// camo016..camo062 twice, ...). A repeated index is unreachable through the name
+// hash (lookups resolve to the first occurrence), so it is a free slot that can
+// carry one of the ported names. QUEUE-19 (4 Dec, user): no index pinning any
+// more - a class saved with the old extension breaks - and only the refs that are
+// in the CAC get a slot (stock_weapons::in_cac_scope + the AW crossbow), so the
+// 19 h1_* duplicate rows, the 4 out-of-scope MWR rows and the AW M1 Garand/MP40
+// rows no longer waste one.
 
 namespace ddl_weapon_enum
 {
@@ -263,6 +267,11 @@ namespace ddl_weapon_enum
 		const auto* hash = detect_hash(*enumeration);
 
 		// our weapon base names (the class stores the name without _mp)
+		// QUEUE-19 (4 Dec): only the refs that are actually in the CAC get a slot. The old code
+		// gave one to every stock row, which wasted 19 slots on the h1_* duplicates HMW already
+		// offers as h2_*, 4 on the out-of-scope MWR rows (janpst/junsho/feblmg/febsnp) and 2 on
+		// the AW M1 Garand/MP40. The AW crossbow stays (part 9: in scope as a sniper); the AW
+		// combat knife is an HMW-native member and is not listed any more (its CAC row is gone).
 		std::vector<std::string> wanted;
 		std::unordered_map<std::string, bool> seen;
 		for (const auto& row : stock_weapons::rows)
@@ -273,6 +282,10 @@ namespace ddl_weapon_enum
 				continue;
 			}
 			seen[ref] = true;
+			if (!stock_weapons::in_cac_scope(ref) && std::strcmp(ref, "iw5_exocrossbow") != 0)
+			{
+				continue;
+			}
 			wanted.emplace_back(ref);
 		}
 
@@ -336,6 +349,9 @@ namespace ddl_weapon_enum
 		return nlohmann::json{
 			{"enum_count", enumeration->memberCount},
 			{"free_slots", free_slots.size()},
+			// QUEUE-19: slots left after this run (unused duplicate indices + room up to 256)
+			{"free_after", static_cast<int>(free_slots.size()) - duplicates_used
+				+ (enum_capacity - static_cast<int>(members.size()))},
 			{"appended", appended},
 			{"capacity", enum_capacity},
 			{"hash", hash ? hash->name : "none"},
@@ -373,10 +389,11 @@ namespace ddl_weapon_enum
 					return;
 				}
 				done = true;
-				console::info("[ddl] weapon enum: %i members, %i free slots, hash %s, added %i, skipped %i\n",
+				console::info("[ddl] weapon enum: %i members, %i free slots, hash %s, added %i, skipped %i, %i free after\n",
 					report["enum_count"].get<int>(), report["free_slots"].get<int>(),
 					report["hash"].get<std::string>().data(),
-					static_cast<int>(report["added"].size()), static_cast<int>(report["skipped"].size()));
+					static_cast<int>(report["added"].size()), static_cast<int>(report["skipped"].size()),
+					report["free_after"].get<int>());
 			}, scheduler::pipeline::main, std::chrono::seconds(2));
 		}
 	};

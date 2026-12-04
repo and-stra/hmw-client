@@ -107,42 +107,11 @@ namespace stock_weapons
 		// row (h1_ak47, h1_ak74u, h1_rpg, ... - guns HMW already offers as h2_*) stays in the
 		// statstable but gets no customweapons row: it was listed next to HMW's own copy (the
 		// AK-74U and RPG-7 twice, an MWR AK-47 at the top of the assault list).
-		// Mirrored in data/mwx/ui_scripts/cac_weapons/__init__.lua (in_scope).
-		bool in_cac_scope(const std::string& ref)
-		{
-			static const std::unordered_set<std::string> guns
-			{
-				// MWR DLC guns
-				"h1_xmlar", "h1_aprast", "h1_augast", "h1_febsmg", "h1_aprsmg", "h1_augsmg",
-				"h1_junlmg", "h1_kam12", "h1_junsnp", "h1_aprpst", "h1_augpst",
-				// CoD4 guns
-				"h1_g3", "h1_m14", "h1_mp44", "h1_skorpion", "h1_m60e4", "h1_saw", "h1_dragunov",
-				"h1_remington700",
-			};
-			return guns.contains(ref) || ref.rfind("h1_melee", 0) == 0;
-		}
-
-		// HMW's mp/customweapons.csv lists four weapons whose h2_*_mp asset does not exist in the
-		// game (h2_fmg9, h2_mp412, h2_pm9, h2_mp7): the rows showed an untranslated key and a
-		// default preview model. Hide them from the CAC - display only, the ids and the
-		// statstable rows are untouched. A fixed list, not a DB lookup: this patch runs while the
-		// vlobby zones load, and DB_XAssetExists per row there can wedge the load.
-		bool hidden_custom_row(const char* ref)
-		{
-			static const char* const hidden[] = {"h2_fmg9", "h2_mp412", "h2_pm9", "h2_mp7"};
-			if (ref == nullptr)
-			{
-				return false;
-			}
-			for (const auto* name : hidden)
-			{
-				if (std::strcmp(ref, name) == 0)
-				{
-					return true;
-				}
-			}
-			return false;
-		}
+		// QUEUE-19 (4 Dec): the five unreleased HMW DLC guns (h2_bizon/mp7/fmg9/pm9/mp412) are in
+		// scope too - HMW's mp/customweapons.csv has no row for them, so their rows come from the
+		// stock table (stock_weapons_data.hpp) like the h1_* ones.
+		// Mirrored in data/mwx/ui_scripts/cac_weapons/__init__.lua (in_scope); the definition is
+		// outside this anonymous namespace (stock_weapons::in_cac_scope) for ddl_weapon_enum.cpp.
 
 		// mp/customweapons.csv is (name, class, type); the type is the Cac.Weapons group
 		// (Primary/Secondary/Lethal/Tactical). The statstable rows only carry the class.
@@ -257,7 +226,9 @@ namespace stock_weapons
 				const std::string ref = rows[i][4];
 				if (is_stats && id_exists(original, rows[i][0]))
 				{
-					missing.push_back(ref); // the weapon id is already used by an HMW weapon
+					// The weapon id is already used by an HMW weapon. For the HMW DLC rows this
+					// is their own statstable row (QUEUE-19): the stats are already there, so
+					// nothing is missing - do not keep the table rebuilding every 2 s.
 					continue;
 				}
 				// HMW's own customweapons.csv already lists most of the MWR melee weapons and
@@ -306,25 +277,9 @@ namespace stock_weapons
 			const auto first_new = prepend ? 0 : old_rows;
 			const auto originals_at = prepend ? static_cast<int>(add.size()) : 0;
 
-			// customweapons only: hide HMW's rows for weapons that have no asset (fixed list, no
-			// DB lookups here - see hidden_custom_row)
-			auto kept_rows = old_rows;
-			if (!is_stats)
-			{
-				kept_rows = 0;
-				for (auto r = 0; r < old_rows; ++r)
-				{
-					const auto* ref = original->values[static_cast<size_t>(r) * cols].string;
-					if (!hidden_custom_row(ref))
-					{
-						++kept_rows;
-					}
-				}
-			}
-
 			const auto result = allocator.allocate<game::StringTable>();
 			*result = *original;
-			result->rowCount = kept_rows + static_cast<int>(add.size());
+			result->rowCount = old_rows + static_cast<int>(add.size());
 			result->values = allocator.allocate_array<game::StringTableCell>(
 				static_cast<size_t>(cols) * result->rowCount);
 
@@ -334,18 +289,8 @@ namespace stock_weapons
 			}
 			else
 			{
-				auto out = 0;
-				for (auto r = 0; r < old_rows; ++r)
-				{
-					const auto* ref = original->values[static_cast<size_t>(r) * cols].string;
-					if (hidden_custom_row(ref))
-					{
-						continue;
-					}
-					std::memcpy(result->values + static_cast<size_t>(originals_at + out) * cols,
-						original->values + static_cast<size_t>(r) * cols, sizeof(game::StringTableCell) * cols);
-					++out;
-				}
+				std::memcpy(result->values + static_cast<size_t>(originals_at) * cols, original->values,
+					sizeof(game::StringTableCell) * cols * old_rows);
 			}
 
 			for (size_t n = 0; n < add.size(); ++n)
@@ -387,6 +332,22 @@ namespace stock_weapons
 				name.data(), static_cast<int>(add.size()), static_cast<int>(missing.size()));
 			return result;
 		}
+	}
+
+	bool in_cac_scope(const std::string& ref)
+	{
+		static const std::unordered_set<std::string> guns
+		{
+			// MWR DLC guns
+			"h1_xmlar", "h1_aprast", "h1_augast", "h1_febsmg", "h1_aprsmg", "h1_augsmg",
+			"h1_junlmg", "h1_kam12", "h1_junsnp", "h1_aprpst", "h1_augpst",
+			// CoD4 guns
+			"h1_g3", "h1_m14", "h1_mp44", "h1_skorpion", "h1_m60e4", "h1_saw", "h1_dragunov",
+			"h1_remington700",
+			// HMW DLC guns without a customweapons row (QUEUE-19)
+			"h2_bizon", "h2_mp7", "h2_fmg9", "h2_pm9", "h2_mp412",
+		};
+		return guns.contains(ref) || ref.rfind("h1_melee", 0) == 0;
 	}
 
 	hash_fn find_hash(const game::StringTable* table)

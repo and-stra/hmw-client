@@ -1,6 +1,7 @@
 #pragma once
 #include "game/game.hpp"
 
+#include <string>
 
 namespace stock_weapons
 {
@@ -8,6 +9,11 @@ namespace stock_weapons
 
 	// Detects the cell hash used by a string table (nullptr when none matches).
 	hash_fn find_hash(const game::StringTable* table);
+
+	// WEAPONS-1/QUEUE-19: the refs this client adds to the Create-a-Class (the MWR DLC/CoD4
+	// guns, the MWR melee set and the five unreleased HMW DLC guns). The playerdata Weapon
+	// enum extension gives a slot only to these (ddl_weapon_enum.cpp).
+	bool in_cac_scope(const std::string& ref);
 
 	// Appends the stock MWR (h1_*) weapon rows to HMW's weapon tables
 	// (mp/statstable.csv, mp/customweapons.csv) for the weapons whose files are

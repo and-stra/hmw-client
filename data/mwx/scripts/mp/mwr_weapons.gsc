@@ -66,6 +66,11 @@ mwx_isvalidprimary(weapon, flag)
         case "h2_aug":
         case "h2_m240":
         case "h2_inspect":
+        // QUEUE-19: three of the five unreleased HMW DLC guns (the other two are in
+        // isvalidsecondary); HMW's own validators do not know them
+        case "h2_bizon":
+        case "h2_mp7":
+        case "h2_pm9":
         // AW pilot (D): M1 Garand (iw5_dlcgun23) and MP40 (iw5_dlcgun18)
         case "iw5_dlcgun23":
         case "iw5_dlcgun18":
@@ -128,6 +133,9 @@ mwx_isvalidsecondary(weapon, flag, isdefault)
         case "h2_hatchet":
         case "h2_icepick":
         case "h2_sickle":
+        // QUEUE-19: the two unreleased HMW DLC secondaries (machine pistol + revolver)
+        case "h2_fmg9":
+        case "h2_mp412":
         // MWR DLC pistols
         case "h1_aprpst":
         case "h1_augpst":
@@ -153,8 +161,6 @@ mwx_isvalidmeleeweapon(weapon, flag)
         case "specialty_copycat":
         case "specialty_finalstand":
         case "specialty_grenadepulldeath":
-        // AW pilot (D): combat knife
-        case "iw5_combatknife":
         // MWR DLC melee (CQB Bayonet once: h1_meleebayonet)
         case "h1_meleeapr1":
         case "h1_meleeapr2":
