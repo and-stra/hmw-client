@@ -16,7 +16,7 @@ function Rpc([string]$method, $params = @{}, [int]$timeout = 20) {
     catch { return [pscustomobject]@{ error = "no answer: $($_.Exception.Message)" } }
 }
 
-$p = Start-Process -FilePath $exe -ArgumentList @('-debugport', "$Port", '+set', 'mwx_test_mode', '1') -WorkingDirectory $GameDir -PassThru
+$p = Start-Process -FilePath $exe -ArgumentList @('-mwx-test', '-debugport', "$Port", '+set', 'mwx_test_mode', '1') -WorkingDirectory $GameDir -PassThru
 $up = $false
 for ($i = 0; $i -lt 240; $i++) {
     if ($p.HasExited) { break }

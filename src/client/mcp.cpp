@@ -245,10 +245,12 @@ namespace mcp
 				}
 			}
 
-			// test mode: windowed 960x540, muted, no mouse capture (see test_mode.cpp)
+			// test mode: windowed 960x540, muted, no mouse capture (see test_mode.cpp).
+			// QUEUE-19 N21: -mwx-test enables the dev tools (debug server, screenshot hook, hang
+			// watchdog, first-chance dumps); the MCP needs the debug server, so it always passes it.
 			if (args.value("test_mode", true))
 			{
-				command_line += " +set mwx_test_mode 1";
+				command_line += " -mwx-test +set mwx_test_mode 1";
 			}
 
 			const auto resolution = args.value("resolution", "");

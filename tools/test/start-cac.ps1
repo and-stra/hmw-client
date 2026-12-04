@@ -1,4 +1,4 @@
-# Start the test client (mwx-w1.exe by default) and open Create-a-Class custom slot 1.
+﻿# Start the test client (mwx-w1.exe by default) and open Create-a-Class custom slot 1.
 param([string]$Exe = "mwx-w1.exe", [int]$Port = 27270, [string[]]$Extra = @())
 $g = 'F:\games\Call of Duty Modern Warfare Remastered'
 $sp = $PSScriptRoot
@@ -6,7 +6,7 @@ function Send-Rpc($m, $j, $t = 60) { & "$sp\rpc.ps1" $m $j $Port $t }
 $pidFile = Join-Path $env:TEMP "mwx-w1-$Port.pid"
 $old = Get-Content $pidFile -ErrorAction SilentlyContinue
 if ($old) { $op = Get-Process -Id $old -ErrorAction SilentlyContinue; if ($op -and $op.Path -like "*\mwx-w1.exe") { Stop-Process -Id $old -Force; Start-Sleep 3 } }
-$args = @('-debugport', "$Port", '+set', 'mwx_test_mode', '1') + $Extra
+$args = @('-mwx-test', '-debugport', "$Port", '+set', 'mwx_test_mode', '1') + $Extra
 $p = Start-Process (Join-Path $g $Exe) -ArgumentList $args -WorkingDirectory $g -PassThru
 $p.Id | Set-Content $pidFile
 $ok = $false

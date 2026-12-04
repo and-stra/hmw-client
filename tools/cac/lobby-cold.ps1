@@ -14,7 +14,7 @@ function Rpc([string]$method, $params = @{}, [int]$timeout = 20) {
 
 $ok = 0
 for ($run = 1; $run -le $Runs; $run++) {
-    $p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
+    $p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
     $menu = $false
     for ($i = 0; $i -lt 240; $i++) {
         if ($p.HasExited) { break }

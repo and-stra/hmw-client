@@ -41,7 +41,7 @@ function OpenClose([int]$count, [string]$phase) {
     return $ok
 }
 
-$p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
+$p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
 for ($i = 0; $i -lt 240; $i++) { if ($p.HasExited) { throw "client exited" }; $s = Rpc "status" @{}; if ($s.result -and $s.result.main_menu) { break }; Start-Sleep -Seconds 1 }
 Rpc "ui_click" @{ text = "PLAY ONLINE"; wait = $false } 10 | Out-Null
 if (-not (Wait-Menu "menu_xboxlive" 90)) { throw "no lobby" }

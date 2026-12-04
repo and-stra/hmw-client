@@ -1,4 +1,4 @@
-# menu/lobby load time measurement - moved from _migration\archive\mwx-debug\autonomous\u3-loads.ps1 on 27 Nov 2026.
+﻿# menu/lobby load time measurement - moved from _migration\archive\mwx-debug\autonomous\u3-loads.ps1 on 27 Nov 2026.
 param(
     [int]$Port = 27300,
     [int]$StartTimeout = 240
@@ -44,7 +44,7 @@ function Step([string]$name, [scriptblock]$action) {
 
 $log = Join-Path $env:TEMP "u3-$Port.log"
 $err = Join-Path $env:TEMP "u3-$Port.err.log"
-$process = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") `
+$process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") `
     -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
 
 $total = [Diagnostics.Stopwatch]::StartNew()
@@ -102,3 +102,4 @@ if ($process.HasExited) {
     Rpc "command" @{ command = "quit" } 5 | Out-Null
     if (-not $process.WaitForExit(8000)) { try { $process.Kill() } catch {} }
 }
+

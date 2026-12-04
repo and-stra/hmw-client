@@ -1,4 +1,4 @@
-# MWX menu smoke test (M3): drives a fresh client through the private match menus via the debug RPC.
+﻿# MWX menu smoke test (M3): drives a fresh client through the private match menus via the debug RPC.
 #
 #   powershell -File tools\test\menu-smoke.ps1 [-Runs 5] [-Quick] [-KeepOpen]
 #
@@ -236,7 +236,7 @@ for ($run = 1; $run -le $Runs; $run++) {
             Start-Sleep -Seconds 20
         }
 
-        $process = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$port", "+set", "mwx_test_mode", "1") `
+        $process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$port", "+set", "mwx_test_mode", "1") `
             -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
 
         $ready = Wait-MainMenu $port $process

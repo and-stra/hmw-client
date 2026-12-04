@@ -237,7 +237,7 @@ $failed = $false
 $process = $null
 
 try {
-    $process = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
+    $process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
     # TOOLS-1: 60 s without a new load_times line is a hang, not a 240 s wait
     $menu = $false
     $lt = Join-Path $GameDir "mwx-logs\load_times.log"

@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cctype>
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <string>
@@ -739,6 +740,166 @@ namespace gamemodes
 			return nullptr;
 		}
 
+		// QUEUE-19 N11/N22 (REPLY-Q19-6): the loading screen and two other draw paths do not call
+		// UI_GetGameTypeDisplayName; they translate the gametype table entry at the index of an int
+		// dvar. The table is at game+0xA9C29C0: int count at +4, entries from +8, stride 0x6C,
+		// ref char[12] at +0, name key char[32] at +0x0C, desc key char[32] at +0x2C. While a party
+		// mode is active, write the mode's MWX_GAMETYPE_* keys into its base entry ("war") and
+		// restore the saved keys once no party mode is active.
+		constexpr std::uintptr_t gametype_table_rva = 0xA9C29C0;
+
+		struct gametype_entry
+		{
+			char ref[12];
+			char name[32];
+			char desc[32];
+			std::uint8_t rest[0x6C - 0x4C];
+		};
+		static_assert(sizeof(gametype_entry) == 0x6C, "gametype table stride");
+
+		struct saved_keys
+		{
+			bool saved = false;
+			char name[32]{};
+			char desc[32]{};
+		};
+
+		std::mutex loading_screen_mutex;
+		std::map<std::string, saved_keys> saved_keys_by_base;
+		std::string patched_base;
+		bool table_checked = false;
+
+		gametype_entry* gametype_table_entry(const char* ref, int* out_count = nullptr)
+		{
+			if (!game::base_address)
+			{
+				return nullptr;
+			}
+
+			const auto table = reinterpret_cast<std::uint8_t*>(game::base_address + gametype_table_rva);
+			const auto count = *reinterpret_cast<int*>(table + 4);
+			if (out_count) { *out_count = count; }
+			if (count < 10 || count > 64)
+			{
+				return nullptr;
+			}
+
+			auto* entries = reinterpret_cast<gametype_entry*>(table + 8);
+			for (auto i = 0; i < count; ++i)
+			{
+				if (std::strncmp(entries[i].ref, ref, sizeof(entries[i].ref)) == 0)
+				{
+					return &entries[i];
+				}
+			}
+			return nullptr;
+		}
+
+		const mode* active_party_mode()
+		{
+			for (const auto* dvar_name : {"mwx_gamemode", "ui_gametype"})
+			{
+				const auto* dvar = game::Dvar_FindVar(dvar_name);
+				const auto* value = dvar && dvar->current.string ? dvar->current.string : nullptr;
+				if (value && *value)
+				{
+					if (const auto* mode = find(value))
+					{
+						return mode;
+					}
+				}
+			}
+			return nullptr;
+		}
+
+		void write_key(char (&target)[32], const char* key)
+		{
+			std::memset(target, 0, sizeof(target));
+			if (key)
+			{
+				std::strncpy(target, key, sizeof(target) - 1);
+			}
+		}
+
+		void apply_loading_screen_name()
+		{
+			std::lock_guard<std::mutex> lock(loading_screen_mutex);
+
+			int count = 0;
+			auto* war = gametype_table_entry("war", &count);
+			if (!table_checked)
+			{
+				table_checked = true;
+				if (war)
+				{
+					console::info("[gamemodes] gametype table check: %i entries, 'war' at game+0x%llX\n",
+						count, static_cast<unsigned long long>(gametype_table_rva));
+				}
+				else
+				{
+					console::warn("[gamemodes] gametype table check failed (%i entries, no 'war') - "
+						"loading screen name unchanged\n", count);
+				}
+			}
+			if (!war)
+			{
+				return;
+			}
+
+			const auto* mode = active_party_mode();
+			const std::string base = mode && mode->base ? mode->base : "";
+
+			// QUEUE-19 6b: every party mode patches the entry of its own base (war, dm, koth, dom,
+			// sd). Restore all saved entries when the active base changes or no party mode runs.
+			if (base != patched_base)
+			{
+				for (const auto& [ref, keys] : saved_keys_by_base)
+				{
+					if (auto* saved_entry = gametype_table_entry(ref.c_str()))
+					{
+						std::memcpy(saved_entry->name, keys.name, sizeof(saved_entry->name));
+						std::memcpy(saved_entry->desc, keys.desc, sizeof(saved_entry->desc));
+					}
+				}
+				if (!saved_keys_by_base.empty() && debug_enabled())
+				{
+					console::info("[gamemodes] loading screen names restored (%i base(s))\n",
+						static_cast<int>(saved_keys_by_base.size()));
+				}
+				saved_keys_by_base.clear();
+				patched_base = base;
+			}
+
+			if (!mode || base.empty())
+			{
+				return;
+			}
+
+			auto* entry = gametype_table_entry(base.c_str());
+			if (!entry)
+			{
+				if (debug_enabled())
+				{
+					console::warn("[gamemodes] no gametype table entry for base '%s'\n", base.c_str());
+				}
+				return;
+			}
+
+			auto& keys = saved_keys_by_base[base];
+			if (!keys.saved)
+			{
+				std::memcpy(keys.name, entry->name, sizeof(entry->name));
+				std::memcpy(keys.desc, entry->desc, sizeof(entry->desc));
+				keys.saved = true;
+			}
+			write_key(entry->name, mode->name);
+			write_key(entry->desc, mode->desc);
+			if (debug_enabled())
+			{
+				console::info("[gamemodes] loading screen name <- %s (base %s)\n", mode->name, base.c_str());
+			}
+		}
+
 		const char* ui_get_game_type_display_name_stub(const char* gametype)
 		{
 			if (debug_enabled())
@@ -805,6 +966,9 @@ namespace gamemodes
 		// menu right before the start command runs.
 		void cbuf_add_text_stub(const int local_client_num, const int controller, const char* text)
 		{
+			// QUEUE-19 N11: right before a map/connect command, so the loadscreen entry is right.
+			apply_loading_screen_name();
+
 			if (text != nullptr && std::strstr(text, "xpartygo") != nullptr)
 			{
 				const auto* selected = game::Dvar_FindVar("mwx_selected_gametype");
@@ -1028,6 +1192,15 @@ namespace gamemodes
 				ui_get_game_type_display_name_stub);
 
 			cbuf_add_text_hook.create(game::Cbuf_AddText, cbuf_add_text_stub);
+
+			// QUEUE-19 N11/N22: keep the engine gametype table's "war" entry in step with the active
+			// party mode (the loadscreen reads it directly), and restore it in the menu/next match.
+			scheduler::once([]()
+			{
+				apply_loading_screen_name();
+			}, scheduler::pipeline::main);
+			scheduler::loop(apply_loading_screen_name, scheduler::pipeline::main,
+				std::chrono::milliseconds(250));
 
 			scheduler::once([]()
 			{

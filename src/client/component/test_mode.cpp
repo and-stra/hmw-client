@@ -4,6 +4,7 @@
 #include "console.hpp"
 #include "dvars.hpp"
 #include "scheduler.hpp"
+#include "test_mode.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -13,12 +14,26 @@
 // MWX: settings for automated runs (see docs/guides/testing.md).
 //
 //   mwx_test_mode 1  - windowed 960x540, muted, no mouse capture, never paused
+//   -mwx-test        - the dev tools (debug HTTP server, Present screenshot hook, hang watchdog,
+//                      first-chance dumps, mwx_debug_crash) are allowed; without it a normal
+//                      start runs none of them (QUEUE-19 N21)
 //
-// The MCP start_client/start_server set it by default. Nothing changes without the dvar, so a
-// normal game is not affected.
+// The MCP start_client/start_server and the test runners pass both. Nothing changes without the
+// dvar / flag, so a normal game is not affected.
 
 namespace test_mode
 {
+	bool is_test_run()
+	{
+		static const bool value = []
+		{
+			const auto* command_line = GetCommandLineW();
+			return command_line != nullptr &&
+				std::wstring_view(command_line).find(L"-mwx-test") != std::wstring_view::npos;
+		}();
+		return value;
+	}
+
 	namespace
 	{
 		void set(const char* name, const char* value)

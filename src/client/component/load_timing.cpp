@@ -5,6 +5,7 @@
 #include "exception.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
+#include "test_mode.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -524,14 +525,13 @@ namespace load_timing
 			// (11.6 GB, only when a stall needs the whole address space). The flag has to be
 			// known before the first zone load (a hang there must dump too), and mwx_test_mode is
 			// only registered on the first main tick, so read the command line (same test as
-			// patches.cpp).
+			// patches.cpp). QUEUE-19 N21: the watchdog is a test tool - only -mwx-test arms it.
 			const auto* command_line = GetCommandLineW();
-			const auto test_mode = command_line &&
-				std::wstring_view(command_line).find(L"mwx_test_mode") != std::wstring_view::npos;
+			const auto is_test = test_mode::is_test_run();
 
 			// DUMP-1: the command line wins over the test-mode default (`+set mwx_hang_dump 0`
 			// runs before post_unpack, so the registration used to overwrite it)
-			auto hang_mode = test_mode ? 1 : 0;
+			auto hang_mode = is_test ? 1 : 0;
 			if (command_line)
 			{
 				const std::wstring_view cl(command_line);
@@ -547,7 +547,7 @@ namespace load_timing
 			dvars::register_int("mwx_hang_dump", hang_mode, 0, 2, game::DVAR_FLAG_NONE,
 				"Hang dump mode when a zone/map load makes no progress for 60 s: 0 off, 1 stacks/handles, 2 full memory");
 			std::thread(hang_watchdog).detach();
-			mark(test_mode ? "hang watchdog armed (mwx_hang_dump 1)"
+			mark(is_test ? "hang watchdog armed (mwx_hang_dump 1)"
 				: "hang watchdog idle (mwx_hang_dump 0)");
 
 			// first frame of the game's main thread

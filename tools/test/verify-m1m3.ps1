@@ -1,4 +1,4 @@
-# verify menu milestones M1/M3 - moved from _migration\archive\mwx-debug\autonomous\verify-m1m3.ps1 on 27 Nov 2026.
+﻿# verify menu milestones M1/M3 - moved from _migration\archive\mwx-debug\autonomous\verify-m1m3.ps1 on 27 Nov 2026.
 # M1/M3 verification on a live client (no MCP): menu labels, map from the frontend, unfocused input.
 param(
     [string]$GameDir = $env:HMW_GAME_DIR,
@@ -15,7 +15,7 @@ function Rpc([string]$method, $params = @{}, [int]$timeout = 5) {
 }
 
 "== start client"
-$p = Start-Process -FilePath $exe -ArgumentList "-debugport $Port +set mwx_test_mode 1" -WorkingDirectory $GameDir -PassThru `
+$p = Start-Process -FilePath $exe -ArgumentList "-mwx-test -debugport Port +set mwx_test_mode 1" -WorkingDirectory $GameDir -PassThru `
     -RedirectStandardOutput (Join-Path $env:TEMP "mwx-verify.out") -RedirectStandardError (Join-Path $env:TEMP "mwx-verify.err")
 
 $ready = $false
@@ -95,3 +95,4 @@ if (-not $KeepRunning) {
     if (-not $p.WaitForExit(10000)) { $p.Kill() }
     "stopped"
 }
+

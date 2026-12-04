@@ -10,7 +10,7 @@ param(
     [int]$WaitSeconds = 12
 )
 $ErrorActionPreference = "Stop"
-$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$GameDir = if ($env:HMW_GAME_DIR) { $env:HMW_GAME_DIR } else { "F:\games\Call of Duty Modern Warfare Remastered" }
 $Exe = Join-Path $GameDir "mwx.exe"
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 30) {
@@ -22,7 +22,7 @@ function Rpc([string]$method, $params = @{}, [int]$timeout = 30) {
     }
 }
 
-$p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
+$p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
 $menu = $false
 for ($i = 0; $i -lt $StartTimeout; $i++) {
     if ($p.HasExited) { throw "client exited during startup" }

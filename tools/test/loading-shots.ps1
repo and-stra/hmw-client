@@ -39,7 +39,7 @@ function Wait-Menu([string]$name, [int]$seconds = 60) {
 
 $log = Join-Path $env:TEMP "loading-shots-$Port.log"
 $err = Join-Path $env:TEMP "loading-shots-$Port.err.log"
-$process = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port") -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
+$process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$Port") -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
 Write-Host "client pid=$($process.Id)"
 
 for ($i = 0; $i -lt 240; $i++) {

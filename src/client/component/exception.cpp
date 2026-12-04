@@ -8,6 +8,7 @@
 #include "command.hpp"
 #include "console.hpp"
 #include "load_timing.hpp"
+#include "test_mode.hpp"
 
 #include <tlhelp32.h>
 #include <csignal>
@@ -445,8 +446,12 @@ namespace exception
 				game::base_address && fault_address >= game::base_address + 0x11436000 &&
 				fault_address < game::base_address + 0x11B14600;
 
-			if (record->ExceptionCode == STATUS_PRIVILEGED_INSTRUCTION ||
-				record->ExceptionCode == STATUS_ILLEGAL_INSTRUCTION || arxan_access_fault)
+			// QUEUE-19 N21: first-chance logging/dumps are a test tool (-mwx-test); the crash
+			// recovery above stays on for normal runs.
+			static const bool first_chance_tools = test_mode::is_test_run();
+
+			if (first_chance_tools && (record->ExceptionCode == STATUS_PRIVILEGED_INSTRUCTION ||
+				record->ExceptionCode == STATUS_ILLEGAL_INSTRUCTION || arxan_access_fault))
 			{
 				static std::atomic_int logged{0};
 				static std::atomic_bool dumped{false};
@@ -745,9 +750,7 @@ namespace exception
 
 			// EXC-1: `mwx_debug_crash main|worker` (test mode only) proves the filter: one dump
 			// with the original AV, no 0xC0000025; the main-thread case recovers to the menu.
-			const auto* command_line = GetCommandLineW();
-			if (!command_line || std::wstring_view(command_line).find(L"mwx_test_mode") ==
-				std::wstring_view::npos)
+			if (!test_mode::is_test_run())
 			{
 				return;
 			}

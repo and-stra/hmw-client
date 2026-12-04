@@ -1,4 +1,4 @@
-# repeat cold starts - moved from _migration\archive\mwx-debug\autonomous\startup-loop.ps1 on 27 Nov 2026.
+﻿# repeat cold starts - moved from _migration\archive\mwx-debug\autonomous\startup-loop.ps1 on 27 Nov 2026.
 param(
     [int]$Runs = 10,
     [int]$StartTimeout = 240
@@ -26,7 +26,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     $port = 27400 + $i
     $log = Join-Path $env:TEMP "startup-$port.log"
     $err = Join-Path $env:TEMP "startup-$port.err.log"
-    $process = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$port", "+set", "mwx_test_mode", "1") `
+    $process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$port", "+set", "mwx_test_mode", "1") `
         -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
 
     $reached = $false
@@ -60,3 +60,4 @@ if ($fails.Count -eq 0) {
 }
 $fails | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
 exit 1
+

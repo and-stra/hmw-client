@@ -10,6 +10,7 @@
 #include "logfile.hpp"
 #include "scheduler.hpp"
 #include "scripting.hpp"
+#include "test_mode.hpp"
 #include "ui_debug.hpp"
 
 #include "game/game.hpp"
@@ -1427,6 +1428,13 @@ namespace debug_api
 	public:
 		void post_unpack() override
 		{
+			// QUEUE-19 N21: the debug API exists for the debug server / test runners.
+			if (!test_mode::is_test_run())
+			{
+				console::info("[debug] debug api off (not a -mwx-test run)\n");
+				return;
+			}
+
 			console::add_sink(on_console);
 			scripting::add_notify_callback(on_script_notify);
 			scripting::on_shutdown([](bool, bool post_shutdown)

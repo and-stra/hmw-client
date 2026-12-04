@@ -27,7 +27,7 @@ function Wait-Menu([string]$want, [int]$seconds = 60) {
     return $false
 }
 
-$p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
+$p = Start-Process -FilePath $Exe -ArgumentList @("-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") -WorkingDirectory $GameDir -PassThru
 $menu = $false
 for ($i = 0; $i -lt 240; $i++) {
     if ($p.HasExited) { throw "client exited during startup" }

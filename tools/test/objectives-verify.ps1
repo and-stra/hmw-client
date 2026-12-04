@@ -1,4 +1,4 @@
-# verify the objective strings - moved from _migration\archive\mwx-debug\autonomous\objectives-verify.ps1 on 27 Nov 2026.
+﻿# verify the objective strings - moved from _migration\archive\mwx-debug\autonomous\objectives-verify.ps1 on 27 Nov 2026.
 param(
     [int]$Port = 27600
 )
@@ -30,7 +30,7 @@ function CheckKeys([string]$label) {
 
 $log = Join-Path $env:TEMP "objectives-verify-$Port.log"
 $err = Join-Path $env:TEMP "objectives-verify-$Port.err.log"
-$process = Start-Process -FilePath $Exe -ArgumentList @("-memoryfix", "-debugport", "$Port") -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
+$process = Start-Process -FilePath $Exe -ArgumentList @("-memoryfix", "-mwx-test", "-debugport", "$Port") -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err
 Write-Host "client pid=$($process.Id)"
 
 $up = $false
@@ -66,3 +66,4 @@ if ($answer.result.ok) { $answer.result.result | ForEach-Object { Write-Host (" 
 Rpc "screenshot" @{ path = "mwx-screenshots\\objectives-pregame-war.png" } 20 | Out-Null
 
 if (-not $process.HasExited) { Rpc "command" @{ command = "quit" } 5 | Out-Null; if (-not $process.WaitForExit(10000)) { try { $process.Kill() } catch {} } }
+

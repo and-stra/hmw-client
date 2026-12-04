@@ -17,7 +17,7 @@ function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 5) {
 
 $p = $null
 try {
-    $p = Start-Process -FilePath $exe -ArgumentList @("-memoryfix", "-debugport", "$Port", "+set", "mwx_test_mode", "1") `
+    $p = Start-Process -FilePath $exe -ArgumentList @("-memoryfix", "-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") `
         -WorkingDirectory $g -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     while ($true) {
         if ($p.HasExited) { throw "client exited" }

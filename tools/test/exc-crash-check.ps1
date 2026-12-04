@@ -38,7 +38,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     $out = Join-Path $env:TEMP "exc11-$Label-$i-$(Get-Date -Format 'HHmmss').out.log"
     $err = Join-Path $env:TEMP "exc11-$Label-$i-$(Get-Date -Format 'HHmmss').err.log"
     $p = $Port + $i
-    $process = Start-Process -FilePath $exe -ArgumentList @('-memoryfix', '-debugport', "$p",
+    $process = Start-Process -FilePath $exe -ArgumentList @('-mwx-test', '-memoryfix', '-debugport', "$p",
         '+set', 'mwx_test_mode', '1') -WorkingDirectory $GameDir -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError $err
 

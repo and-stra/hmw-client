@@ -15,7 +15,7 @@ function Rpc([string]$method, $params = @{}, [int]$timeout = 15) {
     }
 }
 
-$args = @('-memoryfix', '-debugport', "$Port", '+set', 'mwx_test_mode', '1')
+$args = @('-memoryfix', '-debugport', "$Port", '-mwx-test', '+set', 'mwx_test_mode', '1')
 $p = Start-Process -FilePath (Join-Path $g 'mwx.exe') -ArgumentList $args -WorkingDirectory $g -PassThru `
     -RedirectStandardOutput "$env:TEMP\agent-check-$Port.log" -RedirectStandardError "$env:TEMP\agent-check-$Port.err"
 Write-Output "pid=$($p.Id)"
