@@ -1,0 +1,134 @@
+# start-rate - cold-start reliability of one client build (QUEUE-18 step 6).
+#
+# Starts the client N times, waits for the main menu, quits it, and counts:
+#   clean  - reached the main menu
+#   crash  - exited (or hung past the timeout) with a STAB-16 / "execute fault at 0x0" line for that start
+#   silent - exited before the main menu and wrote no load_times line at all (the engine's silent exit)
+#   hang   - no main menu within -TimeoutSec and still running (killed)
+#
+# The official client has no debug RPC: it is started with -NoRpc, which waits for a main window
+# instead and quits it with Stop-Process.
+#
+#   start-rate.ps1 -Exe mwx.exe -Runs 40                       # arm A
+#   start-rate.ps1 -Exe mwx.exe -Runs 40 -Parallel 4           # arm B
+#   start-rate.ps1 -Exe mwx.exe -Args "-no-fault-recovery" -Runs 40   # arm C
+#   start-rate.ps1 -Exe hmw-mod.exe -Runs 40 -NoRpc            # arm D
+param(
+    [string]$Exe = "mwx.exe",
+    [string]$ExtraArgs = "",
+    [int]$Runs = 40,
+    [int]$Parallel = 1,
+    [int]$PortBase = 27300,
+    [int]$TimeoutSec = 120,
+    [switch]$NoRpc,
+    [string]$Label = "",
+    [string]$GameDir = $env:HMW_GAME_DIR
+)
+
+$ErrorActionPreference = "Stop"
+if (-not $GameDir) { $GameDir = "F:\games\Call of Duty Modern Warfare Remastered" }
+$exePath = Join-Path $GameDir $Exe
+if (-not (Test-Path $exePath)) { throw "missing $exePath" }
+$loadLog = Join-Path $GameDir "mwx-logs\load_times.log"
+if (-not $Label) { $Label = ($Exe -replace '\.exe$', '') + $(if ($ExtraArgs) { "-" + ($ExtraArgs -replace '[^a-z0-9]+', '') } else { "" }) }
+
+function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 3) {
+    $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress
+    try {
+        $answer = Invoke-RestMethod -Uri "http://127.0.0.1:$port/rpc" -Method Post -Body $body -ContentType "application/json" -TimeoutSec $timeout
+        return $answer
+    } catch {
+        return $null
+    }
+}
+
+function Get-LogLines {
+    if (Test-Path $loadLog) { return (Get-Content $loadLog | Measure-Object -Line).Lines }
+    return 0
+}
+
+$results = New-Object System.Collections.ArrayList
+$next = 0
+while ($next -lt $Runs) {
+    $batch = @()
+    for ($i = 0; $i -lt $Parallel -and $next -lt $Runs; $i++) {
+        $slot = $i
+        $batch += Start-Job -ScriptBlock {
+            param($exePath, $ExtraArgs, $GameDir, $loadLog, $NoRpc, $TimeoutSec, $slot, $PortBase)
+            # the job re-runs the same helpers (Start-Job has no shared scope)
+            function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 3) {
+                $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress
+                try {
+                    $answer = Invoke-RestMethod -Uri "http://127.0.0.1:$port/rpc" -Method Post -Body $body -ContentType "application/json" -TimeoutSec $timeout
+                    return $answer
+                } catch { return $null }
+            }
+            function Get-LogLines { if (Test-Path $loadLog) { return (Get-Content $loadLog | Measure-Object -Line).Lines } return 0 }
+            $port = $PortBase + $slot
+            $before = Get-LogLines
+            $argList = @('-debugport', "$port") + ($ExtraArgs -split '\s+' | Where-Object { $_ })
+            $start = Get-Date
+            $p = Start-Process -FilePath $exePath -ArgumentList $argList -WorkingDirectory $GameDir -PassThru
+            $state = "hang"
+            while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSec) {
+                if ($p.HasExited) { $state = "exit"; break }
+                if ($NoRpc) {
+                    $p.Refresh()
+                    if ($p.MainWindowHandle -ne 0) { $state = "clean"; break }
+                } else {
+                    $s = Rpc $port "status" @{} 2
+                    if ($s -and $s.result -and $s.result.main_menu) { $state = "clean"; break }
+                }
+                Start-Sleep -Milliseconds 700
+            }
+            $after = Get-LogLines
+            $new = @()
+            if ($after -gt $before) { $new = @(Get-Content $loadLog | Select-Object -Skip $before) }
+            $stab = @($new | Where-Object { $_ -match 'STAB-16' }).Count
+            $fault = @($new | Where-Object { $_ -match 'execute fault at 0x0' }).Count
+            $lines = $after - $before
+            if ($state -eq "clean") {
+                if (-not $NoRpc) {
+                    Rpc $port "command" @{ command = "quit" } 3 | Out-Null
+                    if (-not $p.WaitForExit(20000)) { try { $p.Kill() } catch {} }
+                } else {
+                    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+                    Start-Sleep -Milliseconds 800
+                }
+                if ($stab -gt 0 -or $fault -gt 0) { $state = "clean+stab" }
+            } else {
+                if ($stab -gt 0 -or $fault -gt 0) { $state = "crash" }
+                elseif ($lines -eq 0) { $state = "silent" }
+                if (-not $p.HasExited) { Start-Sleep -Seconds 2; try { $p.Kill() } catch {} }
+            }
+            [pscustomobject]@{ run = 0; slot = $slot; state = $state; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1); lines = $lines; stab16 = $stab; fault0 = $fault; pid = $p.Id }
+        } -ArgumentList $exePath, $ExtraArgs, $GameDir, $loadLog, $NoRpc.IsPresent, $TimeoutSec, $slot, $PortBase
+        $next++
+    }
+    foreach ($j in $batch) {
+        $r = Receive-Job -Job $j -Wait -AutoRemoveJob
+        $r.run = $results.Count + 1
+        [void]$results.Add($r)
+        "{0,3}  {1,-10} {2,6}s  lines={3}" -f $r.run, $r.state, $r.seconds, $r.lines
+    }
+}
+
+$summary = [ordered]@{
+    label    = $Label
+    exe      = $Exe
+    args     = $ExtraArgs
+    runs     = $results.Count
+    clean    = @($results | Where-Object { $_.state -eq "clean" }).Count
+    cleanstab = @($results | Where-Object { $_.state -eq "clean+stab" }).Count
+    crash    = @($results | Where-Object { $_.state -eq "crash" }).Count
+    silent   = @($results | Where-Object { $_.state -eq "silent" }).Count
+    hang     = @($results | Where-Object { $_.state -eq "hang" }).Count
+    exit     = @($results | Where-Object { $_.state -eq "exit" }).Count
+    avg_s    = [math]::Round((($results | Measure-Object seconds -Average).Average), 1)
+    results  = @($results)
+}
+$out = Join-Path $PSScriptRoot ("start-rate-{0}-{1}.json" -f $Label, (Get-Date -Format "yyyyMMdd-HHmmss"))
+$summary | ConvertTo-Json -Depth 6 | Set-Content $out -Encoding UTF8
+"SUMMARY {0}: runs={1} clean={2} clean+stab={3} crash={4} silent={5} hang={6} exit={7} avg={8}s" -f $Label, $summary.runs, $summary.clean, $summary.cleanstab, $summary.crash, $summary.silent, $summary.hang, $summary.exit, $summary.avg_s
+"json: $out"
+
