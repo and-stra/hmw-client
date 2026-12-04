@@ -248,6 +248,15 @@ namespace stock_weapons
 				}
 				else
 				{
+					// An out-of-scope row whose asset is not in the loaded zones (the 4 MWR rows
+					// HMW offers as h2_* and the 2 AW pilot guns) is expected to be absent. It must
+					// not count as "missing": the table would then rebuild every 2 s, and every
+					// rebuild allocates a new table (a slow leak). In-scope rows still wait for
+					// their zone (a weapon zone that loads later).
+					if (is_stats && !in_cac_scope(ref))
+					{
+						continue;
+					}
 					missing.push_back(ref);
 				}
 			}

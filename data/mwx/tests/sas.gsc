@@ -84,9 +84,6 @@ main()
             continue;
 
         primary = weapon;
-        if (!(player hasweapon(weapon)))
-            primary = fallback;
-
         missing = "";
         if (!(player hasweapon(primary)))
             missing = missing + "primary ";
