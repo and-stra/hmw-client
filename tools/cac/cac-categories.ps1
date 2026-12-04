@@ -32,7 +32,7 @@ function Wait-Menu([int]$port, [string]$name, [int]$seconds = 30) {
 }
 
 $log = Join-Path $env:TEMP "mwx-cac-categories-$Port.log"
-$p = Start-Process -FilePath $exe -ArgumentList @("-debugport", "$Port", "+set", "mwx_test_mode", "1") `
+$p = Start-Process -FilePath $exe -ArgumentList @("-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") `
     -WorkingDirectory $game -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 
 try {

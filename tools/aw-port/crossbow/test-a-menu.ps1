@@ -29,7 +29,7 @@ function ShotM($path) {
 
 Get-Process mwx -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 3
-$p = Start-Process -FilePath "$game\mwx.exe" -WorkingDirectory $game -ArgumentList @('+set','mwx_autoplay','0','+set','startup_video_played','1','+set','mwx_debug_gamemodes','1','+set','mwx_gsc_print','1') -PassThru -RedirectStandardOutput (Join-Path $out 'client-a.txt') -RedirectStandardError (Join-Path $out 'client-a.err.txt')
+$p = Start-Process -FilePath "$game\mwx.exe" -WorkingDirectory $game -ArgumentList @('-mwx-test', '+set','mwx_autoplay','0','+set','startup_video_played','1','+set','mwx_debug_gamemodes','1','+set','mwx_gsc_print','1') -PassThru -RedirectStandardOutput (Join-Path $out 'client-a.txt') -RedirectStandardError (Join-Path $out 'client-a.err.txt')
 "pid=$($p.Id)"
 $ok = $false
 for ($i = 0; $i -lt 120; $i++) { Start-Sleep -Seconds 2; $s = RpcM 'status' $null; if ($s -and $s.result -and $s.result.main_menu -eq $true) { $ok = $true; break } }

@@ -25,7 +25,7 @@ function Flatten($node, $depth, $out) {
 }
 switch ($Action) {
     'start' {
-        $p = Start-Process -FilePath (Join-Path $g 'mwx.exe') -ArgumentList @('-debugport', "$Port", '+set', 'mwx_test_mode', '1') -WorkingDirectory $g -PassThru -RedirectStandardOutput "$env:TEMP\ui-$Port.log" -RedirectStandardError "$env:TEMP\ui-$Port.err"
+        $p = Start-Process -FilePath (Join-Path $g 'mwx.exe') -ArgumentList @('-debugport', "$Port", '-mwx-test', '+set', 'mwx_test_mode', '1') -WorkingDirectory $g -PassThru -RedirectStandardOutput "$env:TEMP\ui-$Port.log" -RedirectStandardError "$env:TEMP\ui-$Port.err"
         Write-Output "pid=$($p.Id) port=$Port"
     }
     'status' {

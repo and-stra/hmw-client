@@ -22,7 +22,7 @@ $up = $false
 try {
     for ($attempt = 1; $attempt -le 3 -and -not $up; $attempt++) {
         Write-Host ("startup attempt {0}" -f $attempt)
-        $p = Start-Process -FilePath $exe -ArgumentList @("-memoryfix", "-debugport", "$Port", "+set", "mwx_test_mode", "1") `
+        $p = Start-Process -FilePath $exe -ArgumentList @("-memoryfix", "-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") `
             -WorkingDirectory $g -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
         for ($i = 0; $i -lt 120; $i++) {
             if ($p.HasExited) { break }

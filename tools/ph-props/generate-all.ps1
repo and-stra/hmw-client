@@ -68,7 +68,7 @@ foreach ($map in $todo) {
     $arguments = @(
         "-dedicated", "-memoryfix", "-debugport", "$DebugPort",
         "+set", "net_port", "$NetPort",
-        "+set", "mwx_test_mode", "1",
+        "-mwx-test", "+set", "mwx_test_mode", "1",
         "+set", "g_gametype", "war",
         "+map", $map
     )
