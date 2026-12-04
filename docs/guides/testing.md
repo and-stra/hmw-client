@@ -225,6 +225,23 @@ powershell -File tools\test\menu-smoke.ps1 -Runs 1 -Quick -Modes ph,dom   # quic
 
 It starts a fresh client per run (debug ports 27201+), so it does not use `tests.json` servers.
 
+## Startup reliability (`start-rate.ps1`)
+
+`tools\test\start-rate.ps1` starts `mwx.exe` N times (optionally `-Parallel 4`) and classifies each
+start as `clean`, `crash` (a `STAB-16`/`execute fault at 0x0` line whose thread matches the start's
+`==== MWX start (client pid N thread T) ====` header), `silent` (exited with no log line) or `hang`.
+A crashed child that still holds `Local\mwx-startup-lock` is killed 30 s after its crash line.
+
+```
+powershell -File tools\test\start-rate.ps1 -Exe mwx.exe -Runs 40 -Parallel 4 -Label q19-A
+powershell -File tools\test\start-rate.ps1 -Exe mwx.exe -Runs 40 -Parallel 4 -Label q19-B -ExtraArgs "-boost-startup"
+powershell -File tools\test\start-rate.ps1 -Exe mwx.exe -Runs 40 -Parallel 4 -Label q19-C -ExtraArgs "-boost-startup-thread"
+```
+
+`-boost-startup` raises the process to ABOVE_NORMAL from the first hook until the main menu (then
+back to NORMAL); `-boost-startup-thread` also sets the main thread to HIGHEST for that window (logged
+as `---- startup boost: ... ----`). They are measurement switches, not defaults.
+
 ## Class menu (CAC) checks
 
 The class menu is driven over the debug RPC (`ui_click`, `ui_snapshot`, `lua_eval`), never with
