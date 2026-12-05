@@ -320,6 +320,7 @@ function Say([string]$text) { Write-Host ("[repack] " + $text) }
 # model listed in a transient must not be built in a startup zone as well.
 $TransientExclude = @{}
 $TransientDefs = @()
+$TransientMaterials = @{}
 $transientStage = Join-Path $zonetoolRoot 'transients\common_core_mp.asslist'
 if ($Transients)
 {
@@ -344,7 +345,11 @@ if ($Transients)
         foreach ($row in $manifest.exclude) { $TransientExclude[($row[0] + ',' + $row[1])] = $true }
         foreach ($prop in $manifest.defs.PSObject.Properties) { $TransientDefs += @($prop.Value) }
         $TransientDefs = @($TransientDefs | Sort-Object -Unique)
-        Say ("transients: {0} startup rows excluded, {1} defs flagged" -f $TransientExclude.Count, $TransientDefs.Count)
+        if ($manifest.materials)
+        {
+            foreach ($prop in $manifest.materials.PSObject.Properties) { $TransientMaterials[$prop.Name] = @($prop.Value) }
+        }
+        Say ("transients: {0} startup rows excluded, {1} defs flagged, {2} material set(s)" -f $TransientExclude.Count, $TransientDefs.Count, $TransientMaterials.Count)
     }
     # the list is a rawfile of our earliest zone; its row belongs in that zone's CSV
     $PARTS['mwx_killstreaks'] = @($PARTS['mwx_killstreaks']) + @(
@@ -364,6 +369,39 @@ function Install-TransientList
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
     Copy-Item $transientStage $dst -Force
     Say ("transient list -> {0} ({1} bytes)" -f $dst, (Get-Item $dst).Length)
+}
+
+function Add-TransientMaterials([string]$zoneName)
+{
+    # a transient zone references its materials (`material,,<name>`), so they stay resident in the
+    # startup zone that carries the def (x64zt built them as model dependencies before Z4)
+    if ($TransientMaterials.Count -eq 0) { return }
+    $csv = Join-Path $sourceRoot "$zoneName.csv"
+    $lines = [IO.File]::ReadAllLines($csv)
+    $have = @{}
+    $defs = @{}
+    foreach ($line in $lines)
+    {
+        $p = $line.Split(',')
+        if ($p.Length -lt 2) { continue }
+        if ($p[0] -eq 'material') { $have[$p[1].TrimStart(',')] = $true }
+        elseif ($p[0] -eq 'weapon') { $defs[$p[1]] = $true }
+    }
+    $add = New-Object System.Collections.Generic.List[string]
+    foreach ($def in $defs.Keys)
+    {
+        if (-not $TransientMaterials.ContainsKey($def)) { continue }
+        foreach ($m in $TransientMaterials[$def])
+        {
+            if ($have.ContainsKey($m)) { continue }
+            $have[$m] = $true
+            $add.Add("material,$m")
+        }
+    }
+    if ($add.Count -eq 0) { return }
+    if ($DryRun) { Say ("would add {0} transient material row(s) ({1})" -f $add.Count, $zoneName); return }
+    [IO.File]::WriteAllLines($csv, @($lines) + @($add))
+    Say ("added {0} transient material row(s) ({1})" -f $add.Count, $zoneName)
 }
 
 function Read-ZoneCsv([string]$path)
@@ -1387,6 +1425,7 @@ else
             $zoneParts.Add((Write-Part $zoneName $part $csv))
         }
         Merge-Parts $zoneName $zoneParts | Out-Null
+        if ($Transients) { Add-TransientMaterials $zoneName }
         if ($NoBuild) { continue }
         Copy-Source $zoneName $zoneParts | Out-Null
         Edit-PartSource $zoneName $zoneParts

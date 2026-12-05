@@ -167,6 +167,7 @@ def main(argv):
              for name in POOLS}
     exclude = []
     defs = {}
+    materials = {}
     built = 0
     stock_only = 0
     for row in rows:
@@ -185,6 +186,9 @@ def main(argv):
                 print("  %-28s <- %s/%s  stock transient, resident copy dropped"
                       % (zone_name, row["zone"], model))
                 continue
+            # the transient references the materials; they must stay resident in a startup zone
+            # (x64zt pulled them in as model dependencies before the model moved)
+            materials.setdefault(row["def"], set()).update(closure["materials"])
             print("  %-28s <- %s/%s  %d model(s), %d surfaces, %d materials, %d bytes"
                   % (zone_name, row["zone"], model, len(closure["models"]),
                      len(closure["surfaces"]), len(closure["materials"]), size))
@@ -217,6 +221,7 @@ def main(argv):
         "list": list_out,
         "exclude": exclude,
         "defs": {zone: sorted(names) for zone, names in defs.items()},
+        "materials": {def_name: sorted(names) for def_name, names in materials.items()},
         "files": {"vm": [f["name"] for f in pools["mp_viewweap"]["files"]],
                   "wm": [f["name"] for f in pools["mp_worldweap"]["files"]]},
     }
