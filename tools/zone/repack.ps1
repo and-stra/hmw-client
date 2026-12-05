@@ -181,7 +181,7 @@ $PARTS['mwx_factions'] = @(
 # hmw_nightshade stopped loading. One small zone with all of them, loaded FIRST so the map menu can
 # resolve them (the stock MWR maps' previews are in the stock ui zones).
 $PARTS['mwx_ui'] = @(
-    @{ part = 'loadscreens'; source = 'mwx_ui'; stage = '2026-12-05_mwx_ui'; filter = 'all'
+    @{ part = 'loadscreens'; source = 'mwx_ui'; stage = 'mwx_ui'; filter = 'all'
        note = 'map selection loadscreen images of the 38 usermaps (N35)' }
 )
 
@@ -279,13 +279,16 @@ function Get-GameDir
 $game = Get-GameDir $GameDir
 $tool = Join-Path $game 'x64zt.exe'
 # CLEAN-1 step 4: the dumps live in the workspace (paths.json zones.dump), not in the game folder.
+# N35: build sources that are not dumps (the staged map loadscreens) live in paths.json zones.stage.
 $dumpRoot = Join-Path $game 'dump'
+$stageRoot = Join-Path $game 'stage'
 foreach ($paths in @((Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\paths.json'), 'F:\hmw-workspace\paths.json'))
 {
     if (Test-Path $paths)
     {
         $doc = Get-Content $paths -Raw | ConvertFrom-Json
         if ($doc.zones -and $doc.zones.dump) { $dumpRoot = $doc.zones.dump }
+        if ($doc.zones -and $doc.zones.stage) { $stageRoot = $doc.zones.stage }
         break
     }
 }
@@ -537,12 +540,12 @@ function Ensure-Dump([string]$source, [switch]$Force)
 
 function Stage-Source([hashtable]$part)
 {
-    # a part with no source zone: asset files kept in the archive (<archive>\<stage>\<type>\*)
+    # a part with no source zone: asset files kept in the stage folder (<stage>\<part.stage>\<type>\*)
     # are copied into the dump folder with a generated manifest, so the rest of the pipeline treats
     # them like a dump. A folder contributes one row per asset file (image: *.h1Image, material:
     # *.json, techset: *.techset; other files below the folder are data of those assets), and an
     # optional rows.txt adds rows that have no file of their own (shaders, vertex decls).
-    $from = Join-Path $archive $part.stage
+    $from = Join-Path $stageRoot $part.stage
     if (-not (Test-Path $from)) { throw "stage folder $from missing (part $($part.part))" }
     $dir = Join-Path $dumpRoot $part.source
     $types = @{ attachments = 'attachment'; weapons = 'weapon'; images = 'image'; materials = 'material'

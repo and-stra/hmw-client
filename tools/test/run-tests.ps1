@@ -317,6 +317,9 @@ function Run-TestOnce($test) {
                     "server exited (code $code 0x{0:X8}, log $log)" -f ([int64]$code -band 0xFFFFFFFFL)
                 }
                 else { "the server did not start the map" }
+            # N35 item 2 (X4): a child that hangs before the map loaded (no load_times progress for
+            # 60 s) is the same startup class as a silent exit - retry it once in Run-Test.
+            $result.startup_hang = [bool]$stalled
             if ($process.HasExited -and (Test-Path $log) -and (Get-Item $log).Length -eq 0) {
                 # Startup hazard: the engine can exit before it writes a single console line
                 # ("silent startup exit", no dump). A huge process-spacing window or a failed
@@ -413,12 +416,18 @@ function Run-TestOnce($test) {
 
 function Run-Test($test) {
     $first = Run-TestOnce $test
-    if (-not $first.silent_exit) { return $first }
+    if (-not $first.silent_exit -and -not $first.startup_hang) { return $first }
 
-    Write-Host ("  {0}: startup exit (code 0 / empty log); retrying once" -f $test.name)
+    if ($first.startup_hang) {
+        Write-Host ("  {0}: startup hang (no load progress); retrying once" -f $test.name)
+    }
+    else {
+        Write-Host ("  {0}: startup exit (code 0 / empty log); retrying once" -f $test.name)
+    }
     Start-Sleep -Seconds 20
     $second = Run-TestOnce $test
-    $second.retried_after_silent_exit = $true
+    $second.retried_after_silent_exit = [bool]$first.silent_exit
+    $second.retried_after_startup_hang = [bool]$first.startup_hang
     return $second
 }
 
@@ -599,10 +608,14 @@ else
 
 # Which tests needed the startup-exit retry (silent exit before any console line).
 $retried = @($all | Where-Object { $_.retried_after_silent_exit })
+$retriedHang = @($all | Where-Object { $_.retried_after_startup_hang })
 if ($retried.Count -gt 0) {
     Write-Host ("retried after a silent startup exit: {0}" -f (($retried | ForEach-Object { $_.test }) -join ", "))
 } else {
     Write-Host "retried after a silent startup exit: none"
+}
+if ($retriedHang.Count -gt 0) {
+    Write-Host ("retried after a startup hang: {0}" -f (($retriedHang | ForEach-Object { $_.test }) -join ", "))
 }
 
 $summary = Write-Summary $all

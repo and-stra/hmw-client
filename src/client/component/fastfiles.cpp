@@ -13,6 +13,7 @@
 #include "factions.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
+#include "scheduler.hpp"
 
 #include "game/dvars.hpp"
 
@@ -1448,6 +1449,40 @@ namespace fastfiles
 				false, print_assets_flag, "Print default asset usage");
 
 			db_link_x_asset_entry_hook.create(0x396E80_b, db_link_x_asset_entry_stub);
+
+			// N35: the AW map tab lists only installed usermaps. A string dvar cannot be registered in
+			// post_unpack (MT_AllocIndex ... script string), so the list is built on the first main
+			// tick; the ui_script reads mwx_usermaps (comma separated) instead of probing the
+			// database per map (ControllerHasMap never filtered and killed the client at one point).
+			scheduler::once([]()
+			{
+				std::string installed;
+				try
+				{
+					for (const auto& entry : std::filesystem::directory_iterator("hmw-usermaps"))
+					{
+						if (!entry.is_directory())
+						{
+							continue;
+						}
+						const auto name = entry.path().filename().string();
+						if (!usermap_exists(name))
+						{
+							continue;
+						}
+						if (!installed.empty())
+						{
+							installed += ",";
+						}
+						installed += name;
+					}
+				}
+				catch (...)
+				{
+				}
+				dvars::register_string("mwx_usermaps", installed.data(), game::DVAR_FLAG_NONE,
+					"Installed usermaps (comma separated)");
+			}, scheduler::pipeline::main);
 
 #ifdef DEBUG
 			g_dump_scripts = dvars::register_bool("g_dumpScripts", false, game::DVAR_FLAG_NONE, "Dump GSC scripts");
