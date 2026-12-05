@@ -23,7 +23,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_killstreaks', 'mwx_attachments', 'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')]
+    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_ui', 'mwx_killstreaks', 'mwx_attachments', 'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')]
     [string[]]$Zone = @('hmw_weapons', 'hmw_gameplay'),
     [string]$GameDir = '',
     [switch]$NoDump,
@@ -174,6 +174,15 @@ $PARTS['mwx_weapons'] = @($PARTS['hmw_weapons']) + @(
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
        note = 'HMW DLC factions / team emblems (Z3)' }
+)
+# N35: the private-match map selection draws each map's thumbnail from an image named after the map
+# (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
+# <map>_load.ff, which is not a startup zone, so every usermap tab showed a checkerboard once
+# hmw_nightshade stopped loading. One small zone with all of them, loaded FIRST so the map menu can
+# resolve them (the stock MWR maps' previews are in the stock ui zones).
+$PARTS['mwx_ui'] = @(
+    @{ part = 'loadscreens'; source = 'mwx_ui'; stage = '2026-12-05_mwx_ui'; filter = 'all'
+       note = 'map selection loadscreen images of the 38 usermaps (N35)' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
@@ -530,22 +539,31 @@ function Stage-Source([hashtable]$part)
 {
     # a part with no source zone: asset files kept in the archive (<archive>\<stage>\<type>\*.json)
     # are copied into GAME\dump\<source>\ with a generated manifest, so the rest of the pipeline
-    # treats them like a dump
+    # treats them like a dump. Images/materials/techsets (N35 map loadscreens) are copied too; their
+    # asset name is the path below the type folder without the extension (materials/m/<name>).
     $from = Join-Path $archive $part.stage
     if (-not (Test-Path $from)) { throw "stage folder $from missing (part $($part.part))" }
     $dir = Join-Path $dumpRoot $part.source
-    $types = @{ attachments = 'attachment'; weapons = 'weapon' }
+    $types = @{ attachments = 'attachment'; weapons = 'weapon'; images = 'image'; materials = 'material'
+        techsets = 'techset'; effects = 'fx'; sounds = 'sound'; loaded_sound = 'loaded_sound'
+        xmodel = 'xmodel'; xsurface = 'xmodelsurfs' }
+    $jsonOnly = @('attachments', 'weapons')
     $rows = New-Object System.Collections.Generic.List[string]
     foreach ($sub in Get-ChildItem $from -Directory)
     {
         if (-not $types.ContainsKey($sub.Name)) { throw "stage ${from}: unsupported folder $($sub.Name)" }
-        foreach ($file in Get-ChildItem $sub.FullName -Filter '*.json')
+        $type = $types[$sub.Name]
+        foreach ($file in Get-ChildItem $sub.FullName -Recurse -File)
         {
-            $rows.Add(("{0},{1}" -f $types[$sub.Name], $file.BaseName))
+            if ($jsonOnly -contains $sub.Name -and $file.Extension -ne '.json') { continue }
+            $rel = $file.FullName.Substring($sub.FullName.Length).TrimStart('\')
+            $name = $rel -replace '\.[^.]*$', ''
+            $rows.Add(("{0},{1}" -f $type, $name))
             if (-not $DryRun)
             {
-                New-Item -ItemType Directory -Force -Path (Join-Path $dir $sub.Name) | Out-Null
-                Copy-Item $file.FullName (Join-Path $dir "$($sub.Name)\$($file.Name)") -Force
+                $dst = Join-Path (Join-Path $dir $sub.Name) $rel
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+                Copy-Item $file.FullName $dst -Force
             }
         }
     }
