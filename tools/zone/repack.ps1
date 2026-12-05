@@ -48,7 +48,10 @@ param(
     [string]$AllowList = '',
     # Z4: build the per-gun transient model zones from tools\zone\transients.csv, drop those models
     # from the startup zones and set hasTransientModels on their weapon defs (see transients.py).
-    [switch]$Transients
+    [switch]$Transients,
+    # Z4 step 3 (Z3c): an image/xanim that several of the given zones build lives in the earliest
+    # one; the later zones keep a reference row. Leaves only (no dependency closure).
+    [switch]$DedupLeaves
 )
 
 $ErrorActionPreference = 'Stop'
@@ -157,6 +160,10 @@ $PARTS['mwx_killstreaks'] = @(
     # our killstreaks part is already inside the hmw_weapons list below
     @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
        note = 'HMW DLC killstreaks (Z3)' }
+    # Z4 step 3: the hmw_rangers character content (476 MB uncompressed) moved out of mwx_weapons,
+    # which was over the 900 MB cap with it. It is the "Rangers" soldier content, not sniper rifles.
+    @{ part = 'rangers'; source = 'hmw_rangers'; filter = 'all'
+       note = 'HMW Rangers character content (Z4 step 3: moved out of mwx_weapons for the size cap)' }
 )
 $PARTS['mwx_mw2_rifles'] = @(
     @{ part = 'ar1'; source = 'hmw_ar1'; filter = 'all'
@@ -170,10 +177,7 @@ $PARTS['mwx_mw2_secondaries'] = @(
     @{ part = 'shotgun'; source = 'hmw_shotgun'; filter = 'all'
        note = 'HMW shotguns, pistols, machine pistols (Z3)' }
 )
-$PARTS['mwx_weapons'] = @($PARTS['hmw_weapons']) + @(
-    @{ part = 'rangers'; source = 'hmw_rangers'; filter = 'all'
-       note = 'HMW sniper rifles; last weapon zone so our Q19 fixes win (Z3)' }
-)
+$PARTS['mwx_weapons'] = @($PARTS['hmw_weapons'])
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
        note = 'HMW DLC factions / team emblems (Z3)' }
@@ -369,6 +373,56 @@ function Install-TransientList
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
     Copy-Item $transientStage $dst -Force
     Say ("transient list -> {0} ({1} bytes)" -f $dst, (Get-Item $dst).Length)
+}
+
+function Set-LeafDedup([string[]]$zoneNames)
+{
+    # Z3c (Z4 step 3): an image/xanim that several of these zones build lives in the EARLIEST one;
+    # the later zones keep a reference row (`type,,name`). Only leaves - a sound or a model can have
+    # a dependency closure, which a cross-zone move would split (BLOCKED-Z3-1).
+    $types = @('image', 'xanim')
+    $order = @{}
+    for ($i = 0; $i -lt $zoneNames.Count; $i++) { $order[$zoneNames[$i]] = $i }
+    $owner = @{}
+    foreach ($z in $zoneNames)
+    {
+        foreach ($line in [IO.File]::ReadAllLines((Join-Path $sourceRoot "$z.csv")))
+        {
+            if (-not $line -or $line.StartsWith('//')) { continue }
+            $p = $line.Split(',')
+            if ($p.Length -lt 2 -or $types -notcontains $p[0] -or $p[1] -eq '') { continue }
+            $key = $p[0] + ',' + $p[1]
+            if (-not $owner.ContainsKey($key) -or $order[$z] -lt $order[$owner[$key]]) { $owner[$key] = $z }
+        }
+    }
+    $total = 0
+    foreach ($z in $zoneNames)
+    {
+        $csv = Join-Path $sourceRoot "$z.csv"
+        $lines = [IO.File]::ReadAllLines($csv)
+        $out = New-Object System.Collections.Generic.List[string]
+        $moved = 0
+        foreach ($line in $lines)
+        {
+            if (-not $line -or $line.StartsWith('//')) { $out.Add($line); continue }
+            $p = $line.Split(',')
+            if ($p.Length -ge 2 -and $types -contains $p[0] -and $p[1] -ne '' -and
+                $owner.ContainsKey(($p[0] + ',' + $p[1])) -and $owner[($p[0] + ',' + $p[1])] -ne $z)
+            {
+                $out.Add($p[0] + ',,' + $p[1])
+                $moved++
+                continue
+            }
+            $out.Add($line)
+        }
+        if ($moved -gt 0)
+        {
+            if (-not $DryRun) { [IO.File]::WriteAllLines($csv, $out) }
+            Say ("dedup leaves {0}: {1} built row(s) become references to an earlier zone" -f $z, $moved)
+            $total += $moved
+        }
+    }
+    Say ("dedup leaves: {0} row(s) deduplicated over {1} zones" -f $total, $zoneNames.Count)
 }
 
 function Add-TransientMaterials([string]$zoneName)
@@ -1410,6 +1464,36 @@ if ($Place)
         }
         Move-PlacementData $plan
         foreach ($zoneName in $Zone) { Build-Zone $zoneName }
+    }
+}
+elseif ($DedupLeaves)
+{
+    # Z3c: all zones are merged first (the dedup is a cross-zone decision), then the leaf rows of
+    # the later zones become references, then everything is copied and built.
+    $zonePartLists = @{}
+    foreach ($zoneName in $Zone)
+    {
+        Say ("=== zone $zoneName ===")
+        $zoneParts = New-Object System.Collections.Generic.List[object]
+        foreach ($part in $PARTS[$zoneName])
+        {
+            $csv = if ($part.stage) { Stage-Source $part } else { Ensure-Dump $part.source -Force:$ForceDump }
+            $zoneParts.Add((Write-Part $zoneName $part $csv))
+        }
+        Merge-Parts $zoneName $zoneParts | Out-Null
+        if ($Transients) { Add-TransientMaterials $zoneName }
+        $zonePartLists[$zoneName] = $zoneParts
+    }
+    Set-LeafDedup $Zone
+    if (-not $NoBuild)
+    {
+        foreach ($zoneName in $Zone)
+        {
+            Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
+            Edit-PartSource $zoneName $zonePartLists[$zoneName]
+            if ($Transients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+            Build-Zone $zoneName
+        }
     }
 }
 else
