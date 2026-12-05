@@ -8,7 +8,10 @@
 -- full-screen LUI.UIImage with RegisterMaterial("cinematic") + the menu video shows it behind the
 -- menu (the persistent background container is behind the menu root).
 --
--- Stop the video when the menu closes (a map load or the lobby must not keep a menu video running).
+-- The video is started by a LUI timer, never in the menu-open event: on a return from a match the
+-- frontend's per-gun transient zones are still loading while the menu opens, and starting a menu
+-- video then stalls that load (mp_wm_h2_cheytac_base_tr, N37). The timer only ticks once the
+-- frontend is up. Stop the video when the menu closes (the lobby / a map load must not keep it).
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then
     return
 end
@@ -19,6 +22,7 @@ end
 local VIDEO = "menus_bg_comp2"
 local TICK_MS = 2000
 local image = nil
+local timer = nil
 
 local function menu_is_open()
     local fm = LUI.FlowManager
@@ -66,37 +70,45 @@ end
 local function stop()
     pcall(function() Engine.StopMenuVideo() end)
     if image ~= nil then
-        pcall(function() image:hide() end)
+        local old = image
         image = nil
+        pcall(function() old:close() end)
+    end
+    if timer ~= nil then
+        local old = timer
+        timer = nil
+        pcall(function() old:close() end)
     end
 end
 
 local function on_open(menu)
+    if menu == nil or type(menu.addElement) ~= "function" then
+        return
+    end
     if not ensure_image() then
         return
     end
     pcall(function() image:show() end)
-    -- the video is started by the timer below, not here: on a return from a match the frontend
-    -- zones (the per-gun transient zones) are still loading while the menu opens, and starting a
-    -- menu video then stalls that load (N37: disconnect hung at mp_wm_h2_cheytac_base_tr). The LUI
-    -- timer only ticks once the frontend is up again, so the first tick starts the video after it.
-    if menu ~= nil and type(menu.addElement) == "function" then
-        local timer = LUI.UITimer.new(TICK_MS, "mwx_menu_bg_tick", nil, false)
-        timer.id = "mwx_menu_bg_timer"
-        menu:addElement(timer)
-        menu:registerEventHandler("mwx_menu_bg_tick", function()
-            if menu_is_open() then
-                play()
-            else
-                stop()
-            end
-        end)
-        pcall(function()
-            menu:registerEventHandler("menu_close", function()
-                stop()
-            end)
-        end)
+    if timer ~= nil then
+        pcall(function() timer:close() end)
+        timer = nil
     end
+    local t = LUI.UITimer.new(TICK_MS, "mwx_menu_bg_tick", nil, false)
+    t.id = "mwx_menu_bg_timer"
+    timer = t
+    menu:addElement(t)
+    menu:registerEventHandler("mwx_menu_bg_tick", function()
+        if image == nil or not menu_is_open() then
+            stop()
+        else
+            play()
+        end
+    end)
+    pcall(function()
+        menu:registerEventHandler("menu_close", function()
+            stop()
+        end)
+    end)
 end
 
 LUI.onmenuopen("mp_main_menu", on_open)
