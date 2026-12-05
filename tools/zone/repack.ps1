@@ -23,7 +23,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('hmw_weapons', 'hmw_gameplay')]
+    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_attachments', 'mwx_killstreaks', 'mwx_weapons', 'mwx_factions')]
     [string[]]$Zone = @('hmw_weapons', 'hmw_gameplay'),
     [string]$GameDir = '',
     [switch]$NoDump,
@@ -128,6 +128,32 @@ $PARTS = @{
            note = 'HMW DLC factions / team emblems (no weapon pulls them, so every row is listed)' }
     )
 }
+
+# Z3 (REPLY-Z2b): the 4 new content zones replace HMW's 8 weapon/content zones in the startup list.
+# mwx_weapons keeps every part of the current hmw_weapons zone (the Q19 fixes) and adds the HMW weapon
+# zones' full content. Duplicate data goes to the earliest new zone; later zones get reference rows
+# (Merge-Parts already lets a built row win over a reference).
+$PARTS['mwx_attachments'] = @(
+    @{ part = 'attachments'; source = 'hmw_attachments'; filter = 'all'
+       note = 'every attachment asset of HMW (Z3)' }
+)
+$PARTS['mwx_killstreaks'] = @(
+    @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
+       note = 'HMW killstreak content (Z3)' }
+    # our killstreaks part is already inside the hmw_weapons list below
+    @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
+       note = 'HMW DLC killstreaks (Z3)' }
+)
+$PARTS['mwx_weapons'] = @($PARTS['hmw_weapons']) + @(
+    @{ part = 'ar1'; source = 'hmw_ar1'; filter = 'all'; note = 'HMW assault rifles (Z3)' }
+    @{ part = 'smg'; source = 'hmw_smg'; filter = 'all'; note = 'HMW SMGs (Z3)' }
+    @{ part = 'shotgun'; source = 'hmw_shotgun'; filter = 'all'; note = 'HMW shotguns (Z3)' }
+    @{ part = 'rangers'; source = 'hmw_rangers'; filter = 'all'; note = 'HMW snipers (Z3)' }
+)
+$PARTS['mwx_factions'] = @(
+    @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
+       note = 'HMW DLC factions / team emblems (Z3)' }
+)
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
 # (see Edit-PartSource). Key: zone -> part -> @{ <def name> = <attachkits.csv name> }.
