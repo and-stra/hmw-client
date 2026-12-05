@@ -31,6 +31,9 @@ param(
     [switch]$Clean,
     [switch]$NoBuild,
     [switch]$DryRun,
+    # Z3: build the 4 content zones together: merge all of them first, place every duplicate in the
+    # earliest zone (today's winning data), later zones keep a reference row, then build all.
+    [switch]$Place,
     # ZONE-5: drop assets another loaded zone defines. OFF: the CAC rows of the MWR weapons
     # need our copies (the stock zone's weapon has no name row), so dropping them breaks them.
     [switch]$DropDuplicates,
@@ -954,22 +957,248 @@ function Build-Zone([string]$zoneName)
     else { Say ("built {0}: {1:N1} MB (no pak)" -f $zoneName, $size) }
 }
 
-Say ("game: $game")
-foreach ($zoneName in $Zone)
+# --- Z3: cross-zone placement between the 4 new content zones -----------------------------------
+# The 4 zones load in this order; a duplicate asset keeps its DATA only in the earliest zone that
+# defines it and every later zone gets a reference row ("type,,name"). When the copies differ, the
+# data kept is today's winner: the copy from the HMW zone the game loads later. Content that our
+# current hmw_weapons zone carries (nightshade/MWR/AW/DLC dumps, staged parts) maps to hmw_weapons.
+$TODAY_ORDER = @('hmw_killstreak', 'hmw_attachments', 'hmw_ar1', 'hmw_smg', 'hmw_shotgun',
+    'hmw_rangers', 'hmw_weapons', 'hmw_dlc_factions')
+$NEW_ORDER = @('mwx_attachments', 'mwx_killstreaks', 'mwx_weapons', 'mwx_factions')
+# asset type -> source tree directory (a dump keeps every type in its own directory)
+$TYPE_DIRS = @{ attachment = 'attachments'; fx = 'effects'; image = 'images'; loaded_sound = 'loaded_sound'
+    lpfcurve = 'lpfcurve'; material = 'materials'; phys_collmap = 'physcollmap'; physpreset = 'physpreset'
+    reverbsendcurve = 'reverbsendcurve'; sndcontext = 'sndcontext'; sndcurve = 'sndcurve'; sound = 'sounds'
+    techset = 'techsets'; tracer = 'tracer'; vehicle = 'vehicles'; weapon = 'weapons'; xanim = 'xanim'
+    xmodel = 'xmodel'; xmodelsurfs = 'xsurface' }
+
+function Get-PlacementPlan($zoneParts)
 {
-    Say ("=== zone $zoneName ===")
-    # not $parts: PowerShell variable names are case-insensitive and would shadow $PARTS
-    $zoneParts = New-Object System.Collections.Generic.List[object]
-    foreach ($part in $PARTS[$zoneName])
+    # per target: asset -> source zone of the first part that lists it (Copy-Source keeps the first
+    # copy, so that part's dump is the data in the zone's source tree)
+    $prov = @{}
+    foreach ($zoneName in $zoneParts.Keys)
     {
-        $csv = if ($part.stage) { Stage-Source $part } else { Ensure-Dump $part.source -Force:$ForceDump }
-        $zoneParts.Add((Write-Part $zoneName $part $csv))
+        $map = @{}
+        foreach ($p in $zoneParts[$zoneName])
+        {
+            foreach ($r in $p.rows)
+            {
+                if ($r.ref) { continue }
+                $key = "$($r.type),$($r.name)"
+                if (-not $map.ContainsKey($key)) { $map[$key] = $p.source }
+            }
+        }
+        $prov[$zoneName] = $map
     }
-    Merge-Parts $zoneName $zoneParts | Out-Null
-    if ($NoBuild) { continue }
-    Copy-Source $zoneName $zoneParts | Out-Null
-    Edit-PartSource $zoneName $zoneParts
-    Build-Zone $zoneName
+    $weaponSources = @($PARTS['hmw_weapons'] | ForEach-Object { $_.source })
+    $plan = New-Object System.Collections.Generic.List[object]
+    $keys = @{}
+    foreach ($zoneName in $NEW_ORDER)
+    {
+        if (-not $prov.ContainsKey($zoneName)) { continue }
+        foreach ($k in $prov[$zoneName].Keys) { $keys[$k] = 1 }
+    }
+    foreach ($key in $keys.Keys)
+    {
+        $zones = @($NEW_ORDER | Where-Object { $prov.ContainsKey($_) -and $prov[$_].ContainsKey($key) })
+        if ($zones.Count -lt 2) { continue }
+        $earliest = $zones | Sort-Object { $NEW_ORDER.IndexOf($_) } | Select-Object -First 1
+        $winner = $null
+        $bestToday = -1
+        $bestPart = 9999
+        foreach ($zoneName in $zones)
+        {
+            $source = $prov[$zoneName][$key]
+            $today = if ($TODAY_ORDER -contains $source) { $TODAY_ORDER.IndexOf($source) }
+                else { $TODAY_ORDER.IndexOf('hmw_weapons') }
+            # two parts of our zone: the earlier part in the current hmw_weapons list is the copy
+            # Merge-Parts kept today
+            $part = [array]::IndexOf($weaponSources, $source)
+            if ($part -lt 0) { $part = 9999 }
+            if ($today -gt $bestToday -or ($today -eq $bestToday -and $part -lt $bestPart))
+            {
+                $winner = $zoneName
+                $bestToday = $today
+                $bestPart = $part
+            }
+        }
+        $split = $key.Split(',', 2)
+        $plan.Add([pscustomobject]@{ type = $split[0]; name = $split[1]; key = $key
+                earliest = $earliest; winner = $winner; zones = $zones })
+    }
+    return $plan
+}
+
+function Set-PlacementRows($plan)
+{
+    $rewrite = @{}
+    foreach ($zoneName in $NEW_ORDER) { $rewrite[$zoneName] = @{} }
+    foreach ($e in $plan)
+    {
+        $rewrite[$e.earliest][$e.key] = "$($e.type),$($e.name)"
+        foreach ($zoneName in $e.zones)
+        {
+            if ($zoneName -ne $e.earliest) { $rewrite[$zoneName][$e.key] = "$($e.type),,$($e.name)" }
+        }
+    }
+    $total = 0
+    foreach ($zoneName in $NEW_ORDER)
+    {
+        $csv = Join-Path $sourceRoot "$zoneName.csv"
+        if (-not (Test-Path $csv)) { continue }
+        $map = $rewrite[$zoneName]
+        $out = New-Object System.Collections.Generic.List[string]
+        $changed = 0
+        foreach ($line in (Get-Content $csv))
+        {
+            if (-not $line -or $line.StartsWith('//')) { $out.Add($line); continue }
+            $p = $line -split ',', 3
+            $key = if ($p.Count -ge 3 -and $p[1] -eq '') { "$($p[0]),$($p[2])" } else { "$($p[0]),$($p[1])" }
+            if ($map.ContainsKey($key))
+            {
+                if ($map[$key] -ne $line) { $changed++ }
+                $out.Add($map[$key])
+            }
+            else { $out.Add($line) }
+        }
+        if (-not $DryRun) { Set-Content -Path $csv -Value $out -Encoding UTF8 }
+        Say ("placement rows {0}: {1} row(s) rewritten" -f $zoneName, $changed)
+        $total += $changed
+    }
+    Say ("placement: {0} asset(s) in more than one zone, {1} row(s) rewritten" -f $plan.Count, $total)
+}
+
+function Get-ZoneFileIndex([string]$zoneName)
+{
+    $root = Join-Path $zonetoolRoot $zoneName
+    $idx = @{}
+    if (-not (Test-Path $root)) { return $idx }
+    foreach ($file in Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue)
+    {
+        $rel = $file.FullName.Substring($root.Length).TrimStart('\')
+        $parts = $rel -split '\\', 2
+        if ($parts.Count -lt 2) { continue }
+        if ($parts[0] -eq 'streamed_images')
+        {
+            $key = 'streamed|' + (($file.BaseName -replace '_stream\d+$', '').ToLowerInvariant())
+        }
+        else
+        {
+            $key = $parts[0].ToLowerInvariant() + '|' + (($parts[1] -replace '\.[^.]*$', '').ToLowerInvariant())
+        }
+        if (-not $idx.ContainsKey($key)) { $idx[$key] = New-Object System.Collections.Generic.List[object] }
+        $idx[$key].Add([pscustomobject]@{ rel = $rel; file = $file.FullName })
+    }
+    return $idx
+}
+
+function Move-PlacementData($plan)
+{
+    $indexes = @{}
+    foreach ($zoneName in $NEW_ORDER) { $indexes[$zoneName] = Get-ZoneFileIndex $zoneName }
+    $archiveRoot = Join-Path $archive '2026-12-05_z3-placement'
+    $moved = 0; $archived = 0; $noFiles = 0; $noDir = 0
+    foreach ($e in $plan)
+    {
+        if ($e.earliest -eq $e.winner) { continue }
+        $dir = $TYPE_DIRS[$e.type]
+        if (-not $dir) { $noDir++; continue }
+        $name = $e.name.ToLowerInvariant()
+        $winKey = $dir.ToLowerInvariant() + '|' + $name
+        $win = @()
+        if ($indexes[$e.winner].ContainsKey($winKey)) { $win += $indexes[$e.winner][$winKey] }
+        if ($e.type -eq 'image' -and $indexes[$e.winner].ContainsKey('streamed|' + $name))
+        { $win += $indexes[$e.winner]['streamed|' + $name] }
+        if ($win.Count -eq 0) { $noFiles++; continue }
+        $winRels = @{}
+        foreach ($f in $win) { $winRels[$f.rel.ToLowerInvariant()] = 1 }
+        $earliestRoot = Join-Path $zonetoolRoot $e.earliest
+        # the losing copy's files that the winner does not have: archive them (never delete)
+        $lose = @()
+        if ($indexes[$e.earliest].ContainsKey($winKey)) { $lose += $indexes[$e.earliest][$winKey] }
+        if ($e.type -eq 'image' -and $indexes[$e.earliest].ContainsKey('streamed|' + $name))
+        { $lose += $indexes[$e.earliest]['streamed|' + $name] }
+        foreach ($f in $lose)
+        {
+            if ($winRels.ContainsKey($f.rel.ToLowerInvariant())) { continue }
+            $to = Join-Path $archiveRoot ($e.earliest + '\' + $f.rel)
+            if (-not $DryRun)
+            {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+                Move-Item $f.file $to -Force
+            }
+            $archived++
+        }
+        foreach ($f in $win)
+        {
+            $dst = Join-Path $earliestRoot $f.rel
+            if (-not $DryRun)
+            {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+                Copy-Item $f.file $dst -Force
+            }
+            $moved++
+        }
+    }
+    Say ("placement data: {0} file(s) copied into the earliest zone, {1} losing file(s) archived, {2} asset(s) with no source file, {3} with no type dir" -f
+        $moved, $archived, $noFiles, $noDir)
+    if ($archived -gt 0 -and -not $DryRun)
+    {
+        Add-Content -Path (Join-Path $archive 'README.md') -Value ("| 2026-12-05_z3-placement | {0} | losing copies of duplicate assets (replaced by today's winner, Z3) | {1} files |" -f
+            'zonetool source trees', $archived)
+    }
+}
+
+Say ("game: $game")
+if ($Place)
+{
+    # Z3: all 4 zones are merged first (placement is a cross-zone decision), then the source trees
+    # are populated, the winner's data is moved into the earliest zone, and only then built.
+    $zonePartLists = @{}
+    foreach ($zoneName in $Zone)
+    {
+        Say ("=== zone $zoneName ===")
+        $zoneParts = New-Object System.Collections.Generic.List[object]
+        foreach ($part in $PARTS[$zoneName])
+        {
+            $csv = if ($part.stage) { Stage-Source $part } else { Ensure-Dump $part.source -Force:$ForceDump }
+            $zoneParts.Add((Write-Part $zoneName $part $csv))
+        }
+        Merge-Parts $zoneName $zoneParts | Out-Null
+        $zonePartLists[$zoneName] = $zoneParts
+    }
+    $plan = Get-PlacementPlan $zonePartLists
+    Set-PlacementRows $plan
+    if (-not $NoBuild)
+    {
+        foreach ($zoneName in $Zone)
+        {
+            Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
+            Edit-PartSource $zoneName $zonePartLists[$zoneName]
+        }
+        Move-PlacementData $plan
+        foreach ($zoneName in $Zone) { Build-Zone $zoneName }
+    }
+}
+else
+{
+    foreach ($zoneName in $Zone)
+    {
+        Say ("=== zone $zoneName ===")
+        # not $parts: PowerShell variable names are case-insensitive and would shadow $PARTS
+        $zoneParts = New-Object System.Collections.Generic.List[object]
+        foreach ($part in $PARTS[$zoneName])
+        {
+            $csv = if ($part.stage) { Stage-Source $part } else { Ensure-Dump $part.source -Force:$ForceDump }
+            $zoneParts.Add((Write-Part $zoneName $part $csv))
+        }
+        Merge-Parts $zoneName $zoneParts | Out-Null
+        if ($NoBuild) { continue }
+        Copy-Source $zoneName $zoneParts | Out-Null
+        Edit-PartSource $zoneName $zoneParts
+        Build-Zone $zoneName
+    }
 }
 
 Say 'done'
