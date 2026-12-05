@@ -20,7 +20,9 @@ end
 -- use the engine's data. Host -> client is carried in the getInfo answer (next step: a per-player
 -- wire format, see docs/todo-callsigns.md).
 local function dvar_int(name)
-    local ok, value = pcall(function() return Engine.GetDvarString(name) end)
+    -- the card ids are INT dvars (party.cpp): GetDvarString on an int dvar reads the int bits as a
+    -- string pointer and crashes in the engine (strlen(NULL), Z3-3: 0xC0000005 at 0x1400BCB13)
+    local ok, value = pcall(function() return Engine.GetDvarInt(name) end)
     if not ok or value == nil then return nil end
     local number = tonumber(value)
     if number == nil then return nil end

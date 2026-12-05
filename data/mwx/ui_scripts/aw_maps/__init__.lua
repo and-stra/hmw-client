@@ -11,14 +11,14 @@ local aw_all = {
     { loadName = "mp_refraction", name = "Ascend", description = "Advanced Warfare", image = "loadscreen_mp_refraction", game = "Advanced Warfare" },
     { loadName = "mp_dam", name = "Atlas Gorge", description = "Advanced Warfare", image = "loadscreen_mp_dam", game = "Advanced Warfare" },
     { loadName = "mp_lab2", name = "Bio Lab", description = "Advanced Warfare", image = "loadscreen_mp_lab2", game = "Advanced Warfare" },
-    { loadName = "mp_spark", name = "Chop Shop", description = "Advanced Warfare", image = "loadscreen_mp_spark", game = "Advanced Warfare" },
+    { loadName = "mp_spark", name = "Chop Shop", description = "Advanced Warfare", image = "s1_loadscreen_mp_spark", game = "Advanced Warfare" },
     { loadName = "mp_climate_3", name = "Climate", description = "Advanced Warfare", image = "loadscreen_mp_climate_3", game = "Advanced Warfare" },
     { loadName = "mp_comeback", name = "Comeback", description = "Advanced Warfare", image = "loadscreen_mp_comeback", game = "Advanced Warfare" },
     { loadName = "mp_sector17", name = "Compound", description = "Advanced Warfare", image = "loadscreen_mp_sector17", game = "Advanced Warfare" },
     { loadName = "mp_lost", name = "Core", description = "Advanced Warfare", image = "loadscreen_mp_lost", game = "Advanced Warfare" },
     { loadName = "mp_laser2", name = "Defender", description = "Advanced Warfare", image = "loadscreen_mp_laser2", game = "Advanced Warfare" },
     { loadName = "mp_detroit", name = "Detroit", description = "Advanced Warfare", image = "loadscreen_mp_detroit", game = "Advanced Warfare" },
-    { loadName = "mp_torqued", name = "Drift", description = "Advanced Warfare", image = "loadscreen_mp_torqued", game = "Advanced Warfare" },
+    { loadName = "mp_torqued", name = "Drift", description = "Advanced Warfare", image = "s1_loadscreen_mp_torqued_dlc", game = "Advanced Warfare" },
     { loadName = "mp_fracture", name = "Fracture", description = "Advanced Warfare", image = "loadscreen_mp_fracture", game = "Advanced Warfare" },
     { loadName = "mp_greenband", name = "Greenband", description = "Advanced Warfare", image = "loadscreen_mp_greenband", game = "Advanced Warfare" },
     { loadName = "mp_levity", name = "Horizon", description = "Advanced Warfare", image = "loadscreen_mp_levity", game = "Advanced Warfare" },
@@ -36,8 +36,8 @@ local aw_all = {
     { loadName = "mp_highrise2", name = "Skyrise", description = "Advanced Warfare", image = "loadscreen_mp_highrise2", game = "Advanced Warfare" },
     { loadName = "mp_solar", name = "Solar", description = "Advanced Warfare", image = "loadscreen_mp_solar", game = "Advanced Warfare" },
     { loadName = "mp_seoul2", name = "Swarm", description = "Advanced Warfare", image = "loadscreen_mp_seoul2", game = "Advanced Warfare" },
-    { loadName = "mp_terrace", name = "Terrace", description = "Advanced Warfare", image = "loadscreen_mp_terrace", game = "Advanced Warfare" },
-    { loadName = "mp_urban", name = "Urban", description = "Advanced Warfare", image = "loadscreen_mp_urban", game = "Advanced Warfare" },
+    { loadName = "mp_terrace", name = "Terrace", description = "Advanced Warfare", image = "s1_loadscreen_mp_terrace", game = "Advanced Warfare" },
+    { loadName = "mp_urban", name = "Urban", description = "Advanced Warfare", image = "s1_loadscreen_mp_urban", game = "Advanced Warfare" },
 }
 
 -- M2: the map probe (Engine.ControllerHasMap) is an engine/database call. Running it here executes it
