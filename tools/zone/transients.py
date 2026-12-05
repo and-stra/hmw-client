@@ -170,6 +170,7 @@ def main(argv):
     built = 0
     stock_only = 0
     for row in rows:
+        defs.setdefault(row["zone"], set()).add(row["def"])
         for kind, model in (("vm", row["vm"]), ("wm", row["wm"])):
             if not model:
                 continue
@@ -179,7 +180,6 @@ def main(argv):
             size = closure_size(dump_zone, closure)
             exclude += [["xmodel", m] for m in closure["models"]]
             exclude += [["xmodelsurfs", s] for s in sorted(closure["surfaces"])]
-            defs.setdefault(row["zone"], set()).add(row["def"])
             if row["mode"] == "stock":
                 stock_only += 1
                 print("  %-28s <- %s/%s  stock transient, resident copy dropped"
