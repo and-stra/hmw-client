@@ -23,7 +23,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_attachments', 'mwx_killstreaks', 'mwx_weapons', 'mwx_factions')]
+    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_killstreaks', 'mwx_attachments', 'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')]
     [string[]]$Zone = @('hmw_weapons', 'hmw_gameplay'),
     [string]$GameDir = '',
     [switch]$NoDump,
@@ -138,10 +138,12 @@ $PARTS = @{
     )
 }
 
-# Z3 (REPLY-Z2b): the 4 new content zones replace HMW's 8 weapon/content zones in the startup list.
-# mwx_weapons keeps every part of the current hmw_weapons zone (the Q19 fixes) and adds the HMW weapon
-# zones' full content. Duplicate data goes to the earliest new zone; later zones get reference rows
-# (Merge-Parts already lets a built row win over a reference).
+# Z3 (REPLY-Z3-2): 7 content zones replace HMW's 8 weapon/content zones. The order is today's load
+# order (hmw_killstreak > hmw_attachments > hmw_ar1 > hmw_smg > hmw_shotgun > hmw_rangers >
+# hmw_weapons > hmw_dlc_factions), so a name that lives in more than one zone still resolves to the
+# same copy as today. Our current hmw_weapons parts (the Q19 fixes) stay in the LAST weapon zone
+# (mwx_weapons = hmw_rangers + our parts), exactly like today, and each zone is self-contained (a
+# 1153 MB zone does not load: BLOCKED-Z3-2).
 $PARTS['mwx_attachments'] = @(
     @{ part = 'attachments'; source = 'hmw_attachments'; filter = 'all'
        note = 'every attachment asset of HMW (Z3)' }
@@ -153,11 +155,21 @@ $PARTS['mwx_killstreaks'] = @(
     @{ part = 'killstreaks'; source = 'hmw_dlc_killstreaks'; filter = 'weapon+attachment'
        note = 'HMW DLC killstreaks (Z3)' }
 )
+$PARTS['mwx_mw2_rifles'] = @(
+    @{ part = 'ar1'; source = 'hmw_ar1'; filter = 'all'
+       note = 'HMW assault rifles + launchers (Z3)' }
+)
+$PARTS['mwx_mw2_smg_lmg_sniper'] = @(
+    @{ part = 'smg'; source = 'hmw_smg'; filter = 'all'
+       note = 'HMW SMGs, LMGs, snipers (Z3)' }
+)
+$PARTS['mwx_mw2_secondaries'] = @(
+    @{ part = 'shotgun'; source = 'hmw_shotgun'; filter = 'all'
+       note = 'HMW shotguns, pistols, machine pistols (Z3)' }
+)
 $PARTS['mwx_weapons'] = @($PARTS['hmw_weapons']) + @(
-    @{ part = 'ar1'; source = 'hmw_ar1'; filter = 'all'; note = 'HMW assault rifles (Z3)' }
-    @{ part = 'smg'; source = 'hmw_smg'; filter = 'all'; note = 'HMW SMGs (Z3)' }
-    @{ part = 'shotgun'; source = 'hmw_shotgun'; filter = 'all'; note = 'HMW shotguns (Z3)' }
-    @{ part = 'rangers'; source = 'hmw_rangers'; filter = 'all'; note = 'HMW snipers (Z3)' }
+    @{ part = 'rangers'; source = 'hmw_rangers'; filter = 'all'
+       note = 'HMW sniper rifles; last weapon zone so our Q19 fixes win (Z3)' }
 )
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'

@@ -477,21 +477,23 @@ namespace patches
 		{
 			// (hmw_launcher is HMW's own launcher art: a 64-byte stub in the
 			// game folder, and its read fails the load; we have our own launcher.)
-			// Z3 (5 Dec): our four content zones replace HMW's eight weapon/content zones in the
+			// Z3 (5 Dec): our seven content zones replace HMW's eight weapon/content zones in the
 			// startup list. They live in GAME\mwx\zone (registered before hmw-mod\zone in
 			// filesystem.cpp) and carry the content of hmw_killstreak, hmw_attachments,
 			// hmw_ar1/smg/shotgun/rangers, hmw_weapons (all Q19 fixes) and hmw_dlc_factions;
-			// each zone is built self-contained (repack.ps1 -Place is parked, handoff
-			// BLOCKED-Z3-1). The order keeps today's winner for a name that lives in more than
-			// one zone: hmw_killstreak loaded before hmw_attachments today, so the killstreaks
-			// zone stays first and a later duplicate still wins. HMW's zones stay in
-			// hmw-mod\zone but are not loaded. 4 zones + the mod = 5, well under the
-			// 9-fastfile limit at which a map that streams imagefile48 still loads
-			// (docs/investigations/zone-load-stall.md, ZL-5).
+			// each zone is built self-contained (repack.ps1 -Place is parked, BLOCKED-Z3-1/2).
+			// The order is today's load order, so a name that lives in more than one zone still
+			// resolves to the same copy as today: our hmw_weapons content (the Q19 fixes) stays in
+			// mwx_weapons, the last weapon zone. HMW's zones stay in hmw-mod\zone but are not
+			// loaded. 7 zones + the mod = 8, under the 9-fastfile limit at which a map that
+			// streams imagefile48 still loads (docs/investigations/zone-load-stall.md, ZL-5).
 			std::vector<std::string> zones
 			{
 				"mwx_killstreaks",
 				"mwx_attachments",
+				"mwx_mw2_rifles",
+				"mwx_mw2_smg_lmg_sniper",
+				"mwx_mw2_secondaries",
 				"mwx_weapons",
 				"mwx_factions"
 			};
