@@ -45,7 +45,10 @@ param(
     [switch]$DropDuplicates,
     # ZCHECK-2: names listed here (`type/name  # reason`, one per line, same file zone-check
     # reads) are kept even when another loaded zone defines them.
-    [string]$AllowList = ''
+    [string]$AllowList = '',
+    # Z4: build the per-gun transient model zones from tools\zone\transients.csv, drop those models
+    # from the startup zones and set hasTransientModels on their weapon defs (see transients.py).
+    [switch]$Transients
 )
 
 $ErrorActionPreference = 'Stop'
@@ -309,6 +312,60 @@ if (-not (Test-Path $tool)) { throw "missing $tool" }
 
 function Say([string]$text) { Write-Host ("[repack] " + $text) }
 
+# --- Z4: transient gun models ---------------------------------------------------------------
+# tools\zone\transients.csv lists the guns whose view/world models move out of the startup zones
+# into per-gun transient zones. transients.py builds those zones, the engine list
+# transient\common_core_mp.asslist and a manifest (the startup rows to drop, the defs to flag).
+# The engine maps an asset hash to the file that provides it (CL_TransientMem_RegisterFile), so a
+# model listed in a transient must not be built in a startup zone as well.
+$TransientExclude = @{}
+$TransientDefs = @()
+$transientStage = Join-Path $zonetoolRoot 'transients\common_core_mp.asslist'
+if ($Transients)
+{
+    $python = @()
+    if ($env:PYTHON) { $python = @($env:PYTHON) }
+    else
+    {
+        $py = Get-Command py -ErrorAction SilentlyContinue
+        if ($py) { $python = @($py.Source, '-3') } else { $python = @('python') }
+    }
+    $pyArgs = @((Join-Path $PSScriptRoot 'transients.py'),
+        '--list', (Join-Path $PSScriptRoot 'transients.csv'),
+        '--game', $game, '--dump', $dumpRoot, '--list-out', $transientStage,
+        '--manifest', (Join-Path $zonetoolRoot 'transients.manifest.json'))
+    if ($DryRun) { $pyArgs += '--dry-run' }
+    Say ("transients: " + ($python -join ' ') + " " + ($pyArgs -join ' '))
+    & $python[0] @($python | Select-Object -Skip 1) @pyArgs
+    if ($LASTEXITCODE -ne 0) { throw "transients.py failed ($LASTEXITCODE)" }
+    if (-not $DryRun)
+    {
+        $manifest = Get-Content (Join-Path $zonetoolRoot 'transients.manifest.json') -Raw | ConvertFrom-Json
+        foreach ($row in $manifest.exclude) { $TransientExclude[($row[0] + ',' + $row[1])] = $true }
+        foreach ($prop in $manifest.defs.PSObject.Properties) { $TransientDefs += @($prop.Value) }
+        $TransientDefs = @($TransientDefs | Sort-Object -Unique)
+        Say ("transients: {0} startup rows excluded, {1} defs flagged" -f $TransientExclude.Count, $TransientDefs.Count)
+    }
+    # the list is a rawfile of our earliest zone; its row belongs in that zone's CSV
+    $PARTS['mwx_killstreaks'] = @($PARTS['mwx_killstreaks']) + @(
+        @{ part = 'transient_list'; source = 'hmw_killstreak'; filter = 'all'; include = '^$'
+           extra = @('rawfile,transient/common_core_mp.asslist')
+           note = 'Z4: the engine transient list (built by tools\zone\transients.py -Transients)' }
+    )
+}
+
+function Install-TransientList
+{
+    # the list lives in our earliest zone; copy the generated file into its source tree (after
+    # Copy-Source, which -Clean can wipe)
+    $dst = Join-Path (Join-Path $zonetoolRoot 'mwx_killstreaks\transient') 'common_core_mp.asslist'
+    if (-not (Test-Path $transientStage)) { throw "transient list $transientStage missing" }
+    if ($DryRun) { Say "would copy $transientStage -> $dst"; return }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+    Copy-Item $transientStage $dst -Force
+    Say ("transient list -> {0} ({1} bytes)" -f $dst, (Get-Item $dst).Length)
+}
+
 function Read-ZoneCsv([string]$path)
 {
     # "type,name" rows; comments (//) and blank lines ignored. A row "type,,name" is a REFERENCE:
@@ -475,6 +532,20 @@ function Get-SourceDir([string]$source)
     return (Join-Path $dumpRoot $source)
 }
 
+function Get-TransientSourceKey([string]$rel)
+{
+    # Z4: the (type,name) of a zone source file that belongs to a model asset, else $null
+    $parts2 = $rel.Split('\')
+    if ($parts2.Length -lt 2) { return $null }
+    $name = [IO.Path]::GetFileNameWithoutExtension($parts2[-1])
+    switch ($parts2[0].ToLowerInvariant())
+    {
+        'xmodel' { return "xmodel,$name" }
+        'xsurface' { return "xmodelsurfs,$name" }
+    }
+    return $null
+}
+
 function Ensure-Dump([string]$source, [switch]$Force)
 {
     $dir = Get-SourceDir $source
@@ -638,10 +709,13 @@ function Merge-Parts([string]$zoneName, $parts)
     $seen = @{}
     $rows = New-Object System.Collections.Generic.List[string]
     $duplicates = 0
+    $transientDropped = 0
     foreach ($p in $parts)
     {
         foreach ($r in $p.rows)
         {
+            # Z4: a model that a transient zone provides is not built resident (transients.csv)
+            if ($TransientExclude.ContainsKey(($r.type + ',' + $r.name))) { $transientDropped++; continue }
             # A referenced row ("type,,name") is not built: it is declared from a loaded zone. Keep
             # the marker in the merged CSV so zonetool does not build it, and let a built row of the
             # same asset win over a reference.
@@ -743,6 +817,7 @@ function Merge-Parts([string]$zoneName, $parts)
     }
     $rows = $kept
     Say ("dropped {0} duplicates, kept {1} by allowlist ({2})" -f $dropped, $keptByAllow, $zoneName)
+    if ($transientDropped -gt 0) { Say ("dropped {0} row(s) that a transient zone provides ({1})" -f $transientDropped, $zoneName) }
     $header = @(
         ("// zone `"{0}`" - built by tools\zone\repack.ps1 from {1} part files in zone_source\{0}\" -f $zoneName, $parts.Count),
         ("// parts: " + (($parts | ForEach-Object { "{0} ({1} rows)" -f (Split-Path -Leaf $_.path), $_.count }) -join ', ')),
@@ -766,6 +841,7 @@ function Copy-Source([string]$zoneName, $parts)
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     $copied = 0
     $skipped = 0
+    $transientSkipped = 0
 
 
     foreach ($p in $parts)
@@ -781,6 +857,13 @@ function Copy-Source([string]$zoneName, $parts)
             # source (the latter lands on a directory of the same name and breaks the copy)
             if ($rel -like "$($p.source)\*") { continue }
             if ($file.Name -eq $p.source -or $file.Name -eq ($p.source + '.csv')) { continue }
+            # Z4: a model that a transient zone provides must not exist in the source tree - the
+            # def still names it, so x64zt would pull it in as a dependency and build it resident
+            if ($TransientExclude.Count -gt 0)
+            {
+                $key = Get-TransientSourceKey $rel
+                if ($key -and $TransientExclude.ContainsKey($key)) { $transientSkipped++; continue }
+            }
             $dst = Join-Path $target $rel
             # a staged part is the only source of its files: its copy replaces an older one
             if ((Test-Path $dst) -and -not $p.staged) { $skipped++; continue }
@@ -796,6 +879,38 @@ function Copy-Source([string]$zoneName, $parts)
         }
     }
     Say ("source {0}: {1} files copied, {2} already present (shared assets keep the first copy)" -f $zoneName, $copied, $skipped)
+    if ($transientSkipped -gt 0) { Say ("source {0}: {1} transient model file(s) not copied" -f $zoneName, $transientSkipped) }
+
+    # Z4: an older tree can still hold a model that now lives in a transient (the pilot moved the
+    # first ones by hand); move the stale copies out so the def's dependency never resolves here
+    if ($TransientExclude.Count -gt 0)
+    {
+        $stale = 0
+        $old = Join-Path $archive ((Get-Date -Format 'yyyy-MM-dd') + "_z4-transient-sources\$zoneName")
+        foreach ($key in $TransientExclude.Keys)
+        {
+            $pair = $key.Split(',')
+            $rel = if ($pair[0] -eq 'xmodel') { "xmodel\$($pair[1]).xmb" }
+                   elseif ($pair[0] -eq 'xmodelsurfs') { "xsurface\$($pair[1]).xsb" }
+                   else { $null }
+            if (-not $rel) { continue }
+            $file = Join-Path $target $rel
+            if (-not (Test-Path $file)) { continue }
+            $stale++
+            if ($DryRun) { continue }
+            New-Item -ItemType Directory -Force -Path (Join-Path $old (Split-Path -Parent $rel)) | Out-Null
+            Move-Item $file (Join-Path $old $rel) -Force
+        }
+        if ($stale -gt 0)
+        {
+            Say ("source {0}: {1} stale transient model file(s) moved to {2}" -f $zoneName, $stale, $old)
+            if (-not $DryRun)
+            {
+                Add-Content -Path (Join-Path $archive 'README.md') -Value ("| ``{0}_z4-transient-sources`` | {1} | ``GAME\zonetool\{2}`` | stale copies of models that now live in per-gun transient zones | the def names them, so x64zt built them resident again (Z4) | {3} files |" -f
+                    (Get-Date -Format 'yyyy-MM-dd'), (Get-Date -Format 'd MMM yyyy'), $zoneName, $stale)
+            }
+        }
+    }
 
     # W2-b (QUEUE-16): an image whose pixels are streamed also has a bare `images\<name>.h1Image`
     # header in the dump (x64zt writes both when the dump did not read imagefile*.pak). x64zt's
@@ -871,8 +986,29 @@ function Edit-PartSource([string]$zoneName, $parts)
     $has_attach = $ATTACH_RENAMES.ContainsKey($zoneName)
     $has_def = $DEF_RENAMES.ContainsKey($zoneName)
     $has_material = $MATERIAL_FIXES.ContainsKey($zoneName)
-    if (-not $has_attach -and -not $has_def -and -not $has_material) { return }
+    $has_transient = $TransientDefs.Count -gt 0
+    if (-not $has_attach -and -not $has_def -and -not $has_material -and -not $has_transient) { return }
     $target = Join-Path $zonetoolRoot $zoneName
+    if ($has_transient)
+    {
+        # Z4: the def's models stream from a transient zone, so the engine must request them; the
+        # def lives in whichever startup zone carries it (a source dump can feed several zones)
+        $changed = 0
+        foreach ($def in $TransientDefs)
+        {
+            $file = Join-Path (Join-Path $target 'weapons') ($def + '.json')
+            if (-not (Test-Path $file)) { continue }
+            $text = [IO.File]::ReadAllText($file)
+            if ($text -notmatch '"hasTransientModels": false') { continue }
+            if (-not $DryRun)
+            {
+                [IO.File]::WriteAllText($file, $text.Replace('"hasTransientModels": false',
+                    '"hasTransientModels": true'), (New-Object System.Text.UTF8Encoding($false)))
+            }
+            $changed++
+        }
+        if ($changed -gt 0) { Say ("post transient: {0} def(s) flagged hasTransientModels ({1})" -f $changed, $zoneName) }
+    }
     foreach ($p in $parts)
     {
         $partName = [IO.Path]::GetFileNameWithoutExtension($p.path)
@@ -1232,6 +1368,7 @@ if ($Place)
         {
             Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
             Edit-PartSource $zoneName $zonePartLists[$zoneName]
+            if ($Transients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
         }
         Move-PlacementData $plan
         foreach ($zoneName in $Zone) { Build-Zone $zoneName }
@@ -1253,8 +1390,27 @@ else
         if ($NoBuild) { continue }
         Copy-Source $zoneName $zoneParts | Out-Null
         Edit-PartSource $zoneName $zoneParts
+        if ($Transients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
         Build-Zone $zoneName
     }
+}
+
+if ($Transients -and -not $DryRun)
+{
+    # verify the final state: each flagged def must exist in one of our zone trees and be true
+    $missing = @()
+    foreach ($def in $TransientDefs)
+    {
+        $files = @(Get-ChildItem $zonetoolRoot -Directory | ForEach-Object {
+            Get-ChildItem (Join-Path $_.FullName ('weapons\' + $def + '.json')) -ErrorAction SilentlyContinue })
+        if ($files.Count -eq 0) { $missing += $def; continue }
+        foreach ($f in $files)
+        {
+            if ((Get-Content $f.FullName -Raw) -notmatch '"hasTransientModels": true') { $missing += $def }
+        }
+    }
+    if ($missing.Count -gt 0) { throw ("transient defs not flagged in any startup zone: " + ($missing -join ', ')) }
+    Say ("transients: {0} def(s) carry hasTransientModels in the source trees" -f $TransientDefs.Count)
 }
 
 Say 'done'

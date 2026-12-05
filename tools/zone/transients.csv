@@ -1,0 +1,19 @@
+# Z4: the guns whose view/world models stream from per-gun transient zones.
+#
+#   ref, def, source dump zone, view model, world model
+#
+# ref          names the transient zones mp_vm_<ref>_base_tr / mp_wm_<ref>_base_tr (free: the engine
+#              maps an asset hash to the file that provides it, never a name to a gun)
+# def          the weapon def name (with _mp); repack.ps1 -Transients sets hasTransientModels on it
+# source zone  the dump the models are read from (F:\hmw-workspace\work\dump\<zone>)
+# models       the xmodel names of the def's gunModel/worldModel, without extension; empty = the gun
+#              keeps its stock transient (nothing is built)
+#
+# tools\zone\transients.py builds the zones and transient\common_core_mp.asslist; repack.ps1
+# -Transients drops the listed rows from the startup zones and sets hasTransientModels on the defs.
+# Stock MWR guns (h1_*) keep their stock transients and are not listed here.
+
+# pilot (Z4, 5 Dec): MW2 rifle, MWR DLC (stock transient), AW crossbow
+h2_m4, h2_m4_mp, hmw_ar1, wpn_h2_m4a1_vm, wpn_h2_m4a1_npc
+xmlar, h1_xmlar_mp, hmw_mwr_weapons, ,
+exocrossbow, iw5_exocrossbow_mp, hmw_aw_weapons, vm_crossbow_base, npc_crossbow_base
