@@ -477,26 +477,23 @@ namespace patches
 		{
 			// (hmw_launcher is HMW's own launcher art: a 64-byte stub in the
 			// game folder, and its read fails the load; we have our own launcher.)
-			// (the rest of HMW's weapon/content zones that sit in hmw-mod/zone;
-			// each is loaded only if its file exists)
-			// HMW's six zones + our content zone + HMW's own factions zone = 8 startup zones
-			// (+ the mod zone = 9, the limit at which a map that streams imagefile48 still
-			// loads: docs/investigations/zone-load-stall.md, ZL-5). hmw_weapons carries the HMW
-			// DLC weapons (ex-nightshade), the MWR DLC/melee weapons, their CAC content and
-			// (since ZONE-4) the DLC killstreaks; hmw_dlc_factions is HMW's original zone, not
-			// rebuilt - the rebuilt hmw_gameplay was what the startup stall kept pointing at
-			// (hang dumps 23:02:32/23:09:06: open zone hmw_gameplay). Never add a ninth
-			// startup zone, one more fastfile stalls the next map.
+			// Z3 (5 Dec): our four content zones replace HMW's eight weapon/content zones in the
+			// startup list. They live in GAME\mwx\zone (registered before hmw-mod\zone in
+			// filesystem.cpp) and carry the content of hmw_killstreak, hmw_attachments,
+			// hmw_ar1/smg/shotgun/rangers, hmw_weapons (all Q19 fixes) and hmw_dlc_factions;
+			// each zone is built self-contained (repack.ps1 -Place is parked, handoff
+			// BLOCKED-Z3-1). The order keeps today's winner for a name that lives in more than
+			// one zone: hmw_killstreak loaded before hmw_attachments today, so the killstreaks
+			// zone stays first and a later duplicate still wins. HMW's zones stay in
+			// hmw-mod\zone but are not loaded. 4 zones + the mod = 5, well under the
+			// 9-fastfile limit at which a map that streams imagefile48 still loads
+			// (docs/investigations/zone-load-stall.md, ZL-5).
 			std::vector<std::string> zones
 			{
-				"hmw_killstreak",
-				"hmw_attachments",
-				"hmw_ar1",
-				"hmw_smg",
-				"hmw_shotgun",
-				"hmw_rangers",
-				"hmw_weapons",
-				"hmw_dlc_factions"
+				"mwx_killstreaks",
+				"mwx_attachments",
+				"mwx_weapons",
+				"mwx_factions"
 			};
 
 			// MWX: the loaded mod's zone last, so it can reference HMW's assets (hands models, anims, ...) and

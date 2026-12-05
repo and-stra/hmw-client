@@ -33,6 +33,12 @@ param(
     [switch]$DryRun,
     # Z3: build the 4 content zones together: merge all of them first, place every duplicate in the
     # earliest zone (today's winning data), later zones keep a reference row, then build all.
+    # PARKED (Z3-1): x64zt builds a zone self-contained - a material needs its techset BUILT in the
+    # same zone, so a cross-zone data move splits the closure and the build fails
+    # (handoff\BLOCKED-Z3-1.md). The zones are built one by one (no -Place). Do not delete the code:
+    # Z3c (leaf-only dedup) and a closure-aware placement build on it. Note for whoever re-enables it:
+    # a moved asset's data must come from the winner PART's dump, not from the winner zone's tree
+    # (Copy-Source keeps the first part's copy, which can be a different version than the row).
     [switch]$Place,
     # ZONE-5: drop assets another loaded zone defines. OFF: the CAC rows of the MWR weapons
     # need our copies (the stock zone's weapon has no name row), so dropping them breaks them.
