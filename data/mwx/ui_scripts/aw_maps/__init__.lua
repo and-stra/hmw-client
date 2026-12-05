@@ -58,9 +58,26 @@ local function ensure_aw_maps()
         return false
     end
 
+    -- N35: only installed usermaps (the client writes the list into the mwx_usermaps dvar at startup;
+    -- no Engine call that touches the database here - ControllerHasMap never filtered and killed the
+    -- client at one point, M2).
+    local installed_names = nil
+    local function is_installed(load_name)
+        if installed_names == nil then
+            installed_names = {}
+            local ok, value = pcall(function() return Engine.GetDvarString("mwx_usermaps") end)
+            if ok and type(value) == "string" then
+                for name in string.gmatch(value, "[^,]+") do
+                    installed_names[name] = true
+                end
+            end
+        end
+        return installed_names[load_name] == true
+    end
+
     local installed = {}
     for _, map in ipairs(aw_all) do
-        if Engine.ControllerHasMap(0, map.loadName) then
+        if is_installed(map.loadName) then
             table.insert(installed, map)
         end
     end
