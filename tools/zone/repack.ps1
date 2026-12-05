@@ -1401,7 +1401,7 @@ if ($Transients -and -not $DryRun)
     $missing = @()
     foreach ($def in $TransientDefs)
     {
-        $files = @(Get-ChildItem $zonetoolRoot -Directory | ForEach-Object {
+        $files = @(Get-ChildItem $zonetoolRoot -Directory | Where-Object { $_.Name -like 'mwx_*' } | ForEach-Object {
             Get-ChildItem (Join-Path $_.FullName ('weapons\' + $def + '.json')) -ErrorAction SilentlyContinue })
         if ($files.Count -eq 0) { $missing += $def; continue }
         foreach ($f in $files)

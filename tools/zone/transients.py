@@ -2,10 +2,10 @@
 
     py -3 tools/zone/transients.py --list tools/zone/transients.csv [--dry-run]
 
-For each row of the list (`ref, def, source dump zone, view model, world model`; `ref` names the
-transient zones `mp_vm_<ref>_base_tr` / `mp_wm_<ref>_base_tr`, `def` is the weapon def that gets
-`hasTransientModels: true`, the model names have no extension) it builds the zones into the game's
-`mwx\\zone` folder:
+For each row of the list (`ref, def, source dump zone, view model, world model, mode`; `ref` names
+the transient zones `mp_vm_<ref>_base_tr` / `mp_wm_<ref>_base_tr`, `def` is the weapon def that gets
+`hasTransientModels: true`, the model names have no extension, `mode` = build (default) or stock =
+the stock MWR transient provides the models) it builds the zones into the game's `mwx\\zone` folder:
 
     xmodel     the model (.xmb from the source dump)
     xmodelsurfs its surfaces (.xsb, the names read from the .xmb strings)
@@ -57,46 +57,71 @@ def read_list(path):
         if not line or line.startswith("#"):
             continue
         p = [x.strip() for x in line.split(",")]
-        if len(p) < 5:
-            raise SystemExit("bad row (ref, def, zone, vm, wm): " + line)
-        rows.append({"ref": p[0], "def": p[1], "zone": p[2], "vm": p[3], "wm": p[4]})
+        if len(p) < 6:
+            raise SystemExit("bad row (ref, def, zone, vm, wm, mode): " + line)
+        rows.append({"ref": p[0], "def": p[1], "zone": p[2], "vm": p[3], "wm": p[4],
+                     "mode": p[5] or "build"})
     return rows
 
 
-def model_info(dump_zone, model):
-    """(xmb path, surface names, material names) for one xmodel in a dump.
+def model_strings(xmb):
+    return [s.decode("latin1") for s in STRING.findall(open(xmb, "rb").read())]
 
-    The names are the asset references the .xmb stores as strings; a string is a surface/material
-    when the dump holds the asset file under that name (hashed surface names exist too).
+
+def model_closure(dump_zone, model, acc=None):
+    """Everything one xmodel needs to draw: its composite sub-models, surfaces and materials.
+
+    The names are the asset references the .xmb stores as strings; a string is a surface, material
+    or sub-model when the dump holds the asset file under that name (hashed surface names exist
+    too). A composite model (e.g. h2_viewmodel_at4) holds no surfaces of its own - its geometry is
+    in the sub-model it names, so the transient must carry both.
     """
+    if acc is None:
+        acc = {"models": [], "surfaces": set(), "materials": set()}
     xmb = os.path.join(dump_zone, "xmodel", model + ".xmb")
     if not os.path.exists(xmb):
         raise SystemExit("missing xmodel file: " + xmb)
-    strings = [s.decode("latin1") for s in STRING.findall(open(xmb, "rb").read())]
-    surfaces = sorted({s for s in strings
-                       if os.path.exists(os.path.join(dump_zone, "xsurface", s + ".xsb"))})
-    materials = sorted({s for s in strings
-                        if os.path.exists(os.path.join(dump_zone, "materials", s + ".json"))})
-    if not surfaces:
-        raise SystemExit("%s: no surface names in the .xmb" % xmb)
-    return xmb, surfaces, materials
+    if model in acc["models"]:
+        return acc
+    acc["models"].append(model)
+    strings = model_strings(xmb)
+    for s in strings:
+        if os.path.exists(os.path.join(dump_zone, "xsurface", s + ".xsb")):
+            acc["surfaces"].add(s)
+        elif os.path.exists(os.path.join(dump_zone, "materials", s + ".json")):
+            acc["materials"].add(s)
+    for s in strings:
+        if s != model and os.path.exists(os.path.join(dump_zone, "xmodel", s + ".xmb")):
+            model_closure(dump_zone, s, acc)
+    return acc
 
 
-def stage_zone(game, zone_name, xmb, surfaces, materials, dump_zone):
+def closure_size(dump_zone, closure):
+    total = sum(os.path.getsize(os.path.join(dump_zone, "xmodel", m + ".xmb"))
+                for m in closure["models"])
+    total += sum(os.path.getsize(os.path.join(dump_zone, "xsurface", s + ".xsb"))
+                 for s in closure["surfaces"])
+    return (total + 0xFFF) & ~0xFFF
+
+
+def stage_zone(game, zone_name, closure, dump_zone):
     stage = os.path.join(game, "zonetool", zone_name)
     if os.path.isdir(stage):
         shutil.rmtree(stage)
     os.makedirs(os.path.join(stage, "xmodel"))
     os.makedirs(os.path.join(stage, "xsurface"))
-    shutil.copy2(xmb, os.path.join(stage, "xmodel", os.path.basename(xmb)))
-    for s in surfaces:
+    for m in closure["models"]:
+        shutil.copy2(os.path.join(dump_zone, "xmodel", m + ".xmb"),
+                     os.path.join(stage, "xmodel", m + ".xmb"))
+    for s in sorted(closure["surfaces"]):
         shutil.copy2(os.path.join(dump_zone, "xsurface", s + ".xsb"),
                      os.path.join(stage, "xsurface", s + ".xsb"))
     open(os.path.join(stage, zone_name), "w").close()
     rows = ["techset,,%s" % t for t in DEFAULT_TECHSETS]
-    rows += ["material,,%s" % m for m in materials]
-    rows += ["xmodelsurfs,%s" % s for s in surfaces]
-    rows += ["xmodel,%s" % os.path.basename(xmb)[:-4], "rawfile,%s" % zone_name]
+    rows += ["material,,%s" % m for m in sorted(closure["materials"])]
+    rows += ["xmodelsurfs,%s" % s for s in sorted(closure["surfaces"])]
+    rows += ["xmodel,%s" % m for m in closure["models"]]
+    rows += ["rawfile,%s" % zone_name]
     os.makedirs(os.path.join(game, "zone_source"), exist_ok=True)
     with open(os.path.join(game, "zone_source", zone_name + ".csv"), "w", encoding="utf-8") as f:
         f.write("\n".join(rows) + "\n")
@@ -143,26 +168,33 @@ def main(argv):
     exclude = []
     defs = {}
     built = 0
+    stock_only = 0
     for row in rows:
         for kind, model in (("vm", row["vm"]), ("wm", row["wm"])):
             if not model:
                 continue
             dump_zone = os.path.join(args.dump, row["zone"])
-            xmb, surfaces, materials = model_info(dump_zone, model)
+            closure = model_closure(dump_zone, model)
             zone_name = "mp_%s_%s_base_tr" % (kind, row["ref"])
-            size = (os.path.getsize(xmb) + sum(os.path.getsize(os.path.join(dump_zone, "xsurface", s + ".xsb"))
-                                               for s in surfaces) + 0xFFF) & ~0xFFF
-            print("  %-28s <- %s/%s  %d surfaces, %d materials, %d bytes"
-                  % (zone_name, row["zone"], model, len(surfaces), len(materials), size))
-            exclude.append(["xmodel", model])
-            exclude += [["xmodelsurfs", s] for s in surfaces]
+            size = closure_size(dump_zone, closure)
+            exclude += [["xmodel", m] for m in closure["models"]]
+            exclude += [["xmodelsurfs", s] for s in sorted(closure["surfaces"])]
             defs.setdefault(row["zone"], set()).add(row["def"])
+            if row["mode"] == "stock":
+                stock_only += 1
+                print("  %-28s <- %s/%s  stock transient, resident copy dropped"
+                      % (zone_name, row["zone"], model))
+                continue
+            print("  %-28s <- %s/%s  %d model(s), %d surfaces, %d materials, %d bytes"
+                  % (zone_name, row["zone"], model, len(closure["models"]),
+                     len(closure["surfaces"]), len(closure["materials"]), size))
             pools[POOL_OF_KIND[kind]]["sizes"].append(size)
             pools[POOL_OF_KIND[kind]]["files"].append(
-                {"name": zone_name, "entries": [asslist.hash_asset(TYPE_XMODEL, model)]})
+                {"name": zone_name,
+                 "entries": [asslist.hash_asset(TYPE_XMODEL, m) for m in closure["models"]]})
             if args.dry_run:
                 continue
-            stage_zone(game, zone_name, xmb, surfaces, materials, dump_zone)
+            stage_zone(game, zone_name, closure, dump_zone)
             built_ff = build_zone(game, tool, zone_name, log_dir)
             os.makedirs(out_dir, exist_ok=True)
             shutil.move(built_ff, os.path.join(out_dir, zone_name + ".ff"))
@@ -179,7 +211,8 @@ def main(argv):
     doc = {"version": 0xFE, "tail": [0xFF], "pools": [pools[n] for n in POOLS]}
     nvm = len(pools["mp_viewweap"]["files"])
     nwm = len(pools["mp_worldweap"]["files"])
-    print("list: %d vm + %d wm files (%d built this run)" % (nvm, nwm, built))
+    print("list: %d vm + %d wm files (%d built this run, %d model(s) from stock transients)"
+          % (nvm, nwm, built, stock_only))
     manifest = {
         "list": list_out,
         "exclude": exclude,

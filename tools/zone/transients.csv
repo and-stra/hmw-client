@@ -1,19 +1,104 @@
-# Z4: the guns whose view/world models stream from per-gun transient zones.
+# Z4: the guns whose view/world models stream from transient zones.
 #
-#   ref, def, source dump zone, view model, world model
+#   ref, def, source dump zone, view model, world model, mode
 #
-# ref          names the transient zones mp_vm_<ref>_base_tr / mp_wm_<ref>_base_tr (free: the engine
+# ref          names our transient zones mp_vm_<ref>_base_tr / mp_wm_<ref>_base_tr (free: the engine
 #              maps an asset hash to the file that provides it, never a name to a gun)
-# def          the weapon def name (with _mp); repack.ps1 -Transients sets hasTransientModels on it
+# def          the weapon def name; repack.ps1 -Transients sets hasTransientModels on it
 # source zone  the dump the models are read from (F:\hmw-workspace\work\dump\<zone>)
-# models       the xmodel names of the def's gunModel/worldModel, without extension; empty = the gun
-#              keeps its stock transient (nothing is built)
+# models       the xmodel names of the def's gunModel/worldModel, without extension; empty = the
+#              model is provided by another gun's file (a shared model has one owning file)
+# mode         build = our transient zone; stock = the stock MWR transient provides the models, so
+#              only the resident copies are dropped (no file is built)
 #
 # tools\zone\transients.py builds the zones and transient\common_core_mp.asslist; repack.ps1
-# -Transients drops the listed rows from the startup zones and sets hasTransientModels on the defs.
-# Stock MWR guns (h1_*) keep their stock transients and are not listed here.
+# -Transients drops the listed rows and files from the startup zones and sets hasTransientModels.
+# Not listed: killstreak weapons, equipment (grenades, trophies, EMP, knives, axe) and the MWR
+# melee weapons - those models stay resident.
+#
+# ref, def, zone, vm, wm, mode
 
-# pilot (Z4, 5 Dec): MW2 rifle, MWR DLC (stock transient), AW crossbow
-h2_m4, h2_m4_mp, hmw_ar1, wpn_h2_m4a1_vm, wpn_h2_m4a1_npc
-xmlar, h1_xmlar_mp, hmw_mwr_weapons, ,
-exocrossbow, iw5_exocrossbow_mp, hmw_aw_weapons, vm_crossbow_base, npc_crossbow_base
+# mwx_mw2_rifles
+at4, at4_mp, hmw_ar1, h2_viewmodel_at4, h2_weapon_at4, build
+h2_ak47, h2_ak47_mp, hmw_ar1, wpn_h2_ak47_vm, wpn_h2_ak47_npc, build
+h2_fal, h2_fal_mp, hmw_ar1, wpn_h2_fal_vm, wpn_h2_fal_npc, build
+h2_famas, h2_famas_mp, hmw_ar1, wpn_h2_famas_vm, wpn_h2_famas_npc, build
+h2_fn2000, h2_fn2000_mp, hmw_ar1, wpn_h2_f2000_vm, wpn_h2_f2000_npc, build
+h2_m16, h2_m16_mp, hmw_ar1, wpn_h2_m16_vm, wpn_h2_m16_npc, build
+h2_m4, h2_m4_mp, hmw_ar1, wpn_h2_m4a1_vm, wpn_h2_m4a1_npc, build
+h2_m79, h2_m79_mp, hmw_ar1, h2_viewmodel_m79, h2_weapon_m79, build
+h2_masada, h2_masada_mp, hmw_ar1, wpn_h2_acr_vm, wpn_h2_acr_npc, build
+h2_rpg, h2_rpg_mp, hmw_ar1, h2_viewmodel_rpg7, h2_weapon_rpg7, build
+h2_scar, h2_scar_mp, hmw_ar1, wpn_h2_scar_vm, wpn_h2_scar_npc, build
+h2_tavor, h2_tavor_mp, hmw_ar1, wpn_h2_tavor_vm, wpn_h2_tavor_npc, build
+
+# mwx_mw2_secondaries
+h2_aa12, h2_aa12_mp, hmw_shotgun, wpn_h2_aa12_vm, wpn_h2_aa12_npc, build
+h2_beretta393, h2_beretta393_mp, hmw_shotgun, wpn_h2_raffica_vm, wpn_h2_raffica_npc, build
+h2_boomhilda, h2_boomhilda_mp, hmw_shotgun, t6r_boomhilda_vm, wpn_h2_usp_npc, build
+h2_colt45, h2_colt45_mp, hmw_shotgun, wpn_t6_1911_vm, wpn_t6_1911_npc, build
+h2_coltanaconda, h2_coltanaconda_mp, hmw_shotgun, vm_h2_anaconda, wpn_iw4_magnum_npc, build
+h2_deserteagle, h2_deserteagle_mp, hmw_shotgun, wpn_h2_deagle_vm, wpn_h2_deagle_npc, build
+h2_glock, h2_glock_mp, hmw_shotgun, wpn_h2_glock_vm, wpn_h2_glock_npc, build
+h2_m1014, h2_m1014_mp, hmw_shotgun, wpn_h2_m1014_vm, wpn_h2_m1014_npc, build
+h2_m9, h2_m9_mp, hmw_shotgun, wpn_h2_m9_vm, wpn_h2_m9_npc, build
+h2_model1887, h2_model1887_mp, hmw_shotgun, wpn_h2_model1887_vm, wpn_h2_model1887_npc, build
+h2_mors, h2_mors_mp, hmw_shotgun, vm_mors, npc_mors, build
+h2_pp2000, h2_pp2000_mp, hmw_shotgun, wpn_h2_pp2000_vm, wpn_h2_pp2000_npc, build
+h2_ranger, h2_ranger_mp, hmw_shotgun, wpn_h2_ranger_vm, wpn_h2_ranger_npc, build
+h2_spas12, h2_spas12_mp, hmw_shotgun, viewmodel_iw5rm_spas12, wpn_h2_spas12_npc, build
+h2_striker, h2_striker_mp, hmw_shotgun, wpn_h2_striker_vm, wpn_h2_striker_npc, build
+h2_tmp, h2_tmp_mp, hmw_shotgun, wpn_h2_tmp_vm, wpn_h2_tmp_npc, build
+h2_usp, h2_usp_mp, hmw_shotgun, wpn_h2_usp_vm, , build
+h2_winchester1200, h2_winchester1200_mp, hmw_shotgun, wpn_h2_winchest_vm, wpn_h2_winchest_npc, build
+
+# mwx_mw2_smg_lmg_sniper
+h2_ak74u, h2_ak74u_mp, hmw_smg, wpn_h1_ak74u_vm, wpn_h1_ak74u_npc, build
+h2_aug, h2_aug_mp, hmw_smg, wpn_h2_aug_vm, wpn_h2_aug_npc, build
+h2_barrett, h2_barrett_mp, hmw_smg, h2_viewmodel_m82, h2_weapon_m82, build
+h2_cheytac, h2_cheytac_mp, hmw_smg, wpn_h2_cheytac_vm, h2_weapon_cheytac, build
+h2_kriss, h2_kriss_mp, hmw_smg, wpn_h2_vector_vm, wpn_h2_vector_npc, build
+h2_m21, h2_m21_mp, hmw_smg, h2_viewmodel_m14ebr_scoped, h2_weapon_m14ebr_scoped, build
+h2_m240, h2_m240_mp, hmw_smg, h2_viewmodel_m240, h2_weapon_m240, build
+h2_m40a3, h2_m40a3_mp, hmw_smg, wpn_h1_m40a3_vm, attach_m40a3_npc, build
+h2_mg4, h2_mg4_mp, hmw_smg, h2_viewmodel_mg4, wpn_h2_mg4_npc, build
+h2_mp5k, h2_mp5k_mp, hmw_smg, wpn_h2_mp5k_vm, wpn_h2_mp5k_npc, build
+h2_p90, h2_p90_mp, hmw_smg, wpn_h2_p90_vm, wpn_h2_p90_npc, build
+h2_rpd, h2_rpd_mp, hmw_smg, attach_rpd_vm, attach_rpd_npc, build
+h2_sa80, h2_sa80_mp, hmw_smg, wpn_h2_lsw_vm, wpn_h2_lsw_npc, build
+h2_ump45, h2_ump45_mp, hmw_smg, wpn_h2_ump45_vm, wpn_h2_ump45_npc, build
+h2_uzi, h2_uzi_mp, hmw_smg, wpn_h2_miniuzi_vm, wpn_h2_miniuzi_npc, build
+h2_wa2000, h2_wa2000_mp, hmw_smg, wpn_h2_wa2000_vm, h2_weapon_wa2000, build
+
+# mwx_weapons
+h1_aprast, h1_aprast_mp, hmw_mwr_weapons, wpn_h1_asl_bos14_vm_camo, wpn_h1_asl_bos14_npc_camo, stock
+h1_aprpst, h1_aprpst_mp, hmw_mwr_weapons, wpn_h1_pst_prokolot_vm_camo, wpn_h1_pst_prokolot_npc_camo, stock
+h1_aprsmg, h1_aprsmg_mp, hmw_mwr_weapons, wpn_h1_smg_vz61_vm_camo, wpn_h1_smg_vz61_npc_camo, build
+h1_augast, h1_augast_mp, hmw_mwr_weapons, wpn_h1_asl_cq300_base_vm_camo, wpn_h1_asl_cq300_base_npc_camo, stock
+h1_augpst, h1_augpst_mp, hmw_mwr_weapons, wpn_h1_pst_br9_base_vm_camo, wpn_h1_pst_br9_base_npc_camo, stock
+h1_augsmg, h1_augsmg_mp, hmw_mwr_weapons, wpn_h1_smg_psd9_base_vm_camo, wpn_h1_smg_psd9_base_npc_camo, stock
+h1_febsmg, h1_febsmg_mp, hmw_mwr_weapons, wpn_h1_smg_mac10_patch_vm_camo, wpn_h1_smg_mac10_patch_npc_camo, stock
+h1_junlmg, h1_junlmg_mp, hmw_mwr_weapons, wpn_h1_lmg_mk8_vm_camo, wpn_h1_lmg_mk8_npc_camo, stock
+h1_junsnp, h1_junsnp_mp, hmw_mwr_weapons, wpn_h1_sni_m40a3_vm_camo, wpn_h1_sni_m40a3_npc_camo, build
+h1_kam12, h1_kam12_mp, hmw_mwr_weapons, wpn_h1_shotgun_kam12_vm_patch_camo, wpn_h1_shotgun_kam12_npc_patch_camo, stock
+h1_xmlar, h1_xmlar_mp, hmw_mwr_weapons, wpn_h1_asl_xmlar_patch_vm_camo, wpn_h1_asl_xmlar_patch_npc_camo, stock
+h2_aac, h2_aac_mp, hmw_nightshade, wpn_iw6_aac_vm, npc_iw6_aac, build
+h2_as50, h2_as50_mp, hmw_nightshade, viewmodel_as50_iw5, weapon_as50_iw5, build
+h2_bizon, h2_bizon_mp, hmw_nightshade, wpn_iw5_pp90_vm, wpn_iw5_pp90_npc, build
+h2_cm901, h2_cm901_mp, hmw_nightshade, viewmodel_cm901, weapon_cm901, build
+h2_d25s, h2_d25s_mp, hmw_nightshade, wpn_h2_sni_dmr25_slt_vm_camo, wpn_h2_sni_dmr25_slt_npc_camo, build
+h2_fmg9, h2_fmg9_mp, hmw_nightshade, pi_iw5_fmg_vm, pi_iw5_fmg_npc, build
+h2_g36c, h2_g36c_mp, hmw_nightshade, h2_g36_vm, npc_iw5_g36, build
+h2_iw5acr, h2_iw5acr_mp, hmw_nightshade, vm_iw5_acr, npc_iw5_acr, build
+h2_ksg, h2_ksg_mp, hmw_nightshade, vm_t6_ksg, npc_t6_ksg, build
+h2_l118a, h2_l118a_mp, hmw_nightshade, vm_l118a_iw5, npc_l118a_iw5, build
+h2_m320, h2_m320_mp, hmw_nightshade, viewmodel_m320_gl, weapon_m320_gl, build
+h2_mp412, h2_mp412_mp, hmw_nightshade, viewmodel_mp412, weapon_mp412, build
+h2_mp5, h2_mp5_mp, hmw_nightshade, vm_h2_mp5, npc_h2_mp5, build
+h2_mp7, h2_mp7_mp, hmw_nightshade, viewmodel_mp7_iw5, weapon_mp7_iw5, build
+h2_msr, h2_msr_mp, hmw_nightshade, sni_iw5_msr_vm, sni_iw5_msr_npc, build
+h2_p226, h2_p226_mp, hmw_nightshade, viewmodel_p226, weapon_p226, build
+h2_pkm, h2_pkm_mp, hmw_nightshade, vm_pkm, npc_pkm, build
+h2_pm9, h2_pm9_mp, hmw_nightshade, , , build
+h2_usr, h2_usr_mp, hmw_nightshade, wpn_iw6_usr_vm, wpn_iw6_usr_npc, build
+exocrossbow, iw5_exocrossbow_mp, hmw_aw_weapons, vm_crossbow_base, npc_crossbow_base, build
