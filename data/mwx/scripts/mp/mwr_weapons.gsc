@@ -103,9 +103,8 @@ mwx_isvalidprimary(weapon, flag)
         case "h2_aug":
         case "h2_m240":
         case "h2_inspect":
-        // QUEUE-19: three of the five unreleased HMW DLC guns (the other two are in
-        // isvalidsecondary); HMW's own validators do not know them
-        case "h2_bizon":
+        // QUEUE-19: two of the unreleased HMW DLC guns (the other two are in
+        // isvalidsecondary); HMW's own validators do not know them. N36: h2_bizon removed.
         case "h2_mp7":
         case "h2_pm9":
         // QUEUE-19 part 9: the AW exo crossbow is a SNIPER (primary), not a launcher - the sas bug
