@@ -42,17 +42,24 @@ aw_buildweaponname(ref, attachment1, attachment2, camo, perks, unused)
 		return scripts\mp_patches\custom_weapons::buildweaponname(ref, attachment1, attachment2, camo, perks);
 
 	// AW naming: <ref>_mp, then _<attachment>. The attachment is only appended when the weapon's
-	// statstable attachment list allows it (the same list isvalidattachment checks). Then the camo
-	// suffix (_camoNNN) HMW's own weapons use, so a selected camo reaches the engine instead of
-	// being dropped. buildweaponnamecamo() ignores an undefined/none camo, so a class without a
-	// camo keeps the plain name.
+	// statstable attachment list allows it (the same list isvalidattachment checks). The class
+	// passes the attach kit name ("acogh2", "reflex"); the AW weapon variants are named by the
+	// kit's attach1 ("acog", "reflex"), so map it through mp/attachkits.csv (column 1 -> 2), like
+	// HMW's own get_attachment_name(). Then the camo suffix (_camoNNN) HMW's own weapons use, so a
+	// selected camo reaches the engine instead of being dropped. buildweaponnamecamo() ignores an
+	// undefined/none camo, so a class without a camo keeps the plain name.
 	name = ref + "_mp";
 
 	if (isdefined(attachment1) && attachment1 != "" && attachment1 != "none")
 	{
 		allowed = maps\mp\_utility::getweaponattachmentarrayfromstats(ref);
 		if (common_scripts\utility::array_contains(allowed, attachment1))
-			name = name + "_" + attachment1;
+		{
+			attach = tablelookup("mp/attachkits.csv", 1, attachment1, 2);
+			if (!isdefined(attach) || attach == "")
+				attach = attachment1;
+			name = name + "_" + attach;
+		}
 	}
 
 	if (isdefined(camo) && camo > 0)
