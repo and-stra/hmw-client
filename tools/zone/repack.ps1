@@ -537,34 +537,51 @@ function Ensure-Dump([string]$source, [switch]$Force)
 
 function Stage-Source([hashtable]$part)
 {
-    # a part with no source zone: asset files kept in the archive (<archive>\<stage>\<type>\*.json)
-    # are copied into GAME\dump\<source>\ with a generated manifest, so the rest of the pipeline
-    # treats them like a dump. Images/materials/techsets (N35 map loadscreens) are copied too; their
-    # asset name is the path below the type folder without the extension (materials/m/<name>).
+    # a part with no source zone: asset files kept in the archive (<archive>\<stage>\<type>\*)
+    # are copied into the dump folder with a generated manifest, so the rest of the pipeline treats
+    # them like a dump. A folder contributes one row per asset file (image: *.h1Image, material:
+    # *.json, techset: *.techset; other files below the folder are data of those assets), and an
+    # optional rows.txt adds rows that have no file of their own (shaders, vertex decls).
     $from = Join-Path $archive $part.stage
     if (-not (Test-Path $from)) { throw "stage folder $from missing (part $($part.part))" }
     $dir = Join-Path $dumpRoot $part.source
     $types = @{ attachments = 'attachment'; weapons = 'weapon'; images = 'image'; materials = 'material'
         techsets = 'techset'; effects = 'fx'; sounds = 'sound'; loaded_sound = 'loaded_sound'
         xmodel = 'xmodel'; xsurface = 'xmodelsurfs' }
-    $jsonOnly = @('attachments', 'weapons')
+    $assetExt = @{ attachments = '.json'; weapons = '.json'; images = '.h1Image'; materials = '.json'
+        techsets = '.techset'; effects = '.json'; sounds = '.json'; loaded_sound = '.json'
+        xmodel = '.json'; xsurface = '.json' }
     $rows = New-Object System.Collections.Generic.List[string]
     foreach ($sub in Get-ChildItem $from -Directory)
     {
         if (-not $types.ContainsKey($sub.Name)) { throw "stage ${from}: unsupported folder $($sub.Name)" }
         $type = $types[$sub.Name]
+        $ext = $assetExt[$sub.Name]
         foreach ($file in Get-ChildItem $sub.FullName -Recurse -File)
         {
-            if ($jsonOnly -contains $sub.Name -and $file.Extension -ne '.json') { continue }
+            if ($file.Extension -ne $ext) { continue }
             $rel = $file.FullName.Substring($sub.FullName.Length).TrimStart('\')
             $name = $rel -replace '\.[^.]*$', ''
             $rows.Add(("{0},{1}" -f $type, $name))
+        }
+        foreach ($file in Get-ChildItem $sub.FullName -Recurse -File)
+        {
+            $rel = $file.FullName.Substring($sub.FullName.Length).TrimStart('\')
+            $dst = Join-Path (Join-Path $dir $sub.Name) $rel
             if (-not $DryRun)
             {
-                $dst = Join-Path (Join-Path $dir $sub.Name) $rel
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
                 Copy-Item $file.FullName $dst -Force
             }
+        }
+    }
+    $extra = Join-Path $from 'rows.txt'
+    if (Test-Path $extra)
+    {
+        foreach ($line in Get-Content $extra)
+        {
+            if (-not $line -or $line.StartsWith('#')) { continue }
+            $rows.Add($line)
         }
     }
     $csv = Join-Path $dir "$($part.source).csv"
