@@ -80,7 +80,9 @@ if not exist "%PDBDIR%" mkdir "%PDBDIR%"
 copy /y "build\bin\x64\Release\mwx.pdb" "%PDBDIR%\mwx.pdb" >> "%LOG%" 2>&1
 
 rem MWX: mirror the client data (ui_scripts, ...) into the game folder
-robocopy "%REPO%\data\mwx" "%GAME%\mwx" /MIR /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
+rem /XD zone prev: GAME\mwx\zone holds our built zones (not in data\mwx) and mwx-prev-*.exe the
+rem renamed previous builds; /MIR would delete both (Z1 incident, 5 Dec).
+robocopy "%REPO%\data\mwx" "%GAME%\mwx" /MIR /XD zone prev /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
 if errorlevel 8 goto :fail
 rem MWX: copy every mod (data\mods\<name>\ -> GAME\mods\<name>\), without /MIR so a mod.ff
 rem that was built into GAME\mods\<name>\ stays
