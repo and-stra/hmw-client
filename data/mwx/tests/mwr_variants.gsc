@@ -19,7 +19,7 @@ mwr_variant_list(group)
     {
         // the HMW DLC weapons (hmw_dlc part of hmw_weapons, zone_source\hmw_weapons\hmw_dlc.csv)
         return [
-            "h2_aac", "h2_as50", "h2_bizon", "h2_cm901", "h2_d25s", "h2_fmg9", "h2_g36c",
+            "h2_aac", "h2_as50", "h2_cm901", "h2_d25s", "h2_fmg9", "h2_g36c",
             "h2_iw5acr", "h2_ksg", "h2_l118a", "h2_m320", "h2_mp412", "h2_mp5", "h2_mp7",
             "h2_msr", "h2_p226", "h2_pkm", "h2_pm9", "h2_usr"
         ];

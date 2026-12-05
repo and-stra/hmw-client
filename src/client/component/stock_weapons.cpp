@@ -107,9 +107,10 @@ namespace stock_weapons
 		// row (h1_ak47, h1_ak74u, h1_rpg, ... - guns HMW already offers as h2_*) stays in the
 		// statstable but gets no customweapons row: it was listed next to HMW's own copy (the
 		// AK-74U and RPG-7 twice, an MWR AK-47 at the top of the assault list).
-		// QUEUE-19 (4 Dec): the five unreleased HMW DLC guns (h2_bizon/mp7/fmg9/pm9/mp412) are in
-		// scope too - HMW's mp/customweapons.csv has no row for them, so their rows come from the
-		// stock table (stock_weapons_data.hpp) like the h1_* ones.
+		// QUEUE-19 (4 Dec): the unreleased HMW DLC guns (h2_mp7/fmg9/pm9/mp412) are in scope too -
+		// HMW's mp/customweapons.csv has no row for them, so their rows come from the stock table
+		// (stock_weapons_data.hpp) like the h1_* ones. N36: h2_bizon removed (placeholder copy of
+		// the PM-9; user, 5 Dec).
 		// Mirrored in data/mwx/ui_scripts/cac_weapons/__init__.lua (in_scope); the definition is
 		// outside this anonymous namespace (stock_weapons::in_cac_scope) for ddl_weapon_enum.cpp.
 
@@ -361,8 +362,8 @@ namespace stock_weapons
 			// CoD4 guns
 			"h1_g3", "h1_m14", "h1_mp44", "h1_skorpion", "h1_m60e4", "h1_saw", "h1_dragunov",
 			"h1_remington700",
-			// HMW DLC guns without a customweapons row (QUEUE-19)
-			"h2_bizon", "h2_mp7", "h2_fmg9", "h2_pm9", "h2_mp412",
+			// HMW DLC guns without a customweapons row (QUEUE-19; N36: no h2_bizon)
+			"h2_mp7", "h2_fmg9", "h2_pm9", "h2_mp412",
 			// the AW exo crossbow (QUEUE-19 part 9: in scope as a sniper; AW stays out otherwise)
 			"iw5_exocrossbow",
 		};

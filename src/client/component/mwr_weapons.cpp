@@ -46,9 +46,8 @@ namespace mwr_weapons
 			{"WEAPON_L118A", "L118A"},
 			{"WEAPON_D25S", "D25S"},
 			{"WEAPON_MP412", "MP412"},
-			// QUEUE-19: the other four unreleased DLC guns. HMW's strings are "unknown" (BIZON),
-			// "PP90M1" for the PM9 and "MP7"/"FMG9"; give each its own row name.
-			{"WEAPON_BIZON", "Bizon"},
+			// QUEUE-19: the other three unreleased DLC guns. HMW's strings are "unknown" (BIZON,
+			// removed in N36), "PP90M1" for the PM9 and "MP7"/"FMG9"; give each its own row name.
 			{"WEAPON_MP7", "MP7"},
 			{"WEAPON_FMG9", "FMG9"},
 			{"WEAPON_PM9", "PM-9"},
