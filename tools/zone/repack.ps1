@@ -213,6 +213,16 @@ $MATERIAL_FIXES = @{
                 drop_constants = @('reflectionRa')
             }
         }
+        # N36: the crossbow's camo-ready material came from AW with AW's technique set
+        # (..._sd0sr0om0_nfwpf_ctq_s1 + reflectionRa); the H1 camo blend is the XM-LAR/MAC-10
+        # camo techset, so the engine did not swap the camo images into it (the CAC preview and
+        # a match stayed plain). Same fix as the MAC-10.
+        aw_crossbow = @{
+            'm/mtl_crossbow_camo' = @{
+                techset = 'm_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf'
+                drop_constants = @('reflectionRa')
+            }
+        }
     }
 }
 
@@ -328,6 +338,50 @@ $TransientMaterials = @{}
 $transientStage = Join-Path $zonetoolRoot 'transients\common_core_mp.asslist'
 if ($Transients)
 {
+    # N36 (5 Dec): the crossbow's camo material. H1 applies a weapon camo to the model materials
+    # whose name ends in "_camo" (every HMW/MWR gun's body surfaces use mtl_*_camo, and that is
+    # what makes the CAC preview and a match show the pattern). The AW crossbow's model names its
+    # camo-ready material m/mtl_crossbow_base (AW pointed at it with the weapon def's
+    # camoWorldModelMaterialOverride, a field H1's weapon asset does not have), so it always drew
+    # plain. Rename the reference in the two model files to a same-length "_camo" name (the .xmb
+    # stores the material name inline, so the byte length must not change) and add the two
+    # material assets (copies of the base, which already carries the camo overlay images) to the
+    # dump; transients.py then keeps them resident and the model uses them. Idempotent.
+    $crossbowDump = Join-Path $dumpRoot 'hmw_aw_weapons'
+    $crossbowModels = @('vm_crossbow_base', 'npc_crossbow_base')
+    $enc = [Text.Encoding]::GetEncoding(28591)  # latin1: byte-for-byte
+    $renamed = 0
+    foreach ($m in $crossbowModels)
+    {
+        $file = Join-Path (Join-Path $crossbowDump 'xmodel') ($m + '.xmb')
+        if (-not (Test-Path $file)) { throw "crossbow camo: model $file missing" }
+        $text = $enc.GetString([IO.File]::ReadAllBytes($file))
+        if ($text.Contains('mtl_crossbow_camo')) { continue }
+        if (-not $text.Contains('mtl_crossbow_base')) { throw "crossbow camo: no base material string in $file" }
+        $new = $text.Replace('ms/mtl_crossbow_base', 'ms/mtl_crossbow_camo').Replace('m/mtl_crossbow_base', 'm/mtl_crossbow_camo')
+        if ($new.Length -ne $text.Length) { throw "crossbow camo: rename changed the length of $file" }
+        if (-not $DryRun) { [IO.File]::WriteAllBytes($file, $enc.GetBytes($new)) }
+        $renamed++
+    }
+    foreach ($sub in @('m', 'ms'))
+    {
+        $oldName = "$sub/mtl_crossbow_base"
+        $newName = "$sub/mtl_crossbow_camo"
+        $src = Join-Path (Join-Path (Join-Path $crossbowDump 'materials') $sub) 'mtl_crossbow_base.json'
+        $dst = Join-Path (Join-Path (Join-Path $crossbowDump 'materials') $sub) 'mtl_crossbow_camo.json'
+        if (-not (Test-Path $src)) { throw "crossbow camo: material $src missing" }
+        if (-not (Test-Path $dst))
+        {
+            if (-not $DryRun)
+            {
+                $json = [IO.File]::ReadAllText($src).Replace('"name": "' + $oldName + '"', '"name": "' + $newName + '"')
+                [IO.File]::WriteAllText($dst, $json, (New-Object System.Text.UTF8Encoding($false)))
+            }
+            Say ("crossbow camo: material {0} added" -f $newName)
+        }
+    }
+    if ($renamed -gt 0) { Say ("crossbow camo: {0} model file(s) now name mtl_crossbow_camo" -f $renamed) }
+
     $python = @()
     if ($env:PYTHON) { $python = @($env:PYTHON) }
     else
@@ -1107,16 +1161,17 @@ function Edit-PartSource([string]$zoneName, $parts)
         if ($has_material -and $MATERIAL_FIXES[$zoneName].ContainsKey($partName))
         {
             # QUEUE-19 part 4b: material JSON edits (techset swap, constant removal) on the part's
-            # own material files, redone on every rebuild.
+            # own material files, redone on every rebuild. N36: the keys are looked up directly
+            # (the crossbow's camo material is generated into the dump and added to the zone by
+            # the transient-material step, so it is not in the part's own row list).
             $fixes = $MATERIAL_FIXES[$zoneName][$partName]
             $changed = 0
-            foreach ($r in $p.rows)
+            foreach ($name in $fixes.Keys)
             {
-                if ($r.type -ne 'material' -or -not $fixes.ContainsKey($r.name)) { continue }
-                $file = Join-Path (Join-Path $target 'materials') ($r.name + '.json')
+                $file = Join-Path (Join-Path $target 'materials') ($name + '.json')
                 if (-not (Test-Path $file)) { continue }
                 $json = [IO.File]::ReadAllText($file) | ConvertFrom-Json
-                $fix = $fixes[$r.name]
+                $fix = $fixes[$name]
                 if ($fix.techset) { $json.'techniqueSet->name' = $fix.techset }
                 if ($fix.drop_constants -and $json.constantTable)
                 {
@@ -1128,7 +1183,7 @@ function Edit-PartSource([string]$zoneName, $parts)
                         (New-Object System.Text.UTF8Encoding($false)))
                 }
                 $changed++
-                Say ("post {0}: material {1}" -f $partName, $r.name)
+                Say ("post {0}: material {1}" -f $partName, $name)
             }
             if ($changed -gt 0) { Say ("post {0}: {1} material(s) edited" -f $partName, $changed) }
         }
