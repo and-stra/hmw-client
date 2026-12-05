@@ -386,7 +386,23 @@ namespace load_timing
 		trace("zone   start %s", last_zone.data());
 
 		last_progress_ms = static_cast<long long>(since_start_ms(now));
-		if (!load_in_progress.exchange(true))
+		// Z4: a transient model zone (weapon view/world/lobby, character head/shirt/arm) is loaded
+		// on demand by the model path; it can take seconds and the next zone_start is the only
+		// finish mark, so the watchdog would write a 334 MB false hang dump. Never arm on those.
+		const auto transient_zone = [](const std::string& zone)
+		{
+			static const char* prefixes[] = {"mp_vm_", "mp_wm_", "mp_lm_", "mp_head_", "mp_shirt_",
+				"mp_viewarm_"};
+			for (const auto* prefix : prefixes)
+			{
+				if (zone.rfind(prefix, 0) == 0)
+				{
+					return true;
+				}
+			}
+			return false;
+		}(last_zone);
+		if (!transient_zone && !load_in_progress.exchange(true))
 		{
 			// one line per load batch, so a normal load visibly arms the watchdog again
 			write_line(utils::string::va("%10.0f ms  ---- hang watchdog armed (zone load) ----",
