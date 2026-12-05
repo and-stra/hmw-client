@@ -136,6 +136,8 @@ namespace memory
 
 		utils::hook::detour transient_pool_init_hook;
 
+		// Z4: -mwx-viewweap6 (diagnostic) kept the stock 6 slots; the A/B showed the slot count is not
+		// the cause of the slow view-model loads, so the OOM-1 raise stays unconditional again.
 		unsigned char transient_pool_init_stub(const char* name, unsigned int slots)
 		{
 			if (name != nullptr && strcmp(name, "mp_viewweap") == 0 && slots < 16)

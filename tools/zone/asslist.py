@@ -91,11 +91,50 @@ def write(doc, path):
     open(path, "wb").write(bytes(out))
 
 
+def hash_asset(asset_type, name):
+    """The engine's asset-name hash (32-bit, case kept): seed with the XAssetType id, then
+    h = (h * 0x01000193) ^ c per byte. Proven against the stock list:
+    (7, 'head_sas_woodland_assault_mp_patch') = 0x825EC679,
+    (7, 'wpn_h1_asl_xmlar_patch_vm_camo') = 0xC45A59DC, ..._wet_camo = 0xFF95418B,
+    (7, 'wpn_h1_asl_ak47_vm_patch_camo') = 0x650F50EB, ..._wet_camo = 0xF72A87E0.
+    XAssetType ids: xmodel 7, xmodelsurfs 6, xanimparts 5, material 8 (games/h1/structs.hpp)."""
+    h = asset_type & 0xFFFFFFFF
+    for c in name.encode("latin1"):
+        h = ((h * 0x01000193) & 0xFFFFFFFF) ^ c
+    return h
+
+
+SELF_TEST = [
+    (7, "head_sas_woodland_assault_mp_patch", 0x825EC679),
+    (7, "wpn_h1_asl_xmlar_patch_vm_camo", 0xC45A59DC),
+    (7, "wpn_h1_asl_xmlar_patch_vm_wet_camo", 0xFF95418B),
+    (7, "wpn_h1_asl_ak47_vm_patch_camo", 0x650F50EB),
+    (7, "wpn_h1_asl_ak47_vm_patch_wet_camo", 0xF72A87E0),
+]
+
+
+def selftest():
+    bad = 0
+    for asset_type, name, expected in SELF_TEST:
+        got = hash_asset(asset_type, name)
+        ok = got == expected
+        bad += 0 if ok else 1
+        print("%s type %d %s -> 0x%08X (want 0x%08X)" % ("ok" if ok else "FAIL", asset_type, name, got, expected))
+    print("self-test: %s" % ("PASS" if bad == 0 else "FAIL"))
+    return 0 if bad == 0 else 1
+
+
 def main(argv):
-    if len(argv) < 3:
+    if len(argv) < 2:
         print(__doc__)
         return 2
     cmd = argv[1]
+    if cmd == "selftest":
+        return selftest()
+    if cmd == "hash":
+        # hash <type> <name>
+        print("0x%08X" % hash_asset(int(argv[2]), argv[3]))
+        return 0
     if cmd == "parse":
         doc = parse(argv[2])
         text = json.dumps(doc, indent=1)
