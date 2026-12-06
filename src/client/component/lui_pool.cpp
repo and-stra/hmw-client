@@ -31,11 +31,11 @@ namespace lui_pool
 {
 	namespace
 	{
-		constexpr size_t state_count = 32000;
+		constexpr size_t state_count = 65000;
 		constexpr size_t state_size = 0xB8;
 		constexpr size_t state_stock = 0x1068;
 
-		constexpr size_t element_count = 6800;
+		constexpr size_t element_count = 20000;
 		constexpr size_t element_size = 0x188;
 		constexpr size_t element_stock = 0x6A4;
 
@@ -156,3 +156,4 @@ namespace lui_pool
 }
 
 REGISTER_COMPONENT(lui_pool::component)
+
