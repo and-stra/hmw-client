@@ -143,7 +143,9 @@ namespace utils::http
 		}
 
 		const auto code = curl_easy_perform(curl);
-		unsigned int response_code{};
+		// UPSTREAM 7329d8d: curl writes a long (8 bytes) into CURLINFO_RESPONSE_CODE; an unsigned
+		// int overwrites 4 bytes of the stack
+		long response_code{};
 		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response_code);
 
 		if (code == CURLE_OK)

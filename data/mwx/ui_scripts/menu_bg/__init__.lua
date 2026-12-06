@@ -1,4 +1,4 @@
--- MWX: the main menu background (N37).
+﻿-- MWX: the main menu background (N37).
 --
 -- HMW's UI sets CoD.Background.Default = "h2_sp_menus_bg_start_screen" (mp_main_menu.lua:300,
 -- visual_config.lua) and hands it to the native persistent background. That material does not
@@ -114,3 +114,13 @@ end
 LUI.onmenuopen("mp_main_menu", on_open)
 -- leaving the frontend (a match) must not keep the menu video
 LUI.onmenuopen("menu_xboxlive", stop)
+-- A vid_restart (or any LUI restart) rebuilds the UI without reopening the menu: this chunk is
+-- re-run, but no mp_main_menu open event follows, so the background would stay the missing-material
+-- black (N37/Q3 gate). Put it back immediately if the container already exists; this path has no
+-- timer (the next menu open adds one), so the video plays once and keeps its last frame.
+do
+    if ensure_image() then
+        pcall(function() image:show() end)
+        play()
+    end
+end
