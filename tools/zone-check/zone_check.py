@@ -394,7 +394,11 @@ def normalize_name(name):
 
 
 def names_from_csv(path):
-    """{(type, name)} from a zonetool dump/build CSV (`type,name` per line)."""
+    """{(type, name)} from a zonetool dump/build CSV (`type,name` per line).
+
+    A material row can carry an empty middle column (`material,,m/mtl_x`); the name is then the
+    third field. Missing that hid every such material from the index (and from the reference lint).
+    """
     out = set()
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -402,10 +406,15 @@ def names_from_csv(path):
             if not line or line.startswith("//") or line.startswith("#"):
                 continue
             parts = [p.strip() for p in line.split(",")]
-            if len(parts) < 2 or not parts[0] or not parts[1]:
+            if len(parts) < 2 or not parts[0]:
+                continue
+            name = parts[1]
+            if not name and len(parts) > 2:
+                name = parts[2]
+            if not name:
                 continue
             asset_type = TYPE_ALIASES.get(parts[0].lower(), parts[0].lower())
-            out.add((asset_type, normalize_name(parts[1])))
+            out.add((asset_type, normalize_name(name)))
     return out
 
 

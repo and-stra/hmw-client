@@ -6,7 +6,4 @@
 #
 # `type/name  # CLEANUP item`
 #
-string/SERVERLIST_PLAYER_COUNT    # F3: our server list localizes a key nobody registers
-string/SERVERLIST_SERVER_COUNT    # F3: same
-weapon/WEAPON_TMP                 # F3: h2_tmp display-name key is not localized
 weapon/wpn_h1_asl_m4a1_lobby      # F3/F8: onemanarmy def points at a lobby model no zone has
