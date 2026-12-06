@@ -265,6 +265,20 @@ function Run-TestOnce($test) {
             }
 
             if ($up) {
+                # ST-2 (STABILITY-PLAN S1, 34 crash zips): a map start while the virtual lobby is
+                # still loading crashes at game+0x1C7CB5. `main_menu` can be true before that
+                # (the offline/LAN menu is the LUI frontend), so give the lobby up to 5 s - the
+                # plan's "start the map only after the virtual lobby, or 5 s after the first
+                # main-menu frame" - before the dvars and the map command.
+                $lobby = $false
+                for ($i = 0; $i -lt 5; $i++) {
+                    $status = Rpc $port "status" @{} 2
+                    if ($status.result -and $status.result.virtual_lobby) { $lobby = $true; break }
+                    Start-Sleep -Seconds 1
+                }
+                if (-not $lobby) {
+                    Write-Host "  $($test.name): virtual lobby not loaded after 5 s, starting anyway"
+                }
                 Rpc $port "set_dvar" @{ name = "g_gametype"; value = "$($test.gametype)" } 5 | Out-Null
                 Rpc $port "set_dvar" @{ name = "ui_gametype"; value = "$($test.gametype)" } 5 | Out-Null
                 Rpc $port "set_dvar" @{ name = "ui_mapname"; value = "$($test.map)" } 5 | Out-Null
