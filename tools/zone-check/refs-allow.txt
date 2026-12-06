@@ -1,0 +1,7 @@
+# Reference-lint allowlist: `type/name  # reason` (one per line).
+#
+# Only for a name the lint reports as missing that is known to exist where the lint cannot see
+# it (a map zone that is not dumped, H1's own localize assets). Every line needs a reason.
+# `type` is the lint kind (asset, string, map, weapon) or the asset type (xmodel, material).
+#
+asset/com_cardboardbox06  # H1 prop hunt prop (H1-GSC _hodgepodge_ph.gsc); lives in a map zone, not in the asset listing

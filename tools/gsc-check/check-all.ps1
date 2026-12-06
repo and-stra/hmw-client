@@ -11,7 +11,8 @@
 
 param(
   [string]$Root = "",
-  [switch]$Quiet
+  [switch]$Quiet,
+  [switch]$SkipRefs
 )
 
 if ($Root -eq "") {
@@ -92,6 +93,20 @@ foreach ($file in $files) {
 
 if (-not $Quiet) {
   "checked {0} files, {1} cross-file calls, {2} problems" -f $files.Count, $checks, $errors
+}
+
+# W0 reference lint (CLEANUP-PLAN.md): names our content references that no loaded zone
+# defines, localized keys nobody registers, and the transient model consistency. A new error
+# fails this check; known errors are listed in tools\zone-check\refs-baseline.txt.
+if (-not $SkipRefs) {
+  $refs = Join-Path $PSScriptRoot "..\zone-check\refs.ps1"
+  if (Test-Path $refs) {
+    & $refs -Quiet
+    if ($LASTEXITCODE -ne 0) {
+      $errors++
+      "reference lint failed (see reports\lint.md)"
+    }
+  }
 }
 
 if ($errors -gt 0) { exit 1 }
