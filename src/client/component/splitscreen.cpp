@@ -466,6 +466,35 @@ namespace splitscreen
 				scheduler::pipeline::main);
 		}
 
+		// Two clients need ~11 GB of commit each. Starting the second one without
+		// that headroom fails deep inside the engine (it shows up as "player 2
+		// exited"), so refuse with a message the player can act on.
+		bool has_memory_for_second_instance()
+		{
+			MEMORYSTATUSEX status{};
+			status.dwLength = sizeof(status);
+			if (!GlobalMemoryStatusEx(&status))
+			{
+				return true;
+			}
+
+			const auto available_gb = static_cast<double>(status.ullAvailPageFile) / (1024.0 * 1024.0 * 1024.0);
+			if (available_gb < 12.0)
+			{
+				const auto message = utils::string::va(
+					"Not enough memory for a second player.\n\n"
+					"%.1f GB of commit is available, about 12 GB are needed for the second\n"
+					"instance. Close other programs (or restart the PC) and try again.",
+					available_gb);
+
+				console::error("[ss] %s\n", message);
+				MessageBoxA(nullptr, message, "MWX Splitscreen", MB_ICONWARNING | MB_OK);
+				return false;
+			}
+
+			return true;
+		}
+
 		// --- host ---------------------------------------------------------------
 
 		void restore_host()
@@ -784,6 +813,11 @@ namespace splitscreen
 		}
 
 		if (game::environment::is_dedi())
+		{
+			return false;
+		}
+
+		if (!has_memory_for_second_instance())
 		{
 			return false;
 		}
