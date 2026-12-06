@@ -92,6 +92,9 @@ local function on_open(menu)
         return
     end
     pcall(function() image:show() end)
+    -- play at once: the first 2 s (until the timer ticks) otherwise show the unbound cinematic
+    -- material as a white plate
+    play()
     if timer ~= nil then
         pcall(function() timer:close() end)
         timer = nil
