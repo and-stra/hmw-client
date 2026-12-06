@@ -1,4 +1,4 @@
-# Porting an Advanced Warfare map to MWR (worked example: `mp_greenband`)
+﻿# Porting an Advanced Warfare map to MWR (worked example: `mp_greenband`)
 
 Reproducible record of the `mp_greenband` port, done on 2026-11-22 with
 [x64-zt](https://github.com/Joelrau/x64-zt) (`Release.zonetool.zip`, tag `latest`, build 0.0.0.560)
@@ -62,8 +62,8 @@ $p.StandardInput.WriteLine('dumpmap h1 mp_greenband')   # target game + map
 Then wait for `AW\dump\mp_greenband` to exist and stop growing (the driver used "no change for
 150 s"), kill the process, and save `$out` to a log.
 
-- **`dumpmap h1 mp_greenband`**: 43 477 files, 2.68 GB, ~25–35 min.
-- Non-fatal: 72 × `Unable to map code constant 84 for technique 'postfx_*'` (converter limitation).
+- **`dumpmap h1 mp_greenband`**: 43 477 files, 2.68 GB, ~25â€“35 min.
+- Non-fatal: 72 Ã— `Unable to map code constant 84 for technique 'postfx_*'` (converter limitation).
 - `dumpmap` already dumps the dependencies (common zones included unless you pass `_ true`).
 
 The reusable drivers are in [`aw-port-scripts/`](aw-port-scripts/):
@@ -175,8 +175,8 @@ Start-Process "$GAME\mwx.exe" -WorkingDirectory $GAME -ArgumentList `
 #   {"method":"command","params":{"command":"spawnBot 4"}}
 ```
 
-Observed: `Starting map: mp_greenband` → `Loading fastfile mp_greenband` →
-`[load_timing] 49709 ms start mp_greenband` → status `map=mp_greenband`, 4 bots join.
+Observed: `Starting map: mp_greenband` â†’ `Loading fastfile mp_greenband` â†’
+`[load_timing] 49709 ms start mp_greenband` â†’ status `map=mp_greenband`, 4 bots join.
 
 ## Known issue found with this port (2026-11-22)
 
@@ -188,7 +188,7 @@ mwx.exe  0xC0000409 (BEX64)  fault offset 0x27b52d
 ```
 
 Symbolizing the build's own PDB puts `0x27b52d` inside `abort()` (`__acrt_call_reportfault`, i.e.
-`FAST_FAIL_FATAL_APP_EXIT`) — an unhandled C++ exception / `std::terminate`, not an access
+`FAST_FAIL_FATAL_APP_EXIT`) â€” an unhandled C++ exception / `std::terminate`, not an access
 violation. That is why no file appears in `GAME\minidumps\` (the HMW handler only dumps AVs); WER
 keeps only a report.
 
@@ -211,6 +211,35 @@ Screenshots from this port are in `_migration\archive\mwx-debug\aw-port\` (`ligh
 placeholder (the 78 remaining missing images include `glass_*`, `water_*`, and `smk_*`; dumping AW
 `patch_common_mp` into `zonetool_paths` is the next fix).
 
+## Q6 pipeline (6 Dec 2026) - the steps that actually work
+
+Measured on `mp_greenband` (mwx @ 9a861fda, x64-zt from `F:\refs\tools\x64-zt\release`):
+
+1. `dumpmap h1 mp_greenband` (43,477 files), `dumpzone h1 common_mp` (74,372 files) into
+   `GAME\zonetool_paths\common_mp` (build-time only; 86 instead of 112 warnings).
+2. Build from `GAME`: `x64zt.exe buildzone mp_greenband` - **no dash**: `-buildzone` is parsed as a
+   command and fails with the help text. 0 errors, 86 warnings, ~11 s compile + ~10 min parsing.
+3. **Deploy the zone OUT of `GAME\zone`.** With `GAME\zone\mp_greenband.ff` present the game lists it
+   as a stock zone, `is_stock_map()` is true, `usermap_exists()` false and the map never shows up in
+   the AW tab (and, worse, `map mp_greenband` loads the zone from `zone\`, not from the usermap
+   folder). Copy `<map>.ff`/`<map>.pak` to `hmw-usermaps\<map>\` and delete them from `GAME\zone`.
+4. The loadscreen is the `_load.ff` mechanism: a zone named `<map>_load` with the image and the
+   `$levelbriefing` / `$levelbriefingcrossfade` materials bound to it (`$victorybackdrop` and
+   `$defeatbackdrop` as references, `techset,,2d` as a reference). Copy the four `2d` techset
+   state/constant-buffer files per material from a dumped community `_load.ff`. The engine looks the
+   loadscreen up through those two materials, not through `loadscreen_<map>`.
+5. The map selection thumbnail (and the lobby map card) is a *material* named in the Lua map table
+   (`data\mwx\ui_scripts\aw_maps\__init__.lua`), loaded from our `mwx_ui` zone (`tools\zone\repack.ps1`,
+   part `loadscreens`, stage `work\stage\mwx_ui`). x64-zt prefixes S1 images with `s1_`; use
+   `tools\aw-port\rename_image.py` on the staged `.h1Image` so the image is `loadscreen_mp_<map>`
+   (the material needs the same image name).
+6. `Lobby.GetMapName()` shows the raw name for usermaps ("mp_greenband"); `aw_maps\__init__.lua`
+   wraps it for the AW maps so GAME SETUP and the lobby show "Greenband".
+
+Known open: the S1-converted 1920x1080 loadscreen image (single mip) renders as the engine's
+checkerboard in the map selection material (the stock H1 loadscreens carry two mips); the `_load`
+zone itself does not crash the map load.
+
 ## Pitfalls / known issues
 
 - **Interactive console**: commands sent before init are silently dropped; always wait ~75 s and keep
@@ -218,9 +247,10 @@ placeholder (the 78 remaining missing images include `glass_*`, `water_*`, and `
 - **Redirected stdout of the dedicated server** stops at ~10.6 KB (buffered). Use the debug server
   `console` RPC (`http://127.0.0.1:27098/rpc`) or `hmw-mod\logs\games_mp.log` instead of the
   redirected file.
-- **`generatecsv` ≠ `-dumpcsv`** (see step 3).
+- **`generatecsv` â‰  `-dumpcsv`** (see step 3).
 - **`common_mp` is not enough for zero warnings**: AW patch-level effects live in `patch_common_mp`.
 - **First build vs. cached build**: the zone folder is 2.7 GB / 43 k files; parsing dominates the
   build time and is I/O-bound.
 - **Do not modify game files**: all new files go to new folders (`zonetool\`, `zonetool_paths\`,
   `hmw-usermaps\`, `zone_source\`) plus `AW\zonetool.exe` and `GAME\x64zt.exe`.
+

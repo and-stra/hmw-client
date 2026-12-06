@@ -40,6 +40,28 @@ local aw_all = {
     { loadName = "mp_urban", name = "Urban", description = "Advanced Warfare", image = "s1_loadscreen_mp_urban", game = "Advanced Warfare" },
 }
 
+-- The GAME SETUP "MAPS" row and the in-game map name use Lobby.GetMapName(), which resolves the stock
+-- map names to their display names and falls back to the raw name for everything else
+-- ("mp_greenband"). Wrap it for the AW maps so the lobby shows the same name as the tab.
+local aw_display = {}
+for _, map in ipairs(aw_all) do
+    aw_display[map.loadName] = map.name
+    aw_display[(map.loadName:gsub("^mp_", "mp."))] = map.name
+end
+if type(Lobby) == "table" and type(Lobby.GetMapName) == "function" then
+    local base_get_map_name = Lobby.GetMapName
+    Lobby.GetMapName = function(...)
+        local name = base_get_map_name(...)
+        if type(name) == "string" then
+            local display = aw_display[name] or aw_display[name:lower()]
+            if display then
+                return Engine.Localize(display)
+            end
+        end
+        return name
+    end
+end
+
 -- M2: the map probe (Engine.ControllerHasMap) is an engine/database call. Running it here executes it
 -- on a LUI (re)start (entering the lobby / starting a match) and killed the client at one point. The
 -- AW maps are only needed when the map setup menu is built, so the probe runs lazily there.
