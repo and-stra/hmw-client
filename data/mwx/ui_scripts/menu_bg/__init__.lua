@@ -37,6 +37,10 @@ local function play()
     if not menu_is_open() then
         return
     end
+    -- HMW's MainMenu sets the persistent background to "h2_sp_menus_bg_start_screen" (a material
+    -- that is in no zone, drawn as a white plate). Our on_open runs before that call, so re-point
+    -- it here, after HMW has set it.
+    pcall(function() PersistentBackground.ChangeBackground(nil, "black") end)
     if Engine.IsVideoPlaying(VIDEO) then
         -- the video is up: show the cinematic element (it starts transparent, see ensure_image)
         if image ~= nil then
