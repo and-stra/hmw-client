@@ -34,8 +34,11 @@ local function menu_is_open()
 end
 
 local function play()
-    if menu_is_open() and Engine.IsVideoFinished() then
-        pcall(function() PersistentBackground.ChangeBackground(nil, VIDEO) end)
+    if menu_is_open() and not Engine.IsVideoPlaying(VIDEO) then
+        -- the stock MWR frontend plays the menu smoke through the engine's menu video: the
+        -- `cinematic` material only shows it while a video plays (without it the full-screen
+        -- element draws a white plate). Same API the CAC uses for its weapon-load video.
+        pcall(function() Engine.PlayMenuVideo(VIDEO, 1) end)
     end
 end
 
