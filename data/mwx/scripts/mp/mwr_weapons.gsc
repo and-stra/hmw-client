@@ -70,6 +70,18 @@ mwx_buildweaponnamecamo(weapon, camo)
         return weapon;
     }
 
+    // F6 (6 Dec): the M320 is a launcher with no camo support (like the Thumper); a camo saved on
+    // the class must not build a name the give cannot use.
+    if (weapon == "h2_m320" || weapon == "h2_m320_mp")
+    {
+        camo = 0;
+    }
+
+    // F6 (6 Dec): HMW's h2_buildweaponname adds the weapon's own default scope attachment to a
+    // sniper name whenever the class has no `acogh2`/`thermal` kit. The MWR kits are `acogmwr` /
+    // `thermalmwr`, so an S-TAC with an ACOG got the ACOG *and* its default scope (two optics).
+    // Drop the default scope token when another optic is on the name.
+    weapon = mwx_strip_default_scope(weapon);
 
     // QUEUE-19 N7: the exact Enforce base name (a prefix match would also hit a future
     // h1_meleeaug4x). HMW calls this with the base ref (without the "_mp"); accept both spellings
@@ -95,6 +107,61 @@ mwx_buildweaponnamecamo(weapon, camo)
     }
 
     return weapon + "_camo" + int(camo);
+}
+
+// F6 (6 Dec): remove the weapon's own default scope token (`junsnpscope`, `dragunovscope`,
+// `remington700scope` - HMW's h2_getsniperscope builds `<weapon>scope`) from a name that already
+// carries another optic, so a sniper with an ACOG/thermal does not draw two scopes.
+mwx_strip_default_scope(name)
+{
+    if (!isdefined(name) || !issubstr(name, "scope"))
+    {
+        return name;
+    }
+
+    tokens = strtok(name, "_");
+    has_optic = 0;
+    default_scope = "";
+
+    foreach (token in tokens)
+    {
+        if (issubstr(token, "acog") || issubstr(token, "thermal") || issubstr(token, "holo") ||
+            issubstr(token, "reflex") || issubstr(token, "varzoom"))
+        {
+            has_optic = 1;
+        }
+        else if (token == "junsnpscope" || token == "dragunovscope" || token == "remington700scope")
+        {
+            default_scope = token;
+        }
+    }
+
+    if (!has_optic || default_scope == "")
+    {
+        return name;
+    }
+
+    result = "";
+
+    foreach (token in tokens)
+    {
+        if (token == default_scope)
+        {
+            continue;
+        }
+
+        if (result == "")
+        {
+            result = token;
+        }
+        else
+        {
+            result = result + "_" + token;
+        }
+    }
+
+    logprint("mwx weapons: " + name + " -> " + result + " (default scope dropped, an optic is on it)");
+    return result;
 }
 
 mwx_isvalidprimary(weapon, flag)
