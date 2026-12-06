@@ -99,6 +99,10 @@ local function on_open(menu)
     if not ensure_image() then
         return
     end
+    -- HMW sets the persistent background to "h2_sp_menus_bg_start_screen", a material that is in
+    -- no zone: it draws as a white plate here. Point it at an existing flat material (black) so the
+    -- first frames look like the official client (black), until the smoke video is up.
+    pcall(function() PersistentBackground.ChangeBackground(nil, "black") end)
     pcall(function() image:show() end)
     -- play at once: the first 2 s (until the timer ticks) otherwise show the unbound cinematic
     -- material as a white plate
@@ -134,6 +138,7 @@ LUI.onmenuopen("menu_xboxlive", stop)
 -- timer (the next menu open adds one), so the video plays once and keeps its last frame.
 do
     if ensure_image() then
+        pcall(function() PersistentBackground.ChangeBackground(nil, "black") end)
         pcall(function() image:show() end)
         play()
     end
