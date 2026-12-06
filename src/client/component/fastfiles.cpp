@@ -1425,14 +1425,17 @@ namespace fastfiles
 	// UPSTREAM 91901ba: the db_load_xassets vlobby path waits for the "<zone>_path" fastfile. When
 	// that zone does not exist (a party ref or a custom vlobby without a path ff), the wait never
 	// ends - a startup hang (the X4 class). Fall back to the virtual_lobby_map dvar's zone.
+	// The dvar is read per call (the stub runs rarely) and guarded: an unregistered/empty dvar
+	// falls back to the original zone, never worse than stock.
 	char wait_for_vlobby_stub(const char* zone, int a2)
 	{
-		static const auto virtual_lobby_map = *reinterpret_cast<game::dvar_t**>(0x3426CA0_b);
-		if (*zone == 0 || exists(zone))
+		auto* lobby_map = *reinterpret_cast<game::dvar_t**>(0x3426CA0_b);
+		if (zone != nullptr && *zone != 0 && !exists(zone) && lobby_map != nullptr &&
+			lobby_map->current.string != nullptr && lobby_map->current.string[0] != 0)
 		{
-			return utils::hook::invoke<char>(0x396610_b, zone, a2);
+			return utils::hook::invoke<char>(0x396610_b, lobby_map->current.string, a2);
 		}
-		return utils::hook::invoke<char>(0x396610_b, virtual_lobby_map->current.string, a2);
+		return utils::hook::invoke<char>(0x396610_b, zone, a2);
 	}
 
 	class component final : public component_interface
