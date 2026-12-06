@@ -46,6 +46,7 @@ mwx_buildweaponnamecamo(weapon, camo)
         return weapon;
     }
 
+
     // QUEUE-19 N7: the exact Enforce base name (a prefix match would also hit a future
     // h1_meleeaug4x). HMW calls this with the base ref (without the "_mp"); accept both spellings
     // of the same ref.
@@ -109,6 +110,8 @@ mwx_isvalidprimary(weapon, flag)
         case "h2_pm9":
         // QUEUE-19 part 9: the AW exo crossbow is a SNIPER (primary), not a launcher - the sas bug
         case "iw5_exocrossbow":
+        // F1 (6 Dec): the CAC/class path passes the built name in some flows; accept it too
+        case "iw5_exocrossbow_mp":
         // AW pilot (D): M1 Garand (iw5_dlcgun23) and MP40 (iw5_dlcgun18)
         case "iw5_dlcgun23":
         case "iw5_dlcgun18":

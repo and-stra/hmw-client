@@ -1106,8 +1106,11 @@ def lint_transients(rows, defs, index, zones, findings):
         ref, name = row["ref"], row["def"]
         path = defs.get(name.lower())
         if not path:
-            add(findings, "warn", "transient", "tools/zone/transients.csv", name,
-                "no def dump for this row (def lives in a zone we did not dump)")
+            in_zone = bool(index.get(("weapon", name.lower())))
+            add(findings, "warn" if in_zone else "error", "transient",
+                "tools/zone/transients.csv", name,
+                "no def dump for this row (def lives in a zone we did not dump)" if in_zone else
+                "transient row for a weapon that exists in no loaded zone (remove the row)")
             continue
         try:
             doc = json.load(open(path, "r", encoding="utf-8", errors="replace"))
