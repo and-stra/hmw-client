@@ -194,7 +194,7 @@ $PARTS['mwx_ui'] = @(
        # zonetool\mwx_ui\localizedstrings\<KEY>). H1 resolves a compiled &"KEY" ref by finding a
        # localize asset named KEY in a loaded zone; mwx_ui is a startup zone, so no extra
        # fastfile is needed (the 9-zone limit, ZL-4). Keys: zone_source\mwx_ui\strings.txt.
-       extraFile = 'zone_source\mwx_ui\strings.txt' }
+       extraFile = 'zone_source\mwx_ui\strings.txt,zone_source\mwx_ui\vote.txt' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
@@ -838,14 +838,21 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
         })
         $selected = @($selected) + $extra
     }
-    # R2/F10: keys from a list file (one `localize,KEY` row per line in the merged part)
+    # R2/F10 + F11: extra rows from list files (one `type,name` per line; a bare name is a localize
+    # key). `extraFile` may list several files, comma separated.
     if ($part.extraFile)
     {
-        $listFile = Join-Path $game $part.extraFile
-        if (Test-Path $listFile)
+        foreach ($file in ($part.extraFile -split ','))
         {
-            $extra = @(Get-Content $listFile | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object {
-                [pscustomobject]@{ type = 'localize'; name = $_.Trim() }
+            $listFile = Join-Path $game $file.Trim()
+            if (-not (Test-Path $listFile)) { continue }
+            $extra = @(Get-Content $listFile | Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('//') } | ForEach-Object {
+                $line = $_.Trim()
+                if ($line -match '^(?<type>[a-z]+),(?<name>.+)$') {
+                    [pscustomobject]@{ type = $Matches.type; name = $Matches.name }
+                } else {
+                    [pscustomobject]@{ type = 'localize'; name = $line }
+                }
             })
             $selected = @($selected) + $extra
         }
