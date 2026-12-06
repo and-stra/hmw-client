@@ -61,13 +61,16 @@ namespace lui_pool
 					console::error("mwx: LUI anim-state pool: VirtualAlloc failed\n");
 					return;
 				}
-				memset(states, 0, state_count * state_size);
-				for (size_t i = 0; i < state_count; ++i)
-				{
-					state_freelist[i] = static_cast<uint16_t>(i + 1);
-				}
 				console::info("mwx: LUI anim-state pool %u -> %u\n",
 					static_cast<unsigned>(state_stock), static_cast<unsigned>(state_count));
+			}
+			// re-initialise like the stock init does on every LUI restart: zero the states and
+			// refill the free list (the restart may leave stale state data; a reset of head/count
+			// only would hand out stale states - N36b menu-smoke crash at hks_start)
+			memset(states, 0, state_count * state_size);
+			for (size_t i = 0; i < state_count; ++i)
+			{
+				state_freelist[i] = static_cast<uint16_t>(i + 1);
 			}
 
 			*reinterpret_cast<uint64_t*>(0x36658A0_b) = reinterpret_cast<uint64_t>(states);
@@ -91,13 +94,14 @@ namespace lui_pool
 					console::error("mwx: LUI element pool: VirtualAlloc failed\n");
 					return;
 				}
-				memset(elements, 0, element_count * element_size);
-				for (size_t i = 0; i < element_count; ++i)
-				{
-					element_freelist[i] = static_cast<uint16_t>(i + 1);
-				}
 				console::info("mwx: LUI element pool %u -> %u\n",
 					static_cast<unsigned>(element_stock), static_cast<unsigned>(element_count));
+			}
+			// same as the stock init on a LUI restart: zero the elements and refill the free list
+			memset(elements, 0, element_count * element_size);
+			for (size_t i = 0; i < element_count; ++i)
+			{
+				element_freelist[i] = static_cast<uint16_t>(i + 1);
 			}
 
 			*reinterpret_cast<uint64_t*>(0x3724450_b) = reinterpret_cast<uint64_t>(elements);
