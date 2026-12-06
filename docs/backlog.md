@@ -47,7 +47,10 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | L2 | Release prep: the "just play" branch stacked on `aw-weapons`, then a release checklist. | `overview/branches.md` |
 | L3 | Ball gametype. | â€” |
 | L4 | Startup time (zone list + load order; the vlobby "stall" was I/O starvation). | `investigations/zone-load-stall.md` |
-| L5 | Ghosts weapons â€” the very last item. | `weapons/aw-plan.md` |
+| L6 | **x64-zt cannot convert some AW maps** (6 Dec): `dumpmap h1 mp_dam` and `mp_torqued` die in the main zone with `FATAL Unable to map worldVertFormat 14 for technique 'l_sm_lmpb_..._nfwpf'` - no `.ents`/gfxmap/colmap, so `generatecsv` says "Missing mapents" and nothing can be built. Both POC maps are parked until a newer x64-zt build (or a converter patch) exists. | open | `guides/aw-maps.md` |
+| L7 | **hp on AW maps crashes the client** (6 Dec): `mp_greenband` hp -> engine AV `0xC0000005 @0x14050D195` 2/2 (`minidumps\hmw-mod-crash-1-2026-12-06-05-12-36.zip`), while hp on `mp_crash` runs clean (7 players, 5 `hp_zone_trigger`). Symbolize the dump before retesting; hp stays off for AW maps. | open | `reports/Q6.md` |
+| L8 | **AW port loadscreen shows the checkerboard** (6 Dec): `loadscreen_mp_greenband` material and image resolve (asset_exists), and a known-good H1 image renamed to it still checkboards, so the image/mips are innocent - the binding is the suspect (the AW tab never updates the map-select background/details either). Next: dump the built material and compare its texture table with a working loadscreen. | open | `reports/Q6.md` |
+| L9 | **Sabotage on AW maps has no live bomb** (6 Dec): `mwx_mode_tags` retags the SD set (`sd_bomb`->`sab_bomb`, `bombzone`->`sab_bomb_allies/axis`, defuse origins, pickup trigger) and the match starts with bots, but `level.sabbomb`/`level.bombzones` stay undefined - H1's `common_bomb_gameobject` setup does not complete. | open | `data\mwx\scripts\mode_tags.gsc` || L5 | Ghosts weapons â€” the very last item. | `weapons/aw-plan.md` |
 
 ## DONE (recent)
 
@@ -118,6 +121,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | N27 | Small weapon defects: `h1_meleeaug4` + camo 368 gives no weapon; `h2_cm901_mp_iw5heartbeat` gives no weapon. (Sarsaparilla fixed: its own `_2` model + black materials are built into `hmw_weapons`, no longer Brawler's Brew's model.) | open | reports/Q18-audit.md |
 | N28 | **Weapon-name table ceiling for part 11 / Ghosts**: the frontend can register ~254 names total (engine 255-count spin, WCAP-1); today 128 level + 105 selectable = 233. A 512-member enum or a Ghosts port needs lazy per-tab registration or a patched/larger table. | open | features/cac.md, investigations/zone-load-stall.md |
 | - | Done in QUEUE-18: weapons-1 merged (OOM 29 fix, melee icons, h2_usr preview guard); `mwr_variants` test; CAC duplicate rows; `sas` test expects the M21 fallback (AW not loaded); `docs/guides/weapons.md`; F: cleanup 23 -> 44 GB free (archives on E:). | done | guides/weapons.md |
+
 
 
 
