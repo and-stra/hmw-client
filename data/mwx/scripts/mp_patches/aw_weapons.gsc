@@ -27,16 +27,17 @@ init()
 
 aw_isvalidprimary(weapon, report)
 {
-	if (weapon == "iw5_exocrossbow")
-		return 1;
-
-	return scripts\mp_patches\custom_weapons::isvalidprimary(weapon, report);
+	// F1 (6 Dec): always answer with our full whitelist (mwr_weapons.gsc). Before, a non-crossbow ref
+	// went to HMW's own list, so whichever replacefunc ran last decided whether an MWR DLC gun was a
+	// valid primary at all.
+	return scripts\mp\mwr_weapons::mwx_isvalidprimary(weapon, report);
 }
 
 aw_buildweaponname(ref, attachment1, attachment2, camo, perks, unused)
 {
 	if (!isdefined(ref) || ref == "" || ref == "none")
 		return ref;
+
 
 	if (!issubstr(ref, "iw5_"))
 		return scripts\mp_patches\custom_weapons::buildweaponname(ref, attachment1, attachment2, camo, perks);
@@ -49,6 +50,13 @@ aw_buildweaponname(ref, attachment1, attachment2, camo, perks, unused)
 	// selected camo reaches the engine instead of being dropped. buildweaponnamecamo() ignores an
 	// undefined/none camo, so a class without a camo keeps the plain name.
 	name = ref + "_mp";
+
+	// F1 (6 Dec): the AW crossbow has exactly one def (`iw5_exocrossbow_mp`): the attachments are
+	// engine-side (N36c) and the camo is applied to the base model. Appending `_<attachment>` or
+	// `_camoNNN` built a name with no def, the give failed and the player kept the secondary - the
+	// playtest's "crossbow not shown, stuck on the secondary". Keep the plain name.
+	if (ref == "iw5_exocrossbow")
+		return name;
 
 	if (isdefined(attachment1) && attachment1 != "" && attachment1 != "none")
 	{
