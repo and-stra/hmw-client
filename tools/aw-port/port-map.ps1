@@ -112,8 +112,12 @@ function Write-MapScript {
     $lines.Add('// the FX tables, _load (spawn logic + gametype), the compass, and the runtime clips the AW main() spawned.')
     $lines.Add('main()')
     $lines.Add('{')
-    $lines.Add([char]9 + "maps\createfx\${Map}_fx::main();")
-    $lines.Add([char]9 + "maps\mp\${Map}_fx::main();")
+    if (Test-Path (Join-Path $source "maps\createfx\${Map}_fx.gsc")) {
+        $lines.Add([char]9 + "maps\createfx\${Map}_fx::main();")
+    }
+    if (Test-Path (Join-Path $source "maps\mp\${Map}_fx.gsc")) {
+        $lines.Add([char]9 + "maps\mp\${Map}_fx::main();")
+    }
     $lines.Add([char]9 + 'maps\mp\_load::main();')
     $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"compass_map_$Map`" );")
     $lines.Add('')
