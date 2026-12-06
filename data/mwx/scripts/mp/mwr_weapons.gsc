@@ -37,9 +37,10 @@ mwx_mwr_weapons_apply()
     replacefunc(maps\mp\gametypes\_class::buildweaponnamecamo, ::mwx_buildweaponnamecamo);
 
     // F1 (6 Dec): in a match HMW's own buildweaponname (cdata custom_weapons.gsc) builds the weapon
-    // name; for an iw5_ ref it appends the attachment/camo suffix, and the crossbow has only
+    // name, and getloadout calls *its own* function (not _class::buildweaponname), so both must be
+    // replaced. For an iw5_ ref it appends the attachment/camo suffix, and the crossbow has only
     // `iw5_exocrossbow_mp` -> a name with no def, the give failed and the player kept the secondary.
-    // Route iw5_ refs to the AW builder (plain name), everything else to HMW's.
+    replacefunc(scripts\mp_patches\custom_weapons::buildweaponname, ::mwx_buildweaponname);
     replacefunc(maps\mp\gametypes\_class::buildweaponname, ::mwx_buildweaponname);
 
     logprint("mwx mwr weapons: CAC whitelist installed");
@@ -49,7 +50,12 @@ mwx_buildweaponname(ref, attach1, attach2, camo, perks, unused)
 {
     if (isdefined(ref) && issubstr(ref, "iw5_"))
     {
-        return scripts\mp_patches\aw_weapons::aw_buildweaponname(ref, attach1, attach2, camo, perks, unused);
+        // F1 (6 Dec): the AW weapons we ship have exactly one def (`<ref>_mp`); the attachments are
+        // engine-side and the camo goes on the base model. HMW's builder appends `_<attachment>` and
+        // `_camoNNN`, a name with no def -> the give fails and the player keeps the secondary. Build
+        // the plain name here (scripts\mp_patches\aw_weapons.gsc is a lobby-only script and may not
+        // be loaded in a match).
+        return ref + "_mp";
     }
 
     return scripts\mp_patches\custom_weapons::buildweaponname(ref, attach1, attach2, camo, perks, unused);
