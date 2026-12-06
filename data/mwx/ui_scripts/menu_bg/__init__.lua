@@ -2,19 +2,16 @@
 --
 -- HMW's UI sets CoD.Background.Default = "h2_sp_menus_bg_start_screen" (mp_main_menu.lua:300,
 -- visual_config.lua) and hands it to the native persistent background. That material does not
--- exist anywhere in this install (checked with x64zt listzone over all HMW + stock zones), so the
+-- exist anywhere in this install (checked with xzt listzone over all HMW + stock zones), so the
 -- background draws black. The stock MWR menu background is a Bink video (GAME\zone\
 -- menus_bg_comp2.bik); the engine renders a menu video onto the "cinematic" material, so a
 -- full-screen LUI.UIImage with RegisterMaterial("cinematic") + the menu video shows it behind the
 -- menu (the persistent background container is behind the menu root).
 --
--- The video is started and kept alive by one LUI timer that lives on the persistent background
--- container, never in the menu-open event and never as a child of the menu:
---  - starting it in the menu-open event stalled the frontend's per-gun transient zone load on a
---    return from a match (N37, mp_wm_h2_cheytac_base_tr);
---  - a timer on the menu dies with the menu, so a direct +map start (no lobby) kept the video
---    playing during the map/class-select transient load and stalled it (mp_wm_h2_m4_base_tr, Q3).
--- The timer only plays while the frontend main menu is open; anywhere else it stops the video.
+-- The video is started by a LUI timer, never in the menu-open event: on a return from a match the
+-- frontend's per-gun transient zones are still loading while the menu opens, and starting a menu
+-- video then stalls that load (mp_wm_h2_cheytac_base_tr, N37). The timer only ticks once the
+-- frontend is up. Stop the video when the menu closes (the lobby / a map load must not keep it).
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then
     return
 end
@@ -26,9 +23,8 @@ local VIDEO = "menus_bg_comp2"
 local TICK_MS = 2000
 local image = nil
 local timer = nil
-local stop
 
-local function main_menu_open()
+local function menu_is_open()
     local fm = LUI.FlowManager
     if fm == nil or type(fm.IsMenuOpenAndVisible) ~= "function" then
         return true
@@ -37,17 +33,13 @@ local function main_menu_open()
     return ok and open == true
 end
 
-local function background_wanted()
-    return image ~= nil and main_menu_open() and Engine.InFrontend()
-end
-
 local function play()
-    if background_wanted() and Engine.IsVideoFinished() then
+    if menu_is_open() and Engine.IsVideoFinished() then
         pcall(function() PersistentBackground.ChangeBackground(nil, VIDEO) end)
     end
 end
 
-local function ensure_background()
+local function ensure_image()
     if image ~= nil then
         return true
     end
@@ -72,46 +64,63 @@ local function ensure_background()
     pcall(function() cine:setupLetterboxElement() end)
     bg:addElement(cine)
     image = cine
-
-    if timer == nil then
-        local t = LUI.UITimer.new(TICK_MS, "mwx_menu_bg_tick", nil, false)
-        t.id = "mwx_menu_bg_timer"
-        bg:addElement(t)
-        timer = t
-        bg:registerEventHandler("mwx_menu_bg_tick", function()
-            if background_wanted() then
-                play()
-            else
-                stop()
-            end
-        end)
-    end
     return true
 end
 
-function stop()
+local function stop()
     pcall(function() Engine.StopMenuVideo() end)
     if image ~= nil then
         local old = image
         image = nil
         pcall(function() old:close() end)
     end
+    if timer ~= nil then
+        local old = timer
+        timer = nil
+        pcall(function() old:close() end)
+    end
 end
 
-local function on_open()
-    if ensure_background() then
-        pcall(function() image:show() end)
-        -- the timer starts the video on its next tick (not here: see the header)
+local function on_open(menu)
+    if menu == nil or type(menu.addElement) ~= "function" then
+        return
     end
+    if not ensure_image() then
+        return
+    end
+    pcall(function() image:show() end)
+    if timer ~= nil then
+        pcall(function() timer:close() end)
+        timer = nil
+    end
+    local t = LUI.UITimer.new(TICK_MS, "mwx_menu_bg_tick", nil, false)
+    t.id = "mwx_menu_bg_timer"
+    timer = t
+    menu:addElement(t)
+    menu:registerEventHandler("mwx_menu_bg_tick", function()
+        if image == nil or not menu_is_open() then
+            stop()
+        else
+            play()
+        end
+    end)
+    pcall(function()
+        menu:registerEventHandler("menu_close", function()
+            stop()
+        end)
+    end)
 end
 
 LUI.onmenuopen("mp_main_menu", on_open)
 -- leaving the frontend (a match) must not keep the menu video
 LUI.onmenuopen("menu_xboxlive", stop)
-
 -- A vid_restart (or any LUI restart) rebuilds the UI without reopening the menu: this chunk is
--- re-run, but no mp_main_menu open event follows, so put the background back if the container
--- exists; the timer then starts the video.
+-- re-run, but no mp_main_menu open event follows, so the background would stay the missing-material
+-- black (N37/Q3 gate). Put it back immediately if the container already exists; this path has no
+-- timer (the next menu open adds one), so the video plays once and keeps its last frame.
 do
-    ensure_background()
+    if ensure_image() then
+        pcall(function() image:show() end)
+        play()
+    end
 end
