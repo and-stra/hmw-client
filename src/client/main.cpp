@@ -58,7 +58,11 @@ void get_aslr_patched_binary(std::string* binary, std::string* data)
 	try
 	{
 		apply_aslr_patch(data);
-		if (!utils::io::file_exists(patched_binary) && !utils::io::write_file(patched_binary, *data, false))
+		// UPSTREAM 4e81400: re-read a stale patched binary (a game update changes the RVA); only
+		// write when the content differs, not only when the file is missing
+		std::string cached_data{};
+		if ((!utils::io::read_file(patched_binary, &cached_data) || cached_data != *data)
+			&& !utils::io::write_file(patched_binary, *data, false))
 		{
 			throw std::runtime_error("Could not write file");
 		}
