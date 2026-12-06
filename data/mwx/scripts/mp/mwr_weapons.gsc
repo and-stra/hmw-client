@@ -36,12 +36,27 @@ mwx_mwr_weapons_apply()
     // suffix for that one combination so a saved class still spawns with the baton.
     replacefunc(maps\mp\gametypes\_class::buildweaponnamecamo, ::mwx_buildweaponnamecamo);
 
+    // F1 (6 Dec): in a match HMW's own buildweaponname (cdata custom_weapons.gsc) builds the weapon
+    // name; for an iw5_ ref it appends the attachment/camo suffix, and the crossbow has only
+    // `iw5_exocrossbow_mp` -> a name with no def, the give failed and the player kept the secondary.
+    // Route iw5_ refs to the AW builder (plain name), everything else to HMW's.
+    replacefunc(maps\mp\gametypes\_class::buildweaponname, ::mwx_buildweaponname);
+
     logprint("mwx mwr weapons: CAC whitelist installed");
 }
 
-mwx_buildweaponnamecamo(weapon, camo)
+mwx_buildweaponname(ref, attach1, attach2, camo, perks, unused)
 {
-    if (!isdefined(weapon))
+    if (isdefined(ref) && issubstr(ref, "iw5_"))
+    {
+        return scripts\mp_patches\aw_weapons::aw_buildweaponname(ref, attach1, attach2, camo, perks, unused);
+    }
+
+    return scripts\mp_patches\custom_weapons::buildweaponname(ref, attach1, attach2, camo, perks, unused);
+}
+
+mwx_buildweaponnamecamo(weapon, camo)
+{    if (!isdefined(weapon))
     {
         return weapon;
     }
