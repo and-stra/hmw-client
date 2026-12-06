@@ -9,13 +9,22 @@
 
 main()
 {
+    // F1 (6 Dec): install at once as well as after the 0.5 s wait. A test/harness that spawns within
+    // half a second of the map load otherwise ran with HMW's validators, rejected the ported primary
+    // and fell back to the secondary (the CAC test passed and failed on alternate runs).
     level thread mwx_mwr_weapons_apply();
+    wait 0.05;
+    mwx_mwr_weapons_install();
 }
 
 mwx_mwr_weapons_apply()
 {
     wait 0.5;
+    mwx_mwr_weapons_install();
+}
 
+mwx_mwr_weapons_install()
+{
     if (!getdvarint("hmw_weapons", 1))
     {
         logprint("mwx mwr weapons: disabled (hmw_weapons 0)");

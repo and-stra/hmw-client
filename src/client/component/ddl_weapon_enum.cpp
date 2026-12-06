@@ -11,6 +11,7 @@
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
+#include <utils/hook.hpp>
 #include <utils/memory.hpp>
 #include <utils/string.hpp>
 
@@ -19,6 +20,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // Why this exists
@@ -229,22 +231,11 @@ namespace ddl_weapon_enum
 		}
 	}
 
-	nlohmann::json extend()
+	nlohmann::json extend_def(game::DDLDef* def)
 	{
-		game::DDLContext context{};
-		const auto stats_source = game::LiveStorage_GetActiveStatsSource(0);
-		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, stats_source) || !context.def)
-		{
-			// F1 probe (6 Dec): say WHY the extension cannot run, every retry (2 s), so the log shows it.
-			console::info("[ddl] no playerdata ddl yet (stats source %i, def %s)\n",
-				stats_source, context.def ? "set" : "null");
-			return nlohmann::json{{"error", "no playerdata ddl"}};
-		}
-
-		auto* enumeration = find_weapon_enum(const_cast<game::DDLDef*>(context.def));
+		auto* enumeration = find_weapon_enum(def);
 		if (!enumeration)
 		{
-			console::info("[ddl] playerdata ddl has no Weapon enum\n");
 			return nlohmann::json{{"error", "no Weapon enum"}};
 		}
 
@@ -365,6 +356,68 @@ namespace ddl_weapon_enum
 		};
 	}
 
+	// --- deterministic patching (REPLY-CLEANUP-6) --------------------------------
+	//
+	// The class read goes through CL_PlayerData_GetDDLBuffer; the lobby and the match each have their
+	// own DDL instance, so a timer that patches "the" enum could run after getloadout already read
+	// the class (the crossbow then came back as the class's default secondary). Patch the def the
+	// getter returns, once per def, so every read - lobby or match - sees the extended enum.
+
+	utils::hook::detour get_ddl_buffer_hook;
+	std::unordered_set<const void*> patched_defs;
+
+	nlohmann::json extend_once(game::DDLDef* def)
+	{
+		if (def == nullptr || patched_defs.contains(def))
+		{
+			return {};
+		}
+
+		auto report = extend_def(def);
+		if (!report.contains("enum_count"))
+		{
+			return report;
+		}
+
+		patched_defs.insert(def);
+		return report;
+	}
+
+	bool get_ddl_buffer_stub(game::DDLContext* context, int controller, int a3, int stats_group)
+	{
+		const auto result = get_ddl_buffer_hook.invoke<bool>(context, controller, a3, stats_group);
+		if (result && context != nullptr && context->def != nullptr)
+		{
+			const auto report = extend_once(const_cast<game::DDLDef*>(context->def));
+			if (report.contains("enum_count"))
+			{
+				std::string skipped;
+				for (const auto& name : report["skipped"])
+				{
+					if (!skipped.empty()) skipped += ",";
+					skipped += name.get<std::string>();
+				}
+				console::info("[ddl] weapon enum patched: %i members, added %i, appended %i, skipped %i [%s], %i free after\n",
+					report["enum_count"].get<int>(), static_cast<int>(report["added"].size()),
+					report["appended"].get<int>(), static_cast<int>(report["skipped"].size()),
+					skipped.data(), report["free_after"].get<int>());
+			}
+		}
+		return result;
+	}
+
+	// Used by the debug server's RPC (reports the current def's enum).
+	nlohmann::json extend()
+	{
+		game::DDLContext context{};
+		const auto stats_source = game::LiveStorage_GetActiveStatsSource(0);
+		if (!get_ddl_buffer_hook.invoke<bool>(&context, 0, 0, stats_source) || !context.def)
+		{
+			return nlohmann::json{{"error", "no playerdata ddl"}};
+		}
+		return extend_def(const_cast<game::DDLDef*>(context.def));
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -372,43 +425,26 @@ namespace ddl_weapon_enum
 		{
 			dvars::register_bool("mwx_cac_enum", true, game::DVAR_FLAG_NONE,
 				"Add the ported weapon names to the playerdata Weapon enum (CAC storage)");
+			get_ddl_buffer_hook.create(game::CL_PlayerData_GetDDLBuffer, get_ddl_buffer_stub);
 
-			// The playerdata DDL only exists once the stats source is up (entering the
-			// lobby), so poll on the main pipeline until the first successful extension.
-			scheduler::loop([]
+			// Fallback only (the hook above is the deterministic path): patch whatever def the stats
+			// source has, once per def, no per-tick logging.
+			scheduler::loop([]()
 			{
 				const auto* enabled = game::Dvar_FindVar("mwx_cac_enum");
 				if (!enabled || !enabled->current.enabled)
 				{
 					return;
 				}
-				const auto report = extend();
-				if (!report.contains("enum_count"))
+
+				game::DDLContext context{};
+				const auto stats_source = game::LiveStorage_GetActiveStatsSource(0);
+				if (!get_ddl_buffer_hook.invoke<bool>(&context, 0, 0, stats_source) || !context.def)
 				{
 					return;
 				}
-				// F1 (6 Dec): log the full report once per stats source (the lobby and the match have
-				// their own playerdata DDL), including the names that were SKIPPED (the 8-bit enum
-				// capacity is 256; a late ref can be skipped). Keep re-extending every 2 s: an
-				// already patched enum adds nothing.
-				static int last_source = -1;
-				const auto source_now = static_cast<int>(game::LiveStorage_GetActiveStatsSource(0));
-				const auto added = static_cast<int>(report["added"].size());
-				if (added > 0 || source_now != last_source)
-				{
-					last_source = source_now;
-					std::string skipped;
-					for (const auto& name : report["skipped"])
-					{
-						if (!skipped.empty()) skipped += ",";
-						skipped += name.get<std::string>();
-					}
-					console::info("[ddl] weapon enum: %i members, %i free slots, hash %s, added %i, appended %i, skipped %i [%s], %i free after (source %i)\n",
-						report["enum_count"].get<int>(), report["free_slots"].get<int>(),
-						report["hash"].get<std::string>().data(), added,
-						report["appended"].get<int>(), static_cast<int>(report["skipped"].size()),
-						skipped.data(), report["free_after"].get<int>(), source_now);
-				}
+
+				extend_once(const_cast<game::DDLDef*>(context.def));
 			}, scheduler::pipeline::main, std::chrono::seconds(2));
 		}
 	};
