@@ -213,6 +213,9 @@ placeholder (the 78 remaining missing images include `glass_*`, `water_*`, and `
 
 ## Q6 pipeline (6 Dec 2026) - the steps that actually work
 
+`tools\aw-port\port-map.ps1 -Map <map>` runs steps 1-6 (and 7, the loadscreen zone) for one map;
+re-run with `-SkipDump` / `-SkipBuild` to resume.
+
 Measured on `mp_greenband` (mwx @ 9a861fda, x64-zt from `F:\refs\tools\x64-zt\release`):
 
 1. `dumpmap h1 mp_greenband` (43,477 files), `dumpzone h1 common_mp` (74,372 files) into
@@ -253,4 +256,5 @@ zone itself does not crash the map load.
   build time and is I/O-bound.
 - **Do not modify game files**: all new files go to new folders (`zonetool\`, `zonetool_paths\`,
   `hmw-usermaps\`, `zone_source\`) plus `AW\zonetool.exe` and `GAME\x64zt.exe`.
+
 
