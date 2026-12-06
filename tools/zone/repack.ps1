@@ -189,7 +189,12 @@ $PARTS['mwx_factions'] = @(
 # resolve them (the stock MWR maps' previews are in the stock ui zones).
 $PARTS['mwx_ui'] = @(
     @{ part = 'loadscreens'; source = 'mwx_ui'; stage = 'mwx_ui'; filter = 'all'
-       note = 'map selection loadscreen images of the 38 usermaps (N35)' }
+       note = 'map selection loadscreen images of the 38 usermaps (N35)'
+       # R2/F10: our mode strings as `localize` assets (one asset per key, the source file is
+       # zonetool\mwx_ui\localizedstrings\<KEY>). H1 resolves a compiled &"KEY" ref by finding a
+       # localize asset named KEY in a loaded zone; mwx_ui is a startup zone, so no extra
+       # fastfile is needed (the 9-zone limit, ZL-4). Keys: zone_source\mwx_ui\strings.txt.
+       extraFile = 'zone_source\mwx_ui\strings.txt' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
@@ -832,6 +837,18 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
             [pscustomobject]@{ type = $pair[0]; name = $pair[1] }
         })
         $selected = @($selected) + $extra
+    }
+    # R2/F10: keys from a list file (one `localize,KEY` row per line in the merged part)
+    if ($part.extraFile)
+    {
+        $listFile = Join-Path $game $part.extraFile
+        if (Test-Path $listFile)
+        {
+            $extra = @(Get-Content $listFile | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object {
+                [pscustomobject]@{ type = 'localize'; name = $_.Trim() }
+            })
+            $selected = @($selected) + $extra
+        }
     }
     $selected = @($selected | Sort-Object type, name -Unique)
     if ($selected.Count -eq 0) { throw ("part {0} of {1} selected nothing from {2}" -f $part.part, $zoneName, $csv) }
