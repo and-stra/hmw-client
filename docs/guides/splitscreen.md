@@ -73,9 +73,11 @@ They live in the normal config, so the layout and the cap survive a restart.
 ## Hardware and limits
 
 - Two full clients: ~11 GB of private bytes each. 32 GB of RAM is enough, but not
-  roomy — close other games.
-- One controller per player is the easy setup. Player 1 can also use a pad
-  (`mwx_ss_input2` is only for player 2; player 1 keeps keyboard and mouse).
+  roomy — close other games. The component refuses to start player 2 when less
+  than ~12 GB of commit is available and says so, instead of failing silently.
+- Player 1 plays with keyboard and mouse; player 2 with the pad in
+  `mwx_ss_input2`. While splitscreen is on, player 1's instance ignores every
+  controller, so a button press on player 2's pad never moves player 1's menu.
 - Both instances render, so the GPU does the work twice. The frame cap keeps the
   unfocused window from taking everything.
 - Player 2 cannot open Create-a-Class or Personalization yet: those menus need

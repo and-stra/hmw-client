@@ -529,9 +529,18 @@ namespace splitscreen
 			set_dvar("mwx_ss_saved_w", "0");
 			set_dvar("mwx_ss_saved_h", "0");
 
+			const auto saved_maxfps = get_dvar_int("mwx_ss_saved_maxfps");
+			if (saved_maxfps > 0)
+			{
+				set_dvar("com_maxfps", std::to_string(saved_maxfps));
+				set_dvar("mwx_ss_saved_maxfps", "0");
+			}
+
 			s.saved = false;
 			s.hwnd = nullptr;
 			s.window_ready = false;
+
+			splitscreen_input::uninstall();
 
 			if (s.job)
 			{
@@ -742,6 +751,8 @@ namespace splitscreen
 				"Window width before splitscreen");
 			dvars::register_int("mwx_ss_saved_h", 0, 0, 16384, game::DVAR_FLAG_SAVED,
 				"Window height before splitscreen");
+			dvars::register_int("mwx_ss_saved_maxfps", 0, 0, 1000, game::DVAR_FLAG_SAVED,
+				"Frame cap before splitscreen");
 		}
 
 		// If the game was closed while split, the windowed size saved by the engine
@@ -870,6 +881,15 @@ namespace splitscreen
 		// windowed, half screen, no frame
 		set_dvar("r_fullscreen", "0");
 		set_dvar("r_fullscreenWindow", "0");
+
+		// the cap is ours only while split: remember what player 1 had
+		const auto* maxfps_dvar = game::Dvar_FindVar("com_maxfps");
+		const auto saved_maxfps = maxfps_dvar ? maxfps_dvar->current.integer : 0;
+		if (saved_maxfps > 0)
+		{
+			set_dvar("mwx_ss_saved_maxfps", std::to_string(saved_maxfps));
+		}
+
 		set_dvar("com_maxfps", std::to_string(s.maxfps));
 
 		s.guest_rect = guest_rect;
@@ -879,6 +899,10 @@ namespace splitscreen
 		s.target_valid = true;
 		s.current = role::host;
 		set_dvar("mwx_ss_role", "1");
+
+		// player 1 is the keyboard/mouse half: ignore every controller, so a button
+		// press on player 2's pad never reaches player 1's menus
+		splitscreen_input::install(-1);
 
 		create_farm();
 		if (!spawn_guest(guest_rect, host_port))
