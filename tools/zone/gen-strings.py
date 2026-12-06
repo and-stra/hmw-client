@@ -66,6 +66,19 @@ def main():
             for key, value in OVERRIDE.findall(text):
                 keys.setdefault(key, unescape(value))
 
+    # F1/F3 (6 Dec): weapon display-name keys our defs use that no localize asset has (the HUD then
+    # shows garbage, e.g. UI_MP/SCRIPTMENUS/.MENU). One `KEY=text` per line in the extra file.
+    extra_keys = {}
+    extra = os.path.join(CLIENT, "tools", "zone", "strings-extra.txt")
+    if os.path.exists(extra):
+        for line in io.open(extra, "r", encoding="utf-8", errors="replace"):
+            line = line.split("#", 1)[0].strip()
+            if not line or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            extra_keys[key.strip()] = value.strip()
+            keys[key.strip()] = value.strip()
+
     print("%d keys" % len(keys))
 
     # only the keys nothing defines yet: an existing key must not be shadowed by our zone
@@ -81,7 +94,7 @@ def main():
             if os.path.basename(dirpath) == "localizedstrings":
                 for fn in os.listdir(dirpath):
                     known.add(os.path.splitext(fn)[0])
-    missing = {k: v for k, v in keys.items() if k not in known and (k.startswith("OBJECTIVES_") or k.startswith("MWX_"))}
+    missing = {k: v for k, v in keys.items() if (k in extra_keys) or (k not in known and (k.startswith("OBJECTIVES_") or k.startswith("MWX_") or k.startswith("WEAPON_") or k.startswith("MPUI_")))}
     print("%d keys already exist (skipped), %d to add" % (len(keys) - len(missing), len(missing)))
     keys = missing
     for key in sorted(keys)[:12]:

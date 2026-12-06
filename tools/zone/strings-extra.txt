@@ -1,0 +1,4 @@
+# F1/F3 (6 Dec): display-name keys our weapon defs use that no localize asset defines.
+# The HUD then shows a garbage string (the crossbow showed "UI_MP/SCRIPTMENUS/.MENU").
+# `KEY=text`, one per line; gen-strings.py adds them to the mwx_ui localize assets.
+WEAPON_EXPLOSIVE_EXO_CROSSBOW=Crossbow
