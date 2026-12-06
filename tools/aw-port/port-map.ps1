@@ -115,13 +115,15 @@ function Invoke-ZoneToolConsole([string]$command, [string]$expectFile, [string]$
         "`n--- stderr tail ---`n" + (($errTask.Result -split "`n" | Select-Object -Last 10) -join "`n")) | Out-File $log -Append -Encoding UTF8
 }
 
-function Invoke-ZoneTool([string[]]$arguments, [string]$logName) {
+function Invoke-ZoneTool([string]$argumentLine, [string]$logName) {
+    # one string, not a string[]: PowerShell splats an array argument into the remaining positional
+    # parameters at some call sites (buildzone "$($Map)_load" bound as two arguments and failed).
     $log = Join-Path $logDir "aw-$logName.log"
-    $p = Start-Process -FilePath $tool -ArgumentList $arguments -WorkingDirectory $GameDir -PassThru `
+    $p = Start-Process -FilePath $tool -ArgumentList $argumentLine -WorkingDirectory $GameDir -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err"
-    if (-not $p.WaitForExit(3600 * 1000)) { try { $p.Kill() } catch {}; throw "x64zt $($arguments -join ' ') timed out ($log)" }
+    if (-not $p.WaitForExit(3600 * 1000)) { try { $p.Kill() } catch {}; throw "x64zt $argumentLine timed out ($log)" }
     $text = (Get-Content $log -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
-    if ($text -match 'could not be found') { throw "x64zt $($arguments -join ' ') failed: $($text -replace '\s+', ' ')" }
+    if ($text -match 'could not be found') { throw "x64zt $argumentLine failed: $($text -replace '\s+', ' ')" }
     return $text
 }
 
@@ -253,7 +255,7 @@ function Write-LoadZone {
     @('techset,,2d', 'material,,$victorybackdrop', 'material,,$defeatbackdrop', "image,$imageName",
         'material,$levelbriefing', 'material,$levelbriefingcrossfade') |
         Set-Content -Path (Join-Path $GameDir "zone_source\$($Map)_load.csv") -Encoding UTF8
-    Invoke-ZoneTool @('buildzone', "$($Map)_load") "build-$($Map)_load" | Out-Null
+    Invoke-ZoneTool "buildzone $($Map)_load" "build-$($Map)_load" | Out-Null
     if ($NoDeploy) { return }
     Copy-Item (Join-Path $GameDir "zone\$($Map)_load.ff") $usermap -Force
     Remove-Item (Join-Path $GameDir "zone\$($Map)_load.ff") -Force
@@ -277,7 +279,7 @@ Say "csv: $((Get-Content $csv).Count) rows"
 
 if (-not $SkipBuild) {
     Write-MapScript
-    Invoke-ZoneTool @('buildzone', $Map) "build-$Map" | Out-Null
+    Invoke-ZoneTool "buildzone $Map" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
     Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff"
@@ -312,5 +314,6 @@ if (-not (Test-Path $arena)) {
 Write-LoadZone
 Say "deployed to ${usermap}: $((Get-ChildItem $usermap | ForEach-Object { $_.Name }) -join ', ')"
 Say "map selection card: copy $(Join-Path $source 'images') loadscreen image (renamed) + a material to work\stage\mwx_ui, then tools\zone\repack.ps1 -Zone mwx_ui -NoDump"
+
 
 

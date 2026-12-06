@@ -251,6 +251,14 @@ Killstreaks: HMW's `_helicopter::init()` (called from `_hardpoints.gsc`) asserts
 script spawns them (AW chopper path from the .ents, else a rectangle from the entity bounds) before
 `_load::main()`.
 
+Converter limit (6 Dec): `dumpmap h1` on **mp_dam** and **mp_torqued** dies in the main zone with
+`FATAL Unable to map worldVertFormat 14 for technique 'l_sm_lmpb_..._nfwpf'` (the two names differ).
+The zone never finishes (no `.ents`, gfxmap, colmap), so generatecsv says "Missing mapents" and no
+build is possible. Both maps are blocked by the x64-zt converter, not by our pipeline.
+`loadscreen_mp_greenband` still checkboards although the material and image resolve, and a known-good
+H1 image renamed to it still checkboards: the *binding* is the suspect (the AW tab never updates the
+map-select background/details either), not the image or its mips.
+
 Known open: the S1-converted 1920x1080 loadscreen image (single mip) renders as the engine's
 checkerboard in the map selection material (the stock H1 loadscreens carry two mips); the `_load`
 zone itself does not crash the map load.
@@ -268,6 +276,7 @@ zone itself does not crash the map load.
   build time and is I/O-bound.
 - **Do not modify game files**: all new files go to new folders (`zonetool\`, `zonetool_paths\`,
   `hmw-usermaps\`, `zone_source\`) plus `AW\zonetool.exe` and `GAME\x64zt.exe`.
+
 
 
 
