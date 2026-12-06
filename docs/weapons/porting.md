@@ -55,7 +55,10 @@ Everything a new weapon needs, in the order that works, and every pitfall the cl
 12. **Checks** - `tools\gsc-check\check-all.ps1` (includes the reference lint), then the workbench
     sheets (`tools\sheets\make-sheets.ps1 -Mode attach|camo|icons`), then
     `test-client.ps1 -Name <test>`; `tools\test\cac-attach-match.ps1 -Weapon <ref>` proves the class
-    path, `spawn_player` proves the spawn helper.
+    path, `spawn_player` proves the spawn helper. Every CAC kit on every gun:
+    `tools\weapon-check\` (README there): `attach-check.ps1` (static tag/model check, game-dumped
+    kit list), `runtime-tags.ps1` (the same tags in the running game), `weapon-shots.ps1`
+    (in-game contact sheets: real lighting).
 
 ## Pitfalls (symptom -> cause -> where handled)
 
