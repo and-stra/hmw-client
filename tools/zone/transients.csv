@@ -71,17 +71,21 @@ h2_uzi, h2_uzi_mp, hmw_smg, wpn_h2_miniuzi_vm, wpn_h2_miniuzi_npc, build
 h2_wa2000, h2_wa2000_mp, hmw_smg, wpn_h2_wa2000_vm, h2_weapon_wa2000, build
 
 # mwx_weapons
+# 6 Dec: Fang 45 and S-TAC use the real stock models (their defs named the Skorpion and the M40A3,
+# whose own scope plus the S-TAC scope attachment drew two scopes); tools\zone\stage-stock-models.ps1
+# stages them with their materials as the mwr_stock_models dump. XM-LAR, Kamchatka, MK8 and BR9 are
+# build rows now: a stock row also dropped the model's materials (not resident in a match) -> invisible.
 h1_aprast, h1_aprast_mp, hmw_mwr_weapons, wpn_h1_asl_bos14_vm_camo, wpn_h1_asl_bos14_npc_camo, stock
 h1_aprpst, h1_aprpst_mp, hmw_mwr_weapons, wpn_h1_pst_prokolot_vm_camo, wpn_h1_pst_prokolot_npc_camo, stock
-h1_aprsmg, h1_aprsmg_mp, hmw_mwr_weapons, wpn_h1_smg_vz61_vm_camo, wpn_h1_smg_vz61_npc_camo, build
+h1_aprsmg, h1_aprsmg_mp, mwr_stock_models, wpn_h1_smg_fang45_vm_camo, wpn_h1_smg_fang45_npc_camo, build
 h1_augast, h1_augast_mp, hmw_mwr_weapons, wpn_h1_asl_cq300_base_vm_camo, wpn_h1_asl_cq300_base_npc_camo, stock
-h1_augpst, h1_augpst_mp, hmw_mwr_weapons, wpn_h1_pst_br9_base_vm_camo, wpn_h1_pst_br9_base_npc_camo, stock
+h1_augpst, h1_augpst_mp, hmw_mwr_weapons, wpn_h1_pst_br9_base_vm_camo, wpn_h1_pst_br9_base_npc_camo, build
 h1_augsmg, h1_augsmg_mp, hmw_mwr_weapons, wpn_h1_smg_psd9_base_vm_camo, wpn_h1_smg_psd9_base_npc_camo, stock
 h1_febsmg, h1_febsmg_mp, hmw_mwr_weapons, wpn_h1_smg_mac10_patch_vm_camo, wpn_h1_smg_mac10_patch_npc_camo, stock
-h1_junlmg, h1_junlmg_mp, hmw_mwr_weapons, wpn_h1_lmg_mk8_vm_camo, wpn_h1_lmg_mk8_npc_camo, stock
-h1_junsnp, h1_junsnp_mp, hmw_mwr_weapons, wpn_h1_sni_m40a3_vm_camo, wpn_h1_sni_m40a3_npc_camo, build
-h1_kam12, h1_kam12_mp, hmw_mwr_weapons, wpn_h1_shotgun_kam12_vm_patch_camo, wpn_h1_shotgun_kam12_npc_patch_camo, stock
-h1_xmlar, h1_xmlar_mp, hmw_mwr_weapons, wpn_h1_asl_xmlar_patch_vm_camo, wpn_h1_asl_xmlar_patch_npc_camo, stock
+h1_junlmg, h1_junlmg_mp, hmw_mwr_weapons, wpn_h1_lmg_mk8_vm_camo, wpn_h1_lmg_mk8_npc_camo, build
+h1_junsnp, h1_junsnp_mp, mwr_stock_models, wpn_h1_sni_tac330_vm_camo|attach_h1_scope_tac330_vm_camo, wpn_h1_sni_tac330_npc_camo|attach_h1_scope_tac330_npc_camo, build
+h1_kam12, h1_kam12_mp, hmw_mwr_weapons, wpn_h1_shotgun_kam12_vm_patch_camo, wpn_h1_shotgun_kam12_npc_patch_camo, build
+h1_xmlar, h1_xmlar_mp, hmw_mwr_weapons, wpn_h1_asl_xmlar_patch_vm_camo, wpn_h1_asl_xmlar_patch_npc_camo, build
 h2_aac, h2_aac_mp, hmw_nightshade, wpn_iw6_aac_vm, npc_iw6_aac, build
 h2_as50, h2_as50_mp, hmw_nightshade, viewmodel_as50_iw5, weapon_as50_iw5, build
 h2_cm901, h2_cm901_mp, hmw_nightshade, viewmodel_cm901, weapon_cm901, build

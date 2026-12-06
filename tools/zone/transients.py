@@ -176,7 +176,11 @@ def main(argv):
             if not model:
                 continue
             dump_zone = os.path.join(args.dump, row["zone"])
-            closure = model_closure(dump_zone, model)
+            # 6 Dec: a field may name several models (`body|scope`): the S-TAC's transient also
+            # carries its scope attachment model (the attachment references it by name)
+            closure = None
+            for one in model.split("|"):
+                closure = model_closure(dump_zone, one.strip(), closure)
             zone_name = "mp_%s_%s_base_tr" % (kind, row["ref"])
             size = closure_size(dump_zone, closure)
             exclude += [["xmodel", m] for m in closure["models"]]

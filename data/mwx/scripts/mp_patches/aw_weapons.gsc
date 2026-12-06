@@ -83,12 +83,12 @@ aw_has_variant(ref, attach)
 	if (!issubstr(ref, "iw5_"))
 		return 1;
 
+	// 6 Dec (late): the engine composes these from the def's attachments list (["acog","reflex"]);
+	// the cloned variant defs are gone, so holo/thermal are no longer offered.
 	switch (ref + "_" + attach)
 	{
 		case "iw5_exocrossbow_acog":
 		case "iw5_exocrossbow_reflex":
-		case "iw5_exocrossbow_holo":
-		case "iw5_exocrossbow_thermal":
 			return 1;
 	}
 

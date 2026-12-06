@@ -62,7 +62,13 @@ Everything a new weapon needs, in the order that works, and every pitfall the cl
 | symptom | cause | handled by |
 |---|---|---|
 | ported gun not in a class, no error | HMW's `isvalidprimary`/`isvalidsecondary` only know h1_/h2_ refs | `mwx_isvalidprimary` etc. installed on both `_class` and `custom_weapons` (`mwr_weapons.gsc`) |
-| gun in the CAC list, match spawns the secondary | the class built a name with no def (`_<attachment>`/`_camoNNN` on a single-def weapon) | variant defs from `gen-crossbow-variants.py` + `aw_has_variant` fallback in `aw_weapons.gsc` (6) |
+| gun in the CAC list, match spawns the secondary | the class built a name the engine cannot compose (attachment not in the def's `attachments` list) | list the attachment in the def (`$DEF_ATTACH_ADD` in `repack.ps1`, or the source def); `aw_has_variant` in `aw_weapons.gsc` drops kits the def lacks. Never ship plain-clone variant defs: they shadow composition and show no optic (crossbow, 6 Dec) |
+| optic mounts but the built-in sight stays / optic floats in air | the model has no `tag_<optic>` or the sight is not on a tag the attachment's `hideTags` hide (`tag_sight_front_on`) | workbench tag edit on the build dump (`F:\hmw-workbench\tools\fit-crossbow-tags.ps1` is the recipe: rename + add_tag + move_tag + save_model); verify hip **and** ADS in game (RPC `input {"action":"press","command":"+toggleads_throw"}`) |
+| ported DLC gun invisible in a match | its transient row is `stock` mode: the resident model is dropped but its materials are not kept | `transients.csv` mode `build` (keeps the closure materials resident) |
+| DLC gun shows another gun's model (Fang 45 = Scorpion, S-TAC = M40) | HMW pointed the def at a stand-in model; the real MWR model lives only in the stock transient zones | `tools\zone\stage-stock-models.ps1` (dump `mp_vm/wm_<ref>_base_tr` into `work\dump\mwr_stock_models`) + `$DEF_RENAMES`; a transient row may list `vm|scope` models |
+| a fix table "does nothing" for `mwx_weapons` | the tables were keyed `hmw_weapons`, the zone is `mwx_weapons` (same parts) | the alias loop before `Get-GameDir` copies every `hmw_weapons` table entry to `mwx_weapons` |
+| DLC gun offers few kits | the CAC shows a kit only if `Engine.DoesWeaponSupportAttachment` holds, i.e. the def's `attachments` list has it | `$DEF_ATTACH_ADD` (repack) + `attach_kits.cpp` (kit rows for the MWR attachments) |
+| HUD weapon name is garbage for h1_/iw5_ guns | `CG_GetWeaponDisplayName` uses HMW's table | `getweapondisplayname` in `ui_scripting.cpp` reads the def's `szDisplayName` |
 | sniper draws two scopes with an ACOG | HMW adds the weapon's own `<weapon>scope` token whenever the class has no `acogh2`/`thermal` kit, so an MWR `acogmwr` kit got the default scope on top | `mwx_strip_default_scope` in `mwr_weapons.gsc` (last step before the camo suffix, inside the replaced `buildweaponnamecamo`) |
 | a launcher offers an optic it cannot mount | HMW's statstable row lists a kit for a model with no rail | `clear_attachment_columns` in `stock_weapons.cpp` (M320: columns 11..24 blanked) + no camo for it in `mwx_buildweaponnamecamo` |
 | red hands on one faction | the viewhands model references a material no zone has (`m/mtl_viewmodel_arab_opfor_glove`) | `mwx_fixes` part: the material as a copy of a working faction glove (`repack.ps1`) |
@@ -72,7 +78,7 @@ Everything a new weapon needs, in the order that works, and every pitfall the cl
 | 30 s freeze when a gun is given | its transient zone is large / many transients queue | `tools\zone\transients.csv` + `transients.py`; remove stale rows; the lint flags rows of removed weapons |
 | two `replacefunc` on one function, winner by load order | two scripts replace `_class::isvalidprimary` | one validator (`mwx_isvalidprimary`) is the only implementation; `aw_weapons` delegates to it |
 | `getloadout` calls its own `buildweaponname`, not `_class`'s | HMW's script-local call | `mwx_buildweaponname` replaces both |
-| camo/attachment model missing | the source has no variant (AW crossbow, some MWR DLC) | build the variant defs (`gen-crossbow-variants.py`) and keep a no-def fallback; never hide the option |
+| camo/attachment model missing | the def's `attachments` list or the model's tags lack it | add the attachment to the def and the tag to the model (rows above); never hide the option |
 
 ## Replacing one of HMW's tables/assets
 
@@ -84,8 +90,11 @@ stock model references) go into the same `work\dump\mwx_fixes` source with a row
 
 ## Cross-game notes
 
-- **AW (`iw5_` refs)**: the AW assets are named `<ref>_mp` with no variants; the attachments are
-  engine-side (ADS anim/reticle only). The camo is applied to the base model. The AW zones are
+- **AW (`iw5_` refs)**: the AW assets are named `<ref>_mp` with no variants. The crossbow def lists
+  `["acog","reflex"]` (HMW's h2 optics); the engine composes `iw5_exocrossbow_mp_acog/_reflex` and
+  mounts the optic on the `tag_acog`/`tag_reflex` added to the crossbow models (6 Dec refit); the ADS
+  view comes from the crossbow's own `vm_crossbow_reddot/acog_ads_up` anims, so the optic height is
+  tied to them. The camo is applied to the base model (`m/mtl_crossbow_camo`). The AW zones are
   parked (content freeze) - only the crossbow is in scope, as a sniper.
 - **MWR DLC**: the attachments are MWR kits (`acogmwr`, `reflexmwr`, ...) and the engine resolves
   the `_<kit>` suffix, so the row's attachment columns must list every kit the class should offer.

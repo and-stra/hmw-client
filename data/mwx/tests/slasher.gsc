@@ -139,6 +139,22 @@ main()
 
     // the MWX kill handler recounts the living survivors, so the final survivor is detected after
     // every kill (the stock counter stayed too high)
+    // 6 Dec playtest: dead survivors respawned. The lobby rule numlives 0 (tests.json sets it)
+    // overrode the mode's one life; slasher_force_one_life() must win. Kill one survivor and make
+    // sure it is still dead after the war respawn delay.
+    test_assert(maps\mp\_utility::getgametypenumlives() == 1, "gametype numlives", "1",
+        maps\mp\_utility::getgametypenumlives());
+    firstvictim = first_alive("allies");
+    if (isdefined(firstvictim) && test_alive_on_team("allies") > 2)
+    {
+        test_kill(firstvictim, slasher, shovel);
+        wait 7;
+        respawned = 0;
+        if (isalive(firstvictim))
+            respawned = 1;
+        test_assert(!respawned, "dead survivor stays dead", "0", respawned);
+    }
+
     tries = 0;
     while (test_alive_on_team("allies") > 1 && tries < 10)
     {

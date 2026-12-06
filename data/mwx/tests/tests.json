@@ -87,7 +87,8 @@
         "map":  "mp_shipment",
         "timeout_s":  300,
         "dvars":  {
-                      "mwx_test_bots":  4
+                      "mwx_test_bots":  4,
+                      "scr_slasher_numlives":  0
                   }
     },
     {

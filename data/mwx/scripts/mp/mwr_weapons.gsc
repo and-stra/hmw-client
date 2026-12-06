@@ -51,6 +51,14 @@ mwx_mwr_weapons_install()
     // Route iw5_ refs to the AW builder (plain name), everything else to HMW's.
     replacefunc(maps\mp\gametypes\_class::buildweaponname, ::mwx_buildweaponname);
 
+    // Crossbow (6 Dec evening, verified with gsc_eval): HMW's getloadout calls its OWN
+    // custom_weapons::buildweaponname directly, not the _class one above. In HMW's shipped version
+    // the iw5_ branch appends the attachment and then falls off the end of the function, so it
+    // returns undefined for every iw5_exocrossbow input -> no primary in a match. Replace it with a
+    // full copy (mwx_custom_buildweaponname). The copy must never call
+    // custom_weapons::buildweaponname itself: that is now the copy (endless recursion, f817d891).
+    replacefunc(scripts\mp_patches\custom_weapons::buildweaponname, ::mwx_custom_buildweaponname);
+
     logprint("mwx mwr weapons: CAC whitelist installed");
 }
 
@@ -64,8 +72,111 @@ mwx_buildweaponname(ref, attach1, attach2, camo, perks, unused)
     return scripts\mp_patches\custom_weapons::buildweaponname(ref, attach1, attach2, camo, perks, unused);
 }
 
+// A copy of HMW's scripts\mp_patches\custom_weapons::buildweaponname (refs\dumps\hmw_files, line
+// 1045) with its two fall-through bugs fixed: an iw5_ ref goes to the AW builder (it handles the
+// crossbow's attachment variants and camo), and a ref without a game prefix returns its name.
+mwx_custom_buildweaponname(ref, attach1, furniture, camo, perks, unused)
+{
+    if (!isdefined(ref) || ref == "none" || ref == "")
+    {
+        return ref;
+    }
+
+    if (issubstr(ref, "iw5_"))
+    {
+        return scripts\mp_patches\aw_weapons::aw_buildweaponname(ref, attach1, furniture, camo, perks, unused);
+    }
+
+    if (!isdefined(level.lettertonumber))
+    {
+        level.lettertonumber = maps\mp\gametypes\_class::makeletterstonumbers();
+    }
+
+    if (issubstr(ref, "h1_") || issubstr(ref, "h2_") || ref == "at4" || ref == "stinger" || ref == "javelin")
+    {
+        name = ref + "_mp";
+
+        if (name == "h1_junsho_mp")
+        {
+            attach1 = "akimbohidden";
+        }
+
+        // HMW: a furniture kit "base" (the gun has a furniture row) is passed on as "none"
+        if (!isdefined(furniture) || furniture == "none" || furniture == "base")
+        {
+            furniture = "none";
+        }
+
+        built = scripts\mp_patches\custom_weapons::h2_buildweaponname(name, attach1, furniture, camo, perks);
+        return mwx_add_pre_attachment(built);
+    }
+
+    name = ref;
+
+    if (isdefined(attach1) && attach1 != "none")
+    {
+        attachment = scripts\mp_patches\custom_weapons::get_attachment_name(ref, attach1);
+
+        if (isdefined(attachment) && attachment != "")
+        {
+            name += "_" + attachment;
+        }
+    }
+
+    return name;
+}
+
+// 6 Dec: the MWR grenade launcher and masterkey are two attachments each (glmwr + glpremwr,
+// masterkeymwr + masterkeypremwr: the second is the under-barrel alt weapon). HMW's builder adds the
+// "pre" part only for its own gl/glak47/sho kits, so add it for the MWR kits (attach_kits.cpp).
+mwx_add_pre_attachment(name)
+{
+    if (!isdefined(name))
+    {
+        return name;
+    }
+
+    if (issubstr(name, "_glmwr") && !issubstr(name, "glpremwr"))
+    {
+        name = mwx_insert_after_token(name, "glmwr", "glpremwr");
+    }
+
+    if (issubstr(name, "_masterkeymwr") && !issubstr(name, "masterkeypremwr"))
+    {
+        name = mwx_insert_after_token(name, "masterkeymwr", "masterkeypremwr");
+    }
+
+    return name;
+}
+
+mwx_insert_after_token(name, token, extra)
+{
+    tokens = strtok(name, "_");
+    result = "";
+
+    foreach (t in tokens)
+    {
+        if (result == "")
+        {
+            result = t;
+        }
+        else
+        {
+            result = result + "_" + t;
+        }
+
+        if (t == token)
+        {
+            result = result + "_" + extra;
+        }
+    }
+
+    return result;
+}
+
 mwx_buildweaponnamecamo(weapon, camo)
-{    if (!isdefined(weapon))
+{
+    if (!isdefined(weapon))
     {
         return weapon;
     }

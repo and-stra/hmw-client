@@ -11,6 +11,7 @@
 #include "gamemodes.hpp"
 #include "mods.hpp"
 #include "factions.hpp"
+#include "attach_kits.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
@@ -187,6 +188,7 @@ namespace fastfiles
 						result.stringTable = stock_weapons::patch(result.stringTable);
 						result.stringTable = gamemodes::patch_stringtable(result.stringTable);
 						result.stringTable = factions::patch_stringtable(result.stringTable);
+						result.stringTable = attach_kits::patch_stringtable(result.stringTable);
 
 						const auto override_stringtable = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, override_asset_name.data(), 0);
 						if (override_stringtable.stringTable)

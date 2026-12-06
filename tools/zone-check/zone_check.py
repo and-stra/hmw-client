@@ -1122,13 +1122,16 @@ def lint_transients(rows, defs, index, zones, findings):
         gun = gun[0] if isinstance(gun, list) and gun else gun
         world = doc.get("worldModel")
         world0 = world[0] if isinstance(world, list) and world else world
-        if row["vm"] and isinstance(gun, str) and gun.lower() != row["vm"].lower():
+        # a model field may list `body|extra` (transients.py): the def names the first one
+        vm0 = row["vm"].split("|")[0].strip()
+        wm0 = row["wm"].split("|")[0].strip()
+        if vm0 and isinstance(gun, str) and gun.lower() != vm0.lower():
             add(findings, "error", "transient", "%s (gunModel)" % path, name,
                 "def gunModel is %s, transients.csv says %s (the wrong model is drawn)"
-                % (gun, row["vm"]))
-        if row["wm"] and world0 and str(world0).lower() != row["wm"].lower():
+                % (gun, vm0))
+        if wm0 and world0 and str(world0).lower() != wm0.lower():
             add(findings, "error", "transient", "%s (worldModel)" % path, name,
-                "def worldModel is %s, transients.csv says %s" % (world0, row["wm"]))
+                "def worldModel is %s, transients.csv says %s" % (world0, wm0))
         if doc.get("hasTransientModels") is not True:
             add(findings, "error", "transient", path, name,
                 "hasTransientModels is not set: the streamed models are never loaded")
@@ -1142,9 +1145,12 @@ def lint_transients(rows, defs, index, zones, findings):
                 add(findings, "error", "transient", path, model,
                     "transient zone %s is not in the load set (build it with transients.py)"
                     % zone_name)
-            elif not index.get(("xmodel", model.lower())):
-                add(findings, "error", "transient", path, model,
-                    "model is not in %s (zone built from the wrong dump?)" % zone_name)
+            else:
+                for one in model.split("|"):
+                    one = one.strip()
+                    if one and not index.get(("xmodel", one.lower())):
+                        add(findings, "error", "transient", path, one,
+                            "model is not in %s (zone built from the wrong dump?)" % zone_name)
 
 
 def cmd_refs(args):
