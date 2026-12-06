@@ -34,12 +34,20 @@ local function menu_is_open()
 end
 
 local function play()
-    if menu_is_open() and not Engine.IsVideoPlaying(VIDEO) then
-        -- the stock MWR frontend plays the menu smoke through the engine's menu video: the
-        -- `cinematic` material only shows it while a video plays (without it the full-screen
-        -- element draws a white plate). Same API the CAC uses for its weapon-load video.
-        pcall(function() Engine.PlayMenuVideo(VIDEO, 1) end)
+    if not menu_is_open() then
+        return
     end
+    if Engine.IsVideoPlaying(VIDEO) then
+        -- the video is up: show the cinematic element (it starts transparent, see ensure_image)
+        if image ~= nil then
+            pcall(function() image:setAlpha(1) end)
+        end
+        return
+    end
+    -- the stock MWR frontend plays the menu smoke through the engine's menu video: the
+    -- `cinematic` material only shows it while a video plays (without it the full-screen
+    -- element draws a white plate). Same API the CAC uses for its weapon-load video.
+    pcall(function() Engine.PlayMenuVideo(VIDEO, 1) end)
 end
 
 local function ensure_image()
@@ -58,7 +66,7 @@ local function ensure_image()
         return LUI.UIImage.new({state = {
             topAnchor = true, leftAnchor = true, bottomAnchor = true, rightAnchor = true,
             top = 0, left = 0, bottom = 0, right = 0,
-            material = RegisterMaterial("cinematic"), alpha = 1
+            material = RegisterMaterial("cinematic"), alpha = 0
         }})
     end)
     if not ok2 or cine == nil then
