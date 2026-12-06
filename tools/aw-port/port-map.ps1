@@ -52,6 +52,8 @@ function Invoke-DumpMap {
     $awTool = Join-Path $AwDir 'zonetool.exe'
     if (-not (Test-Path $awTool)) { throw "missing $awTool (copy the x64-zt release into the AW folder)" }
     $log = Join-Path $logDir "aw-dump-$Map.log"
+    # Read the tool's stdout line by line (not "size unchanged for 150 s": converting the map's
+    # gfx_world can run for minutes without writing a byte and killed mp_dam's dump mid-zone).
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $awTool
     $psi.Arguments = '-unbuffered-io'
@@ -62,29 +64,55 @@ function Invoke-DumpMap {
     $psi.RedirectStandardError = $true
     $psi.CreateNoWindow = $true
     $p = [System.Diagnostics.Process]::Start($psi)
-    $outTask = $p.StandardOutput.ReadToEndAsync()
     $errTask = $p.StandardError.ReadToEndAsync()
     "started $($p.Id): dumpmap h1 $Map" | Out-File $log -Encoding UTF8
     Start-Sleep -Seconds 80          # the tool drops commands sent before "initialization complete"
     $p.StandardInput.WriteLine("dumpmap h1 $Map")
     $p.StandardInput.Flush()
     $deadline = (Get-Date).AddMinutes($DumpTimeoutMinutes)
-    $last = -1
-    $since = Get-Date
+    $done = $false
+    while ((Get-Date) -lt $deadline -and -not $done) {
+        $line = $p.StandardOutput.ReadLine()
+        if ($null -eq $line) { if ($p.HasExited) { break }; Start-Sleep -Milliseconds 200; continue }
+        Add-Content -Path $log -Value $line
+        if ($line -match "Map `"$Map`" dumped") { $done = $true }
+    }
+    if (-not $p.HasExited) { try { $p.Kill() } catch {} }
+    ($errTask.Result) | Out-File "$log.err" -Encoding UTF8
+    if (-not (Test-Path $dump)) { throw "dumpmap produced no $dump (log $log)" }
+    Say "dump: $((Get-ChildItem $dump -Recurse -File).Count) files, $([Math]::Round((Get-ChildItem $dump -Recurse -File | Measure-Object Length -Sum).Sum/1GB,2)) GB"
+}
+
+# generatecsv only works in the tool's console (unlike buildzone, it ignores the command-line form):
+# start it, wait for "initialization complete", send the command, wait for the CSV to appear.
+function Invoke-ZoneToolConsole([string]$command, [string]$expectFile, [string]$logName) {
+    $log = Join-Path $logDir "aw-$logName.log"
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $tool
+    $psi.Arguments = '-unbuffered-io'
+    $psi.WorkingDirectory = $GameDir
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $outTask = $p.StandardOutput.ReadToEndAsync()
+    $errTask = $p.StandardError.ReadToEndAsync()
+    "started $($p.Id): $command (init wait 75 s)" | Out-File $log -Encoding UTF8
+    Start-Sleep -Seconds 75
+    $p.StandardInput.WriteLine($command)
+    $p.StandardInput.Flush()
+    "sent: $command" | Out-File $log -Append -Encoding UTF8
+    $deadline = (Get-Date).AddMinutes(20)
     while ((Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 20
-        if ($p.HasExited) { "process exited ($($p.ExitCode))" | Out-File $log -Append -Encoding UTF8; break }
-        if (Test-Path $dump) {
-            $size = (Get-ChildItem $dump -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
-            if ($size -ne $last) { $last = $size; $since = Get-Date }
-            elseif (((Get-Date) - $since).TotalSeconds -ge 150) { "dump stable: $([Math]::Round($size/1GB,2)) GB" | Out-File $log -Append -Encoding UTF8; break }
-        }
+        Start-Sleep -Seconds 5
+        if ($p.HasExited) { break }
+        if (Test-Path $expectFile) { Start-Sleep -Seconds 3; break }
     }
     if (-not $p.HasExited) { $p.Kill() }
     ("--- stdout tail ---`n" + (($outTask.Result -split "`n" | Select-Object -Last 30) -join "`n") + `
         "`n--- stderr tail ---`n" + (($errTask.Result -split "`n" | Select-Object -Last 10) -join "`n")) | Out-File $log -Append -Encoding UTF8
-    if (-not (Test-Path $dump)) { throw "dumpmap produced no $dump (log $log)" }
-    Say "dump: $((Get-ChildItem $dump -Recurse -File).Count) files"
 }
 
 function Invoke-ZoneTool([string[]]$arguments, [string]$logName) {
@@ -188,7 +216,7 @@ robocopy $dump $source /E /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
 
 $csv = Join-Path $GameDir "zone_source\$Map.csv"
 if (-not (Test-Path $csv)) {
-    Invoke-ZoneTool @('generatecsv', $Map) "generatecsv-$Map" | Out-Null
+    Invoke-ZoneToolConsole "generatecsv $Map" $csv "generatecsv-$Map"
     if (-not (Test-Path $csv)) { throw "generatecsv wrote no $csv" }
 }
 Say "csv: $((Get-Content $csv).Count) rows"
