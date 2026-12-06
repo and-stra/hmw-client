@@ -239,6 +239,18 @@ Measured on `mp_greenband` (mwx @ 9a861fda, x64-zt from `F:\refs\tools\x64-zt\re
 6. `Lobby.GetMapName()` shows the raw name for usermaps ("mp_greenband"); `aw_maps\__init__.lua`
    wraps it for the AW maps so GAME SETUP and the lobby show "Greenband".
 
+Mode entities (A2): AW tags objectives with `script_gameobjectname`; H1's gametypes read targetnames.
+`mwx_mode_tags()` (data\mwx\scripts\mode_tags.gsc, inlined into the generated map script) renames
+`dom onslaught` -> `flag_primary` for a domination match (H1 needs >= 2 and unique `script_label`), and
+for a sabotage match reuses SD's `sd_bomb`/`bombzone` set as `sab_bomb`, `sab_bomb_allies/axis` with
+spawned `sab_bomb_defuse_*` origins and a pickup trigger. hp/sd/war/conf names already match. koth is
+not a rename: H1 wants `hq_hardpoint` radios and touching `radiotrigger` triggers.
+
+Killstreaks: HMW's `_helicopter::init()` (called from `_hardpoints.gsc`) asserts on
+`heli_start`/`heli_loop_start`/`heli_leave`/`heli_crash_start`; AW carries none of them, so the map
+script spawns them (AW chopper path from the .ents, else a rectangle from the entity bounds) before
+`_load::main()`.
+
 Known open: the S1-converted 1920x1080 loadscreen image (single mip) renders as the engine's
 checkerboard in the map selection material (the stock H1 loadscreens carry two mips); the `_load`
 zone itself does not crash the map load.
@@ -256,5 +268,6 @@ zone itself does not crash the map load.
   build time and is I/O-bound.
 - **Do not modify game files**: all new files go to new folders (`zonetool\`, `zonetool_paths\`,
   `hmw-usermaps\`, `zone_source\`) plus `AW\zonetool.exe` and `GAME\x64zt.exe`.
+
 
 
