@@ -1,4 +1,4 @@
-﻿[
+[
     {
         "name":  "infect",
         "script":  "infect",
@@ -674,6 +674,18 @@
                   }
     },
     {
+        "name":  "spawn_player",
+        "script":  "spawn_player",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "listen":  true,
+        "timeout_s":  180,
+        "dvars":  {
+                      "mwx_test_bots":  0,
+                      "mwx_test_team":  "axis",
+                      "mwx_test_class":  "class0"
+                  }
+    },    {
         "name":  "shot_weapon",
         "script":  "shot_weapon",
         "gametype":  "war",

@@ -235,12 +235,16 @@ namespace ddl_weapon_enum
 		const auto stats_source = game::LiveStorage_GetActiveStatsSource(0);
 		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, stats_source) || !context.def)
 		{
+			// F1 probe (6 Dec): say WHY the extension cannot run, every retry (2 s), so the log shows it.
+			console::info("[ddl] no playerdata ddl yet (stats source %i, def %s)\n",
+				stats_source, context.def ? "set" : "null");
 			return nlohmann::json{{"error", "no playerdata ddl"}};
 		}
 
 		auto* enumeration = find_weapon_enum(const_cast<game::DDLDef*>(context.def));
 		if (!enumeration)
 		{
+			console::info("[ddl] playerdata ddl has no Weapon enum\n");
 			return nlohmann::json{{"error", "no Weapon enum"}};
 		}
 
@@ -373,11 +377,6 @@ namespace ddl_weapon_enum
 			// lobby), so poll on the main pipeline until the first successful extension.
 			scheduler::loop([]
 			{
-				static auto done = false;
-				if (done)
-				{
-					return;
-				}
 				const auto* enabled = game::Dvar_FindVar("mwx_cac_enum");
 				if (!enabled || !enabled->current.enabled)
 				{
@@ -388,12 +387,28 @@ namespace ddl_weapon_enum
 				{
 					return;
 				}
-				done = true;
-				console::info("[ddl] weapon enum: %i members, %i free slots, hash %s, added %i, skipped %i, %i free after\n",
-					report["enum_count"].get<int>(), report["free_slots"].get<int>(),
-					report["hash"].get<std::string>().data(),
-					static_cast<int>(report["added"].size()), static_cast<int>(report["skipped"].size()),
-					report["free_after"].get<int>());
+				// F1 (6 Dec): log the full report once per stats source (the lobby and the match have
+				// their own playerdata DDL), including the names that were SKIPPED (the 8-bit enum
+				// capacity is 256; a late ref can be skipped). Keep re-extending every 2 s: an
+				// already patched enum adds nothing.
+				static int last_source = -1;
+				const auto source_now = static_cast<int>(game::LiveStorage_GetActiveStatsSource(0));
+				const auto added = static_cast<int>(report["added"].size());
+				if (added > 0 || source_now != last_source)
+				{
+					last_source = source_now;
+					std::string skipped;
+					for (const auto& name : report["skipped"])
+					{
+						if (!skipped.empty()) skipped += ",";
+						skipped += name.get<std::string>();
+					}
+					console::info("[ddl] weapon enum: %i members, %i free slots, hash %s, added %i, appended %i, skipped %i [%s], %i free after (source %i)\n",
+						report["enum_count"].get<int>(), report["free_slots"].get<int>(),
+						report["hash"].get<std::string>().data(), added,
+						report["appended"].get<int>(), static_cast<int>(report["skipped"].size()),
+						skipped.data(), report["free_after"].get<int>(), source_now);
+				}
 			}, scheduler::pipeline::main, std::chrono::seconds(2));
 		}
 	};
