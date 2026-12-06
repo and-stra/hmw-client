@@ -27,6 +27,23 @@ both cases (`stock_objectives`), plus the lowercase variants of the MWX refs (`s
 `dz`). The text is the English string the engine itself shows in game; `_SCORE` keeps the
 `&&1` placeholder.
 
+## 4. A compiled `&"KEY"` needs a localize *asset*, not just an override (R2, 6 Dec)
+
+H1 resolves a compiled `&"KEY"` by looking up a localize asset **named exactly the key** in a
+loaded zone (`DB_FindXAssetHeader(ASSET_TYPE_LOCALIZE, key)`); the C++ override map is only
+consulted by the `Engine.Localize(char*)` path. That is why the All or Nothing hint stayed raw
+while `Engine.Localize("OBJECTIVES_AON_HINT")` returned the text.
+
+The fix is `tools\zone\gen-strings.py`: it writes every mode string (the `objectives[]` /
+`stock_objectives[]` tables and the literal `localized_strings::override` pairs) as a localize
+asset into **mwx_ui** - `zone_source\mwx_ui\strings.txt` (the key list, picked up by the
+`loadscreens` part's `extraFile`) and `zonetool\mwx_ui\localizedstrings\<KEY>` (the text, one file
+per key). mwx_ui is a startup zone, so the strings cost no extra fastfile (the 9-zone limit).
+A key that already exists in a stock/HMW localize asset is skipped (our zone must not shadow it).
+
+Verified with `lua_eval`: `Engine.Localize("MWX_R2_PROBE")` (a probe key that only our zone has)
+returns its text, so the assets are loaded and found by key.
+
 ## 3. `mod.json` gametypes
 
 `mods.cpp` registers, for every declared gametype, `MWXMOD_<REF>`, `_DESC`, `_CAPS`, the
