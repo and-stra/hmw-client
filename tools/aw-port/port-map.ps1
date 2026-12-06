@@ -220,7 +220,8 @@ function Write-MapScript {
         $lines.Add('')
         foreach ($line in (Get-Content $path)) { $lines.Add($line) }
     }
-    Set-Content -Path $gsc -Value ($lines -join "`r`n") -Encoding UTF8
+    # no BOM: the GSC compiler rejects a UTF-8 BOM ("bad token" at 1:1)
+    [System.IO.File]::WriteAllText($gsc, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
     Say "map script: $($clips.Count) patch clips from the AW main()"
 }
 
@@ -311,4 +312,5 @@ if (-not (Test-Path $arena)) {
 Write-LoadZone
 Say "deployed to ${usermap}: $((Get-ChildItem $usermap | ForEach-Object { $_.Name }) -join ', ')"
 Say "map selection card: copy $(Join-Path $source 'images') loadscreen image (renamed) + a material to work\stage\mwx_ui, then tools\zone\repack.ps1 -Zone mwx_ui -NoDump"
+
 
