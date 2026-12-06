@@ -34,9 +34,24 @@ local function menu_is_open()
 end
 
 local function play()
-    if menu_is_open() and Engine.IsVideoFinished() then
-        pcall(function() PersistentBackground.ChangeBackground(nil, VIDEO) end)
+    if not menu_is_open() then
+        return
     end
+    -- HMW's MainMenu sets the persistent background to "h2_sp_menus_bg_start_screen" (a material
+    -- that is in no zone, drawn as a white plate). Our on_open runs before that call, so re-point
+    -- it here, after HMW has set it.
+    pcall(function() PersistentBackground.ChangeBackground(nil, "black") end)
+    if Engine.IsVideoPlaying(VIDEO) then
+        -- the video is up: show the cinematic element (it starts transparent, see ensure_image)
+        if image ~= nil then
+            pcall(function() image:setAlpha(1) end)
+        end
+        return
+    end
+    -- the stock MWR frontend plays the menu smoke through the engine's menu video: the
+    -- `cinematic` material only shows it while a video plays (without it the full-screen
+    -- element draws a white plate). Same API the CAC uses for its weapon-load video.
+    pcall(function() Engine.PlayMenuVideo(VIDEO, 1) end)
 end
 
 local function ensure_image()
@@ -55,7 +70,7 @@ local function ensure_image()
         return LUI.UIImage.new({state = {
             topAnchor = true, leftAnchor = true, bottomAnchor = true, rightAnchor = true,
             top = 0, left = 0, bottom = 0, right = 0,
-            material = RegisterMaterial("cinematic"), alpha = 1
+            material = RegisterMaterial("cinematic"), alpha = 0
         }})
     end)
     if not ok2 or cine == nil then
@@ -88,7 +103,14 @@ local function on_open(menu)
     if not ensure_image() then
         return
     end
+    -- HMW sets the persistent background to "h2_sp_menus_bg_start_screen", a material that is in
+    -- no zone: it draws as a white plate here. Point it at an existing flat material (black) so the
+    -- first frames look like the official client (black), until the smoke video is up.
+    pcall(function() PersistentBackground.ChangeBackground(nil, "black") end)
     pcall(function() image:show() end)
+    -- play at once: the first 2 s (until the timer ticks) otherwise show the unbound cinematic
+    -- material as a white plate
+    play()
     if timer ~= nil then
         pcall(function() timer:close() end)
         timer = nil
@@ -120,6 +142,7 @@ LUI.onmenuopen("menu_xboxlive", stop)
 -- timer (the next menu open adds one), so the video plays once and keeps its last frame.
 do
     if ensure_image() then
+        pcall(function() PersistentBackground.ChangeBackground(nil, "black") end)
         pcall(function() image:show() end)
         play()
     end
