@@ -49,7 +49,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | L3 | Ball gametype. | â€” |
 | L4 | Startup time (zone list + load order; the vlobby "stall" was I/O starvation). | `investigations/zone-load-stall.md` |
 | L5 | Ghosts weapons â€” the very last item. | `weapons/aw-plan.md` |
-| L6 | **Arlaaden map image is a checkerboard** (user, 7 Dec, last seen earlier): check its preview/loadscreen image in MAP SELECT and the loading screen (cf. N35: `loadscreen_mp_<map>` images live in the map's `_load.ff`, the `mwx_ui` zone copies 38 of them). | - |
+| L6 | **Arkaden map image is a checkerboard** (user, 7 Dec, last seen earlier): check its preview/loadscreen image in MAP SELECT and the loading screen (cf. N35: `loadscreen_mp_<map>` images live in the map's `_load.ff`, the `mwx_ui` zone copies 38 of them). | - |
 
 ## DONE (recent)
 
