@@ -43,4 +43,5 @@ On this PC the normal build is `F:\hmw-workspace\bin\build-client.ps1 -Configura
 ## Removing build output
 
 `tools\build\build-mwx.bat` is the only supported way; do not clean `build\` by hand (the PDB
-archive and the git checkout share it). Free space: keep ≥20 GB on the work drive.
+archive and the git checkout share it). Free space: `F:` is MWX-only, no floor beyond what the next
+build/dump needs; clean up as you go (user rule, 5 Dec 2026).

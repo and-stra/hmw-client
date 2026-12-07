@@ -14,7 +14,7 @@ run_all_tests -> a background job; for every entry in mwx\tests\tests.json:
                  -> test_status {job} -> {tests: [...], passed, failed}
 ```
 
-A run takes ~1.5 min per test (most of it is the map load), so the full set is ~20-25 minutes.
+A run takes ~1.5 min per test (most of it is the map load), so today's 37-test manifest is ~15 min at `-Parallel 4` (~38 min serial).
 `run_test` / `run_all_tests` return a job id at once; a single MCP tool call must stay under the
 client's request timeout (~60 s), so the result is polled with `test_status`.
 
@@ -64,7 +64,7 @@ flaked). This is fixed in two places:
 
 The parent also waits for a free net port before each start.
 
-Measured full runs (26 tests, commit `1ca2854e` + the parallel runner):
+Measured full runs at the time (26 tests, commit `1ca2854e` + the parallel runner; the manifest is 37 tests since the 7 Dec cleanup, QUEUE-20 part 8):
 
 | N | wall time | green | notes |
 |---|---|---|---|
@@ -198,8 +198,13 @@ attacker the gametypes treat the death as a suicide.
 | `list_tests` | – | the names from `tests.json` |
 | `run_test` | `name` | starts a job: `{job, name, state, hint}` |
 | `run_all_tests` | `name` (optional) | starts a job for every test (or one) |
-| `test_status` | `job` (optional) | `{jobs: [{job, name, state, elapsed_s, result}]}`, newest first |
+| `test_status` | `job` (optional) | `{jobs: [{job, name, state, elapsed_ms, result}]}`, newest first |
 | `cancel_test` | `job` | stops the running job's server |
+
+Weapon ports have one more gate than the suite: **full attachment support** - an in-game sheet of
+every attachment of the class plus the runtime tags of the model the game draws (`_wet_camo`
+included). The rule and the two proofs are in
+[weapons.md](weapons.md#6b-porting-rule-full-attachment-support-user-7-dec-2026).
 
 A single test result: `{test, script, map, gametype, mod, passed, failed, failures, steps,
 script_errors, done, kills, kill_weapons, duration_s, total_s}`. `kills` / `kill_weapons` come from
@@ -273,7 +278,7 @@ as `---- startup boost: ... ----`). They are measurement switches, not defaults.
 The class menu is driven over the debug RPC (`ui_click`, `ui_snapshot`, `lua_eval`), never with
 `sv_cheats` + `give`: in a listen host `sv_cheats` is registered with `DVAR_FLAG_READ` and cannot
 be set, and `give` refuses with "Cheats are not enabled on this server". To give a weapon in a
-test, use the test dvar/script path (`aw_crossbow`, `aw_m1garand`) or pick it in the class menu.
+test, use the test dvar/script path (`aw_crossbow`) or pick it in the class menu.
 
 A saved class can be read back without the UI: `Engine.GetPlayerData(0,
 CoD.GetStatsGroupForGameMode(), "customClasses", <slot>, "weaponSetups", 0, "weapon")` from

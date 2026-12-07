@@ -21,10 +21,10 @@ not added to the whitelist.
 - The five unreleased HMW DLC guns (`h2_bizon`, `h2_mp7`, `h2_fmg9`, `h2_pm9`, `h2_mp412`) are in the
   CAC now. They are HMW rows, not MWR: HMW's `mp/customweapons.csv` has no row for them, so
   `stock_weapons.cpp` appends one per ref; `h2_bizon` also gets a statstable row (id 6052, sort 9987 -
-  the gap in HMW's 6040-6071 block). Their assets are in the `hmw_dlc` part of `hmw_weapons`.
+  the gap in HMW's 6040-6071 block). Their assets are in the `hmw_dlc` part of `mwx_weapons`.
 - AW stays out **except the exo crossbow** (`iw5_exocrossbow`): in scope as a **sniper**
   (`weapon_sniper` row -> Primary group), not a launcher. Its content moved from the unloaded
-  `hmw_aw_weapons` zone into `hmw_weapons` (part `aw_crossbow`), so the startup list stays at 8
+  `hmw_aw_weapons` zone into `mwx_weapons` (part `aw_crossbow`), so the startup list stays at 8
   fastfiles; the `sas` mode gives it as the primary again (no M21 fallback).
 
 ## Status (26 Nov, D0 runtime check)
@@ -36,7 +36,7 @@ present. Reason: the DLC/melee assets live in `zone\patch_common_mp.ff` (248 MB)
 the MWR patch under another name exits at startup (zone name mismatch / size), so those assets need
 a **zonetool repack** into a small `mwr_weapons.ff` (weapons + their xmodels/anims/materials/sounds)
 that the client loads like the HMW zones. Until then:
-- the 8 CoD4 guns work end to end (rows, whitelist, `mwr_weapon` tests);
+- the 8 CoD4 guns work end to end (rows, whitelist, the `mwr_variants_*` tests);
 - the 11 DLC guns and 28 melee rows are in the header but `stock_weapons` drops them
   (`weapon_loaded` is false), and their tests are not in the manifest.
 
@@ -54,14 +54,14 @@ in per-weapon zones:
 
 The repack therefore copies the patch dump into `GAME\zonetool\hmw_mwr_weapons`, dumps the
 per-weapon `_tr` zones (103 zones: 47 weapons incl. the CoD4 set, base and `_p` variants) into
-the same folder, and builds one `hmw_mwr_weapons.ff`. The zone lists only `weapon,<ref>` per gun;
+the same folder, and builds one `hmw_mwr_weapons.ff` (dump source; repacked into `mwx_weapons`). The zone lists only `weapon,<ref>` per gun;
 zonetool pulls xmodels/xanims/materials/techsets/images/sounds as dependencies, and a missing
 asset shows up as a build warning instead of silently disappearing.
 
 Model-zone mapping found by scanning the zone headers for each weapon's `gunModel`/`worldModel`:
 `aprast`, `aprpst`, `augast`, `augpst`, `augsmg`, `febsmg`, `junlmg`, `meleejun6` (`mp_vm_meleejun6_base_tr`
 carries its own broken-bottle model, `wpn_h1_melee_broken_bottle_2_vm/_2_npc`, whose black materials are
-built into `hmw_weapons`; the bottle no longer shares Brawler's Brew's model),
+built into `mwx_weapons`; the bottle no longer shares Brawler's Brew's model),
 `meleefuture*->meleebayonet`, `meleeshovel` (base and `_p`), `kam12` (base and `_p`), `xmlar`;
 `aprsmg` uses the Skorpion `vz61` model (`mp_vm_skorpion_base_tr`), `junsnp` the M40A3 model
 (`mp_vm_m40a3_base_tr`). No `mp_vm_mac10_base_tr` model is referenced by the MAC-10 weapon def;
@@ -113,34 +113,33 @@ ruled out:
 The hang is engine-side, not a build error: the zone load itself completes, then the map's
 imagefile48 load stalls. **Solved 27 Nov by the zone-load-stall fix** (`docs/investigations/zone-load-stall.md`):
 the engine hangs when the startup zone list has 10 entries, and HMW's three extra menu zones
-(`hmw_nightshade`, `hmw_dlc_factions`, `hmw_dlc_killstreaks`) are no longer loaded at startup. The
-MWR zone is therefore the 8th startup zone (6 HMW + `hmw_aw_weapons` + `hmw_mwr_weapons`), and
-`mp_crash` loads with it.
+(`hmw_nightshade`, `hmw_dlc_factions`, `hmw_dlc_killstreaks`) are no longer loaded at startup. Since
+Z3 (6 Dec) the content lives in the 8 `mwx_*` zones (`guides/zones.md`), `mwx_weapons` among them,
+and `mp_crash` loads with them.
 
-The zone is restored to `GAME\zone\hmw_mwr_weapons.ff` (the parked copy stays at
-`hmw_mwr_weapons.ff.blocked-b`) and is in the startup list. The 12 DLC/melee tests
-(`mwr_h1_xmlar`, `aprast`, `augast`, `febsmg`, `aprsmg`, `augsmg`, `junlmg`, `kam12`, `junsnp`,
-`aprpst`, `augpst`, `mwr_melee`) are back in `tests.json`.
+The MWR content ships in `mwx_weapons` (part `mwr_dlc`/`mwr_melee`); `hmw_mwr_weapons` is only a
+dump source now. The per-gun `mwr_h1_*` tests were replaced by the `mwr_variants_*` groups and
+`mwr_melee` (37-entry manifest, QUEUE-20 part 8).
 
 ## How it works
 
 1. **Rows** - `stock_weapons_data.hpp` holds the 68-column statstable rows; `stock_weapons.cpp`
    appends a row to `mp/statstable.csv` and `mp/customweapons.csv` only when the
    `<ref>_mp` weapon asset is loaded. The item-12 melee rows (28) are appended to the header
-   (`row_count` 43 -> 71); with `hmw_mwr_weapons 0` they are skipped, so the CAC stays as before.
+   (the row table grew from 43 to 70 rows); with `hmw_weapons 0` they are skipped, so the CAC stays as before.
 2. **Names** - `mwr_weapons.cpp` overrides `MWX_MWR_H1_MELEE*` with the real names (Caveman,
    Machete, ...). The gun names use the stock `WEAPON_*` keys, which already resolve.
 3. **Whitelist** - `data/mwx/scripts/mp/mwr_weapons.gsc` re-installs
    `_class::isvalidprimary/isvalidsecondary/isvalidmeleeweapon` with the MWR refs added. HMW's
    `custom_weapons.gsc` replaces them from `main()`; this script waits 0.5 s and replaces again,
-   so it always wins. It does nothing with `hmw_mwr_weapons 0`.
+   so it always wins. It does nothing with `hmw_weapons 0`.
    HMW's `getloadout` calls its *own* `isvalidprimary`/`isvalidsecondary` (local calls in
    `custom_weapons.gsc`), so the script replaces `scripts\mp_patches\custom_weapons::isvalid*`
    as well. Without that a saved class with an MWR gun fell back to the class table's default
    weapon in a match (WEAPONS-1: MAC-10 -> L86 LSW).
    The CAC builds an MWR sniper with its furniture-kit scope (`dragunovscope`,
    `remington700scope`, `junsnpscope`). No HMW zone has these three (HMW only ships the
-   Barrett/M21/M40A3 scopes), so `repack.ps1` part `mwr_scopes` builds them into `hmw_weapons`
+   Barrett/M21/M40A3 scopes), so `repack.ps1` part `mwr_scopes` builds them into `mwx_weapons`
    from archived H1 JSON; the models are the per-weapon transient ones, referenced by name.
 4. **Attachments/camos** - the rows carry the stock attachment columns; HMW's
    `isvalidattachment` drops the ones whose assets do not exist (`attachments-matrix.md` lists
@@ -149,13 +148,14 @@ The zone is restored to `GAME\zone\hmw_mwr_weapons.ff` (the parked copy stays at
 
 ## Switch
 
-`hmw_mwr_weapons` (bool, default 1). 0 = HMW's whitelist untouched, no melee rows -> the CAC lists
+`hmw_weapons` (bool dvar, default 1; it keeps its old name, the zone it gates is `mwx_weapons`). 0 =
+HMW's whitelist untouched, no melee rows -> the CAC lists
 are exactly as before. The dvar is registered in `mwr_weapons.cpp` `post_unpack` (bool is safe
 there; only string dvars cannot).
 
 ## Tests
 
-- `mwr_weapon`: one listen-host test per gun (`mwx_test_weapon`), give, fire, reload, ADS, kill a
+- `mwr_variants_primary`/`_hmwdlc`/`_melee` cover the guns (all attachments, two camos);
   bot. `mwx_test_weapon_class` is `secondary` for the two pistols.
 - `mwr_melee`: one listen-host test that gives all 28 melee weapons and kills with the last.
   Melee weapons go into the melee slot (`switchtoweapon` does not make one current), so the check
@@ -184,5 +184,5 @@ The Create-a-Class lists needed two fixes (26/27 Nov):
 1. Append its 68-column statstable row to `stock_weapons_data.hpp`, bump `row_count`.
 2. Add a `case` to the right validator in `mwr_weapons.gsc`.
 3. If its name is a `MWX_*` key, add the `localized_strings::override` in `mwr_weapons.cpp`.
-4. Add a `mwr_weapon` manifest entry with its ref and class.
+4. Add it to the right `mwr_variants_*` group in `data\mwx\tests\`.
 5. Run that test 3x, then one full suite plus menu smoke.

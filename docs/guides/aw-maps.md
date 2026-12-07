@@ -6,9 +6,9 @@ and the guide at <https://docs.auroramod.dev/map-porting-s1>.
 
 Paths used here:
 
-- `AW`   = `C:\Games\cod-hwm\Call of Duty Advanced Warfare`
-- `GAME` = `C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered`
-- `REFS` = `C:\Games\cod-hwm\refs`
+- `AW`   = `F:\games\Call of Duty Advanced Warfare`
+- `GAME` = `F:\games\Call of Duty Modern Warfare Remastered`
+- `REFS` = `F:\refs`
 
 Expect **~20 GB of free disk** for the dump, the `zonetool_paths` dump, the zone folder copy and two builds.
 
@@ -66,9 +66,9 @@ Then wait for `AW\dump\mp_greenband` to exist and stop growing (the driver used 
 - Non-fatal: 72 × `Unable to map code constant 84 for technique 'postfx_*'` (converter limitation).
 - `dumpmap` already dumps the dependencies (common zones included unless you pass `_ true`).
 
-The reusable drivers are in [`aw-port-scripts/`](aw-port-scripts/):
-`aw-dumpmap.ps1` (dumpmap + stable-folder wait), `aw-dumpzone.ps1` (dumpzone), `h1-command.ps1`
-(generatecsv in GAME), `server-test.ps1` and `client-test.ps1`.
+The reusable drivers are in [`tools\aw-port\`](../../tools/aw-port/) (`legacy\` holds the one-off
+pilot scripts): `aw-dumpmap.ps1` (dumpmap + stable-folder wait), `aw-dumpzone.ps1` (dumpzone),
+`h1-command.ps1` (generatecsv in GAME), `server-test.ps1` and `client-test.ps1`.
 
 ## 2. Missing images / materials (`zonetool_paths`)
 
@@ -205,7 +205,7 @@ g
 then trigger `map mp_greenband` through the debug server. The dump's call stack names the throwing
 component.
 
-Client check: `docs/aw-port-scripts/client-test.ps1` (client + `map mp_greenband` + class select).
+Client check: `tools\aw-port\legacy\client-test.ps1` (client + `map mp_greenband` + class select).
 Screenshots from this port are in `_migration\archive\mwx-debug\aw-port\` (`lighting.png`, `missing-textures.png`,
 `fullbright-models.png`). Visible defect: the glass/water door panels render with a noisy
 placeholder (the 78 remaining missing images include `glass_*`, `water_*`, and `smk_*`; dumping AW

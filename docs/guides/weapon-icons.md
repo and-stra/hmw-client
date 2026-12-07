@@ -21,19 +21,17 @@ powershell -File tools\weapon-icons\make-icons.ps1        # crossbow by default
    (TGA + PNG);
 2. the script trims each render to its alpha box, pads it to 512x256 / 512x256 / 256x128 with a 4%
    margin and writes `wpn_iw5_exocrossbow_icon_*.tga` (+ `.png` for review) into
-   `GAME\dump\hmw_aw_weapons\images` and the three 2d materials (`2d_s1`, the AW HUD-icon material
-   with the image swapped) into `...\materials`;
-3. `tools\zone\repack.ps1` lists the six assets as the `aw_crossbow` part's `extra` rows.
+   `F:\hmw-workspace\work\dump\hmw_aw_weapons\images` and the three 2d materials (`2d_s1`, the AW
+   HUD-icon material with the image swapped) into `...\materials`;
+3. `tools\zone\repack.ps1` lists the six assets as the `aw_crossbow` part's `extra` rows (`mwx_weapons`).
 
 **TGA, not PNG**: x64-zt builds a custom image from `images\<name>.dds|.tga|.png`, but the PNG path
 is `LoadFromWICFile` and WIC needs COM (no `CoInitialize` in x64-zt), so a PNG builds as zonetool's
 1x1 red placeholder. TGA (`LoadFromTGAFile`, uncompressed 32-bit BGRA, descriptor 0x28) works.
 
-**Not wired yet**: the client-side icon pointing (stock statstable row 6100 col 6 and the def's
-`hudIcon`/`killIcon`) is prepared but disabled until the user approves the render mode - see
-`CHECKPOINT-Q19-9d/9f` in the workspace. Note the CAC row icon comes from the *statstable* col 6
-(`Cac.GetImageNameFromStatsTable`), and the crossbow's row lives in the compiled
-`stock_weapons_data.hpp` (id 6100), not in a zone CSV.
+**Wired**: the crossbow's statstable row (id 6100, col 6) and its def point at the rendered
+`wpn_iw5_exocrossbow_icon_cac/_header/_hud` materials (`stock_weapons_data.hpp`, `aw_weapons.cpp`).
+Note the CAC row icon comes from the *statstable* col 6 (`Cac.GetImageNameFromStatsTable`).
 
 ## HMW's own guns (7 Dec 2026)
 
@@ -50,9 +48,16 @@ padded to 512x256, TGA + PNG, `-Sheet` for a review sheet); the list is `hmw-ico
   (part `hmw_icons` in `mwx_factions`) and the client points statstable column 6 at them
   (`stock_weapons.cpp` `use_mwx_icons`, only when the material is loaded).
 
-Kept on HMW's icon (workbench render defects, follow-up): cm901, m320, mp412, p226 (empty render),
-aa12, fn2000, ak74u (red placeholder parts), usp (floating magazine), colt45 (mis-posed); not rendered
-by the workbench: m79, rpg, cheytac, barrett, wa2000, m21, m40a3, rpd, m240.
+Since 7 Dec 2026 **every HMW CAC icon is ours**: the 18 guns that were still on HMW's MW2-era art
+(aa12, fn2000, ak74u, usp, colt45, m79, rpg, cheytac, barrett, wa2000, m21, m40a3, rpd, m240 and
+the four below) render now. The workbench fixes behind that are in
+`hmw-workbench\docs\porting\guide.md` section 9 (camo base colour by texture typeHash, hidden
+placeholder/decal surfaces, composite models, rest pose).
+
+Still on HMW's icon: cm901, m320, mp412, p226 - these are HMW image names (`weapon_cm901`, ...),
+not `h2m_weapon_*`, and the client's `use_mwx_icons` only rewrites `h2m_weapon_*` statstable
+cells; their renders exist (`work\icons\`) but need that client change. h2_mp5 keeps the stock
+MWR `smg_mp5` icon on purpose.
 
 ## Style
 

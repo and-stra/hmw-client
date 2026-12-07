@@ -1,3 +1,7 @@
+> **Partly history.** The `mwx_party_mode` translation layer described in the first half was deleted
+> (M4, Nov 2026): party modes are real gametypes now (`party.cpp`, `data\mwx\maps\mp\gametypes`).
+> The per-mode recipes below are still the reference. Live state: `../backlog.md`.
+
 # Plan: extra game modes in the private match menu
 
 Goal: pick Prop Hunt, Mad Props, Slasher, Snipers Only, RPGs Only, Infected (and presets like
@@ -37,7 +41,7 @@ Ground War / Cage Match / Team Tactical / Old School FFA) in the private match g
 - H1 dvar names are hashed in compiled scripts; setting `scr_game_hodgepodgeMode` from the
   client must resolve to the same dvar (verify first).
 
-## Phase 0 results (refs in C:\Games\cod-hwm\refs)
+## Phase 0 results (refs in F:\refs)
 
 - `refs\key\lua_decompiled\`: decompiled final retail menus (HMW's mp_menus are byte-identical
   to retail). `refs\h1_dump\` has the full older H1 dump (Lua + csv).
@@ -76,7 +80,7 @@ Ground War / Cage Match / Team Tactical / Old School FFA) in the private match g
 
 ## Phases (each = one or more opencode prompts, Claude reviews)
 
-0. **Reference data.** Clone tools/dumps into `C:\Games\cod-hwm\refs\`; with the game's
+0. **Reference data.** Clone tools/dumps into `F:\refs\`; with the game's
    `zonetool.exe` dump `patch_ui_mp`, `patch_common_mp`, `hmw_patch_ui_mp`,
    `hmw_patch_common_mp`, `english\eng_patch_common_mp` to `refs\dumps\`; decompile the Lua of
    the private match / game setup menus. Output needed: gameTypesTable.csv (retail + HMW),

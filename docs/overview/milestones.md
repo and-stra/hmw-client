@@ -1,3 +1,6 @@
+> **History (Dec 2026).** M4-M7 are all done (M5 was dropped); this page is the run's brief and log.
+> The live state is ../backlog.md, the zones are described in ../guides/zones.md.
+
 # Autonomous run: milestones M4-M7
 
 Given by the user for the `opencode/autonomous` run (after M1-M3). General rules: every milestone
