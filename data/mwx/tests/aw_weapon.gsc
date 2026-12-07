@@ -68,9 +68,19 @@ aw_check_names(ref, class, attachments, camo)
         if (!isdefined(attachment) || attachment == "")
             continue;
 
-        name = maps\mp\gametypes\_class::buildweaponname(ref, attachment, "none", 0, []);
-        expected = base + "_" + attachment;
-        test_assert(name == expected, "name with " + attachment, expected, name);
+        // "<kit>=<attachment>": a class passes the attach KIT ref (mp/attachkits.csv column 1,
+        // e.g. "acogh2"), the weapon name carries the kit's attachment ("acog")
+        kit = attachment;
+        suffix = attachment;
+        parts = strtok(attachment, "=");
+        if (parts.size == 2)
+        {
+            kit = parts[0];
+            suffix = parts[1];
+        }
+        name = maps\mp\gametypes\_class::buildweaponname(ref, kit, "none", 0, []);
+        expected = base + "_" + suffix;
+        test_assert(name == expected, "name with kit " + kit, expected, name);
     }
 
     if (camo > 0)
@@ -219,6 +229,10 @@ aw_weapon_test()
         if (!isdefined(attachment) || attachment == "")
             continue;
 
+        // "<kit>=<attachment>": the weapon name carries the attachment, not the kit
+        parts = strtok(attachment, "=");
+        if (parts.size == 2)
+            attachment = parts[1];
         aw_give_and_check(player, base + "_" + attachment, attachment, ref);
     }
 

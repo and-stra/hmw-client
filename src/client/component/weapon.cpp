@@ -72,6 +72,13 @@ namespace weapon
 			// shows no model.
 			names.emplace("iw5_exocrossbow_mp");
 
+			// F1 (6 Dec): its attachment variants (tools\zone\gen-crossbow-variants.py) - the class
+			// builds `iw5_exocrossbow_mp_<kit>`, so the names must be in the frontend pass too.
+			names.emplace("iw5_exocrossbow_mp_acog");
+			names.emplace("iw5_exocrossbow_mp_reflex");
+			names.emplace("iw5_exocrossbow_mp_holo");
+			names.emplace("iw5_exocrossbow_mp_thermal");
+
 			return names;
 		}
 

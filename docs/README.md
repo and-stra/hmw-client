@@ -19,6 +19,8 @@ Index of the project documentation. One line per document; the backlog is the on
 | [guides/testing.md](guides/testing.md) | the test runner, test manifest, menu-smoke, CAC smoke, warnings |
 | [guides/mcp.md](guides/mcp.md) | the debug MCP server and the RPC bridge |
 | [guides/zones.md](guides/zones.md) | zone build, zone-check, the startup zone list and budget |
+| [guides/lint.md](guides/lint.md) | the reference lint: strings, assets, transients, MAP SELECT |
+| [weapons/porting.md](weapons/porting.md) | how to port a weapon: recipe + every pitfall (F1) |
 | [guides/aw-maps.md](guides/aw-maps.md) | AW map porting (paused, later) |
 | [guides/weapons.md](guides/weapons.md) | how to add a weapon end to end (row, name, whitelist, zone, CAC, camos, tests) and its pitfalls |
 | [guides/memory.md](guides/memory.md) | memory on a 16 GB PC: commit numbers, page file, texture quality (N24) |

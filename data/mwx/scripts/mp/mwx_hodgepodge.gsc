@@ -283,6 +283,13 @@ ph_spawn_kick()
 
 install_slasher()
 {
+    // 6 Dec playtest: started from the private-match lobby, killed survivors respawned as survivors.
+    // gamemodes.cpp seeds scr_slasher_numlives 1 before the map loads, but the lobby's match rules
+    // (lives: unlimited = 0) are what the watched "numlives" rule held, and _playerlogic::mayspawn
+    // only stops a respawn when getgametypenumlives() is non-zero. Register the rule again here
+    // (like oic/arena do) so it is 1 whatever the lobby set.
+    slasher_force_one_life();
+
     // initmmmode() runs in onstartgametype, after the mode is known; it assigns the stock kill
     // handler, so the stub is installed after it
     waited = 0;
@@ -311,6 +318,24 @@ install_slasher()
         if (isai(player))
             player thread slasher_botfire();
     }
+}
+
+slasher_force_one_life()
+{
+    setdynamicdvar("scr_" + level.gametype + "_numlives", 1);
+    maps\mp\_utility::registernumlivesdvar(level.gametype, 1);
+
+    // a player who has not spawned yet got pers["lives"] = 0 (the lobby rule) at connect; with the
+    // rule now 1, mayspawn would refuse even the first spawn. Lives are only used up on spawn
+    // (_playerlogic::spawnplayer), so a player who already spawned keeps 0 = no respawn.
+    foreach (player in level.players)
+    {
+        if (!isdefined(player) || maps\mp\_utility::is_true(player.hasspawned))
+            continue;
+        player.pers["lives"] = 1;
+    }
+
+    logprint("mwx slasher: numlives forced to 1 (" + level.gametype + ")");
 }
 
 // maps\mp\gametypes\_hodgepodge.gsc setupdvarsmm() with the mode's own dvar prefix

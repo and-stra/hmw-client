@@ -69,8 +69,8 @@ $PARTS = @{
         # WEAPONS-1 (3 Dec): plus the other menu icons that only nightshade has: the EMP grenade
         # and Trophy System CAC icons (equipment_*), the axe icons and two emblems.
         @{ part = 'hmw_dlc_ui'; source = 'hmw_nightshade'; filter = 'ui'
-           include = '^(weapon_[a-z0-9]+|equipment_(trophy|emp_grenade)|hud_icon_axe|menu_axe|em_st_31[45])$'
-           note = 'CAC icons (weapon_*, equipment_*) and names (WEAPON_*) of the HMW DLC content' }
+           include = '^(weapon_[a-z0-9]+|h2m_weapon_[a-z0-9]+|equipment_(trophy|emp_grenade)|hud_icon_axe|menu_axe|em_st_31[45])$'
+           note = 'CAC icons (weapon_*, h2m_weapon_*) and names (WEAPON_*) of the HMW DLC content; F8: the FMG9 icon is h2m_weapon_fmg9 (HMW 1.6.x renamed it), so the old pattern left it a checkerboard' }
         @{ part = 'mwr_dlc'; source = 'hmw_mwr_weapons'; filter = 'weapon'; exclude = '^h1_melee'
            note = 'MWR stock DLC guns (XM-LAR, BOS14, Lynx, MAC-10, Fang 45, PK-PSD9, Bered, Kamchatka, S-Tac, Prokolot, BR9)' }
         @{ part = 'mwr_melee'; source = 'hmw_mwr_weapons'; filter = 'weapon'; include = '^h1_melee'
@@ -108,6 +108,12 @@ $PARTS = @{
         @{ part = 'mwr_fixes'; source = 'hmw_mwr_weapons'; filter = 'all'
            include = '^m/mtl_wpn_h1_smg_mac10_(patch|rail)_camo$'
            note = 'MAC-10 lobby camo materials (part 4b: patch_camo gets the XM-LAR camo techset and no reflectionRa)' }
+        # 6 Dec: the real Fang 45 / S-TAC models (stock transients) with their stock materials and
+        # streamed textures (patch_common_mp is not loaded in a match). Staged by
+        # tools\zone\stage-stock-models.ps1; the models stream from our transients (transients.csv),
+        # the materials/images stay resident here. $DEF_RENAMES points the two defs at the models.
+        @{ part = 'mwr_stock_models'; source = 'mwr_stock_models'; filter = 'all'
+           note = 'real Fang 45 / S-TAC models + materials + streamed images (stage-stock-models.ps1)' }
         # QUEUE-19 part 9: the AW exo crossbow moves out of its own (unloaded) hmw_aw_weapons zone
         # into hmw_weapons - the startup list stays at 8 fastfiles. Only the base def and its
         # models/fx/sounds/scope images; the acog/reflex attachments are already in hmw_dlc.
@@ -127,6 +133,19 @@ $PARTS = @{
                      'xmodelsurfs,4e571682_b9ed472c_101', 'xmodelsurfs,4e571682_eaebb97c_100',
                      'xmodelsurfs,4e571682_f71c7803_100')
            note = 'AW exo crossbow (QUEUE-19 part 9): the def, models, fx, sounds, scope images and the rendered CAC/header/HUD icons; the MWR hands model stays a reference (it lives in the loaded stock zones)' }
+        # F1 (6 Dec): the AW crossbow has ONE def, but the class builder still builds
+        # `<ref>_mp_<attachment>` for a class with an optic -> a name with no asset, the give failed
+        # and the player kept the secondary. One def per sight kit the CAC offers (acog, reflex,
+        # holo, thermal - the view model has tag_acog_2/tag_red_dot/tag_eotech/tag_thermal_scope
+        # and no silencer tag). Generated, never by hand:
+        #   python tools\zone\gen-crossbow-variants.py --write
+        # Camos need no def (the engine strips `_camoNNN`; the model has m/mtl_crossbow_camo).
+        # 6 Dec (late): REMOVED. The clones were the plain crossbow def renamed, so a class with an
+        # optic got the crossbow with its built-in sight and no optic model. The def's own
+        # attachments ["acog","reflex"] let the engine compose iw5_exocrossbow_mp_acog/_reflex like
+        # any H1 gun (optic model on tag_acog/tag_reflex, hideTags hide tag_sight_front_on). The
+        # models carry those tags since the workbench refit (F:\hmw-workbench\tools\fit-crossbow-tags.ps1).
+        # @{ part = 'crossbow_variants'; source = 'crossbow_variants'; filter = 'weapon' }
         # QUEUE-19 part 4c: BLOCKED - the stock jun6 zones carry a distinct broken_bottle_2 model,
         # but its materials (m/mtl_wpn_melee_broken_bottle_black*) and images live in the stock
         # patch_common_mp, not in any dumped source. Parts + def rename are prepared but disabled
@@ -181,6 +200,13 @@ $PARTS['mwx_weapons'] = @($PARTS['hmw_weapons'])
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
        note = 'HMW DLC factions / team emblems (Z3)' }
+    # F4 (6 Dec): the Arab/OpFor faction viewhands model (viewhands_h1_arab_desert_mp_camo, stock
+    # hmw_patch_common_mp) references m/mtl_viewmodel_arab_opfor_glove, which no zone in this install
+    # has -> the hands rendered with the missing material (the playtest's "red hands"). The material
+    # is a copy of the working Henchmen glove (hmw_dlc_factions, images non-streamed and in this
+    # zone); the model reference stays as it is.
+    @{ part = 'arab_glove'; source = 'mwx_fixes'; filter = 'all'
+       note = 'F4: the missing Arab faction glove material (copy of the Henchmen glove, same techset family)' }
 )
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
@@ -189,7 +215,12 @@ $PARTS['mwx_factions'] = @(
 # resolve them (the stock MWR maps' previews are in the stock ui zones).
 $PARTS['mwx_ui'] = @(
     @{ part = 'loadscreens'; source = 'mwx_ui'; stage = 'mwx_ui'; filter = 'all'
-       note = 'map selection loadscreen images of the 38 usermaps (N35)' }
+       note = 'map selection loadscreen images of the 38 usermaps (N35)'
+       # R2/F10: our mode strings as `localize` assets (one asset per key, the source file is
+       # zonetool\mwx_ui\localizedstrings\<KEY>). H1 resolves a compiled &"KEY" ref by finding a
+       # localize asset named KEY in a loaded zone; mwx_ui is a startup zone, so no extra
+       # fastfile is needed (the 9-zone limit, ZL-4). Keys: zone_source\mwx_ui\strings.txt.
+       extraFile = 'zone_source\mwx_ui\strings.txt,zone_source\mwx_ui\vote.txt' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
@@ -247,6 +278,18 @@ $MATERIAL_FIXES = @{
 # and the rendered HUD icon made the counter print its raw value ("1.240625", REPLY-Q19-shots2 C).
 $DEF_RENAMES = @{
     hmw_weapons = @{
+        # 6 Dec: the defs' placeholder bodies -> the furniture kit's real base models
+        # (mp/furniturekits/base.csv "base" rows; stage-stock-models.ps1 stages them)
+        mwr_dlc = @{
+            'h1_aprsmg_mp' = @{
+                'wpn_h1_smg_vz61_vm_camo' = 'wpn_h1_smg_fang45_vm_camo'
+                'wpn_h1_smg_vz61_npc_camo' = 'wpn_h1_smg_fang45_npc_camo'
+            }
+            'h1_junsnp_mp' = @{
+                'wpn_h1_sni_m40a3_vm_camo' = 'wpn_h1_sni_tac330_vm_camo'
+                'wpn_h1_sni_m40a3_npc_camo' = 'wpn_h1_sni_tac330_npc_camo'
+            }
+        }
         mwr_melee = @{
             'h1_meleejun6_mp' = @{
                 'wpn_h1_melee_broken_bottle_vm' = 'wpn_h1_melee_broken_bottle_2_vm'
@@ -269,6 +312,40 @@ $DEF_RENAMES = @{
             }
         }
     }
+}
+
+# 6 Dec: attachments appended to a def's `attachments` list (the CAC offers a kit only when the def
+# lists all of its attachments - Engine.DoesWeaponSupportAttachment). Stock MWR gave several DLC guns
+# very short lists (Prokolot: silencer only, BR9: none). Rule for adding one:
+#   - a model attachment (optic, silencer, launcher) only when the gun's view model has the
+#     attachment model's root tag (hmw-workbench -fit-report -weapon <def>, or the xmb's tag_ strings
+#     for the stock models): Fang 45 has tag_reflex/acog/silencer, TAC-330 tag_acog/thermal_scope,
+#     BR9 tag_silencer, BOS14 every optic tag, Lynx/PSD9/MK8 tag_reflex
+#   - the stat-only MWR attachments (gripmwr, xmagmwr, longbarrelmwr, heartbeatmwr: no model) where
+#     the kit's weapon classes allow them (attach_kits.cpp)
+# Key: zone -> part -> def -> @(attachment names).
+$DEF_ATTACH_ADD = @{
+    hmw_weapons = @{
+        mwr_dlc = @{
+            'h1_aprsmg_mp' = @('reflexvarmwr', 'gripmwr', 'xmagmwr', 'longbarrelmwr')
+            'h1_aprast_mp' = @('holosightmwr', 'reflexvarmwr', 'thermalmwr', 'gripmwr', 'xmagmwr', 'longbarrelmwr', 'heartbeatmwr')
+            'h1_augast_mp' = @('reflexvarmwr', 'gripmwr', 'xmagmwr', 'longbarrelmwr', 'heartbeatmwr')
+            'h1_augsmg_mp' = @('reflexvarmwr', 'gripmwr')
+            'h1_junlmg_mp' = @('reflexvarmwr', 'xmagmwr', 'longbarrelmwr')
+            'h1_junsnp_mp' = @('thermalmwr')
+            'h1_aprpst_mp' = @('xmagmwr', 'longbarrelmwr')
+            'h1_augpst_mp' = @('silencermwr', 'xmagmwr', 'longbarrelmwr')
+        }
+    }
+}
+
+# 6 Dec: Z3 renamed the weapon zone to mwx_weapons ($PARTS['mwx_weapons'] = the hmw_weapons parts),
+# but these fix tables stayed keyed by 'hmw_weapons' - so since Z3 none of them reached the deployed
+# zone (crossbow icons + ammo name -> the HUD printed UI_MP/SCRIPTMENUS/.MENU, the heartbeat kit hid
+# on the HMW DLC guns, the MAC-10 mirror camo, the Sarsaparilla model). Same parts, same fixes.
+foreach ($table in @($ATTACH_RENAMES, $MATERIAL_FIXES, $DEF_RENAMES, $DEF_ATTACH_ADD))
+{
+    if ($table.ContainsKey('hmw_weapons') -and -not $table.ContainsKey('mwx_weapons')) { $table['mwx_weapons'] = $table['hmw_weapons'] }
 }
 
 function Get-GameDir
@@ -833,6 +910,25 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
         })
         $selected = @($selected) + $extra
     }
+    # R2/F10 + F11: extra rows from list files (one `type,name` per line; a bare name is a localize
+    # key). `extraFile` may list several files, comma separated.
+    if ($part.extraFile)
+    {
+        foreach ($file in ($part.extraFile -split ','))
+        {
+            $listFile = Join-Path $game $file.Trim()
+            if (-not (Test-Path $listFile)) { continue }
+            $extra = @(Get-Content $listFile | Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('//') } | ForEach-Object {
+                $line = $_.Trim()
+                if ($line -match '^(?<type>[a-z]+),(?<name>.+)$') {
+                    [pscustomobject]@{ type = $Matches.type; name = $Matches.name }
+                } else {
+                    [pscustomobject]@{ type = 'localize'; name = $line }
+                }
+            })
+            $selected = @($selected) + $extra
+        }
+    }
     $selected = @($selected | Sort-Object type, name -Unique)
     if ($selected.Count -eq 0) { throw ("part {0} of {1} selected nothing from {2}" -f $part.part, $zoneName, $csv) }
 
@@ -1237,6 +1333,34 @@ function Edit-PartSource([string]$zoneName, $parts)
                 Say ("post {0}: model fields of {1}" -f $partName, $r.name)
             }
             if ($changed -gt 0) { Say ("post {0}: {1} def(s) rewritten" -f $partName, $changed) }
+        }
+        if ($DEF_ATTACH_ADD.ContainsKey($zoneName) -and $DEF_ATTACH_ADD[$zoneName].ContainsKey($partName))
+        {
+            $adds = $DEF_ATTACH_ADD[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
+            {
+                if ($r.type -ne 'weapon' -or -not $adds.ContainsKey($r.name)) { continue }
+                $file = Join-Path (Join-Path $target 'weapons') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $text = [IO.File]::ReadAllText($file)
+                $list = New-Object System.Collections.Generic.List[string]
+                $m = [regex]::Match($text, '"attachments":\s*(null|\[(?<body>[^\]]*)\])')
+                if (-not $m.Success) { throw "post ${partName}: no attachments field in $file" }
+                if ($m.Groups['body'].Success)
+                {
+                    foreach ($q in [regex]::Matches($m.Groups['body'].Value, '"([^"]+)"')) { $list.Add($q.Groups[1].Value) }
+                }
+                $before = $list.Count
+                foreach ($a in $adds[$r.name]) { if (-not $list.Contains($a)) { $list.Add($a) } }
+                if ($list.Count -eq $before) { continue }
+                $json = '"attachments": [' + (($list | ForEach-Object { "`n        `"$_`"" }) -join ',') + "`n    ]"
+                $new = $text.Substring(0, $m.Index) + $json + $text.Substring($m.Index + $m.Length)
+                if (-not $DryRun) { [IO.File]::WriteAllText($file, $new, (New-Object System.Text.UTF8Encoding($false))) }
+                $changed++
+                Say ("post {0}: {1} attachment(s) added to {2}" -f $partName, ($list.Count - $before), $r.name)
+            }
+            if ($changed -gt 0) { Say ("post {0}: {1} def attachment list(s) widened" -f $partName, $changed) }
         }
     }
 }

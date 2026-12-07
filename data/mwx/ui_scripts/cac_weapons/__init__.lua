@@ -21,6 +21,14 @@ local out_of_scope = {
     h1_junsho = true,
     h1_feblmg = true,
     h1_febsnp = true,
+    -- F7 (6 Dec): melee weapons the user removed. HMW's own customweapons still lists some of
+    -- them, so our table alone (stock_weapons_data.hpp) does not take them out of the CAC.
+    h1_meleeapr3 = true,   -- Diabolical (duplicate)
+    h1_meleebottle = true, -- Brawler's Brew
+    h1_meleefeb5 = true,   -- Leprechaun
+    h1_meleejun4 = true,   -- Tidal (its icon now belongs to the Shamrock Blade)
+    h1_meleejun5 = true,   -- Tribal
+    h1_meleejun6 = true,   -- Sarsaparilla
 }
 
 -- WEAPONS-1 (3 Dec 2026): the MWR stock guns HMW already offers as h2_* (D1). stock_weapons.cpp

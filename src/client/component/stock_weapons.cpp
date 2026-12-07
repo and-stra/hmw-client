@@ -159,6 +159,32 @@ namespace stock_weapons
 			return false;
 		}
 
+		// F6 (6 Dec): a weapon with no attachment support gets an empty kit list in its statstable row,
+		// so the CAC does not offer a kit the model has no rail/tag for. Columns 11..24 are the 14 kit
+		// columns (acogmwr .. xmagmwr); the row is patched in place (build() copies it when it appends
+		// rows, and the original is what the class code reads when nothing is appended).
+		void clear_attachment_columns(game::StringTable* table, const char* ref, int first, int last)
+		{
+			for (auto row = 0; row < table->rowCount; ++row)
+			{
+				const auto& id = table->values[static_cast<size_t>(row) * table->columnCount + 4];
+				if (!id.string || std::strcmp(id.string, ref) != 0)
+				{
+					continue;
+				}
+
+				for (auto col = first; col <= last && col < table->columnCount; ++col)
+				{
+					auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
+					cell.string = "";
+					cell.hash = 0;
+				}
+
+				console::info("stock weapons: %s: attachment columns %i..%i cleared\n", ref, first, last);
+				return;
+			}
+		}
+
 		game::StringTable* build(game::StringTable* original, const std::string& name, bool* complete)
 		{
 			const auto is_stats = name == "mp/statstable.csv";
@@ -394,6 +420,19 @@ namespace stock_weapons
 		{
 			entry = {original, nullptr, 0, false};
 		}
+
+		// F6 (6 Dec): the M320 GLM (HMW's own row) offers an optic the launcher cannot mount. Patch
+		// the loaded row once per table object; a rebuilt table copies the cleared cells.
+		if (name == "mp/statstable.csv")
+		{
+			static game::StringTable* patched = nullptr;
+			if (patched != original)
+			{
+				patched = original;
+				clear_attachment_columns(original, "h2_m320", 11, 24);
+			}
+		}
+
 		if (entry.done)
 		{
 			return entry.result ? entry.result : original;

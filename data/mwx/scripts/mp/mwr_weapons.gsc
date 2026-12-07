@@ -9,13 +9,22 @@
 
 main()
 {
+    // F1 (6 Dec): install at once as well as after the 0.5 s wait. A test/harness that spawns within
+    // half a second of the map load otherwise ran with HMW's validators, rejected the ported primary
+    // and fell back to the secondary (the CAC test passed and failed on alternate runs).
     level thread mwx_mwr_weapons_apply();
+    wait 0.05;
+    mwx_mwr_weapons_install();
 }
 
 mwx_mwr_weapons_apply()
 {
     wait 0.5;
+    mwx_mwr_weapons_install();
+}
 
+mwx_mwr_weapons_install()
+{
     if (!getdvarint("hmw_weapons", 1))
     {
         logprint("mwx mwr weapons: disabled (hmw_weapons 0)");
@@ -36,7 +45,133 @@ mwx_mwr_weapons_apply()
     // suffix for that one combination so a saved class still spawns with the baton.
     replacefunc(maps\mp\gametypes\_class::buildweaponnamecamo, ::mwx_buildweaponnamecamo);
 
+    // F1 (6 Dec): in a match HMW's own buildweaponname (cdata custom_weapons.gsc) builds the weapon
+    // name; for an iw5_ ref it appends the attachment/camo suffix, and the crossbow has only
+    // `iw5_exocrossbow_mp` -> a name with no def, the give failed and the player kept the secondary.
+    // Route iw5_ refs to the AW builder (plain name), everything else to HMW's.
+    replacefunc(maps\mp\gametypes\_class::buildweaponname, ::mwx_buildweaponname);
+
+    // Crossbow (6 Dec evening, verified with gsc_eval): HMW's getloadout calls its OWN
+    // custom_weapons::buildweaponname directly, not the _class one above. In HMW's shipped version
+    // the iw5_ branch appends the attachment and then falls off the end of the function, so it
+    // returns undefined for every iw5_exocrossbow input -> no primary in a match. Replace it with a
+    // full copy (mwx_custom_buildweaponname). The copy must never call
+    // custom_weapons::buildweaponname itself: that is now the copy (endless recursion, f817d891).
+    replacefunc(scripts\mp_patches\custom_weapons::buildweaponname, ::mwx_custom_buildweaponname);
+
     logprint("mwx mwr weapons: CAC whitelist installed");
+}
+
+mwx_buildweaponname(ref, attach1, attach2, camo, perks, unused)
+{
+    if (isdefined(ref) && issubstr(ref, "iw5_"))
+    {
+        return scripts\mp_patches\aw_weapons::aw_buildweaponname(ref, attach1, attach2, camo, perks, unused);
+    }
+
+    return scripts\mp_patches\custom_weapons::buildweaponname(ref, attach1, attach2, camo, perks, unused);
+}
+
+// A copy of HMW's scripts\mp_patches\custom_weapons::buildweaponname (refs\dumps\hmw_files, line
+// 1045) with its two fall-through bugs fixed: an iw5_ ref goes to the AW builder (it handles the
+// crossbow's attachment variants and camo), and a ref without a game prefix returns its name.
+mwx_custom_buildweaponname(ref, attach1, furniture, camo, perks, unused)
+{
+    if (!isdefined(ref) || ref == "none" || ref == "")
+    {
+        return ref;
+    }
+
+    if (issubstr(ref, "iw5_"))
+    {
+        return scripts\mp_patches\aw_weapons::aw_buildweaponname(ref, attach1, furniture, camo, perks, unused);
+    }
+
+    if (!isdefined(level.lettertonumber))
+    {
+        level.lettertonumber = maps\mp\gametypes\_class::makeletterstonumbers();
+    }
+
+    if (issubstr(ref, "h1_") || issubstr(ref, "h2_") || ref == "at4" || ref == "stinger" || ref == "javelin")
+    {
+        name = ref + "_mp";
+
+        if (name == "h1_junsho_mp")
+        {
+            attach1 = "akimbohidden";
+        }
+
+        // HMW: a furniture kit "base" (the gun has a furniture row) is passed on as "none"
+        if (!isdefined(furniture) || furniture == "none" || furniture == "base")
+        {
+            furniture = "none";
+        }
+
+        built = scripts\mp_patches\custom_weapons::h2_buildweaponname(name, attach1, furniture, camo, perks);
+        return mwx_add_pre_attachment(built);
+    }
+
+    name = ref;
+
+    if (isdefined(attach1) && attach1 != "none")
+    {
+        attachment = scripts\mp_patches\custom_weapons::get_attachment_name(ref, attach1);
+
+        if (isdefined(attachment) && attachment != "")
+        {
+            name += "_" + attachment;
+        }
+    }
+
+    return name;
+}
+
+// 6 Dec: the MWR grenade launcher and masterkey are two attachments each (glmwr + glpremwr,
+// masterkeymwr + masterkeypremwr: the second is the under-barrel alt weapon). HMW's builder adds the
+// "pre" part only for its own gl/glak47/sho kits, so add it for the MWR kits (attach_kits.cpp).
+mwx_add_pre_attachment(name)
+{
+    if (!isdefined(name))
+    {
+        return name;
+    }
+
+    if (issubstr(name, "_glmwr") && !issubstr(name, "glpremwr"))
+    {
+        name = mwx_insert_after_token(name, "glmwr", "glpremwr");
+    }
+
+    if (issubstr(name, "_masterkeymwr") && !issubstr(name, "masterkeypremwr"))
+    {
+        name = mwx_insert_after_token(name, "masterkeymwr", "masterkeypremwr");
+    }
+
+    return name;
+}
+
+mwx_insert_after_token(name, token, extra)
+{
+    tokens = strtok(name, "_");
+    result = "";
+
+    foreach (t in tokens)
+    {
+        if (result == "")
+        {
+            result = t;
+        }
+        else
+        {
+            result = result + "_" + t;
+        }
+
+        if (t == token)
+        {
+            result = result + "_" + extra;
+        }
+    }
+
+    return result;
 }
 
 mwx_buildweaponnamecamo(weapon, camo)
@@ -45,6 +180,19 @@ mwx_buildweaponnamecamo(weapon, camo)
     {
         return weapon;
     }
+
+    // F6 (6 Dec): the M320 is a launcher with no camo support (like the Thumper); a camo saved on
+    // the class must not build a name the give cannot use.
+    if (weapon == "h2_m320" || weapon == "h2_m320_mp")
+    {
+        camo = 0;
+    }
+
+    // F6 (6 Dec): HMW's h2_buildweaponname adds the weapon's own default scope attachment to a
+    // sniper name whenever the class has no `acogh2`/`thermal` kit. The MWR kits are `acogmwr` /
+    // `thermalmwr`, so an S-TAC with an ACOG got the ACOG *and* its default scope (two optics).
+    // Drop the default scope token when another optic is on the name.
+    weapon = mwx_strip_default_scope(weapon);
 
     // QUEUE-19 N7: the exact Enforce base name (a prefix match would also hit a future
     // h1_meleeaug4x). HMW calls this with the base ref (without the "_mp"); accept both spellings
@@ -70,6 +218,61 @@ mwx_buildweaponnamecamo(weapon, camo)
     }
 
     return weapon + "_camo" + int(camo);
+}
+
+// F6 (6 Dec): remove the weapon's own default scope token (`junsnpscope`, `dragunovscope`,
+// `remington700scope` - HMW's h2_getsniperscope builds `<weapon>scope`) from a name that already
+// carries another optic, so a sniper with an ACOG/thermal does not draw two scopes.
+mwx_strip_default_scope(name)
+{
+    if (!isdefined(name) || !issubstr(name, "scope"))
+    {
+        return name;
+    }
+
+    tokens = strtok(name, "_");
+    has_optic = 0;
+    default_scope = "";
+
+    foreach (token in tokens)
+    {
+        if (issubstr(token, "acog") || issubstr(token, "thermal") || issubstr(token, "holo") ||
+            issubstr(token, "reflex") || issubstr(token, "varzoom"))
+        {
+            has_optic = 1;
+        }
+        else if (token == "junsnpscope" || token == "dragunovscope" || token == "remington700scope")
+        {
+            default_scope = token;
+        }
+    }
+
+    if (!has_optic || default_scope == "")
+    {
+        return name;
+    }
+
+    result = "";
+
+    foreach (token in tokens)
+    {
+        if (token == default_scope)
+        {
+            continue;
+        }
+
+        if (result == "")
+        {
+            result = token;
+        }
+        else
+        {
+            result = result + "_" + token;
+        }
+    }
+
+    logprint("mwx weapons: " + name + " -> " + result + " (default scope dropped, an optic is on it)");
+    return result;
 }
 
 mwx_isvalidprimary(weapon, flag)
@@ -109,6 +312,8 @@ mwx_isvalidprimary(weapon, flag)
         case "h2_pm9":
         // QUEUE-19 part 9: the AW exo crossbow is a SNIPER (primary), not a launcher - the sas bug
         case "iw5_exocrossbow":
+        // F1 (6 Dec): the CAC/class path passes the built name in some flows; accept it too
+        case "iw5_exocrossbow_mp":
         // AW pilot (D): M1 Garand (iw5_dlcgun23) and MP40 (iw5_dlcgun18)
         case "iw5_dlcgun23":
         case "iw5_dlcgun18":

@@ -323,6 +323,26 @@ namespace ui_scripting
 			game_type["getweapondisplayname"] = [](const game&, const std::string& name)
 			{
 				const auto alternate = name.starts_with("alt_");
+
+				// 6 Dec: for the ported MWR/AW guns CG_GetWeaponDisplayName returned an unrelated
+				// string (the HUD printed "GAIN POINTS BY ELIMINATING ENEMY PLAYERS",
+				// "UI_MP/SCRIPTMENUS/.MENU", ...): it resolves the name through a loot/config string
+				// index those defs do not have. Use the def's own display name (a localize key such as
+				// WEAPON_MAC10) for them; HMW's h2_* guns keep the engine path.
+				const auto base = alternate ? name.substr(4) : name;
+				if (base.starts_with("h1_") || base.starts_with("iw5_"))
+				{
+					const auto header = ::game::DB_FindXAssetHeader(::game::ASSET_TYPE_WEAPON, base.data(), 0);
+					if (header.weapon && header.weapon->szDisplayName && header.weapon->szDisplayName[0])
+					{
+						const auto* text = ::game::UI_SafeTranslateString(header.weapon->szDisplayName);
+						if (text && text[0])
+						{
+							return std::string(text);
+						}
+					}
+				}
+
 				const auto weapon = ::game::G_GetWeaponForName(name.data());
 
 				char buffer[0x400] = {0};

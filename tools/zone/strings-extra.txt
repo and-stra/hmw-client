@@ -1,0 +1,23 @@
+# F1/F3 (6 Dec): display-name keys our weapon defs use that no localize asset defines.
+# The HUD then shows a garbage string (the crossbow showed "UI_MP/SCRIPTMENUS/.MENU").
+# `KEY=text`, one per line; gen-strings.py adds them to the mwx_ui localize assets.
+WEAPON_EXPLOSIVE_EXO_CROSSBOW=Crossbow
+
+# F11 (6 Dec): the AW maps' names. The loadscreen title and the GAME SETUP row localize
+# "@" .. ToUpperCase(ui_mapname) -> MP_<MAP>; the lobby/presence tile uses PRESENCE_MP_<MAP>
+# (the MWR maps have both, e.g. PRESENCE_MP_CRASH=Crash).
+MP_SPARK=Chop Shop
+MP_GREENBAND=Greenband
+MP_TERRACE=Terrace
+MP_TORQUED=Drift
+MP_URBAN=Urban
+PRESENCE_MP_SPARK=Chop Shop
+PRESENCE_MP_SPARK_SYSTEM_DIALOG=Chop Shop
+PRESENCE_MP_GREENBAND=Greenband
+PRESENCE_MP_GREENBAND_SYSTEM_DIALOG=Greenband
+PRESENCE_MP_TERRACE=Terrace
+PRESENCE_MP_TERRACE_SYSTEM_DIALOG=Terrace
+PRESENCE_MP_TORQUED=Drift
+PRESENCE_MP_TORQUED_SYSTEM_DIALOG=Drift
+PRESENCE_MP_URBAN=Urban
+PRESENCE_MP_URBAN_SYSTEM_DIALOG=Urban

@@ -394,7 +394,11 @@ def normalize_name(name):
 
 
 def names_from_csv(path):
-    """{(type, name)} from a zonetool dump/build CSV (`type,name` per line)."""
+    """{(type, name)} from a zonetool dump/build CSV (`type,name` per line).
+
+    A material row can carry an empty middle column (`material,,m/mtl_x`); the name is then the
+    third field. Missing that hid every such material from the index (and from the reference lint).
+    """
     out = set()
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -402,10 +406,15 @@ def names_from_csv(path):
             if not line or line.startswith("//") or line.startswith("#"):
                 continue
             parts = [p.strip() for p in line.split(",")]
-            if len(parts) < 2 or not parts[0] or not parts[1]:
+            if len(parts) < 2 or not parts[0]:
+                continue
+            name = parts[1]
+            if not name and len(parts) > 2:
+                name = parts[2]
+            if not name:
                 continue
             asset_type = TYPE_ALIASES.get(parts[0].lower(), parts[0].lower())
-            out.add((asset_type, normalize_name(parts[1])))
+            out.add((asset_type, normalize_name(name)))
     return out
 
 
@@ -592,6 +601,612 @@ def cmd_fix(args):
     return 0
 
 
+# --- reference lint (W0) ----------------------------------------------------
+#
+# Every reference our content makes, checked against what the zones the client loads
+# actually contain. No game and no dump of the loaded zones is needed: the load set is the
+# per-zone asset listing the game ships (asset_listing\h1\<zone>.zone, `type,name` lines)
+# plus the merged build CSVs of our own zones (zone_source\<zone>.csv).
+#
+#   python zone_check.py refs --load-set <zone>=<list> --localize <json|dir> \
+#       [--content <dir>] [--weapons <dump dir>] [--maps <usermaps dir>] --out reports\lint.md
+#
+# Findings are ERROR (a name our content uses that no loaded zone defines, or a localized
+# key nobody registers) or WARN (incomplete evidence, e.g. a material we could not open).
+
+KEY_RE = re.compile(r"^[A-Z][A-Z0-9_.]{3,}$")
+GSC_LOC_RE = re.compile(r'&\s*"([^"]+)"')
+GSC_ISTRING_RE = re.compile(r'\biString\s*\(\s*"([^"]+)"\s*\)', re.I)
+LUA_LOC_RE = re.compile(r'Engine\.Localize\s*\(\s*"([^"]+)"')
+PRECACHE_RE = re.compile(
+    r'\b(precachemodel|precacheshader|loadfx|precachelaser|precacherumble)\s*\(\s*"([^"]+)"\s*\)',
+    re.I)
+PRECACHE_TYPES = {
+    "precachemodel": "xmodel", "precacheshader": "material", "loadfx": "fx",
+    "precachelaser": "laser", "precacherumble": "rumble",
+}
+OVERRIDE_RE = re.compile(r'localized_strings::override\s*\(\s*"([^"]+)"')
+TABLE_PAIR_RE = re.compile(r'\{\s*"([a-z][a-z0-9_]{1,30})"\s*,\s*"')
+WEAPON_MATERIAL_FIELDS = (
+    "hudIcon", "killIcon", "pickupIcon", "minimapIconFriendly", "minimapIconEnemy",
+    "minimapIconNeutral", "ammoCounterIcon", "dpadIcon", "hudProximityWarningIcon",
+)
+WEAPON_XMODEL_FIELDS = (
+    "gunModel", "worldModel", "viewModel", "handModel", "worldClipModel", "knifeModel",
+    "worldKnifeModel", "rocketModel", "projectileModel", "lobWorldModelName",
+    "stowOffsetModel", "persistentArmXModel", "reticleViewModels",
+)
+FRONTEND_ZONES = {
+    "common", "code_pre_gfx", "code_pre_gfx_mp", "code_post_gfx", "code_post_gfx_mp",
+    "pre_gfx", "post_gfx", "ui", "ui_mp", "patch_ui", "patch_ui_mp", "hmw_pre_gfx",
+    "hmw_post_gfx", "hmw_patch_ui_mp", "hmw_patch_code_post_gfx_mp", "hmw_files", "mwx_ui",
+}
+
+
+def zone_phase(zone):
+    low = zone.lower()
+    if low.endswith("_tr") or "_tr." in low or re.search(r"mp_(vm|wm)_", low):
+        return "transient"
+    if low in FRONTEND_ZONES:
+        return "frontend"
+    return "match"
+
+
+def load_asset_index(specs):
+    """{zone: {(type, name)}} from `zone=path` (an asset listing, a CSV or a dump dir)."""
+    zones = {}
+    for spec in specs:
+        if "=" not in spec:
+            print("refs: ignore --load-set %r (wants zone=path)" % spec)
+            continue
+        zone, path = spec.split("=", 1)
+        if os.path.isdir(path):
+            assets = names_from_dir(path)
+        else:
+            assets = names_from_csv(path)
+        zones[zone] = assets
+    return zones
+
+
+def flatten_index(zones):
+    index = {}
+    for zone, assets in zones.items():
+        for key in assets:
+            index.setdefault(key, []).append(zone)
+    return index
+
+
+def load_localize(specs):
+    """{key: source} from localize JSON dumps and `localizedstrings` dump dirs."""
+    keys = {}
+    for spec in specs:
+        if os.path.isdir(spec):
+            for fn in os.listdir(spec):
+                if os.path.isfile(os.path.join(spec, fn)):
+                    keys[os.path.splitext(fn)[0]] = "dump"
+            continue
+        if spec.lower().endswith(".json") and os.path.isfile(spec):
+            try:
+                doc = json.load(open(spec, "r", encoding="utf-8", errors="replace"))
+            except Exception as exc:  # noqa: BLE001 - a broken dump is reported, not fatal
+                print("refs: localize %s: %s" % (spec, exc))
+                continue
+            if isinstance(doc, dict):
+                for key in doc:
+                    keys[str(key)] = "json"
+    return keys
+
+
+def load_override_keys(roots):
+    """Keys the client registers in C++ (`localized_strings::override("KEY", ...)`)."""
+    keys = {}
+    for root in roots:
+        for dirpath, _dirnames, filenames in os.walk(root):
+            for fn in filenames:
+                if not fn.endswith((".cpp", ".hpp", ".h")):
+                    continue
+                path = os.path.join(dirpath, fn)
+                try:
+                    text = open(path, "r", encoding="utf-8", errors="replace").read()
+                except OSError:
+                    continue
+                for key in OVERRIDE_RE.findall(text):
+                    keys[key] = path
+                if fn == "gamemodes.cpp":
+                    # objectives[]/stock_objectives[]: the client registers OBJECTIVES_<ref>
+                    # (and _SCORE/_HINT) for every ref in the table, in both cases.
+                    for ref in TABLE_PAIR_RE.findall(text):
+                        for case in (ref, ref.upper()):
+                            for suffix in ("", "_SCORE", "_HINT"):
+                                keys["OBJECTIVES_%s%s" % (case, suffix)] = path
+    return keys
+
+
+def iter_source_files(roots, extensions):
+    for root in roots:
+        if os.path.isfile(root):
+            yield root
+            continue
+        for dirpath, _dirnames, filenames in os.walk(root):
+            for fn in filenames:
+                if fn.lower().endswith(extensions):
+                    yield os.path.join(dirpath, fn)
+
+
+def add(findings, severity, kind, where, name, message):
+    findings.append({"sev": severity, "kind": kind, "where": where, "name": name,
+                     "msg": message})
+
+
+def lint_strings(path, localize, overrides, hmw_keys, findings):
+    """GSC `&"KEY"` / `iString("KEY")` and Lua `Engine.Localize("KEY")`.
+
+    A compiled `&"KEY"` ref is resolved through the loaded zone's string table, so a C++
+    `localized_strings::override` alone is not enough there (the AON hint bug); a Lua
+    `Engine.Localize("KEY")` call goes through the override map, so it is.
+    """
+    try:
+        lines = open(path, "r", encoding="utf-8", errors="replace").read().splitlines()
+    except OSError:
+        return
+    low = path.lower()
+    for number, raw in enumerate(lines, 1):
+        line = raw.split("//", 1)[0]
+        compiled = low.endswith(".gsc")
+        if compiled:
+            candidates = GSC_LOC_RE.findall(line) + GSC_ISTRING_RE.findall(line)
+        elif low.endswith(".lua"):
+            candidates = LUA_LOC_RE.findall(line)
+        else:
+            continue
+        for key in candidates:
+            key = key.lstrip("@")  # LUI's Engine.Localize("@KEY") convention
+            if key in localize or key.endswith("_"):
+                continue  # a trailing _ is a prefix the UI concatenates (MWX_MOD_DESC_ + ref)
+            where = "%s:%d" % (path, number)
+            if not KEY_RE.match(key):
+                if " " not in key:
+                    add(findings, "warn", "string", where, key,
+                        "Engine.Localize of a value that is not a key")
+                continue
+            if key in hmw_keys:
+                add(findings, "warn", "string", where, key,
+                    "used by H1/HMW's own scripts but not in our localize index "
+                    "(their localize assets are only partly dumped)")
+            elif compiled and key in overrides:
+                add(findings, "warn", "string", where, key,
+                    "compiled &\"KEY\" ref registered only in C++: the Engine.Localize path is "
+                    "covered, a HUD label resolved by string index stays raw (AON hint class)")
+            elif compiled:
+                add(findings, "error", "string", where, key,
+                    "compiled &\"KEY\" ref and no registration at all (raw key in the UI)")
+            elif key not in overrides:
+                add(findings, "error", "string", where, key,
+                    "localized key is not registered anywhere (raw key in the UI)")
+
+
+def lint_precaches(path, index, hmw_assets, findings):
+    try:
+        text = open(path, "r", encoding="utf-8", errors="replace").read()
+    except OSError:
+        return
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("//", 1)[0]
+        for function, name in PRECACHE_RE.findall(line):
+            asset_type = PRECACHE_TYPES[function.lower()]
+            if index.get((asset_type, name.lower())):
+                continue
+            where = "%s:%d" % (path, number)
+            if name.lower() in hmw_assets:
+                add(findings, "warn", "asset", where, name,
+                    "%s(%s): H1/HMW's own scripts use it too; the asset is in a zone we do not index"
+                    % (function, name))
+            else:
+                add(findings, "error", "asset", where, name,
+                    "%s(%s): no loaded zone defines it" % (function, name))
+
+
+def weapon_def_files(roots):
+    """Every `<dump>/weapons/*.json` under the given dump roots."""
+    for root in roots:
+        direct = os.path.join(root, "weapons")
+        folder = direct if os.path.isdir(direct) else root
+        if not os.path.isdir(folder):
+            continue
+        for fn in os.listdir(folder):
+            if fn.lower().endswith(".json"):
+                yield os.path.join(folder, fn)
+
+
+def weapon_names_from_lists(zones):
+    return {name for assets in zones.values() for (asset_type, name) in assets
+            if asset_type == "weapon"}
+
+
+def collect_defs(roots, zones):
+    """{weapon name: def path}, preferring the source of the zone that lists the weapon."""
+    owners = {}
+    for zone, assets in zones.items():
+        for asset_type, name in assets:
+            if asset_type == "weapon":
+                owners.setdefault(name, set()).add(zone.lower())
+    best = {}
+    for root in roots:
+        zone_name = os.path.basename(os.path.normpath(root)).lower()
+        for path in weapon_def_files([root]):
+            name = os.path.splitext(os.path.basename(path))[0].lower()
+            score = 1 if zone_name in owners.get(name, set()) else 0
+            if name not in best or score > best[name][0]:
+                best[name] = (score, path)
+    return {name: path for name, (_score, path) in best.items()}
+
+
+def lint_weapon_defs(defs, shipped, index, localize, overrides, materials, findings,
+                     transient_models=None):
+    """Refs of every weapon def we ship: models, icons, display-name key."""
+    checked = 0
+    for name, path in sorted(defs.items()):
+        if shipped and name not in shipped:
+            continue
+        try:
+            doc = json.load(open(path, "r", encoding="utf-8", errors="replace"))
+        except Exception as exc:  # noqa: BLE001
+            add(findings, "warn", "weapon", path, name, "def is not readable: %s" % exc)
+            continue
+        if not isinstance(doc, dict):
+            continue
+        checked += 1
+        for field in WEAPON_MATERIAL_FIELDS:
+            value = doc.get(field)
+            if not isinstance(value, str) or not value or value.startswith("$"):
+                continue
+            zones = index.get(("material", value.lower()))
+            if not zones:
+                add(findings, "error", "weapon", "%s (%s)" % (path, field), value,
+                    "material not in any loaded zone")
+            elif materials:
+                lint_material_images(value, materials, index, findings, path)
+        for field in WEAPON_XMODEL_FIELDS:
+            value = doc.get(field)
+            names = value if isinstance(value, list) else [value]
+            for entry in names:
+                if not isinstance(entry, str) or not entry or entry.startswith("$"):
+                    continue
+                if transient_models and entry.lower() in transient_models:
+                    continue
+                if not index.get(("xmodel", entry.lower())):
+                    streamed = doc.get("hasTransientModels") is True
+                    add(findings, "warn" if streamed else "error", "weapon",
+                        "%s (%s)" % (path, field), entry,
+                        "xmodel not in any loaded zone" + (
+                            " (hasTransientModels: the stock MWR transient provides it, "
+                            "not in our transient list)" if streamed else ""))
+        display = doc.get("szDisplayName")
+        if isinstance(display, str) and "_" in display and KEY_RE.match(display):
+            if display not in localize and display not in overrides:
+                add(findings, "error", "weapon", "%s (szDisplayName)" % path, display,
+                    "display-name key is not localized (HUD shows the raw key)")
+    return checked
+
+
+def material_files(roots):
+    """{material name: json path} from the dump roots (materials/*.json)."""
+    found = {}
+    for root in roots:
+        folder = os.path.join(root, "materials")
+        if not os.path.isdir(folder):
+            continue
+        for fn in os.listdir(folder):
+            if fn.lower().endswith(".json"):
+                found.setdefault(os.path.splitext(fn)[0].lower(), os.path.join(folder, fn))
+    return found
+
+
+def lint_material_images(name, materials, index, findings, where):
+    """A material whose texture is in no loaded zone renders as a checkerboard."""
+    path = materials.get(name.lower())
+    if not path:
+        return
+    try:
+        doc = json.load(open(path, "r", encoding="utf-8", errors="replace"))
+    except Exception:  # noqa: BLE001 - unreadable dump, the image check is skipped
+        return
+    table = doc.get("textureTable") or []
+    if not isinstance(table, list):
+        return
+    for entry in table:
+        if not isinstance(entry, dict):
+            continue
+        image = entry.get("image")
+        if not isinstance(image, str) or not image or image.startswith("$"):
+            continue
+        if not index.get(("image", image.lower())):
+            add(findings, "error", "asset", "%s (%s)" % (where, name), image,
+                "material image not in any loaded zone (checkerboard)")
+
+
+def lint_maps(maps_dir, index, localize, lua_root, findings):
+    """Installed usermaps: MAP SELECT entry, loadscreen, `_vote` preview material."""
+    if not maps_dir or not os.path.isdir(maps_dir):
+        return 0
+    lua_entries = {}
+    for path in iter_source_files(lua_root, (".lua",)):
+        try:
+            text = open(path, "r", encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        for load_name, name, image in re.findall(
+                r'loadName\s*=\s*"([^"]+)"\s*,\s*name\s*=\s*"([^"]*)"\s*,\s*'
+                r'description\s*=\s*"[^"]*"\s*,\s*image\s*=\s*"([^"]*)"', text):
+            lua_entries[load_name] = (name, image, path)
+    installed = sorted(d for d in os.listdir(maps_dir) if os.path.isdir(os.path.join(maps_dir, d)))
+    for load_name in installed:
+        if load_name not in lua_entries:
+            # MWR/MW2/MW3 maps have their own HMW tab metadata; only the AW tab is ours here.
+            continue
+        name, image, path = lua_entries[load_name]
+        if image and not index.get(("material", image.lower())) \
+                and not index.get(("image", image.lower())):
+            add(findings, "error", "map", path, image,
+                "MAP SELECT preview material of %s is in no loaded zone (checkerboard)" % load_name)
+        vote = "preview_%s_vote" % load_name
+        if not index.get(("material", vote.lower())) and not index.get(("image", vote.lower())):
+            add(findings, "warn", "map", path, vote,
+                "no `_vote` preview material for %s (vote screen checkerboard)" % load_name)
+    return len(installed)
+
+
+def write_lint_report(path, findings, stats):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    errors = [f for f in findings if f["sev"] == "error"]
+    warnings = [f for f in findings if f["sev"] == "warn"]
+    known = [f for f in findings if f["sev"] == "known"]
+    allowed = [f for f in findings if f["sev"] == "allowed"]
+    lines = ["# Reference lint (W0)", "",
+             "Static check of every reference our content makes. Generated by",
+             "`tools\\zone-check\\zone_check.py refs`; no game, no dump of the loaded zones.",
+             "",
+             "Severity: an **error** is a name nothing loaded defines (or a localized key nobody",
+             "registers). A **warning** is incomplete evidence: H1/HMW's own localize assets and",
+             "map zones are only partly dumped, and a compiled `&\"KEY\"` ref registered only in",
+             "C++ is the AON-hint class (the frontend is covered, a HUD label by string index is not).",
+             ""]
+    lines.append("- load set: %d zone lists, %d asset names" % (stats["zones"], stats["assets"]))
+    lines.append("- localize: %d keys (%s)" % (stats["keys"], stats["key_sources"]))
+    lines.append("- content: %d GSC/Lua files, %d weapon defs checked, %d installed maps"
+                 % (stats["files"], stats["weapons"], stats["maps"]))
+    lines.append("- **%d error(s), %d known (baseline), %d warning(s), %d allowlisted**"
+                 % (len(errors), len(known), len(warnings), len(allowed)))
+    lines.append("")
+    for title, items in (("errors", errors), ("known (baseline, to fix)", known),
+                         ("warnings", warnings), ("allowlisted", allowed)):
+        lines.append("## %s (%d)" % (title, len(items)))
+        lines.append("")
+        if not items:
+            lines.append("none")
+            lines.append("")
+            continue
+        by_kind = {}
+        for item in items:
+            by_kind.setdefault(item["kind"], []).append(item)
+        for kind in sorted(by_kind):
+            lines.append("### %s (%d)" % (kind, len(by_kind[kind])))
+            lines.append("")
+            for item in sorted(by_kind[kind], key=lambda f: (f["name"], f["where"])):
+                lines.append("- `%s` at %s - %s" % (item["name"], item["where"], item["msg"]))
+            lines.append("")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+        f.write("\n")
+
+
+def load_referenced_assets(roots):
+    """Asset names H1/HMW's own scripts precache or set: they exist in zones we do not index."""
+    names = set()
+    model_re = re.compile(r'\bsetmodel\s*\(\s*"([^"]+)"\s*\)', re.I)
+    for path in iter_source_files(roots, (".gsc",)):
+        try:
+            text = open(path, "r", encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        for function, name in PRECACHE_RE.findall(text):
+            names.add(name.lower())
+        for name in model_re.findall(text):
+            names.add(name.lower())
+    return names
+
+
+def load_referenced_keys(roots):
+    keys = set()
+    for path in iter_source_files(roots, (".gsc", ".lua")):
+        try:
+            text = open(path, "r", encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        for line in text.splitlines():
+            line = line.split("//", 1)[0]
+            for key in GSC_LOC_RE.findall(line) + GSC_ISTRING_RE.findall(line) + LUA_LOC_RE.findall(line):
+                keys.add(key)
+    return keys
+
+
+def load_ref_allowlist(path):
+    """{`type/name` or `name`} from `tools/zone-check/refs-allow.txt`."""
+    allow = {}
+    if path and os.path.exists(path):
+        for raw in open(path, "r", encoding="utf-8"):
+            body = raw.split("#", 1)[0].strip()
+            if not body:
+                continue
+            key = body.split()[0].lower()
+            reason = raw.split("#", 1)[1].strip() if "#" in raw else ""
+            allow[key] = reason
+    return allow
+
+
+def load_ref_baseline(path):
+    """{`kind/name` or `name`} from `tools/zone-check/refs-baseline.txt` (known, to fix)."""
+    return load_ref_allowlist(path)
+
+
+def apply_baseline(findings, baseline):
+    """Mark a known error as `known` (listed, does not fail the check)."""
+    if not baseline:
+        return findings
+    for item in findings:
+        if item["sev"] != "error":
+            continue
+        name = item["name"].lower()
+        reason = baseline.get("%s/%s" % (item["kind"], name)) or baseline.get(name)
+        if reason:
+            item["sev"] = "known"
+            item["msg"] += " (known: %s)" % reason
+    return findings
+
+
+def apply_allowlist(findings, allow):
+    """Downgrade an allowlisted finding to `allowed` (listed, not an error)."""
+    if not allow:
+        return findings
+    for item in findings:
+        name = item["name"].lower()
+        kind = item["kind"]
+        reason = allow.get("%s/%s" % (kind, name)) or allow.get(name)
+        if reason and item["sev"] == "error":
+            item["sev"] = "allowed"
+            item["msg"] += " (allowlisted: %s)" % reason
+    return findings
+
+
+def load_transients(path):
+    """Rows of `tools/zone/transients.csv`: ref, def, zone, view model, world model, mode."""
+    rows = []
+    if not path or not os.path.exists(path):
+        return rows
+    for raw in open(path, "r", encoding="utf-8"):
+        body = raw.split("#", 1)[0].strip()
+        if not body:
+            continue
+        parts = [p.strip() for p in body.split(",")]
+        if len(parts) < 6 or not parts[0]:
+            continue
+        rows.append({"ref": parts[0], "def": parts[1], "zone": parts[2], "vm": parts[3],
+                     "wm": parts[4], "mode": parts[5]})
+    return rows
+
+
+def lint_transients(rows, defs, index, zones, findings):
+    """A def must name the models its transient row lists, and a built zone must have them.
+
+    This is the F1/F4/F6 class: a def that points at another gun's model, a transient zone
+    that was built from the wrong dump, or `hasTransientModels` not set (the models are then
+    loaded resident and the gun draws nothing).
+    """
+    for row in rows:
+        ref, name = row["ref"], row["def"]
+        path = defs.get(name.lower())
+        if not path:
+            in_zone = bool(index.get(("weapon", name.lower())))
+            add(findings, "warn" if in_zone else "error", "transient",
+                "tools/zone/transients.csv", name,
+                "no def dump for this row (def lives in a zone we did not dump)" if in_zone else
+                "transient row for a weapon that exists in no loaded zone (remove the row)")
+            continue
+        try:
+            doc = json.load(open(path, "r", encoding="utf-8", errors="replace"))
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(doc, dict):
+            continue
+        gun = doc.get("gunModel")
+        gun = gun[0] if isinstance(gun, list) and gun else gun
+        world = doc.get("worldModel")
+        world0 = world[0] if isinstance(world, list) and world else world
+        # a model field may list `body|extra` (transients.py): the def names the first one
+        vm0 = row["vm"].split("|")[0].strip()
+        wm0 = row["wm"].split("|")[0].strip()
+        if vm0 and isinstance(gun, str) and gun.lower() != vm0.lower():
+            add(findings, "error", "transient", "%s (gunModel)" % path, name,
+                "def gunModel is %s, transients.csv says %s (the wrong model is drawn)"
+                % (gun, vm0))
+        if wm0 and world0 and str(world0).lower() != wm0.lower():
+            add(findings, "error", "transient", "%s (worldModel)" % path, name,
+                "def worldModel is %s, transients.csv says %s" % (world0, wm0))
+        if doc.get("hasTransientModels") is not True:
+            add(findings, "error", "transient", path, name,
+                "hasTransientModels is not set: the streamed models are never loaded")
+        if row["mode"] != "build":
+            continue
+        for kind, model in (("vm", row["vm"]), ("wm", row["wm"])):
+            if not model:
+                continue
+            zone_name = "mp_%s_%s_base_tr" % (kind, ref)
+            if zone_name not in zones:
+                add(findings, "error", "transient", path, model,
+                    "transient zone %s is not in the load set (build it with transients.py)"
+                    % zone_name)
+            else:
+                for one in model.split("|"):
+                    one = one.strip()
+                    if one and not index.get(("xmodel", one.lower())):
+                        add(findings, "error", "transient", path, one,
+                            "model is not in %s (zone built from the wrong dump?)" % zone_name)
+
+
+def cmd_refs(args):
+    zones = load_asset_index(args.load_set)
+    index = flatten_index(zones)
+    localize = load_localize(args.localize)
+    overrides = load_override_keys(args.overrides_src)
+    hmw_keys = load_referenced_keys(args.hmw_src)
+    hmw_assets = load_referenced_assets(args.hmw_src)
+
+    findings = []
+    files = 0
+    for path in iter_source_files(args.content, (".gsc", ".lua")):
+        files += 1
+        lint_strings(path, localize, overrides, hmw_keys, findings)
+        if path.lower().endswith(".gsc"):
+            lint_precaches(path, index, hmw_assets, findings)
+
+    shipped = weapon_names_from_lists(zones)
+    materials = material_files(args.weapons)
+    rows = load_transients(args.transients)
+    transient_models = {r["vm"].lower() for r in rows if r["vm"]} | {r["wm"].lower() for r in rows if r["wm"]}
+    defs = collect_defs(args.weapons, zones)
+    weapons = lint_weapon_defs(defs, shipped, index, localize, overrides, materials,
+                               findings, transient_models)
+    lint_transients(rows, defs, index, zones, findings)
+    maps = lint_maps(args.maps, index, localize, args.content, findings)
+    apply_allowlist(findings, load_ref_allowlist(args.allow))
+    apply_baseline(findings, load_ref_baseline(args.baseline))
+
+    errors = sum(1 for f in findings if f["sev"] == "error")
+    stats = {
+        "zones": len(zones),
+        "assets": len(index),
+        "keys": len(localize) + len(overrides),
+        "key_sources": "%d localize dump(s), %d C++ override key(s), %d keys used by H1/HMW"
+                       % (len(args.localize), len(overrides), len(hmw_keys)),
+        "files": files,
+        "weapons": weapons,
+        "maps": maps,
+    }
+    write_lint_report(args.out, findings, stats)
+    print("refs: %d zone lists, %d assets, %d localize keys, %d weapon defs, %d maps"
+          % (len(zones), len(index), stats["keys"], weapons, maps))
+    print("refs: %d error(s), %d known, %d warning(s) -> %s"
+          % (errors, sum(1 for f in findings if f["sev"] == "known"),
+             sum(1 for f in findings if f["sev"] == "warn"), args.out))
+    for item in ([] if args.quiet else sorted(findings, key=lambda f: (f["sev"] != "error", f["kind"], f["name"]))[:40]):
+        print("  %-7s %-8s %-46s %s" % (item["sev"], item["kind"], item["name"], item["where"]))
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump({"stats": stats, "findings": findings}, f, indent=1)
+        print("report: %s" % args.json)
+    return 1 if errors else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -648,6 +1263,31 @@ def main():
     p_fix.add_argument("--stamp", default="")
     p_fix.add_argument("--overrides", default=os.path.join(os.path.dirname(__file__), "overrides.txt"))
     p_fix.set_defaults(func=cmd_fix)
+
+    p_refs = sub.add_parser("refs", help="lint the references our content makes (W0)")
+    p_refs.add_argument("--load-set", action="append", default=[],
+                        help="zone=asset list (an asset_listing zone file, a merged build CSV, a dump dir)")
+    p_refs.add_argument("--localize", action="append", default=[],
+                        help="localize.json or a localizedstrings dump dir")
+    p_refs.add_argument("--content", action="append", default=[],
+                        help="root of our GSC/Lua content (default: data\\mwx and data\\mods)")
+    p_refs.add_argument("--weapons", action="append", default=[],
+                        help="dump root(s) with weapons/*.json (and materials/*.json)")
+    p_refs.add_argument("--maps", default="", help="the installed usermaps directory")
+    p_refs.add_argument("--transients", default="",
+                        help="tools/zone/transients.csv (streamed model consistency)")
+    p_refs.add_argument("--overrides-src", action="append", default=[],
+                        help="client source root for localized_strings::override keys")
+    p_refs.add_argument("--hmw-src", action="append", default=[],
+                        help="H1/HMW GSC source root (keys they use are not reported as missing)")
+    p_refs.add_argument("--out", default=os.path.join(REPO_ROOT, "..", "hmw-workspace", "reports", "lint.md"))
+    p_refs.add_argument("--json", help="write the findings as JSON here")
+    p_refs.add_argument("--allow", default=os.path.join(os.path.dirname(__file__), "refs-allow.txt"),
+                        help="allowlist: one `type/name  # reason` per line")
+    p_refs.add_argument("--baseline", default=os.path.join(os.path.dirname(__file__), "refs-baseline.txt"),
+                        help="known errors to fix later: one `type/name  # F item` per line")
+    p_refs.add_argument("--quiet", action="store_true", help="only the summary line")
+    p_refs.set_defaults(func=cmd_refs)
 
     args = parser.parse_args()
     return args.func(args)

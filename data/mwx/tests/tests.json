@@ -1,4 +1,4 @@
-﻿[
+[
     {
         "name":  "infect",
         "script":  "infect",
@@ -87,7 +87,8 @@
         "map":  "mp_shipment",
         "timeout_s":  300,
         "dvars":  {
-                      "mwx_test_bots":  4
+                      "mwx_test_bots":  4,
+                      "scr_slasher_numlives":  0
                   }
     },
     {
@@ -674,6 +675,18 @@
                   }
     },
     {
+        "name":  "spawn_player",
+        "script":  "spawn_player",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "listen":  true,
+        "timeout_s":  180,
+        "dvars":  {
+                      "mwx_test_bots":  0,
+                      "mwx_test_team":  "axis",
+                      "mwx_test_class":  "class0"
+                  }
+    },    {
         "name":  "shot_weapon",
         "script":  "shot_weapon",
         "gametype":  "war",
@@ -696,7 +709,7 @@
                       "mwx_test_bots":  4,
                       "mwx_aw_weapon":  "iw5_exocrossbow",
                       "mwx_aw_class":  "primary",
-                      "mwx_aw_attachments":  "acog",
+                      "mwx_aw_attachments":  "acogh2=acog,reflex=reflex",
                       "mwx_aw_camo":  42
                   }
     },
