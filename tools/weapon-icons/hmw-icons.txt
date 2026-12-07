@@ -5,7 +5,7 @@ h2_glock=h2m_weapon_glock
 h2_beretta393=h2m_weapon_beretta_393
 h2_tmp=h2m_weapon_mp9
 h2_spas12=h2m_weapon_spas12
-# h2_aa12=h2m_weapon_aa12
+h2_aa12=h2m_weapon_aa12
 h2_striker=h2m_weapon_striker
 h2_m1014=h2m_weapon_m1014
 h2_model1887=h2m_weapon_model1887
@@ -18,7 +18,7 @@ h2_tavor=h2m_weapon_tavor
 h2_fal=h2m_weapon_fal
 h2_m16=h2m_weapon_m16
 h2_masada=h2m_weapon_acr
-# h2_fn2000=h2m_weapon_fn2000
+h2_fn2000=h2m_weapon_fn2000
 h2_ak47=h2m_weapon_ak47
 h2_mp5k=h2m_weapon_mp5k
 h2_ump45=h2m_weapon_ump45
@@ -30,35 +30,37 @@ h2_barrett=h2m_weapon_barrett
 h2_wa2000=h2m_weapon_wa2000
 h2_m21=h2m_weapon_ebr14
 h2_m40a3=h2m_weapon_m40a3
-# h2_ak74u=h2m_weapon_ak74u
+h2_ak74u=h2m_weapon_ak74u
 h2_sa80=h2m_weapon_sa80
 h2_rpd=h2m_weapon_rpd
 h2_mg4=h2m_weapon_mg4
 h2_aug=h2m_weapon_steyr
 h2_m240=h2m_weapon_m240
-# h2_usp=h2m_weapon_usp45
+h2_usp=h2m_weapon_usp45
 h2_m9=h2m_weapon_beretta
-# h2_colt45=h2m_weapon_colt45
+h2_colt45=h2m_weapon_colt45
 h2_deserteagle=h2m_weapon_desert_eagle
 h2_ranger=h2m_weapon_ranger
 h2_winchester1200=h2m_weapon_winchester1200
 h2_mp7=weapon_mp7
-# h2_cm901=weapon_cm901   (skipped: see below)
+h2_cm901=weapon_cm901
 h2_msr=weapon_msr
 h2_fmg9=h2m_weapon_fmg9
 h2_pm9=weapon_pm9
-# h2_m320=weapon_m320   (skipped: see below)
+h2_m320=weapon_m320
 h2_as50=weapon_as50
 h2_g36c=weapon_g36c
 h2_ksg=weapon_ksg
 h2_d25s=d25s
 h2_pkm=pkp_pecheneg
-# h2_mp412=mp412   (skipped: see below)
+h2_mp412=mp412
 h2_l118a=weapon_l118a
-# h2_mp5=smg_mp5   (skipped: see below)
+# h2_mp5=smg_mp5   (skipped: the stock MWR smg_mp5 icon is the real MWR art, nothing to re-render)
 h2_iw5acr=weapon_iw5acr
 h2_usr=weapon_usr
 h2_aac=weapon_aac1
-# h2_p226=weapon_p226   (skipped: see below)
-# skipped: h2_cm901 (a red placeholder part on the world model), h2_m320 (world model renders tilted), h2_mp412 (only the grip renders), h2_p226 (empty render) - workbench, 7 Dec; h2_mp5 uses the stock MWR smg_mp5 icon
-# skipped (render defects, 7 Dec): h2_aa12 / h2_fn2000 / h2_ak74u (red placeholder parts), h2_usp (magazine floats), h2_colt45 (posed wrong); no render: h2_m79, h2_rpg, h2_cheytac, h2_barrett, h2_wa2000, h2_m21, h2_m40a3, h2_rpd, h2_m240
+h2_p226=weapon_p226
+# 7 Dec: the 18 previously skipped guns render now (workbench q21-icons: camo-ready base colour
+# instead of the red camo placeholder, placeholder/decal surfaces hidden, composite models - the
+# M79/RPG/M40A3 etc. are "weapon + part" composites - and the rest pose instead of the idle anim).
+# Every icon is re-rendered from the same pipeline so the set stays consistent.
