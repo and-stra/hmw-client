@@ -31,7 +31,7 @@ foreach ($file in (Get-ChildItem (Join-Path $Dst 'xmodel') -Filter *.xmb | Sort-
     $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($file.FullName))
     $surfaces = [regex]::Matches($text, '[a-z0-9_]{6,}') | ForEach-Object { $_.Value } |
         Sort-Object -Unique |
-        Where-Object { $_ -match '_lod\d+$' -or $_ -match '^[0-9a-f]{8}_[0-9a-f]{8}_\d{3}$' }
+        Where-Object { $_ -match '_lod[a-z0-9]*\d+$' -or $_ -match '^[0-9a-f]{8}_[0-9a-f]{8}_\d{3}$' }
     foreach ($s in $surfaces) {
         $rows.Add("xmodelsurfs,$s")
         $target = Join-Path $dstSurf "$s.xsb"
