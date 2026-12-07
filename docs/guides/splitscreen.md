@@ -24,7 +24,7 @@ It is started from the game itself — no command line, no launcher:
 | input | one controller, and only that controller: the engine sees it as pad 0, every other pad is "not connected" |
 | sound | no music and no announcer (like the second player of a real splitscreen); all effects stay on |
 | audio device | runs as `mwx-p2.exe` (a hardlink to the same file), so Windows' per-app output can send player 2 to a second headset (see below) |
-| screen | waiting screen with PERSONALIZATION, CONTROLS and OPTIONS while player 1 sets up; the normal frontend is hidden |
+| screen | waiting screen with CREATE A CLASS, KILLSTREAKS, PERSONALIZATION, CONTROLS and OPTIONS while player 1 sets up; the normal frontend is hidden |
 | focus | the window is borderless and never takes the focus away from player 1 |
 
 The waiting screen follows player 1: *in the main menu* (no answer), *setting up
@@ -91,13 +91,15 @@ They live in the normal config, so the layout and the cap survive a restart.
   controller, so a button press on player 2's pad never moves player 1's menu.
 - Both instances render, so the GPU does the work twice. The frame cap keeps the
   unfocused window from taking everything.
-- Player 2 cannot open Create-a-Class yet. The button is easy to add, but
-  `CacMenu` needs `Engine.GetOnlineGame()` to be true: on a fresh profile
-  `cac.dec.lua:856` compares a nil `lastGame.classIndex` and the LUI build is
-  dropped (`lui_common:103`, `operator < is not supported for number < nil`).
-  Setting `onlinegame 1` makes the CAC open on a normal client, but it also
-  switches the whole frontend to the online/matchmaking flow, so it is not used.
-  Personalization (which works), Controls and Options are there instead.
+- Player 2 can edit classes, killstreaks and personalization from the waiting
+  screen. The lobby menus behind those buttons pick their stats source from
+  `Engine.GetOnlineGame()` **in C**, and on a fresh profile that is false, so the
+  build fails inside LUI (`lui_common:103`, `operator < is not supported for
+  number < nil`). The client therefore sets `onlinegame 1` only for the window in
+  which the menu opens, opens it one frame later (the flag takes effect on the
+  next frame) and sets it back to 0 as soon as the menu is gone — the frontend
+  never runs in the online/matchmaking mode. This is also why the waiting screen
+  is closed while the menu is open and re-pushed afterwards.
 - PlayStation controllers are out of scope: the engine reads them over raw HID and
   each instance would open every DS4. Xbox/XInput pads are what this supports.
 

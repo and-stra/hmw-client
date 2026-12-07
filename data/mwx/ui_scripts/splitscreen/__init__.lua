@@ -23,6 +23,7 @@ local STRINGS = {
     { "MWX_SS_JOINING", "JOINING PLAYER 1..." },
     { "MWX_SS_IN_GAME", "IN MATCH" },
     { "MWX_SS_CONTROLS", "CONTROLS" },
+    { "MWX_SS_CAC", "CREATE A CLASS" },
 }
 
 for _, entry in ipairs(STRINGS) do
@@ -75,6 +76,51 @@ local function controller_of(event)
     return 0
 end
 
+-- CacMenu (and the killstreak menu) pick their stats source from `onlinegame` in C,
+-- and that flag only takes effect on the next frame: the dvar is set here and the
+-- menu is opened one guard tick later. It is reverted once the menu is gone, so the
+-- frontend never runs in the online/matchmaking mode.
+local open_request = nil
+
+local function request_lobby_menu(parent, menu_name, controller, props)
+    Engine.Exec("onlinegame 1")
+    open_request = {
+        parent = parent,
+        menu = menu_name,
+        controller = controller,
+        props = props,
+        state = "wait",
+        seen = false,
+        ticks = 0,
+    }
+    -- leave our own menu first: the lobby menu then sits directly on the frontend,
+    -- and the guard brings the waiting screen back when it closes
+    pcall(function() LUI.FlowManager.RequestLeaveMenu(parent) end)
+end
+
+local function open_cac(element, event)
+    lobby_context()
+    request_lobby_menu(element, "CacMenu", controller_of(event), nil)
+end
+
+local function open_killstreaks(element, event)
+    lobby_context()
+    request_lobby_menu(element, "killstreak_selection", controller_of(event), {
+        storageCategory = "Primary",
+        weaponType = "streak",
+        parentCategory = nil,
+        overrideStorageCategory = nil,
+        menuTitle = "@LUA_MENU_KILLSTREAKS",
+        showAttributes = false,
+        subCategories = {},
+        statsPrefix = nil,
+        attributesDelta = false,
+        optionsForVL = {},
+        showUnlocks = true,
+        cacLootTabs = nil,
+    })
+end
+
 local function open_personalization(element, event)
     local controller = controller_of(event)
     lobby_context()
@@ -105,14 +151,15 @@ LUI.MenuBuilder.registerType("mwx_ss_waiting", function(root)
     })
 
     menu.type = "mwx_ss_waiting"
+    menu.OnCAC = open_cac
     menu.OnPersonalization = open_personalization
 
-    -- Create a Class is not here on purpose: CacMenu needs Engine.GetOnlineGame()
-    -- to be true (cac.dec.lua:856 compares a nil classIndex otherwise, and the LUI
-    -- build is dropped). Turning `onlinegame` on makes the CAC open on a normal
-    -- client but also switches the whole frontend to the online/matchmaking flow,
-    -- so player 2 keeps Personalization (which works) and gets Controls/Options.
-    LUI.MPLobbyBase.AddPersonalizationButton(menu)
+    -- HMW replaces LUI.MPLobbyBase.AddPersonalizationButton with one that adds a
+    -- KILLSTREAKS button first and then calls the original, so both are added here
+    -- with our own handlers (the lobby setup runs before each one opens)
+    menu:AddButton("@LUA_MENU_KILLSTREAKS", open_killstreaks)
+    menu:AddButton("@LUA_MENU_PERSONALIZATION", open_personalization)
+    menu:AddButton("@MWX_SS_CAC", open_cac)
     menu:AddButton("@MWX_SS_CONTROLS", function()
         LUI.FlowManager.RequestAddMenu(nil, "pc_controls", true, 0, false)
     end)
@@ -194,6 +241,28 @@ local function add_guard(menu, controller)
     menu:addElement(LUI.UITimer.new(500, "mwx_ss_guard"))
     menu:registerEventHandler("mwx_ss_guard", function()
         if role() ~= 2 then return end
+
+        -- deferred lobby menu (CAC / killstreaks): open one tick after `onlinegame`
+        -- was set, then drop the flag as soon as the menu is gone again
+        if open_request ~= nil then
+            local r = open_request
+            r.ticks = r.ticks + 1
+            if r.state == "wait" then
+                if r.ticks >= 1 then
+                    Cac.SetSelectedControllerIndex(r.controller)
+                    LUI.FlowManager.RequestAddMenu(r.parent, r.menu, true, r.controller, false,
+                        r.props or {})
+                    r.state = "opened"
+                end
+            elseif is_top(r.menu) then
+                r.seen = true
+            elseif r.seen or r.ticks > 12 then
+                open_request = nil
+                Engine.Exec("onlinegame 0")
+            end
+            return
+        end
+
         -- only while the vanilla frontend is the top menu: not during a match,
         -- and not while player 2 has one of our own sub-menus open
         if is_top("mwx_ss_waiting") then return end
