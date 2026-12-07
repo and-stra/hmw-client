@@ -172,6 +172,10 @@ $PARTS = @{
 $PARTS['mwx_attachments'] = @(
     @{ part = 'attachments'; source = 'hmw_attachments'; filter = 'all'
        note = 'every attachment asset of HMW (Z3)' }
+    # W4 (7 Dec): the MWR thermal attachments (thermalmwr + m60e4/rpd/saw) on MW2's textured model;
+    # MWR's own is untextured as shipped. This zone loads after the stock patch zones, so its copy wins.
+    @{ part = 'thermal_mwr'; source = 'mwx_fixes'; filter = 'all'; include = '^thermalmwr'
+       note = 'W4: MWR thermal attachments use attach_h2_thermal_vm (gen-mwx-fixes.py)' }
 )
 $PARTS['mwx_killstreaks'] = @(
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
@@ -205,7 +209,7 @@ $PARTS['mwx_factions'] = @(
     # has -> the hands rendered with the missing material (the playtest's "red hands"). The material
     # is a copy of the working Henchmen glove (hmw_dlc_factions, images non-streamed and in this
     # zone); the model reference stays as it is.
-    @{ part = 'arab_glove'; source = 'mwx_fixes'; filter = 'all'
+    @{ part = 'arab_glove'; source = 'mwx_fixes'; filter = 'all'; exclude = '^thermalmwr'
        note = 'F4: the missing Arab faction glove material (copy of the Henchmen glove, same techset family)' }
 )
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
