@@ -63,6 +63,25 @@ local function is_top(menu_name)
     return ok and result == true
 end
 
+-- The game's own lobby runs MPMatchmaking.Setup() when it is pushed, and CacMenu
+-- needs that state: opened without it, the build fails inside LUI
+-- ("operator < is not supported for number < nil") and the menu is dropped.
+local function lobby_context()
+    pcall(function() MPMatchmaking.Setup() end)
+end
+
+local function controller_of(event)
+    if event ~= nil and event.controller ~= nil then return event.controller end
+    return 0
+end
+
+local function open_personalization(element, event)
+    local controller = controller_of(event)
+    lobby_context()
+    Cac.SetSelectedControllerIndex(controller)
+    LUI.FlowManager.RequestAddMenu(element, "PlayercardMenu", true, controller, false, {})
+end
+
 local function open_waiting()
     if is_top("mwx_ss_waiting") then return end
     local ok = pcall(function()
@@ -85,6 +104,15 @@ LUI.MenuBuilder.registerType("mwx_ss_waiting", function(root)
         uppercase_title = true
     })
 
+    menu.type = "mwx_ss_waiting"
+    menu.OnPersonalization = open_personalization
+
+    -- Create a Class is not here on purpose: CacMenu needs Engine.GetOnlineGame()
+    -- to be true (cac.dec.lua:856 compares a nil classIndex otherwise, and the LUI
+    -- build is dropped). Turning `onlinegame` on makes the CAC open on a normal
+    -- client but also switches the whole frontend to the online/matchmaking flow,
+    -- so player 2 keeps Personalization (which works) and gets Controls/Options.
+    LUI.MPLobbyBase.AddPersonalizationButton(menu)
     menu:AddButton("@MWX_SS_CONTROLS", function()
         LUI.FlowManager.RequestAddMenu(nil, "pc_controls", true, 0, false)
     end)

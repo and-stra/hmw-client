@@ -65,6 +65,7 @@ namespace splitscreen
 			std::string last_map;
 			std::string last_gametype;
 
+			bool online_flag_set = false;
 			bool restore_pending = false;
 			bool window_ready = false;
 		};

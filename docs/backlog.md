@@ -44,7 +44,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | ID | item | doc |
 |---|---|---|
 | L1 | AW map ports (30+ maps, after the zone packs). | `guides/aw-maps.md` |
-| L2 | Splitscreen follow-ups: Create-a-Class/Personalization on player 2's waiting screen (the buttons build with `LUI.MPLobbyBase.AddCACButton(menu, true)` + `menu.type` + `menu.OnCAC`, but `CacMenu` itself errors outside the lobby: `lui_common:103: operator < is not supported for number < nil`), "press START to join" from the main menu. Per-player audio is done (hardlink `mwx-p2.exe` + Windows per-app output). PlayStation pads dropped by decision (user, 7 Dec). | `guides/splitscreen.md` |
+| L2 | Splitscreen follow-ups: Create-a-Class on player 2's waiting screen — `CacMenu` needs `Engine.GetOnlineGame()`; on a fresh profile `cac.dec.lua:856` compares a nil `lastGame.classIndex` and the LUI build is dropped (`lui_common:103`, `operator < is not supported for number < nil`). `onlinegame 1` + `MPMatchmaking.Setup()` makes it open on a normal client, but the flag switches the frontend to the online/matchmaking flow, so it needs a narrower trigger (e.g. only while the CAC menu is open, or a real lobby context). Personalization already works. "press START to join" from the main menu. PlayStation pads dropped by decision (user, 7 Dec). | `guides/splitscreen.md` |
 | L2 | Release prep: the "just play" branch stacked on `aw-weapons`, then a release checklist. | `overview/branches.md` |
 | L3 | Ball gametype. | â€” |
 | L4 | Startup time (zone list + load order; the vlobby "stall" was I/O starvation). | `investigations/zone-load-stall.md` |

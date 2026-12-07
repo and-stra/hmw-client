@@ -24,7 +24,7 @@ It is started from the game itself — no command line, no launcher:
 | input | one controller, and only that controller: the engine sees it as pad 0, every other pad is "not connected" |
 | sound | no music and no announcer (like the second player of a real splitscreen); all effects stay on |
 | audio device | runs as `mwx-p2.exe` (a hardlink to the same file), so Windows' per-app output can send player 2 to a second headset (see below) |
-| screen | waiting screen with CONTROLS and OPTIONS while player 1 sets up; the normal frontend is hidden |
+| screen | waiting screen with PERSONALIZATION, CONTROLS and OPTIONS while player 1 sets up; the normal frontend is hidden |
 | focus | the window is borderless and never takes the focus away from player 1 |
 
 The waiting screen follows player 1: *in the main menu* (no answer), *setting up
@@ -91,11 +91,13 @@ They live in the normal config, so the layout and the cap survive a restart.
   controller, so a button press on player 2's pad never moves player 1's menu.
 - Both instances render, so the GPU does the work twice. The frame cap keeps the
   unfocused window from taking everything.
-- Player 2 cannot open Create-a-Class or Personalization yet. The buttons are easy
-  to add (`LUI.MPLobbyBase.AddCACButton(menu, true)` with `menu.type` and
-  `menu.OnCAC` set), but `CacMenu` itself errors when it is opened outside a
-  lobby (`lui_common:103: operator < is not supported for number < nil`), so the
-  menu is dropped and you land back in the main menu. Controls and Options work.
+- Player 2 cannot open Create-a-Class yet. The button is easy to add, but
+  `CacMenu` needs `Engine.GetOnlineGame()` to be true: on a fresh profile
+  `cac.dec.lua:856` compares a nil `lastGame.classIndex` and the LUI build is
+  dropped (`lui_common:103`, `operator < is not supported for number < nil`).
+  Setting `onlinegame 1` makes the CAC open on a normal client, but it also
+  switches the whole frontend to the online/matchmaking flow, so it is not used.
+  Personalization (which works), Controls and Options are there instead.
 - PlayStation controllers are out of scope: the engine reads them over raw HID and
   each instance would open every DS4. Xbox/XInput pads are what this supports.
 
