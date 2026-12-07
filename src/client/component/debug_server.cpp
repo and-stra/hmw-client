@@ -12,6 +12,7 @@
 #include "party.hpp"
 #include "scheduler.hpp"
 #include "screenshot.hpp"
+#include "script_strings.hpp"
 #include "test_mode.hpp"
 #include "ui_debug.hpp"
 
@@ -319,6 +320,7 @@ namespace debug_server
 			const auto db_ready = game::Sys_IsDatabaseReady2();
 			const auto in_game = !game::environment::is_dedi() && game::CL_IsCgameInitialized() && !vlobby;
 			result["virtual_lobby"] = vlobby;
+			result["script_strings"] = script_strings::used();
 			result["frontend"] = frontend;
 			result["lui"] = lui;
 			result["db_ready"] = db_ready;

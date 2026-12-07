@@ -399,6 +399,13 @@ namespace debug_api
 				return true;
 			}
 
+			// N15: loaded with the level (the _debug helper in a test run) - no runtime load
+			if (gsc::is_level_script(script) && scripting::script_function_table.contains(script))
+			{
+				gsc_scripts[script] = 1;
+				return true;
+			}
+
 			if (!runtime_load_this_match)
 			{
 				if (runtime_load_matches > 0)
