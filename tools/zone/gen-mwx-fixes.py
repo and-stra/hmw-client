@@ -14,6 +14,13 @@ Writes `work\\dump\\mwx_fixes\\` (the repack part `mwx_fixes` in `mwx_factions`)
       in Bonus and Diamond in Classic. The override is the full table in the stock MWR order:
       Classic, Solid Colors, Reflective (+Diamond), Elements (+Doomsday, +Toxic Waste), Bonus.
 
+  attachments/thermalmwr*.json (part `thermal_mwr` in `mwx_attachments`)
+      W4 (7 Dec): MWR's thermal scope model is untextured as shipped (attach_h1_scope_thermal_vm_mp:
+      m/mtl_wpn_h1_scope_thermal = colour map `grey`; the npc model uses m/lambert1). User: thermal
+      must look the same on every gun, the better model -> the four MWR thermal attachments (stock
+      hmw_patch_common_mp copies, everything else unchanged) use MW2's textured attach_h2_thermal_vm
+      (same root bone tag_thermal_scope; MW2's own thermal uses it as view and world model too).
+
     python tools\\zone\\gen-mwx-fixes.py            # dry run: what it would write
     python tools\\zone\\gen-mwx-fixes.py --write     # write work\\dump\\mwx_fixes
 
@@ -23,6 +30,7 @@ import argparse
 import io
 import json
 import os
+import shutil
 
 DUMP = r"F:\hmw-workspace\work\dump"
 GAME_DUMP = r"F:\games\Call of Duty Modern Warfare Remastered\dump"
@@ -39,6 +47,45 @@ MOVE_TO_TAB = {
     "toxicwaste": 3,    # Toxic Waste -> Elements (HMW leaves it outside every tab)
 }
 TABS = 5
+
+THERMAL_SOURCE = os.path.join(GAME_DUMP, "hmw_patch_common_mp", "attachments")
+THERMALS = ["thermalmwr", "thermalmwrm60e4", "thermalmwrrpd", "thermalmwrsaw"]
+THERMAL_MODELS = {
+    "attach_h1_scope_thermal_vm_mp": "attach_h2_thermal_vm",
+    "attach_h1_scope_thermal_npc_mp": "attach_h2_thermal_vm",
+}
+
+
+ICON_DIR = r"F:\hmw-workspace\work\icons"
+ICON_TEMPLATE = os.path.join(DUMP, "hmw_nightshade")
+ICON_TEMPLATE_NAME = "weapon_mp7"
+
+
+def hmw_icons():
+    """h2m_weapon_* CAC icons: HMW's early zones define these 2d materials, and a same-name asset
+    in a later zone does NOT replace an asset already registered (checked in game 7 Dec: the
+    overrides kept HMW's icons). So ours get new names: material and image mwx_<name> (a 2d_h2
+    material like HMW's weapon_mp7), in mwx_factions; the client points the statstable icon
+    column (6) at mwx_<name> when that material is loaded (stock_weapons.cpp use_mwx_icons)."""
+    out = []
+    if not os.path.isdir(ICON_DIR):
+        return out
+    for name in sorted(os.listdir(ICON_DIR)):
+        if name.startswith("h2m_weapon_") and name.endswith(".tga") and name != "h2m_weapon_fmg9.tga":
+            out.append(name[:-4])   # fmg9: its material/image are in mwx_weapons (repack $ICON_IMAGES)
+    return out
+
+
+def thermal_attachment(name):
+    data = json.load(io.open(os.path.join(THERMAL_SOURCE, name + ".json"), "r", encoding="utf-8"))
+    for key in ("worldModels", "viewModels"):
+        models = data[key]
+        for i, model in enumerate(models):
+            if model in THERMAL_MODELS:
+                models[i] = THERMAL_MODELS[model]
+        if THERMAL_MODELS["attach_h1_scope_thermal_vm_mp"] not in models:
+            raise SystemExit("%s: %s has no MWR thermal model (%s)" % (name, key, models))
+    return data
 
 
 def read_camo_groups(path):
@@ -87,9 +134,39 @@ def main():
     for i, g in enumerate(groups):
         print("  tab %d (%2d): %s" % (i + 1, len(g), ", ".join(line.split(",")[1] for line in g)))
     print("glove: %s from %s" % (GLOVE_NAME, os.path.basename(GLOVE_SOURCE)))
+    thermals = {name: thermal_attachment(name) for name in THERMALS}
+    print("thermal: %s -> attach_h2_thermal_vm" % ", ".join(THERMALS))
+    icons = hmw_icons()
+    print("icons: %d h2m_weapon_* materials -> mwx_<name> images" % len(icons))
 
     if not args.write:
         return
+
+    template = json.load(io.open(os.path.join(ICON_TEMPLATE, "materials", ICON_TEMPLATE_NAME + ".json"), encoding="utf-8"))
+    techset = template["techniqueSet->name"]
+    for name in icons:
+        material = dict(template)
+        material["name"] = "mwx_" + name
+        material["textureTable"] = [dict(template["textureTable"][0], image="mwx_" + name)]
+        os.makedirs(os.path.join(OUT, "materials"), exist_ok=True)
+        with io.open(os.path.join(OUT, "materials", "mwx_" + name + ".json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(material, f, indent=4)
+            f.write("\n")
+        for kind, exts in (("state", ("statebits", "statebitsmap", "stateinfo")), ("constantbuffer", ("cbi", "cbt"))):
+            for ext in exts:
+                src = os.path.join(ICON_TEMPLATE, "techsets", kind, techset, ICON_TEMPLATE_NAME + "." + ext)
+                dst_dir = os.path.join(OUT, "techsets", kind, techset)
+                os.makedirs(dst_dir, exist_ok=True)
+                shutil.copyfile(src, os.path.join(dst_dir, "mwx_" + name + "." + ext))
+        os.makedirs(os.path.join(OUT, "images"), exist_ok=True)
+        shutil.copyfile(os.path.join(ICON_DIR, name + ".tga"), os.path.join(OUT, "images", "mwx_" + name + ".tga"))
+
+    att_dir = os.path.join(OUT, "attachments")
+    os.makedirs(att_dir, exist_ok=True)
+    for name, data in thermals.items():
+        with io.open(os.path.join(att_dir, name + ".json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(data, f, indent=4)
+            f.write("\n")
 
     material = json.load(io.open(GLOVE_SOURCE, "r", encoding="utf-8"))
     material["name"] = GLOVE_NAME
@@ -114,6 +191,11 @@ def main():
         f.write("// F4/F5 (6 Dec): assets our zones ship that no dump has - tools\\zone\\gen-mwx-fixes.py\n")
         f.write("material,%s\n" % GLOVE_NAME)
         f.write("stringtable,override/mp/camotable.csv\n")
+        for name in THERMALS:
+            f.write("attachment,%s\n" % name)
+        for name in icons:
+            f.write("image,mwx_%s\n" % name)
+            f.write("material,mwx_%s\n" % name)
 
     print("wrote", OUT)
 

@@ -185,6 +185,49 @@ namespace stock_weapons
 			}
 		}
 
+		// W7 (7 Dec): MWR-style CAC icons for HMW's guns. HMW's h2m_weapon_* materials load before our
+		// zones, and a later same-name asset does not replace them, so mwx_factions ships them as
+		// mwx_h2m_weapon_*; the icon column (6) is pointed at those when they are loaded.
+		void use_mwx_icons(game::StringTable* table)
+		{
+			constexpr auto icon_column = 6;
+			if (table->columnCount <= icon_column)
+			{
+				return;
+			}
+
+			const auto hash = find_hash_internal(table);
+			static std::unordered_map<std::string, std::string> names;
+			auto changed = 0;
+			for (auto row = 0; row < table->rowCount; ++row)
+			{
+				auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + icon_column];
+				if (!cell.string || std::strncmp(cell.string, "h2m_weapon_", 11) != 0)
+				{
+					continue;
+				}
+
+				auto& name = names[cell.string];
+				if (name.empty())
+				{
+					name = std::string("mwx_") + cell.string;
+				}
+				if (!game::DB_XAssetExists(game::ASSET_TYPE_MATERIAL, name.data()))
+				{
+					continue;
+				}
+
+				cell.string = name.data();
+				cell.hash = hash ? static_cast<int>(hash(cell.string)) : cell.hash;
+				++changed;
+			}
+
+			if (changed)
+			{
+				console::info("stock weapons: %i CAC icons -> mwx_h2m_weapon_*\n", changed);
+			}
+		}
+
 		game::StringTable* build(game::StringTable* original, const std::string& name, bool* complete)
 		{
 			const auto is_stats = name == "mp/statstable.csv";
@@ -430,6 +473,7 @@ namespace stock_weapons
 			{
 				patched = original;
 				clear_attachment_columns(original, "h2_m320", 11, 24);
+				use_mwx_icons(original);
 			}
 		}
 

@@ -157,7 +157,9 @@ ph_setupdvars_stub()
 {
     prefix = "scr_" + level.gametype + "_";
     setdynamicdvar("scr_game_hardpoints", 0);
-    setdynamicdvar(prefix + "timelimit", 4);
+    // private match: the host's time limit (ph.gsc / mprops.gsc / the options menu) stays
+    if (!isusingmatchrulesdata())
+        setdynamicdvar(prefix + "timelimit", 4);
     setdynamicdvar(prefix + "scorelimit", 0);
     setdynamicdvar(prefix + "roundlimit", 4);
     setdynamicdvar(prefix + "winlimit", 3);
@@ -179,7 +181,8 @@ ph_setupdvars_stub()
     if (maps\mp\_utility::getmapname() == "mp_shipment")
     {
         setdynamicdvar("g_oldschool", 1);
-        setdynamicdvar(prefix + "timelimit", 2.2);
+        if (!isusingmatchrulesdata())
+            setdynamicdvar(prefix + "timelimit", 2.2);
     }
 }
 
@@ -343,7 +346,9 @@ mm_setupdvars_stub()
 {
     prefix = "scr_" + level.gametype + "_";
     setdynamicdvar("scr_game_hardpoints", 0);
-    setdynamicdvar(prefix + "timelimit", 10);
+    // private match: the host's time limit (slasher.gsc / the options menu) stays
+    if (!isusingmatchrulesdata())
+        setdynamicdvar(prefix + "timelimit", 10);
     setdynamicdvar(prefix + "numlives", 1);
     setdynamicdvar("g_oldschool", 1);
     setdynamicdvar("scr_game_mmUavTime", 30);

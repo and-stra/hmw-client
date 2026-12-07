@@ -5,3 +5,10 @@
 # `type` is the lint kind (asset, string, map, weapon) or the asset type (xmodel, material).
 #
 asset/com_cardboardbox06  # H1 prop hunt prop (H1-GSC _hodgepodge_ph.gsc); lives in a map zone, not in the asset listing
+string/MWX_SS_HOST_LOBBY  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_HOST_MENU  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_IN_GAME  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_JOINING  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_LEAVE_DESC  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_MENU_DESC  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_WAITING  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings

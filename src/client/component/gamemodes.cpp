@@ -450,27 +450,6 @@ namespace gamemodes
 		return nullptr;
 	}
 
-	const char* script_alias(const char* name)
-	{
-		constexpr auto prefix = "maps/mp/gametypes/";
-		constexpr auto prefix_len = sizeof("maps/mp/gametypes/") - 1;
-
-		if (!name || std::strncmp(name, prefix, prefix_len) != 0)
-		{
-			return nullptr;
-		}
-
-		const auto* mode = find(name + prefix_len);
-		if (!mode)
-		{
-			return nullptr;
-		}
-
-		// war.gsc contains the whole game logic (labels included); loading it under the party ref's
-		// name is what makes g_gametype=<ref> work without switching the dvar.
-		return utils::string::va("maps/mp/gametypes/%s", mode->base);
-	}
-
 	namespace
 	{
 		bool on_map(const char* mapname)

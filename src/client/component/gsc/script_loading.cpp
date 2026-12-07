@@ -282,26 +282,13 @@ namespace gsc
 
 		utils::hook::detour scr_get_function_handle_hook;
 
-		// M4: the aliased gametype script (war.gsc) is registered under the base name, while the
-		// engine asks for labels with "maps/mp/gametypes/<party ref>"; resolve those names to the base.
+		// M4 aliased the party refs (ph, mprops, slasher, rpg) to war.gsc here; since 7 Dec they have
+		// their own scripts (data/mwx/maps/mp/gametypes), so this is a plain pass-through now.
 		unsigned int scr_get_function_handle_stub(const char* filename, const unsigned int handle)
 		{
 			if (filename != nullptr)
 			{
-				if (const auto* alias = gamemodes::script_alias(filename))
-				{
-					if (game::Dvar_FindVar("mwx_debug_gamemodes") && game::Dvar_FindVar("mwx_debug_gamemodes")->current.enabled)
-					{
-						console::info("[gamemodes] label lookup %s -> %s\n", filename, alias);
-					}
 
-					// the script is registered either under the requested name or under the base name
-					const auto aliased = scr_get_function_handle_hook.invoke<unsigned int>(alias, handle);
-					if (aliased != 0)
-					{
-						return aliased;
-					}
-				}
 			}
 
 			return scr_get_function_handle_hook.invoke<unsigned int>(filename, handle);
@@ -423,12 +410,6 @@ namespace gsc
 
 		int db_xasset_exists_stub(game::XAssetType type, const char* name)
 		{
-			// M4: the alias script has no asset of its own; Scr_LoadScript checks the existence before it
-			// loads, so the party refs have to report "exists" here too.
-			if (type == game::ASSET_TYPE_SCRIPTFILE && name && gamemodes::script_alias(name))
-			{
-				return 1;
-			}
 
 			// generated Prop Hunt prop lists are served by fastfiles/ph_props.cpp
 			if (type == game::ASSET_TYPE_STRINGTABLE && name && ph_props::generated_table_exists(name))
@@ -441,11 +422,6 @@ namespace gsc
 
 		int db_is_xasset_default_stub(game::XAssetType type, const char* name)
 		{
-			// a default script asset is not loaded; the alias must not look like one
-			if (type == game::ASSET_TYPE_SCRIPTFILE && name && gamemodes::script_alias(name))
-			{
-				return 0;
-			}
 
 			if (type == game::ASSET_TYPE_STRINGTABLE && name && ph_props::generated_table_exists(name))
 			{

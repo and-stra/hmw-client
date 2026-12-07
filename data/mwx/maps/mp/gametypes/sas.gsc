@@ -78,8 +78,6 @@ initializematchrules()
 {
     maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
 
-    setdynamicdvar("scr_sas_timelimit", SAS_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("sas", SAS_TIMELIMIT);
     setdynamicdvar("scr_sas_winlimit", 1);
     maps\mp\_utility::registerwinlimitdvar("sas", 1);
     setdynamicdvar("scr_sas_roundlimit", 1);

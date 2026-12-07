@@ -420,6 +420,18 @@ namespace utils::hook
 		copy_string(reinterpret_cast<void*>(place), str);
 	}
 
+	bool reserve_near(const void* address)
+	{
+		try
+		{
+			return get_memory_near(address, 0) != nullptr;
+		}
+		catch (const std::exception&)
+		{
+			return false;
+		}
+	}
+
 	bool is_relatively_far(const void* pointer, const void* data, const int offset)
 	{
 		return is_relatively_far(reinterpret_cast<size_t>(pointer), reinterpret_cast<size_t>(data), offset);

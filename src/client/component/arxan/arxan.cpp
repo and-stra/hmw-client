@@ -671,6 +671,37 @@ namespace arxan
 #endif
 #endif
 
+			// 7 Dec: patch_int2d_trap needs trampolines within +-2 GB of the game module. Nothing
+			// reserved one before Arxan's AddVectoredExceptionHandler call (the client itself is in
+			// range, no trampolines), and by then the game's allocations can fill the window: 3
+			// crashes on 6/7 Dec ("Failed to allocate" in get_memory_near, mwx.exe.8612/5904.dmp),
+			// more often as the zones grew (STAB-16). Reserve the blocks now, while the window is free.
+			// get_memory_near takes the LOWEST free block in [address - 2 GB, address + 2 GB], so a block
+			// reserved for the module base sits ~2 GB below it, out of range for the higher traps:
+			// reserve for the highest trap first (that block covers the whole trap range), then for
+			// every trap (each call reuses a block in range; a new one only if none is).
+#ifdef PRECOMPUTED_BREAKPOINTS
+			if (game::base_address == 0x140000000)
+			{
+				auto highest = int2d_breakpoint_addresses[0];
+				for (const auto address : int2d_breakpoint_addresses)
+				{
+					highest = std::max(highest, address);
+				}
+
+				auto reserved = utils::hook::reserve_near(reinterpret_cast<void*>(highest));
+				for (const auto address : int2d_breakpoint_addresses)
+				{
+					reserved = utils::hook::reserve_near(reinterpret_cast<void*>(address)) && reserved;
+				}
+
+				if (!reserved)
+				{
+					console::warn("arxan: no trampoline memory near the game module\n");
+				}
+			}
+#endif
+
 			remove_hardware_breakpoints();
 			hide_being_debugged();
 			scheduler::loop(hide_being_debugged, scheduler::pipeline::async);
