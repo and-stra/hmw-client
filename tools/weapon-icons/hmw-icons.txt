@@ -44,23 +44,23 @@ h2_colt45=h2m_weapon_colt45=sidearm
 h2_deserteagle=h2m_weapon_desert_eagle=sidearm
 h2_ranger=h2m_weapon_ranger=shotgun
 h2_winchester1200=h2m_weapon_winchester1200=shotgun
-h2_mp7=weapon_mp7=smg
+# h2_mp7=weapon_mp7=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)smg
 h2_cm901=weapon_cm901=rifle
-h2_msr=weapon_msr=sniper
+# h2_msr=weapon_msr=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)sniper
 h2_fmg9=h2m_weapon_fmg9=sidearm
-h2_pm9=weapon_pm9=sidearm
+# h2_pm9=weapon_pm9=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)sidearm
 h2_m320=weapon_m320=launcher
-h2_as50=weapon_as50=sniper
-h2_g36c=weapon_g36c=rifle
-h2_ksg=weapon_ksg=shotgun
-h2_d25s=d25s=sniper
-h2_pkm=pkp_pecheneg=lmg
+# h2_as50=weapon_as50=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)sniper
+# h2_g36c=weapon_g36c=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)rifle
+# h2_ksg=weapon_ksg=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)shotgun
+# h2_d25s=d25s=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)sniper
+# h2_pkm=pkp_pecheneg=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)lmg
 h2_mp412=weapon_mp412=sidearm
 # h2_mp5=smg_mp5   (skipped: the stock MWR smg_mp5 icon is the real MWR art, nothing to re-render)
-h2_l118a=weapon_l118a=sniper
-h2_iw5acr=weapon_iw5acr=rifle
-h2_usr=weapon_usr=rifle
-h2_aac=weapon_aac1=rifle
+# h2_l118a=weapon_l118a=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)sniper
+# h2_iw5acr=weapon_iw5acr=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)rifle
+# h2_usr=weapon_usr=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)rifle
+# h2_aac=weapon_aac1=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)rifle
 h2_p226=weapon_p226=sidearm
 # 7 Dec: the 18 previously skipped guns render now (workbench q21-icons: camo-ready base colour
 # instead of the red camo placeholder, placeholder/decal surfaces hidden, composite models - the
