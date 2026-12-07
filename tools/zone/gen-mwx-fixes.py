@@ -59,6 +59,9 @@ THERMAL_MODELS = {
 ICON_DIR = r"F:\hmw-workspace\work\icons"
 ICON_TEMPLATE = os.path.join(DUMP, "hmw_nightshade")
 ICON_TEMPLATE_NAME = "weapon_mp7"
+# HMW's own icon image names (not h2m_weapon_*): the CM901, the M320 launcher and the two
+# pistols. The client's use_mwx_icons rewrites these statstable cells as well.
+HMW_ICON_EXTRA = ("weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226")
 
 
 def hmw_icons():
@@ -71,8 +74,15 @@ def hmw_icons():
     if not os.path.isdir(ICON_DIR):
         return out
     for name in sorted(os.listdir(ICON_DIR)):
-        if name.startswith("h2m_weapon_") and name.endswith(".tga") and name != "h2m_weapon_fmg9.tga":
-            out.append(name[:-4])   # fmg9: its material/image are in mwx_weapons (repack $ICON_IMAGES)
+        if not name.endswith(".tga"):
+            continue
+        stem = name[:-4]
+        if stem.startswith("h2m_weapon_") and stem != "h2m_weapon_fmg9":
+            out.append(stem)   # fmg9: its material/image are in mwx_weapons (repack $ICON_IMAGES)
+        elif stem in HMW_ICON_EXTRA:
+            # 7 Dec (QUEUE-21 part 3): HMW's own weapon_* / mp412 / weapon_p226 icon images - the
+            # client's use_mwx_icons rewrites those statstable cells too.
+            out.append(stem)
     return out
 
 
@@ -137,7 +147,7 @@ def main():
     thermals = {name: thermal_attachment(name) for name in THERMALS}
     print("thermal: %s -> attach_h2_thermal_vm" % ", ".join(THERMALS))
     icons = hmw_icons()
-    print("icons: %d h2m_weapon_* materials -> mwx_<name> images" % len(icons))
+    print("icons: %d materials (h2m_weapon_* + %s) -> mwx_<name> images" % (len(icons), ", ".join(HMW_ICON_EXTRA)))
 
     if not args.write:
         return

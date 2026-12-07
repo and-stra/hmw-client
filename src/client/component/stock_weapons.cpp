@@ -188,6 +188,24 @@ namespace stock_weapons
 		// W7 (7 Dec): MWR-style CAC icons for HMW's guns. HMW's h2m_weapon_* materials load before our
 		// zones, and a later same-name asset does not replace them, so mwx_factions ships them as
 		// mwx_h2m_weapon_*; the icon column (6) is pointed at those when they are loaded.
+		// QUEUE-21 part 3: the same for HMW's own image names of four guns (CM901, M320, MP412, P226).
+		bool is_hmw_icon_cell(const char* name)
+		{
+			if (std::strncmp(name, "h2m_weapon_", 11) == 0)
+			{
+				return true;
+			}
+			static constexpr const char* extra[] = {"weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226"};
+			for (const auto* entry : extra)
+			{
+				if (std::strcmp(name, entry) == 0)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
 		void use_mwx_icons(game::StringTable* table)
 		{
 			constexpr auto icon_column = 6;
@@ -202,7 +220,7 @@ namespace stock_weapons
 			for (auto row = 0; row < table->rowCount; ++row)
 			{
 				auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + icon_column];
-				if (!cell.string || std::strncmp(cell.string, "h2m_weapon_", 11) != 0)
+				if (!cell.string || !is_hmw_icon_cell(cell.string))
 				{
 					continue;
 				}
@@ -224,7 +242,7 @@ namespace stock_weapons
 
 			if (changed)
 			{
-				console::info("stock weapons: %i CAC icons -> mwx_h2m_weapon_*\n", changed);
+				console::info("stock weapons: %i CAC icons -> mwx_*\n", changed);
 			}
 		}
 
