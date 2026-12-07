@@ -44,12 +44,12 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | ID | item | doc |
 |---|---|---|
 | L1 | AW map ports (30+ maps, after the zone packs). | `guides/aw-maps.md` |
-| L2 | Splitscreen follow-ups: Create-a-Class/Personalization on player 2's waiting screen (both need the party/lobby context and do not open standalone), PlayStation pads (the engine's HID path needs a per-instance device filter), per-player audio output (hardlink `mwx-p2.exe` + Windows' per-app output), "press START to join" from the main menu. | `guides/splitscreen.md` |
+| L2 | Splitscreen follow-ups: "press START to join" from the main menu (would watch for a START press in the normal menu, so it needs an explicit opt-in setting). Create-a-Class/killstreaks/personalization on player 2's waiting screen are done (the lobby menus need `onlinegame 1` for their build window only, see the guide). PlayStation pads dropped by decision (user, 7 Dec). | `guides/splitscreen.md` |
 | L2 | Release prep: the "just play" branch stacked on `aw-weapons`, then a release checklist. | `overview/branches.md` |
 | L3 | Ball gametype. | â€” |
 | L4 | Startup time (zone list + load order; the vlobby "stall" was I/O starvation). | `investigations/zone-load-stall.md` |
 | L5 | Ghosts weapons â€” the very last item. | `weapons/aw-plan.md` |
-| L6 | **Arlaaden map image is a checkerboard** (user, 7 Dec, last seen earlier): check its preview/loadscreen image in MAP SELECT and the loading screen (cf. N35: `loadscreen_mp_<map>` images live in the map's `_load.ff`, the `mwx_ui` zone copies 38 of them). | - |
+| L6 | **Arkaden map image is a checkerboard** (user, 7 Dec, last seen earlier): check its preview/loadscreen image in MAP SELECT and the loading screen (cf. N35: `loadscreen_mp_<map>` images live in the map's `_load.ff`, the `mwx_ui` zone copies 38 of them). | - |
 
 ## DONE (recent)
 

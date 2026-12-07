@@ -65,6 +65,7 @@ namespace splitscreen
 			std::string last_map;
 			std::string last_gametype;
 
+			bool online_flag_set = false;
 			bool restore_pending = false;
 			bool window_ready = false;
 		};
@@ -164,6 +165,61 @@ namespace splitscreen
 		}
 
 		// --- player 2's working directory ---------------------------------------
+
+		bool same_file(const std::filesystem::path& a, const std::filesystem::path& b)
+		{
+			const auto open = [](const std::filesystem::path& path)
+			{
+				return CreateFileW(path.wstring().data(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE |
+					FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+			};
+
+			const auto handle_a = open(a);
+			const auto handle_b = open(b);
+			if (handle_a == INVALID_HANDLE_VALUE || handle_b == INVALID_HANDLE_VALUE)
+			{
+				if (handle_a != INVALID_HANDLE_VALUE) CloseHandle(handle_a);
+				if (handle_b != INVALID_HANDLE_VALUE) CloseHandle(handle_b);
+				return false;
+			}
+
+			BY_HANDLE_FILE_INFORMATION info_a{};
+			BY_HANDLE_FILE_INFORMATION info_b{};
+			const auto ok = GetFileInformationByHandle(handle_a, &info_a) &&
+				GetFileInformationByHandle(handle_b, &info_b);
+			CloseHandle(handle_a);
+			CloseHandle(handle_b);
+
+			return ok && info_a.dwVolumeSerialNumber == info_b.dwVolumeSerialNumber &&
+				info_a.nFileIndexHigh == info_b.nFileIndexHigh &&
+				info_a.nFileIndexLow == info_b.nFileIndexLow;
+		}
+
+		// Windows routes per-app audio by executable path, so player 2 gets its own
+		// name for the same file: a hardlink next to the client. The build replaces
+		// mwx.exe (rename + copy), which breaks the link, so it is re-created when
+		// the two no longer point at the same file.
+		std::filesystem::path guest_executable()
+		{
+			const auto exe = utils::nt::library{}.get_path();
+			const auto link = utils::nt::library{}.get_folder() / "mwx-p2.exe";
+
+			if (same_file(exe, link))
+			{
+				return link;
+			}
+
+			std::error_code error{};
+			std::filesystem::remove(link, error);
+
+			if (CreateHardLinkW(link.wstring().data(), exe.wstring().data(), nullptr))
+			{
+				console::info("[ss] player 2 executable: %s\n", link.string().data());
+				return link;
+			}
+
+			return exe;
+		}
 
 		bool create_junction(const std::filesystem::path& link, const std::filesystem::path& target)
 		{
@@ -617,7 +673,7 @@ namespace splitscreen
 		{
 			auto& s = state();
 
-			const auto exe = utils::nt::library{}.get_path();
+			const auto exe = guest_executable();
 			const auto farm = utils::nt::library{}.get_folder() / guest_folder;
 
 			std::wstring command = L"\"" + exe.wstring() + L"\"";

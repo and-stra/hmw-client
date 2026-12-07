@@ -23,7 +23,8 @@ It is started from the game itself — no command line, no launcher:
 | identity | its own GUID/xuid (`-guid p2`), so the server sees two different players |
 | input | one controller, and only that controller: the engine sees it as pad 0, every other pad is "not connected" |
 | sound | no music and no announcer (like the second player of a real splitscreen); all effects stay on |
-| screen | waiting screen with CONTROLS and OPTIONS while player 1 sets up; the normal frontend is hidden |
+| audio device | runs as `mwx-p2.exe` (a hardlink to the same file), so Windows' per-app output can send player 2 to a second headset (see below) |
+| screen | waiting screen with CREATE A CLASS, KILLSTREAKS, PERSONALIZATION, CONTROLS and OPTIONS while player 1 sets up; the normal frontend is hidden |
 | focus | the window is borderless and never takes the focus away from player 1 |
 
 The waiting screen follows player 1: *in the main menu* (no answer), *setting up
@@ -57,6 +58,16 @@ Two `mwx.exe` processes, nothing injected:
   - `ClipCursor`/`SetCursorPos`/`GetAsyncKeyState` are neutralised so the pad
     instance never traps, moves or reacts to player 1's mouse and keyboard.
 
+## Audio to a second device
+
+Both instances play through the default device. To give player 2 her own headset,
+use Windows' own per-app routing: **Settings -> System -> Sound -> Volume mixer**
+(or *App volume and device preferences* on older builds) and set the output for
+**MWX P2** to the second device. That list is keyed by executable path, which is
+why player 2 runs as `mwx-p2.exe` — a hardlink the client creates next to
+`mwx.exe` and re-creates after a build replaces the client. The choice is
+remembered by Windows.
+
 ## Dvars
 
 | dvar | default | meaning |
@@ -80,9 +91,17 @@ They live in the normal config, so the layout and the cap survive a restart.
   controller, so a button press on player 2's pad never moves player 1's menu.
 - Both instances render, so the GPU does the work twice. The frame cap keeps the
   unfocused window from taking everything.
-- Player 2 cannot open Create-a-Class or Personalization yet: those menus need
-  the party/lobby context and do not open from a standalone menu. Controls and
-  Options work.
+- Player 2 can edit classes, killstreaks and personalization from the waiting
+  screen. The lobby menus behind those buttons pick their stats source from
+  `Engine.GetOnlineGame()` **in C**, and on a fresh profile that is false, so the
+  build fails inside LUI (`lui_common:103`, `operator < is not supported for
+  number < nil`). The client therefore sets `onlinegame 1` only for the window in
+  which the menu opens, opens it one frame later (the flag takes effect on the
+  next frame) and sets it back to 0 as soon as the menu is gone — the frontend
+  never runs in the online/matchmaking mode. This is also why the waiting screen
+  is closed while the menu is open and re-pushed afterwards.
+- PlayStation controllers are out of scope: the engine reads them over raw HID and
+  each instance would open every DS4. Xbox/XInput pads are what this supports.
 
 ## Troubleshooting
 
