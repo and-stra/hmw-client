@@ -119,6 +119,29 @@ renderer.
   its camo; only the CAC *preview* of the MAC-10 (`h1_febsmg`) stays plain (cosmetic, preview path).
 - A weapon with neither list is fine (melee), but the audit table is the place to record what works.
 
+## 6b. Porting rule: full attachment support (user, 7 Dec 2026)
+
+A weapon ported into mwx supports **every attachment its class has in stock MWR** - heartbeat
+sensor, silencer, foregrip, the optics (red dot, ACOG, hybrid, thermal, variable zoom), grenade
+launcher / underbarrel shotgun where the class allows it - mounted in **first and third person**,
+including the `_wet_camo` variants the rain maps swap in. Exempt are only the special weapons:
+the crossbow, launchers, the riot shield and melee.
+
+Why it is a rule and not a hope: the CAC builds its kit list from `mp/attachkits.csv` +
+`Engine.DoesWeaponSupportAttachment(<ref>_mp, attach)` (section 6), so a missing attachment is
+silent - the row simply does not offer it, and a model without the tag renders the attachment
+floating or not at all.
+
+How to prove it for a port (both, not one):
+- an in-game sheet: every attachment of the class equipped on the weapon, first person (ADS and
+  hip) and third person (`tools\weapon-check\weapon-shots.ps1`, the sheet like `reports\Q20-2b\`);
+- runtime tags: the model the game *actually draws* (world and view model, plus the `_wet_camo`
+  swap) carries every tag, checked with `tools\weapon-check\runtime-tags.ps1` /
+  `attach-check.ps1` - a tag that exists only on the dump copy proves nothing.
+
+A weapon that cannot meet it stays out of the CAC until it can (backlog item), it is not shipped
+with a partial kit.
+
 ## 7. Tests - `data\mwx\tests\tests.json`
 
 - `mwr_variants.gsc` (QUEUE-18): three entries `mwr_variants_primary`, `_hmwdlc`, `_melee`; every valid

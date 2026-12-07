@@ -198,8 +198,13 @@ attacker the gametypes treat the death as a suicide.
 | `list_tests` | – | the names from `tests.json` |
 | `run_test` | `name` | starts a job: `{job, name, state, hint}` |
 | `run_all_tests` | `name` (optional) | starts a job for every test (or one) |
-| `test_status` | `job` (optional) | `{jobs: [{job, name, state, elapsed_s, result}]}`, newest first |
+| `test_status` | `job` (optional) | `{jobs: [{job, name, state, elapsed_ms, result}]}`, newest first |
 | `cancel_test` | `job` | stops the running job's server |
+
+Weapon ports have one more gate than the suite: **full attachment support** - an in-game sheet of
+every attachment of the class plus the runtime tags of the model the game draws (`_wet_camo`
+included). The rule and the two proofs are in
+[weapons.md](weapons.md#6b-porting-rule-full-attachment-support-user-7-dec-2026).
 
 A single test result: `{test, script, map, gametype, mod, passed, failed, failures, steps,
 script_errors, done, kills, kill_weapons, duration_s, total_s}`. `kills` / `kill_weapons` come from
