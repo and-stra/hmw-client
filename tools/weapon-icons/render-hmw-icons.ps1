@@ -65,30 +65,77 @@ function Get-AlphaBox([System.Drawing.Bitmap]$src) {
 }
 
 $Only = @($Only | ForEach-Object { $_.Split(",") } | Where-Object { $_ })   # powershell -File passes "a,b" as one string
+
+# Part 4 (user, 7 Dec 2026): one scale per class instead of fill-to-box, so a short gun stays
+# short and our icons line up with the stock MWR ones. World units per icon pixel, calibrated on
+# the stock MWR icons: asl_ak47 506 px for a 0.91 m rifle (~1.78 mm/px), smg_mp5 400 px for the
+# 0.68 m MP5 (~1.70), sni_dragunov 507 px for the 1.22 m SVD (~2.41) and pst_m9 251 px on its
+# 256-wide canvas for the 0.217 m M9 (~0.86 = the same slot drawn at 2x). Canvas per class as the
+# stock art uses it: secondaries 256x256, everything else 512x256.
+$CLASS_UNITS_PER_PX = @{
+    rifle    = 0.070
+    smg      = 0.067
+    shotgun  = 0.070
+    lmg      = 0.070
+    sniper   = 0.095
+    launcher = 0.070
+    sidearm  = 0.034
+}
+$CLASS_CANVAS = @{
+    sidearm = @(256, 256)
+}
+function Get-ClassOf([string]$name) {
+    if ($name.StartsWith("pistol_")) { return "sidearm" }
+    return "rifle"
+}
+
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $tmp = Join-Path $env:TEMP "mwx-hmw-icons"
 $done = New-Object System.Collections.Generic.List[object]
 foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.StartsWith("#") })) {
-    $ref, $image = $line.Split("=")
+    $fields = $line.Split("=")
+    $ref = $fields[0]; $image = $fields[1]
+    # optional third field: the CAC class, so a pistol is not drawn at rifle scale
+    $class = if ($fields.Count -ge 3 -and $fields[2]) { $fields[2].Trim() } else { Get-ClassOf $image }
+    $canvasW = $Width; $canvasH = $Height
+    if ($CLASS_CANVAS.ContainsKey($class)) { $canvasW = $CLASS_CANVAS[$class][0]; $canvasH = $CLASS_CANVAS[$class][1] }
     if ($Only.Count -and $ref -notin $Only) { continue }
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
     New-Item -ItemType Directory -Force $tmp | Out-Null
     # one 3x render (same framing as the icon set: margin 1.5), trimmed and downscaled below -> sharp
     $render = Join-Path $tmp ($ref + "_mp_icon_big.png")
-    & $Workbench -screenshot $render -weapon ($ref + "_mp") -world -icon -icon-margin 1.5 -alpha `
-        -width ($Width * 3) -height ($Height * 3) | Out-Null
+    $log = & $Workbench -screenshot $render -weapon ($ref + "_mp") -world -icon -icon-margin 1.5 -alpha `
+        -width ($canvasW * 3) -height ($canvasH * 3) 2>&1 | Out-String
     if (-not (Test-Path $render)) { Write-Warning "$ref : workbench rendered nothing"; continue }
 
     $src = New-Object System.Drawing.Bitmap $render
     $box = Get-AlphaBox $src
     if (-not $box) { $src.Dispose(); Write-Warning "$ref : empty render"; continue }
-    $padX = [int]($Width * $Margin); $padY = [int]($Height * $Margin)
-    $scale = [math]::Min(($Width - 2 * $padX) / $box.Width, ($Height - 2 * $padY) / $box.Height)
+    $padX = [int]($canvasW * $Margin); $padY = [int]($canvasH * $Margin)
+    # The icon set sits slightly low, but never flush with an edge: the extra downward shift is
+    # taken out of the available height, so the bottom keeps its margin too (user, 7 Dec: the
+    # .44 Magnum's barrel was cut at the left).
+    $shiftY = [int]($canvasH * 0.04)
+    $availH = $canvasH - 2 * $padY - $shiftY
+    $scaleMax = [math]::Min(($canvasW - 2 * $padX) / $box.Width, $availH / $box.Height)
+    # the class scale: the model's world length (from the render's camera line) at units-per-pixel
+    $scale = $scaleMax
+    $half = [regex]::Match($log, "half \(([-\d.]+) ([-\d.]+) ([-\d.]+)\)")
+    if ($half.Success) {
+        $worldLength = 2.0 * [double]::Parse($half.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+        $unitsPerPx = $CLASS_UNITS_PER_PX[$class]
+        if ($worldLength -gt 0.1 -and $unitsPerPx -gt 0) {
+            $targetPx3 = ($worldLength / $unitsPerPx) * 3.0
+            $scale = [math]::Min($scaleMax, $targetPx3 / $box.Width)
+        }
+    } else {
+        Write-Warning "$ref : no camera line, using fill-to-box"
+    }
     $drawW = [int]($box.Width * $scale); $drawH = [int]($box.Height * $scale)
-    $dstX = [int](($Width - $drawW) / 2)
-    $dstY = [math]::Min([int](($Height - $drawH) / 2) + [int]($Height * 0.04), $Height - $drawH)
+    $dstX = [int](($canvasW - $drawW) / 2)
+    $dstY = [int]($padY + ($availH - $drawH) / 2 + $shiftY)
 
-    $canvas = New-Object System.Drawing.Bitmap $Width, $Height
+    $canvas = New-Object System.Drawing.Bitmap $canvasW, $canvasH
     $g = [System.Drawing.Graphics]::FromImage($canvas)
     $g.Clear([System.Drawing.Color]::Transparent)
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
