@@ -225,6 +225,16 @@ $PARTS['mwx_weapons'] += @(
        exclude = '^mp_lm_ak47_base_tr$'
        note = 'W8: the AK-47 lobby model (wpn_h1_asl_ak47_lobby + its surface, the CAC preview)' }
 )
+# W1-W3 (7 Dec, REPLY-Q20-2b): the attachment tags are added to COPIES of the stock models under an
+# `mwx_` name and carried resident here; the client swaps every weapon def's gunModel/worldModel
+# pointer to the copy at level setup (src/client/component/weapon.cpp, use_mwx_models). A model with
+# the stock name always loses to the streamed transient zone (a same-name asset never wins,
+# docs/guides/zones.md), so the copies must not use the stock names. Source: work\dump\q20_mwx (the
+# models tagged with the workbench, renamed mwx_<name> by work\q20-gather-models.ps1).
+$PARTS['mwx_weapons'] += @(
+    @{ part = 'mwr_w1w3_models'; source = 'q20_mwx'; filter = 'all'
+       note = 'W1-W3: the tagged (heartbeat / thermal scope / silencer / M40A3 scope) mwx_ copies of the W1-W3 gun models' }
+)
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
        note = 'HMW DLC factions / team emblems (Z3)' }
