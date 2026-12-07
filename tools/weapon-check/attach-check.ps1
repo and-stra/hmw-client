@@ -63,6 +63,31 @@ foreach ($file in $loadFiles) {
 }
 if ($loaded.Count -eq 0) { throw "no load set found under $game (asset_listing\h1, zone_source)" }
 
+# --- Q20 part 8: same-name assets (a same-name asset never replaces one loaded earlier) -----------
+# Our zones may ship an asset under the same name as an HMW/MWR one; the engine keeps the first
+# loaded copy (guides/zones.md), so such an asset has no effect unless it is *found first* (the
+# resident AK-47 models). Warn, do not fail: the list is for review.
+$sameNameTypes = @('xmodel', 'material', 'image', 'weapon')
+$foreign = New-Object 'System.Collections.Generic.HashSet[string]'
+foreach ($file in @(Get-ChildItem -Path (Join-Path $game "asset_listing\h1") -Filter *.zone -ErrorAction SilentlyContinue)) {
+    foreach ($l in [System.IO.File]::ReadLines($file.FullName)) {
+        $c = $l.IndexOf(',')
+        if ($c -lt 1 -or -not ($sameNameTypes -contains $l.Substring(0, $c))) { continue }
+        [void]$foreign.Add($l.Trim().ToLower())
+    }
+}
+$sameName = New-Object System.Collections.Generic.List[string]
+foreach ($file in @(Get-ChildItem -Path (Join-Path $game "zone_source") -Filter "mwx_*.csv" -ErrorAction SilentlyContinue)) {
+    foreach ($l in [System.IO.File]::ReadLines($file.FullName)) {
+        $t = $l.Trim().ToLower()
+        if ($foreign.Contains($t)) { $sameName.Add("$($file.BaseName): $t") }
+    }
+}
+if ($sameName.Count -gt 0) {
+    $sameNameNote = $sameName
+}
+
+
 # --- workbench MCP --------------------------------------------------------------------------------
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $Workbench; $psi.Arguments = "-mcp"; $psi.WorkingDirectory = Split-Path $Workbench
@@ -127,9 +152,18 @@ foreach ($line in $lines) {
         $view = if ($world) { "world" } else { "view" }
         $rep = Invoke-Wb "attachment_fit_report" @{ weapon = $def; world = $world; attachments = $atts }
         if ($rep.error) {
-            # no dump of the gun model (stock MWR transient guns) or a model the workbench cannot
-            # read: not checkable here; the game-side check (runtime-tags.ps1) covers it
-            Add-Finding "skip" $name "" $view "not checked: $($rep.error)"; continue
+            # Q20 part 8: a model the workbench cannot read is an ERROR, not a skip - a dump
+            # placeholder or a model without LOD0 surfaces is what the game draws as the red plane /
+            # a missing gun (the AK-47 W8 plane, the AK-74u icon). Only "not found in the dumps"
+            # stays a skip (the stock transient guns: runtime-tags.ps1 covers them in game).
+            $text = [string]$rep.error
+            if ($text -match 'no LOD0 surface|placeholder|trim_char|does not load|not a model|empty') {
+                Add-Finding "error" $name "" $view "workbench cannot load the model: $text"
+            }
+            else {
+                Add-Finding "skip" $name "" $view "not checked: $text"
+            }
+            continue
         }
         $gun = [string]$rep.gun_model
         $tags = @($rep.weapon_tags | ForEach-Object { $_.ToLower() })
@@ -155,9 +189,11 @@ foreach ($line in $lines) {
             if (-not $a.required_tag) { Add-Finding "warn" $name $a.name $view "no required tag for $($a.view_model)"; continue }
             if ($a.required_tag -like "trim_char_*") {
                 # x64-zt dump of an asset that was not loaded at dump time: a 2-bone stand-in with
-                # gfx_missing_fx. The game loads the real model from another zone (check it with
-                # runtime-tags.ps1); fix the dump if the stand-in is what the game ends up with.
-                Add-Finding "skip" $name $a.name $view "not checked: $($a.view_model) is a dump placeholder (root bone $($a.required_tag))"
+                # gfx_missing_fx. A view model is what the player sees -> error (the AK-47 W8 plane,
+                # the AK-74u icon). A world model can come from another zone at run time, so it is a
+                # warning here and runtime-tags.ps1 decides in game.
+                $sev = if ($world) { "warn" } else { "error" }
+                Add-Finding $sev $name $a.name $view "placeholder model $($a.view_model) (root bone $($a.required_tag)): the dump is a stand-in, the game may draw the red default"
                 continue
             }
             if ($tags -notcontains $a.required_tag.ToLower()) {
@@ -171,6 +207,15 @@ foreach ($line in $lines) {
 $wb.StandardInput.Close(); $null = $wb.WaitForExit(10000)
 
 # --- report ---------------------------------------------------------------------------------------
+# Q20 part 8: the same-name assets collected above (a warning each, capped)
+if ($sameNameNote) {
+    foreach ($s in ($sameNameNote | Sort-Object -Unique | Select-Object -First 20)) {
+        Add-Finding "warn" "(zones)" "" "-" "same name as an HMW/MWR asset (does not replace it): $s"
+    }
+    if ($sameNameNote.Count -gt 20) {
+        Add-Finding "warn" "(zones)" "" "-" "($($sameNameNote.Count - 20) more same-name asset(s), see the zone CSVs)"
+    }
+}
 $errors = @($findings | Where-Object { $_.sev -eq "error" })
 $warns = @($findings | Where-Object { $_.sev -eq "warn" })
 $skips = @($findings | Where-Object { $_.sev -eq "skip" })
