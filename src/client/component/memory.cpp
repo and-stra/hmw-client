@@ -517,6 +517,43 @@ namespace memory
 		}
 	}
 
+	// 7 Dec (splitscreen): how much commit a new process can still get. The free commit alone is
+	// too low with a system-managed page file - Windows grows the file on demand (up to 3x RAM,
+	// bounded by the free disk), so two clients run fine even when the initial free commit is low.
+	double commit_headroom_gb()
+	{
+		MEMORYSTATUSEX status{};
+		status.dwLength = sizeof(status);
+		if (!GlobalMemoryStatusEx(&status))
+		{
+			return 1000.0;
+		}
+
+		constexpr auto gb = 1024.0 * 1024.0 * 1024.0;
+		const auto ram = status.ullTotalPhys / gb;
+		const auto limit = status.ullTotalPageFile / gb;
+		auto headroom = status.ullAvailPageFile / gb;
+
+		bool registry_ok = false;
+		const auto state = parse_paging_files(read_paging_files(registry_ok));
+		if (registry_ok && state.system_managed)
+		{
+			char windows_dir[MAX_PATH]{};
+			GetWindowsDirectoryA(windows_dir, sizeof(windows_dir));
+			const std::string root = std::string(windows_dir).substr(0, 3);
+
+			ULARGE_INTEGER free_bytes{};
+			const auto disk_free = GetDiskFreeSpaceExA(root.data(), &free_bytes, nullptr, nullptr)
+				? free_bytes.QuadPart / gb : 0.0;
+
+			const auto max_limit = ram + 3.0 * ram;
+			const auto growth = std::max(0.0, std::min(max_limit - limit, disk_free - 2.0));
+			headroom += growth;
+		}
+
+		return headroom;
+	}
+
 	class component final : public component_interface
 	{
 	public:

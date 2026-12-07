@@ -6,6 +6,7 @@
 #include "command.hpp"
 #include "console.hpp"
 #include "lan.hpp"
+#include "memory.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
 
@@ -101,13 +102,23 @@ namespace splitscreen
 
 		int get_dvar_int(const std::string& name)
 		{
-			const auto* dvar = game::Dvar_FindVar(name.data());
-			if (!dvar || dvar->type != game::integer)
+			auto* dvar = game::Dvar_FindVar(name.data());
+			if (!dvar)
 			{
 				return 0;
 			}
 
-			return dvar->current.integer;
+			if (dvar->type == game::integer)
+			{
+				return dvar->current.integer;
+			}
+
+			// com_maxfps & co. are not plain integers in H1 (reading .integer gave garbage, so the
+			// frame cap was never restored after splitscreen): go through the engine's string form
+			const auto is_hashed = dvar->type == game::boolean_hashed || dvar->type == game::value_hashed ||
+				dvar->type == game::integer_hashed;
+			const auto* text = game::Dvar_ValueToString(dvar, is_hashed, dvar->current);
+			return text ? std::atoi(text) : 0;
 		}
 
 		bool in_game()
@@ -527,19 +538,14 @@ namespace splitscreen
 		// exited"), so refuse with a message the player can act on.
 		bool has_memory_for_second_instance()
 		{
-			MEMORYSTATUSEX status{};
-			status.dwLength = sizeof(status);
-			if (!GlobalMemoryStatusEx(&status))
-			{
-				return true;
-			}
-
-			const auto available_gb = static_cast<double>(status.ullAvailPageFile) / (1024.0 * 1024.0 * 1024.0);
+			// free commit plus what a system-managed page file can still grow by (the free commit
+			// alone refused splitscreen on a 32 GB PC that runs two clients fine, 7 Dec)
+			const auto available_gb = memory::commit_headroom_gb();
 			if (available_gb < 12.0)
 			{
 				const auto message = utils::string::va(
 					"Not enough memory for a second player.\n\n"
-					"%.1f GB of commit is available, about 12 GB are needed for the second\n"
+					"%.1f GB of memory (RAM + page file) is available, about 12 GB are needed for the second\n"
 					"instance. Close other programs (or restart the PC) and try again.",
 					available_gb);
 
@@ -549,6 +555,61 @@ namespace splitscreen
 			}
 
 			return true;
+		}
+
+		// 7 Dec: the pre-split window size and com_maxfps, kept in a file. The mwx_ss_saved_*
+		// dvars are not written to config_mp.cfg, so after a crash or a kill during splitscreen
+		// the next start kept the half-screen window (and com_maxfps 60) for good.
+		const char* restore_file = "players2/mwx_ss_restore.txt";
+
+		struct restore_state
+		{
+			int width = 0;
+			int height = 0;
+			int maxfps = -1; // -1: not saved (0 is a real value: unlimited)
+			int fullscreen = 0;
+			int fullscreen_window = 0;
+		};
+
+		void write_restore(const restore_state& r)
+		{
+			utils::io::write_file(restore_file, utils::string::va("%i %i %i %i %i", r.width, r.height,
+				r.maxfps, r.fullscreen, r.fullscreen_window), false);
+		}
+
+		bool read_restore(restore_state& r)
+		{
+			std::string data;
+			if (!utils::io::read_file(restore_file, &data))
+			{
+				return false;
+			}
+			r = {};
+			return std::sscanf(data.data(), "%i %i %i %i %i", &r.width, &r.height, &r.maxfps,
+				&r.fullscreen, &r.fullscreen_window) >= 2;
+		}
+
+		// the display settings splitscreen changed: frame rate cap and fullscreen mode
+		void apply_restore_settings(const restore_state& r, const bool restart_video)
+		{
+			if (r.maxfps >= 0)
+			{
+				set_dvar("com_maxfps", std::to_string(r.maxfps));
+			}
+			if (r.fullscreen || r.fullscreen_window)
+			{
+				set_dvar("r_fullscreen", std::to_string(r.fullscreen));
+				set_dvar("r_fullscreenWindow", std::to_string(r.fullscreen_window));
+				if (restart_video)
+				{
+					command::execute("vid_restart", false);
+				}
+			}
+		}
+
+		void clear_restore()
+		{
+			utils::io::remove_file(restore_file);
 		}
 
 		// --- host ---------------------------------------------------------------
@@ -591,6 +652,14 @@ namespace splitscreen
 				set_dvar("com_maxfps", std::to_string(saved_maxfps));
 				set_dvar("mwx_ss_saved_maxfps", "0");
 			}
+
+			restore_state saved_display{};
+			if (read_restore(saved_display))
+			{
+				saved_display.width = saved_display.height = 0;
+				apply_restore_settings(saved_display, true);
+			}
+			clear_restore();
 
 			s.saved = false;
 			s.hwnd = nullptr;
@@ -815,8 +884,23 @@ namespace splitscreen
 		// is a half screen. Restore the pre-split size on the next normal start.
 		void restore_saved_window()
 		{
-			const auto width = get_dvar_int("mwx_ss_saved_w");
-			const auto height = get_dvar_int("mwx_ss_saved_h");
+			auto width = get_dvar_int("mwx_ss_saved_w");
+			auto height = get_dvar_int("mwx_ss_saved_h");
+
+			// the dvars do not survive a restart: the file does (crash/kill while split)
+			restore_state saved{};
+			if (read_restore(saved))
+			{
+				clear_restore();
+				if (width <= 0 || height <= 0)
+				{
+					width = saved.width;
+					height = saved.height;
+				}
+				console::info("[ss] the last splitscreen session did not end normally: restoring the display settings\n");
+				apply_restore_settings(saved, false);
+			}
+
 			if (width <= 0 || height <= 0)
 			{
 				return;
@@ -934,17 +1018,25 @@ namespace splitscreen
 		const auto* net_port_dvar = game::Dvar_FindVar("net_port");
 		const auto host_port = net_port_dvar ? net_port_dvar->current.integer : 27017;
 
+		// remember player 1's display settings (a file: survives a crash while split)
+		restore_state saved_display{};
+		saved_display.width = client.right;
+		saved_display.height = client.bottom;
+		saved_display.fullscreen = get_dvar_int("r_fullscreen");
+		saved_display.fullscreen_window = get_dvar_int("r_fullscreenWindow");
+
 		// windowed, half screen, no frame
 		set_dvar("r_fullscreen", "0");
 		set_dvar("r_fullscreenWindow", "0");
 
 		// the cap is ours only while split: remember what player 1 had
-		const auto* maxfps_dvar = game::Dvar_FindVar("com_maxfps");
-		const auto saved_maxfps = maxfps_dvar ? maxfps_dvar->current.integer : 0;
+		const auto saved_maxfps = get_dvar_int("com_maxfps");
 		if (saved_maxfps > 0)
 		{
 			set_dvar("mwx_ss_saved_maxfps", std::to_string(saved_maxfps));
 		}
+		saved_display.maxfps = saved_maxfps;
+		write_restore(saved_display);
 
 		set_dvar("com_maxfps", std::to_string(s.maxfps));
 
