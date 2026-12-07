@@ -201,6 +201,10 @@ $PARTS['mwx_mw2_secondaries'] = @(
        note = 'HMW shotguns, pistols, machine pistols (Z3)' }
 )
 $PARTS['mwx_weapons'] = @($PARTS['hmw_weapons'])
+# 7 Dec: elemental camos (Ice ... Toxic Waste) for the MWR guns: one flow-camo material per MWR camo material
+# and element (X_camo -> X_<element>, the camo table's suffix); HMW made them only for its MW2 guns.
+$PARTS['mwx_weapons'] += @{ part = 'elemental_camos'; source = 'mwx_camos'; filter = 'all'
+    note = 'elemental camo materials of the MWR guns (gen-elemental-camos.py)' }
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
        note = 'HMW DLC factions / team emblems (Z3)' }
@@ -209,8 +213,12 @@ $PARTS['mwx_factions'] = @(
     # has -> the hands rendered with the missing material (the playtest's "red hands"). The material
     # is a copy of the working Henchmen glove (hmw_dlc_factions, images non-streamed and in this
     # zone); the model reference stays as it is.
-    @{ part = 'arab_glove'; source = 'mwx_fixes'; filter = 'all'; exclude = '^thermalmwr'
+    @{ part = 'arab_glove'; source = 'mwx_fixes'; filter = 'all'; exclude = '^(thermalmwr|(mwx_)?h2m_weapon_)'
        note = 'F4: the missing Arab faction glove material (copy of the Henchmen glove, same techset family)' }
+    # 7 Dec: HMW's h2m_weapon_* CAC icons (MW2 camera angle) re-rendered in the MWR style; same material
+    # names as HMW's, so this last zone's copy replaces them (gen-mwx-fixes.py, render-hmw-icons.ps1).
+    @{ part = 'hmw_icons'; source = 'mwx_fixes'; filter = 'all'; include = '^(mwx_)?h2m_weapon_'
+       note = 'MWR-style CAC icons for the HMW MW2 guns' }
 )
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
@@ -280,6 +288,15 @@ $MATERIAL_FIXES = @{
 # col 6 in stock_weapons_data.hpp does the same for the row), killIcon/dpadIcon the HUD ones.
 # ammoCounterIcon stays the def's original `hud_icon_exocrossbow`: it selects the ammo-counter *style*,
 # and the rendered HUD icon made the counter print its raw value ("1.240625", REPLY-Q19-shots2 C).
+# 7 Dec: CAC icon images replaced by the MWR-style renders of tools\weapon-icons\render-hmw-icons.ps1
+# (TGA in $IconDir, named like the image). Key: zone -> image names. Only the MW3-sourced icons that
+# our zones carry; the h2m_weapon_* icons live in HMW's own patch zone.
+$IconDir = 'F:\hmw-workspace\work\icons'
+$ICON_IMAGES = @{
+    mwx_weapons = @('weapon_mp7', 'weapon_msr', 'weapon_pm9', 'weapon_as50',
+        'weapon_g36c', 'weapon_ksg', 'd25s', 'pkp_pecheneg', 'weapon_l118a', 'weapon_iw5acr',
+        'weapon_usr', 'weapon_aac1', 'h2m_weapon_fmg9')
+}
 $DEF_RENAMES = @{
     hmw_weapons = @{
         # 6 Dec: the defs' placeholder bodies -> the furniture kit's real base models
@@ -1233,8 +1250,32 @@ function Edit-PartSource([string]$zoneName, $parts)
     $has_def = $DEF_RENAMES.ContainsKey($zoneName)
     $has_material = $MATERIAL_FIXES.ContainsKey($zoneName)
     $has_transient = $TransientDefs.Count -gt 0
-    if (-not $has_attach -and -not $has_def -and -not $has_material -and -not $has_transient) { return }
+    $has_icons = $ICON_IMAGES.ContainsKey($zoneName)
+    if (-not $has_attach -and -not $has_def -and -not $has_material -and -not $has_transient -and -not $has_icons) { return }
     $target = Join-Path $zonetoolRoot $zoneName
+    if ($has_icons)
+    {
+        # 7 Dec: HMW CAC icons re-rendered in the MWR style (render-hmw-icons.ps1). x64-zt prefers
+        # images\<name>.h1Image over a .tga of the same name, so the copied dump image moves out of
+        # images\ (into _replaced\, this build copy only) and the TGA takes its name; the HMW
+        # material keeps pointing at the same image name.
+        $changed = 0
+        foreach ($image in $ICON_IMAGES[$zoneName])
+        {
+            $tga = Join-Path $IconDir ($image + '.tga')
+            $old = Join-Path (Join-Path $target 'images') ($image + '.h1Image')
+            if (-not (Test-Path $tga) -or -not (Test-Path $old)) { continue }
+            if (-not $DryRun)
+            {
+                $aside = Join-Path $target '_replaced'
+                New-Item -ItemType Directory -Force -Path $aside | Out-Null
+                Move-Item -Force $old (Join-Path $aside ($image + '.h1Image'))
+                Copy-Item -Force $tga (Join-Path (Join-Path $target 'images') ($image + '.tga'))
+            }
+            $changed++
+        }
+        Say ("post icons: {0} CAC icon image(s) replaced ({1})" -f $changed, $zoneName)
+    }
     if ($has_transient)
     {
         # Z4: the def's models stream from a transient zone, so the engine must request them; the
