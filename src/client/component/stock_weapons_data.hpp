@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 // Generated from the stock MWR mp/statstable.csv: the rows for the stock weapons.
 namespace stock_weapons
 {
@@ -90,8 +90,6 @@ namespace stock_weapons
 		// `reflex` kit was dead (attachkits: ast smg lmg sht pst, no snp), so a red dot could never
 		// be equipped anyway.
 		{ "6100", "10003", "weapon_sniper", "WEAPON_EXPLOSIVE_EXO_CROSSBOW", "iw5_exocrossbow", "", "wpn_iw5_exocrossbow_icon_cac", "WEAPON_EXPLOSIVE_EXO_CROSSBOW_DESC", "", "weapon_stow_mid_up", "", "acogh2", "reflex", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "90", "65", "50", "50", "10", "", "", "", "-1", "", "", "", "0", "", "0", "0", "run_and_gun|cqb|camper", "recruit|regular|hardened|veteran", "", "0", "", "", "", "0", "0", "Gold", "" },
-		{ "6200", "10001", "weapon_assault", "WEAPON_AW_M1GARAND", "iw5_dlcgun23", "", "weapon_m14", "PERKS_SINGLEFIRE_WITH_HIGH", "", "weapon_stow_mid_up", "", "acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "glmwr", "masterkeymwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "75", "80", "75", "35", "66", "", "", "", "0x10002B1", "", "", "", "0", "", "0", "0", "run_and_gun", "hardened|veteran", "", "0", "", "", "", "0", "0", "Gold", "" },
-		{ "6201", "10002", "weapon_smg", "WEAPON_AW_MP40", "iw5_dlcgun18", "", "weapon_mp44", "PERKS_FULLY_AUTOMATIC_WITH6", "", "weapon_stow_mid_up", "", "acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "glmwr", "masterkeymwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "50", "75", "75", "25", "66", "", "", "", "0x10002B4", "", "", "", "0", "", "0", "0", "run_and_gun", "veteran", "", "0", "", "", "", "0", "0", "Gold", "" },
 		// QUEUE-19 part 2: the AW combat knife row (6202, iw5_combatknife) is gone - the CAC no
 		// longer offers it (AW is out of scope; the knife was a pilot). iw5_combatknife stays an
 		// HMW-native enum member, so no enum slot is freed by this.
