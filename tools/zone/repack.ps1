@@ -233,7 +233,7 @@ $PARTS['mwx_weapons'] += @(
 # models tagged with the workbench, renamed mwx_<name> by work\q20-gather-models.ps1).
 $PARTS['mwx_weapons'] += @(
     @{ part = 'mwr_w1w3_models'; source = 'q20_mwx'; filter = 'all'
-       note = 'W1-W3: the tagged (heartbeat / thermal scope / silencer / M40A3 scope) mwx_ copies of the W1-W3 gun models' }
+       note = 'W1-W3: the tagged (heartbeat / thermal scope / silencer / M40A3 scope) mwx_ copies of the W1-W3 gun models. The part manifest must list each model''s `xmodelsurfs` rows too (tools\zone\mwx-part-manifest.ps1): an xmodel-only manifest builds the models without surfaces and the game draws the missing-model plane (h2 guns, 7 Dec)' }
 )
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
