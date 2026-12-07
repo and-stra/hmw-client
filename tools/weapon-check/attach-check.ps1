@@ -190,6 +190,9 @@ foreach ($line in $lines) {
             $tags = $t
         }
         foreach ($a in $rep.attachments) {
+            # the fit report returns every attachment of the def, not only the requested ones: a kit
+            # the CAC does not offer for this gun must not appear in the matrix
+            if (-not $kitOf.ContainsKey($a.name)) { continue }
             $checked++
             $kit = if ($kitOf.ContainsKey($a.name)) { $kitOf[$a.name] } else { $a.name }
             if (-not $a.view_model) {
