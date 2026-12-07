@@ -19,7 +19,10 @@ param(
     [double]$Settle = 1.6,
     [string]$Spot = "",          # "x y z yaw pitch": fixed camera spot (same light on every sheet)
     [switch]$ThirdPerson,        # also capture in third person (cg_thirdperson; not applied in a -mwx-test match yet)
-    [switch]$Resume              # skip weapons whose sheet already exists (after a match died)
+    [switch]$Resume,             # skip weapons whose sheet already exists (after a match died)
+    [int]$MaxWeapons = 0         # stop after this many sheets: one match holds at most ~128 distinct
+                                 # weapon/attachment config strings (G_FindConfigstringIndex overflow
+                                 # = fatal), so run in batches with a fresh match each (-Resume)
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -46,6 +49,7 @@ if ($Spot) { $s = $Spot.Split(" "); $setSpot = "p setorigin(($($s[0]), $($s[1]),
 else { $setSpot = 'p setplayerangles((0, p.angles[1], 0)); ' }
 $null = Invoke-Gsc ('p = level.players[0]; p freezecontrols(1); ' + $setSpot + 'p.health = 100000; p.maxhealth = 100000; mwx_result(p.origin + " " + p.angles);')
 
+$done = 0
 $rows = Get-Content $Kits | Where-Object { $_.Trim() }
 $statOnly = '^(xmag|fmj|grip|longbarrel|rof|fastfire|stock|quickdraw|damage|range)'
 foreach ($line in $rows) {
@@ -54,6 +58,8 @@ foreach ($line in $rows) {
     if ($Weapon -and $base -ne $Weapon) { continue }
     if (-not $f[3]) { continue }   # no kits: launchers, melee, killstreak rows
     if ($Resume -and (Test-Path (Join-Path $OutDir "$base.png"))) { continue }
+    if ($MaxWeapons -gt 0 -and $done -ge $MaxWeapons) { break }
+    $done++
     $kitList = @("none")   # not $kits: PowerShell names ignore case, $Kits is the [string] path parameter
     if (-not $NoKits) {
         foreach ($k in $f[3].Split(",")) {
