@@ -127,9 +127,18 @@ foreach ($line in $lines) {
         $view = if ($world) { "world" } else { "view" }
         $rep = Invoke-Wb "attachment_fit_report" @{ weapon = $def; world = $world; attachments = $atts }
         if ($rep.error) {
-            # no dump of the gun model (stock MWR transient guns) or a model the workbench cannot
-            # read: not checkable here; the game-side check (runtime-tags.ps1) covers it
-            Add-Finding "skip" $name "" $view "not checked: $($rep.error)"; continue
+            # Q20 part 8: a model the workbench cannot read is an ERROR, not a skip - a dump
+            # placeholder or a model without LOD0 surfaces is what the game draws as the red plane /
+            # a missing gun (the AK-47 W8 plane, the AK-74u icon). Only "not found in the dumps"
+            # stays a skip (the stock transient guns: runtime-tags.ps1 covers them in game).
+            $text = [string]$rep.error
+            if ($text -match 'no LOD0 surface|placeholder|trim_char|does not load|not a model|empty') {
+                Add-Finding "error" $name "" $view "workbench cannot load the model: $text"
+            }
+            else {
+                Add-Finding "skip" $name "" $view "not checked: $text"
+            }
+            continue
         }
         $gun = [string]$rep.gun_model
         $tags = @($rep.weapon_tags | ForEach-Object { $_.ToLower() })
@@ -155,9 +164,9 @@ foreach ($line in $lines) {
             if (-not $a.required_tag) { Add-Finding "warn" $name $a.name $view "no required tag for $($a.view_model)"; continue }
             if ($a.required_tag -like "trim_char_*") {
                 # x64-zt dump of an asset that was not loaded at dump time: a 2-bone stand-in with
-                # gfx_missing_fx. The game loads the real model from another zone (check it with
-                # runtime-tags.ps1); fix the dump if the stand-in is what the game ends up with.
-                Add-Finding "skip" $name $a.name $view "not checked: $($a.view_model) is a dump placeholder (root bone $($a.required_tag))"
+                # gfx_missing_fx - the game draws the red placeholder (the AK-47 W8 plane). An error,
+                # not a skip: fix the dump.
+                Add-Finding "error" $name $a.name $view "placeholder model $($a.view_model) (root bone $($a.required_tag)): the dump is a stand-in, the game draws the red default"
                 continue
             }
             if ($tags -notcontains $a.required_tag.ToLower()) {
