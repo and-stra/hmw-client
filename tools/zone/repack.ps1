@@ -232,7 +232,7 @@ $PARTS['mwx_weapons'] += @(
 # docs/guides/zones.md), so the copies must not use the stock names. Source: work\dump\q20_mwx (the
 # models tagged with the workbench, renamed mwx_<name> by work\q20-gather-models.ps1).
 $PARTS['mwx_weapons'] += @(
-    @{ part = 'mwr_w1w3_models'; source = 'q20_mwx'; filter = 'all'
+    @{ part = 'mwr_w1w3_models'; source = 'q20_mwx'; filter = 'all'; keepTransientRows = $true
        note = 'W1-W3: the tagged (heartbeat / thermal scope / silencer / M40A3 scope) mwx_ copies of the W1-W3 gun models. The part manifest must list each model''s `xmodelsurfs` rows too (tools\zone\mwx-part-manifest.ps1): an xmodel-only manifest builds the models without surfaces and the game draws the missing-model plane (h2 guns, 7 Dec)' }
 )
 $PARTS['mwx_factions'] = @(
@@ -532,6 +532,24 @@ if ($Transients)
     Say ("transients: " + ($python -join ' ') + " " + ($pyArgs -join ' '))
     & $python[0] @($python | Select-Object -Skip 1) @pyArgs
     if ($LASTEXITCODE -ne 0) { throw "transients.py failed ($LASTEXITCODE)" }
+}
+# CL (7 Dec): a repack without -Transients used to drop the transient state: mwx_killstreaks lost
+# the engine list (no gun model streamed - placeholder slabs on other players, no view models) and
+# the startup zones got the moved models back. Every repack now reuses the last transient build
+# (list + manifest); -Transients only rebuilds them. Without them there is nothing to reuse.
+$transientManifest = Join-Path $zonetoolRoot 'transients.manifest.json'
+$UseTransients = [bool]$Transients
+if (-not $Transients -and (Test-Path $transientStage) -and (Test-Path $transientManifest))
+{
+    $UseTransients = $true
+    Say "transients: reusing the last transient build (list + manifest); -Transients rebuilds them"
+}
+elseif (-not $Transients -and (Test-Path (Join-Path $PSScriptRoot 'transients.csv')))
+{
+    throw "transients: no previous transient build ($transientStage / $transientManifest); run with -Transients"
+}
+if ($UseTransients)
+{
     if (-not $DryRun)
     {
         $manifest = Get-Content (Join-Path $zonetoolRoot 'transients.manifest.json') -Raw | ConvertFrom-Json
@@ -999,7 +1017,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
     ) + @($selected | ForEach-Object { if ($_.ref) { "$($_.type),,$($_.name)" } else { "$($_.type),$($_.name)" } })
     if (-not $DryRun) { Set-Content -Path $out -Value $lines -Encoding UTF8 }
     Say ("part {0,-12} {1,5} rows  <- {2}" -f $part.part, $selected.Count, $part.source)
-    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage; references = @($part.references) }
+    return [pscustomobject]@{ path = $out; count = $selected.Count; rows = $selected; source = $part.source; staged = [bool]$part.stage; references = @($part.references); keepTransient = [bool]$part.keepTransientRows }
 }
 
 function Merge-Parts([string]$zoneName, $parts)
@@ -1015,7 +1033,8 @@ function Merge-Parts([string]$zoneName, $parts)
         foreach ($r in $p.rows)
         {
             # Z4: a model that a transient zone provides is not built resident (transients.csv)
-            if ($TransientExclude.ContainsKey(($r.type + ',' + $r.name))) { $transientDropped++; continue }
+            # (except a part that carries resident copies on purpose: keepTransientRows)
+            if (-not $p.keepTransient -and $TransientExclude.ContainsKey(($r.type + ',' + $r.name))) { $transientDropped++; continue }
             # A referenced row ("type,,name") is not built: it is declared from a loaded zone. Keep
             # the marker in the merged CSV so zonetool does not build it, and let a built row of the
             # same asset win over a reference.
@@ -1160,7 +1179,7 @@ function Copy-Source([string]$zoneName, $parts)
             if ($file.Name -eq $p.source -or $file.Name -eq ($p.source + '.csv')) { continue }
             # Z4: a model that a transient zone provides must not exist in the source tree - the
             # def still names it, so x64zt would pull it in as a dependency and build it resident
-            if ($TransientExclude.Count -gt 0)
+            if ($TransientExclude.Count -gt 0 -and -not $p.keepTransient)
             {
                 $key = Get-TransientSourceKey $rel
                 if ($key -and $TransientExclude.ContainsKey($key)) { $transientSkipped++; continue }
@@ -1200,8 +1219,11 @@ function Copy-Source([string]$zoneName, $parts)
     {
         $stale = 0
         $old = Join-Path $archive ((Get-Date -Format 'yyyy-MM-dd') + "_z4-transient-sources\$zoneName")
+        $kept = @{}
+        foreach ($p in $parts) { if ($p.keepTransient) { foreach ($r in $p.rows) { $kept[($r.type + ',' + $r.name)] = $true } } }
         foreach ($key in $TransientExclude.Keys)
         {
+            if ($kept.ContainsKey($key)) { continue }
             $pair = $key.Split(',')
             $rel = if ($pair[0] -eq 'xmodel') { "xmodel\$($pair[1]).xmb" }
                    elseif ($pair[0] -eq 'xmodelsurfs') { "xsurface\$($pair[1]).xsb" }
@@ -1734,7 +1756,7 @@ if ($Place)
         {
             Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
             Edit-PartSource $zoneName $zonePartLists[$zoneName]
-            if ($Transients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+            if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
         }
         Move-PlacementData $plan
         foreach ($zoneName in $Zone) { Build-Zone $zoneName }
@@ -1755,7 +1777,7 @@ elseif ($DedupLeaves)
             $zoneParts.Add((Write-Part $zoneName $part $csv))
         }
         Merge-Parts $zoneName $zoneParts | Out-Null
-        if ($Transients) { Add-TransientMaterials $zoneName }
+        if ($UseTransients) { Add-TransientMaterials $zoneName }
         $zonePartLists[$zoneName] = $zoneParts
     }
     Set-LeafDedup $Zone
@@ -1765,7 +1787,7 @@ elseif ($DedupLeaves)
         {
             Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
             Edit-PartSource $zoneName $zonePartLists[$zoneName]
-            if ($Transients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+            if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
             Build-Zone $zoneName
         }
     }
@@ -1783,16 +1805,16 @@ else
             $zoneParts.Add((Write-Part $zoneName $part $csv))
         }
         Merge-Parts $zoneName $zoneParts | Out-Null
-        if ($Transients) { Add-TransientMaterials $zoneName }
+        if ($UseTransients) { Add-TransientMaterials $zoneName }
         if ($NoBuild) { continue }
         Copy-Source $zoneName $zoneParts | Out-Null
         Edit-PartSource $zoneName $zoneParts
-        if ($Transients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+        if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
         Build-Zone $zoneName
     }
 }
 
-if ($Transients -and -not $DryRun)
+if ($UseTransients -and -not $DryRun)
 {
     # verify the final state: each flagged def must exist in one of our zone trees and be true
     $missing = @()
