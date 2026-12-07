@@ -78,19 +78,29 @@ end
 
 -- CacMenu (and the killstreak menu) pick their stats source from `onlinegame` in C,
 -- and that flag only takes effect on the next frame: the dvar is set here and the
--- menu is opened one guard tick later. It is reverted once the menu is gone, so the
--- frontend never runs in the online/matchmaking mode.
+-- menu is opened one guard tick later. It stays on while the menu *and its
+-- sub-menus* (edit class, weapon/attachment/camo pickers) are open and is only
+-- dropped once the frontend is on top again - resetting it when CacMenu stops
+-- being the top menu would switch the stats buffer in the middle of an edit.
 local open_request = nil
+local online_flag = false
+
+local function drop_online_flag()
+    if online_flag then
+        online_flag = false
+        Engine.Exec("onlinegame 0")
+    end
+end
 
 local function request_lobby_menu(parent, menu_name, controller, props)
     Engine.Exec("onlinegame 1")
+    online_flag = true
     open_request = {
         parent = parent,
         menu = menu_name,
         controller = controller,
         props = props,
         state = "wait",
-        seen = false,
         ticks = 0,
     }
     -- leave our own menu first: the lobby menu then sits directly on the frontend,
@@ -141,6 +151,13 @@ end
 -- --- player 2: the waiting screen -------------------------------------------
 
 LUI.MenuBuilder.registerType("mwx_ss_waiting", function(root)
+    -- a lobby menu can have been open when the frontend went away (a match started);
+    -- never leave the online flag on
+    if online_flag then
+        online_flag = false
+        Engine.Exec("onlinegame 0")
+    end
+
     local menu = LUI.MenuTemplate.new(root, {
         menu_title = "@MWX_SS_TITLE",
         exclusiveController = 0,
@@ -243,7 +260,7 @@ local function add_guard(menu, controller)
         if role() ~= 2 then return end
 
         -- deferred lobby menu (CAC / killstreaks): open one tick after `onlinegame`
-        -- was set, then drop the flag as soon as the menu is gone again
+        -- was set, then leave the flag alone until the frontend is back on top
         if open_request ~= nil then
             local r = open_request
             r.ticks = r.ticks + 1
@@ -253,12 +270,12 @@ local function add_guard(menu, controller)
                     LUI.FlowManager.RequestAddMenu(r.parent, r.menu, true, r.controller, false,
                         r.props or {})
                     r.state = "opened"
+                    r.ticks = 0
                 end
-            elseif is_top(r.menu) then
-                r.seen = true
-            elseif r.seen or r.ticks > 12 then
+            elseif r.ticks >= 2 then
+                -- two ticks of grace for the build; from here the normal path below
+                -- decides, and it only drops the flag once the frontend is topmost
                 open_request = nil
-                Engine.Exec("onlinegame 0")
             end
             return
         end
@@ -267,6 +284,9 @@ local function add_guard(menu, controller)
         -- and not while player 2 has one of our own sub-menus open
         if is_top("mwx_ss_waiting") then return end
         if not is_top("mp_main_menu") then return end
+
+        -- the frontend is on top: the lobby menu and every sub-menu of it are gone
+        drop_online_flag()
         open_waiting()
     end)
 end
