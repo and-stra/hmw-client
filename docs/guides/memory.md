@@ -25,6 +25,6 @@ The client commits a lot of memory, most of it the display driver's (not a leak 
 ## Why the client cannot simply load less
 
 HMW loads every weapon zone at startup because the Create-a-Class needs every weapon, and the
-engine allows at most 8 of our startup fastfiles (a 9th stalls the next map that streams
+engine allows at most 9 loaded fastfiles - our 8 `mwx_*` startup zones plus the mod (a 10th stalls the next map that streams
 `imagefile48`). Loading weapon zones on demand would be the only big cut (up to ~4 GB commit /
 1 GB RAM) and would change HMW's design.

@@ -1,5 +1,8 @@
 # Branch model
 
+The branch list at the end of this page is the 2 Dec 2026 snapshot (history); the current work
+branches are `q20-*`/`q21-*`/`w0*` and `mwx` is at 37e876fb.
+
 ## Protected branch: `mwx`
 
 `mwx` is the integration branch. Only the orchestrator (Claude) merges into it, after review of a

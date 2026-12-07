@@ -422,7 +422,7 @@ Measured on 2 Dec (listen host, `mwr_h1_g3` + `mp_crash`, one at a time):
 So it is not the zone list, not the load mode and not the runner timing; it needs a map load after
 the startup zones. Two confounders were found and fixed: `patch_num_weapons_reg` (WNUM-1, disabled -
 it adds out-of-bounds writes above 255) and a **full disk** (the 11.6 GB hang dumps filled F: to
-0 bytes at 01:52; the dumps were moved to `E:\hmw-hang-dumps-queue10` and the client now keeps 2).
+0 bytes at 01:52; the dumps were moved to `E:\hmw-hang-dumps-queue10` (the `E:` drive is gone since 4 Dec 2026; hang dumps now live in `F:\hmw-dumps`) and the client now keeps 2).
 The stall remains at ~1 start in 3 with the disk free and the patch off, i.e. unchanged from
 WCAP-4's measurement.
 

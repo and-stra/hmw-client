@@ -1,7 +1,7 @@
 # hmw-mod.exe v1.6.7 vs. our client (last open-source HMW, Oct 2024)
 
 Source: Ghidra export of a copy of hmw-mod.exe (SHA256 940E70C7...FDB8, 12,902 functions, 59,326
-strings) in `C:\Games\cod-hwm\refs\hmw_decomp\`, plus HMW's zone rawfiles (`hmw_files.ff`).
+strings) in `F:\refs\hmw_decomp\`, plus HMW's zone rawfiles (`hmw_files.ff`).
 Method: every string that the exe references but our source does not contain (5,781, mostly
 libraries) -> filtered to game/client logic. We take over behaviour only, never their code.
 Game functions are called as `game base + offset` (like our `_b` addresses), so offsets can be

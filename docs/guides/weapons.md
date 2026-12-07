@@ -10,7 +10,7 @@ Examples below use the MWR stock gun `h1_xmlar` (XM-LAR) and the melee `h1_melee
 ## 1. The statstable row â€” `src\client\component\stock_weapons_data.hpp`
 
 The file holds the stock MWR `mp/statstable.csv` rows verbatim, 68 columns
-(`column_count = 68`, `stock_weapons_data.hpp:5`), `row_count = 75` (`:86`). Columns that matter:
+(`column_count = 68`, `stock_weapons_data.hpp:5`), `row_count` (computed from the row table, `:99`). Columns that matter:
 
 | col | value | note |
 |---|---|---|
@@ -42,7 +42,7 @@ their strings in `hmw_nightshade`, which is not loaded), override them:
 `gun_names` (`:23`) and `melee_names` (`:51`). Melee rows use `MWX_*` keys, so every one of them needs
 an override; the 10 DLC melee rows also need their own icon in column 6 (shovel fallback otherwise).
 
-The switch `hmw_weapons` (bool, default 1) is registered there too (`mwr_weapons.cpp:101`); a bool is
+The switch `mwx_weapons` (bool, default 1) is registered there too (`mwr_weapons.cpp:101`); a bool is
 safe in `post_unpack`, a string dvar is not (register it in `scheduler::once(main)`).
 
 ## 3. The whitelist â€” `data\mwx\scripts\mp\mwr_weapons.gsc`
@@ -59,7 +59,7 @@ with the M21 (`reports/Q18-audit.md`, step 3 of QUEUE-18).
 
 ## 4. The zone â€” `tools\zone\repack.ps1` (+ streamed images)
 
-Our content lives in **one** zone, `hmw_weapons`, assembled from parts: `$PARTS` in
+Our content lives in **one** zone, `mwx_weapons`, assembled from parts: `$PARTS` in
 `tools\zone\repack.ps1:46`, one entry per content group. For weapons:
 
 | part | source | filter | what |
@@ -70,8 +70,8 @@ Our content lives in **one** zone, `hmw_weapons`, assembled from parts: `$PARTS`
 | `mwr_melee` | `hmw_mwr_weapons` | `weapon`, `include ^h1_melee` | MWR melee (`:61`) |
 | `mwr_scopes` | `mwr_scopes` | `weapon+attachment` | Dragunov/R700/S-Tac scopes (`:70`) |
 
-To add content: add a part (or extend one), then run `repack.ps1 -Zone hmw_weapons` (dump -> part csv ->
-`GAME\zone_source\hmw_weapons.csv` -> build -> `GAME\zone\hmw_weapons.ff/.pak`). The parts are the only
+To add content: add a part (or extend one), then run `repack.ps1 -Zone mwx_weapons` (dump -> part csv ->
+`GAME\zone_source\mwx_weapons.csv` -> build -> `GAME\zone\mwx_weapons.ff/.pak`). The parts are the only
 supported way in; hand edits are not reproducible.
 
 **Streamed images are the classic trap** (QUEUE-16/W2-b). A weapon's textures may be streamed: the
@@ -80,12 +80,12 @@ patch_common_mp -dump_streamed_image` writes `streamed_images\<name>.h1Image` + 
 stage them in `GAME\dump\<source>\streamed_images` (`repack.ps1:419-427`). The engine tries `images\`
 before `streamed_images\` (`repack.ps1:547-551`), so a bare header left in `images\` shadows the real
 pixels -> flat red or a D3D crash. After adding streamed images, delete the zonetool pak cache
-(`%LOCALAPPDATA%\zonetool\h1\hmw_weapons.pak.streams`), otherwise the new pixels are not packed.
+(`%LOCALAPPDATA%\zonetool\h1\mwx_weapons.pak.streams`), otherwise the new pixels are not packed.
 
-**Load order** (menu): `hmw_pre_gfx, hmw_files, ..., common_mp, hmw_killstreak, hmw_attachments,
-hmw_ar1, hmw_smg, hmw_shotgun, hmw_rangers, hmw_weapons, hmw_dlc_factions`, then the lobby. An asset in
-`hmw_weapons` may *reference* anything loaded before it, never the other way round. Budget: 6 HMW zones
-+ `hmw_aw_weapons` + `hmw_weapons` = 8 startup zones; a 9th stalls the next `imagefile48` map
+**Load order** (menu): `mwx_ui, mwx_killstreaks, mwx_attachments, mwx_mw2_rifles,
+mwx_mw2_smg_lmg_sniper, mwx_mw2_secondaries, mwx_weapons, mwx_factions` (`patches.cpp`), then the
+lobby. An asset in `mwx_weapons` may *reference* anything loaded before it, never the other way round.
+Budget: 8 `mwx_*` zones + the loaded mod = 9 fastfiles; a 10th stalls the next `imagefile48` map
 (`docs\guides\zones.md:3-17`). New content goes into a new *part*, not a new zone.
 
 ## 5. The CAC row â€” `data\mwx\ui_scripts\cac_weapons\__init__.lua`
@@ -119,16 +119,15 @@ renderer.
   its camo; only the CAC *preview* of the MAC-10 (`h1_febsmg`) stays plain (cosmetic, preview path).
 - A weapon with neither list is fine (melee), but the audit table is the place to record what works.
 
-## 7. Tests â€” `data\mwx\tests\tests.json`
+## 7. Tests - `data\mwx\tests\tests.json`
 
-- `mwr_weapon.gsc`: one entry per gun, dvars `mwx_test_weapon` (ref without `_mp`) and
-  `mwx_test_weapon_class`; gives the weapon, checks the clip, kills a bot (`mwr_weapon.gsc:14-53`).
-  A `listen: true` entry (the host is the player), `timeout_s` 300.
 - `mwr_variants.gsc` (QUEUE-18): three entries `mwr_variants_primary`, `_hmwdlc`, `_melee`; every valid
-  attachment singly and camos 1 and 368 per weapon, all variants asserted (`tests.json:681`).
+  attachment singly and camos 1 and 368 per weapon, all variants asserted. A new gun joins one of these
+  groups - the 29 one-gun `mwr_weapon` tests were removed on 7 Dec (QUEUE-20 part 8), the manifest has
+  37 entries.
 - `mwr_melee.gsc`: all melee refs in one test (they share the melee slot; `takeweapon` frees it).
-- Run the affected test 3x while working (`tools\test\run-tests.ps1 -Name <test> -Parallel 1`), one full
-  suite (`bin\test-client.ps1 -Parallel 4`) at the end of a work part, never two in a row. GSC check
+- The targeted run is `powershell -File F:\hmw-workspace\bin\test-client.ps1 -Name <test>`; one full
+  suite (`-Parallel 4`) at the end of a work part, never two in a row. GSC check
   before every commit: `powershell -File tools\gsc-check\check-all.ps1`.
 
 ## Checklist
@@ -141,7 +140,7 @@ renderer.
 - [ ] CAC: in scope (not in `out_of_scope`/`hmw_duplicates`)
 - [ ] icons: `tools\weapon-icons\make-icons.ps1` / `hmw-workbench -icon` (CAC + header + HUD,TGA), never a HUD silhouette
 - [ ] attachments: the weapon asset's `attachments` names match kits in `mp/attachkits.csv`; camo-ready material
-- [ ] `tests.json` entry + `mwr_weapon`/`mwr_variants`/`mwr_melee` pass 3x, gsc-check clean
+- [ ] `tests.json` entry (`mwr_variants_primary`/`_hmwdlc`/`_melee`, or `mwr_melee`) pass 3x, gsc-check clean
 - [ ] docs: `docs\weapons\mwr.md` scope table and this guide's pitfalls
 
 ## Findings and pitfalls
@@ -149,11 +148,12 @@ renderer.
 (from `QUEUE-18`, Claude, 3 Dec 2026 â€” paths verified against the tree)
 
 ### Zones and images
-- Our weapon content lives in one zone, `hmw_weapons`, built only by `tools\zone\repack.ps1` from dumps of
+- Our weapon content lives in `mwx_weapons`, built only by `tools\zone\repack.ps1` from dumps of
   HMW's zones (`$PARTS` table: one part per content group; `source` = HMW zone, `filter`, `include`/`exclude`).
-  `hmw_nightshade` and `hmw_mwr_weapons` are NOT loaded by the game; their content is repacked into hmw_weapons.
-- Load order (menu): hmw_pre_gfx, hmw_files, â€¦, common_mp, hmw_killstreak, hmw_attachments, hmw_ar1, hmw_smg,
-  hmw_shotgun, hmw_rangers, hmw_weapons, hmw_dlc_factions, then vlobby. An asset of hmw_weapons may reference
+  `hmw_nightshade` and `hmw_mwr_weapons` are NOT loaded by the game; their content is repacked into mwx_weapons
+  (since Z3, 6 Dec: 8 `mwx_*` zones, see `guides/zones.md`).
+- Load order (menu): mwx_ui, mwx_killstreaks, mwx_attachments, mwx_mw2_rifles, mwx_mw2_smg_lmg_sniper,
+  mwx_mw2_secondaries, mwx_weapons, mwx_factions, then vlobby. An asset of mwx_weapons may reference
   (not contain) anything loaded before it.
 - Image kinds in a dump: (1) full images, (2) STREAMED images (pixels in an imagefile/pak; x64zt
   `-dump_streamed_image` writes `streamed_images\<name>.h1Image` + `<name>_streamN.pixels`), (3) BARE headers
@@ -161,12 +161,11 @@ renderer.
   A bare header built as a real image = red/checkerboard texture or a D3D crash (h2_usr, bad SRV).
   repack.ps1 turns bare headers into `image,,<name>` references; that is only correct when an earlier-loaded
   zone defines the image (60 of 100 did; the other 40 are references in HMW's own zones too).
-- Streamed images must be staged in `GAME\dump\hmw_mwr_weapons\streamed_images` (252 files today) and the pak
-  cache cleared: move `%LOCALAPPDATA%\zonetool\h1\hmw_weapons.pak.streams` to the archive, or the new pixels are
-  not packed. Self-pak images use fileIndex 96 (`hmw_weapons.pak`).
-- Check after every rebuild: bare count in `GAME\zonetool\hmw_weapons\images` (script
-  `F:\hmw-workspace\logs\q17-claude\bare40.ps1` pattern); 2 engine images stay bare on purpose
-  (`$grey_specular`, `white_square`).
+- Streamed images must be staged in `F:\hmw-workspace\work\dump\<source>\streamed_images` and the pak
+  cache cleared: move `%LOCALAPPDATA%\zonetool\h1\mwx_weapons.pak.streams` to the archive, or the new pixels are
+  not packed. Self-pak images use fileIndex 96 (`mwx_weapons.pak`).
+- Check after every rebuild: bare count in `GAME\zonetool\mwx_weapons\images`; 2 engine images stay bare on
+  purpose (`$grey_specular`, `white_square`).
 
 ### Memory
 - "Out of memory (29)" in Create-a-Class was not a RAM shortage: every previewed weapon streams its view model
@@ -190,7 +189,7 @@ renderer.
   melee_shillelagh, melee_graves_knife, melee_bottleranger).
 - Out-of-scope weapons (AW) are kept out of the CAC (`data\mwx\ui_scripts\aw_weapons` returns early).
   QUEUE-19 part 9: the AW exo crossbow is the one exception - a `weapon_sniper` row in scope, its
-  content moved into `hmw_weapons` (part `aw_crossbow`), and `sas` gives it as the primary again.
+  content moved into `mwx_weapons` (part `aw_crossbow`), and `sas` gives it as the primary again.
 - The five unreleased HMW DLC guns (h2_bizon/mp7/fmg9/pm9/mp412) need their `mp/customweapons.csv`
   rows appended (`stock_weapons.cpp in_cac_scope`); h2_bizon also needs a statstable row (id 6052).
   Their attachment kits come from the def (`iw5*` names in `mp/attachkits.csv`); `iw5heartbeat`
@@ -217,9 +216,9 @@ renderer.
   (int 2D patch) and `-no-fault-recovery` do not change the rate; the integrity tables equal upstream
   h1-mod's; no hook is created at runtime. CPU contention raises the rate, which points at Arxan's timing
   checks. Runners retry such a start once.
-- `sas`: the crossbow (AW) is in `hmw_weapons` since QUEUE-19 part 9 (sniper, in scope); the test
+- `sas`: the crossbow (AW) is in `mwx_weapons` since QUEUE-19 part 9 (sniper, in scope); the test
   requires it again and has no fallback.
-- In `hmw_weapons` and in the CAC since QUEUE-19: h2_bizon, h2_mp7, h2_fmg9, h2_pm9, h2_mp412 (HMW's
+- In `mwx_weapons` and in the CAC since QUEUE-19: h2_bizon, h2_mp7, h2_fmg9, h2_pm9, h2_mp412 (HMW's
   `mp/customweapons.csv` has no row; the five rows are appended). h2_m320 is listed but launchers have
   no attach kits. `h2_cm901_mp_iw5heartbeat` gives a weapon since the heartbeat rename (part 3).
 
