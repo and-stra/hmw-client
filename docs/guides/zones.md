@@ -67,6 +67,18 @@ Rule, from now on:
 - an AW asset that differs from a same-named HMW/MWR asset gets an AW-specific name
   (`_aw` suffix) and the referencing material/model is repointed to it.
 
+### A same-name asset is not a reliable override (7 Dec 2026)
+
+Checked in game: our `mwx_factions` shipped materials named like HMW's CAC icons
+(`h2m_weapon_*`, defined in HMW's early zones) and `mwx_attachments` shipped `thermalmwr*`; the game
+kept HMW's icons (also through `RegisterMaterial(name)`) and the stock MWR guns kept the stock thermal
+(their weapon assets hold pointers to the attachment structs of the zone loaded first). So when we
+*want* to replace something HMW/MWR loads earlier, give our asset its own name (`mwx_` prefix) and
+point the users at it - in the client (statstable cell, asset pointer) or in an asset we build
+ourselves. Examples: `stock_weapons.cpp` `use_mwx_icons` (statstable icon column), `weapon.cpp`
+`use_mw2_thermal_model` (attachment model pointers). An override that works today, such as
+`override/mp/camotable.csv`, is a stringtable read by name when it is first used.
+
 ## What "identical" means
 
 Same dumped content, not just the same name:

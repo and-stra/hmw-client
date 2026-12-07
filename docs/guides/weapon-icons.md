@@ -35,6 +35,25 @@ is `LoadFromWICFile` and WIC needs COM (no `CoInitialize` in x64-zt), so a PNG b
 (`Cac.GetImageNameFromStatsTable`), and the crossbow's row lives in the compiled
 `stock_weapons_data.hpp` (id 6100), not in a zone CSV.
 
+## HMW's own guns (7 Dec 2026)
+
+Some HMW CAC icons are MW2/MW3 renders (slanted camera). `tools\weapon-icons\render-hmw-icons.ps1`
+re-renders them with the same workbench icon mode (one 3x render, `-icon-margin 1.5 -alpha`, trimmed,
+padded to 512x256, TGA + PNG, `-Sheet` for a review sheet); the list is `hmw-icons.txt`
+(`<weapon ref>=<icon image>`). Two ways into the game:
+
+- the icon image lives in a zone we build (`mwx_weapons`: mp7, msr, pm9, as50, g36c, ksg, d25s, pkm,
+  l118a, iw5acr, usr, aac, fmg9): `repack.ps1` `$ICON_IMAGES` replaces the image file in the part
+  source;
+- the icon is HMW's `h2m_weapon_*` (HMW's early zones; a same-name asset in our zone does **not**
+  replace it, see `guides/zones.md`): `gen-mwx-fixes.py` writes `mwx_h2m_weapon_*` materials + images
+  (part `hmw_icons` in `mwx_factions`) and the client points statstable column 6 at them
+  (`stock_weapons.cpp` `use_mwx_icons`, only when the material is loaded).
+
+Kept on HMW's icon (workbench render defects, follow-up): cm901, m320, mp412, p226 (empty render),
+aa12, fn2000, ak74u (red placeholder parts), usp (floating magazine), colt45 (mis-posed); not rendered
+by the workbench: m79, rpg, cheytac, barrett, wa2000, m21, m40a3, rpd, m240.
+
 ## Style
 
 Side-on render, muzzle to the left, ~2:1, the weapon filling the frame (97% width) with a small
