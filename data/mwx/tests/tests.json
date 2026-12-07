@@ -709,7 +709,7 @@
                       "mwx_test_bots":  4,
                       "mwx_aw_weapon":  "iw5_exocrossbow",
                       "mwx_aw_class":  "primary",
-                      "mwx_aw_attachments":  "acog",
+                      "mwx_aw_attachments":  "acogh2=acog,reflex=reflex",
                       "mwx_aw_camo":  42
                   }
     },

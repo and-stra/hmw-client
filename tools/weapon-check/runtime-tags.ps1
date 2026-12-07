@@ -30,8 +30,13 @@ function Add-Job($weapon, $model, $tag) {
 }
 foreach ($c in $Check) { $p = $c.Split(":"); Add-Job $p[0] $p[1] $p[2] }
 if (-not $Check -and (Test-Path $Json)) {
-    foreach ($f in (Get-Content $Json -Raw | ConvertFrom-Json)) {
+    $findings = Get-Content $Json -Raw | ConvertFrom-Json   # PS 5.1: assign first, or the array is one item
+    foreach ($f in $findings) {
         if ($f.sev -ne "error") { continue }
+        # only world models: the server side of a listen match never loads view models, and
+        # getnumparts on a model it has not loaded aborts the whole gsc_eval (result null).
+        # View-model findings are checked by eye in weapon-shots.ps1.
+        if ($f.view -ne "world") { continue }
         $m = [regex]::Match($f.message, '^(\S+) has no (\S+) ')
         if ($m.Success) { Add-Job "$($f.weapon)_mp" $m.Groups[1].Value $m.Groups[2].Value }
     }
@@ -42,15 +47,17 @@ $rows = New-Object System.Collections.Generic.List[object]
 foreach ($weapon in ($jobs.Keys | Sort-Object)) {
     $models = $jobs[$weapon]
     # give + switch so the transient vm/wm zones stream in, then list each model's parts
-    $code = 'p = level.players[0]; p giveweapon("' + $weapon + '"); p switchtoweapon("' + $weapon + '"); wait 4; s = "";'
-    foreach ($model in $models.Keys) {
-        $code += ' n = getnumparts("' + $model + '"); s = s + "' + $model + '=" + n + ":";' +
-            ' for (i = 0; i < n; i++) s = s + getpartname("' + $model + '", i) + ",";' +
-            ' s = s + "|";'
-    }
+    # gsc_eval returns at the first wait (result null), so give in one call, wait here, read in the next
+    $null = Invoke-Rpc "gsc_eval" @{ code = 'p = level.players[0]; p giveweapon("' + $weapon + '"); p switchtoweapon("' + $weapon + '"); mwx_result(1);' }
+    Start-Sleep -Seconds 4
+    $code = 'p = level.players[0]; s = "";'
+    # the world model the GAME uses for this weapon (dump names can differ: renames, camo variants)
+    $code += ' m = getweaponmodel("' + $weapon + '"); n = getnumparts(m); s = s + m + "=" + n + ":";' +
+        ' for (i = 0; i < n; i++) s = s + getpartname(m, i) + ",";' +
+        ' s = s + "|";'
     $code += ' p takeweapon("' + $weapon + '"); mwx_result(s);'
     $r = Invoke-Rpc "gsc_eval" @{ code = $code } 90
-    if (-not $r.result.ok) { $rows.Add([pscustomobject]@{ weapon = $weapon; model = ""; tag = ""; result = "gsc error: $($r | ConvertTo-Json -Compress -Depth 5)" }); continue }
+    if (-not $r.result.ok -or $null -eq $r.result.result) { $rows.Add([pscustomobject]@{ weapon = $weapon; model = ""; tag = ""; result = "gsc error: $($r | ConvertTo-Json -Compress -Depth 5)" }); continue }
     foreach ($part in ([string]$r.result.result).Split("|")) {
         if (-not $part) { continue }
         $eq = $part.IndexOf("=")
@@ -58,7 +65,8 @@ foreach ($weapon in ($jobs.Keys | Sort-Object)) {
         $rest = $part.Substring($eq + 1)
         $count = [int]$rest.Substring(0, $rest.IndexOf(":"))
         $parts = @($rest.Substring($rest.IndexOf(":") + 1).Split(",") | Where-Object { $_ } | ForEach-Object { $_.ToLower() })
-        foreach ($tag in $models[$model]) {
+        $tags = @($models.Values | ForEach-Object { $_ } | Sort-Object -Unique)
+        foreach ($tag in $tags) {
             $state = if ($count -eq 0) { "model not loaded" } elseif ($parts -contains $tag.ToLower()) { "OK (tag present in game)" } elseif ($parts -contains "trim_char_f_1_1") { "PLACEHOLDER model in game" } else { "MISSING in game" }
             $rows.Add([pscustomobject]@{ weapon = $weapon; model = $model; tag = $tag; result = $state })
         }
