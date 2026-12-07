@@ -1170,10 +1170,14 @@ function Copy-Source([string]$zoneName, $parts)
             # QUEUE-21 part 4: a *newer* source file also replaces an older copy - the icon
             # re-render writes new TGAs into work\icons (the mwx_fixes source) and the zone kept
             # the first copy for ever, so 43 icons never reached the game (P226/MP412 "half size").
+            # Q20 2g: the refresh is for IMAGES only. Any other newer file (a material/techset json
+            # from another zone's dump, e.g. the h2 fx materials) would replace this zone's own and
+            # the build then wants a techset the zone does not carry ("stateinfo ... are missing").
             if ((Test-Path $dst) -and -not $p.staged)
             {
                 $existing = Get-Item $dst
-                if ($existing.LastWriteTime -ge $file.LastWriteTime) { $skipped++; continue }
+                $isImage = $file.Extension -in @('.tga', '.h1Image', '.dds', '.png')
+                if (-not $isImage -or $existing.LastWriteTime -ge $file.LastWriteTime) { $skipped++; continue }
                 $refreshed++
             }
             if (-not $DryRun)
