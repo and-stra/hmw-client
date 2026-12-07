@@ -11,7 +11,7 @@ param(
     [string]$List = (Join-Path $PSScriptRoot "hmw-icons.txt"),
     [string]$OutDir = "F:\hmw-workspace\work\icons",
     [string[]]$Only = @(),
-    [double]$Margin = 0.01,
+    [double]$Margin = 0.008,
     [int]$Width = 512,
     [int]$Height = 256,
     [switch]$Sheet
@@ -92,6 +92,7 @@ function Get-ClassOf([string]$name) {
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $tmp = Join-Path $env:TEMP "mwx-hmw-icons"
 $done = New-Object System.Collections.Generic.List[object]
+$scaleRecord = New-Object System.Collections.Generic.List[object]
 foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.StartsWith("#") })) {
     $fields = $line.Split("=")
     $ref = $fields[0]; $image = $fields[1]
@@ -115,9 +116,12 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
     # The icon set sits slightly low, but never flush with an edge: the extra downward shift is
     # taken out of the available height, so the bottom keeps its margin too (user, 7 Dec: the
     # .44 Magnum's barrel was cut at the left).
-    $shiftY = [int]($canvasH * 0.04)
+    $shiftY = 0   # centred like the stock MWR art (user: same anchor)
     $availH = $canvasH - 2 * $padY - $shiftY
-    $scaleMax = [math]::Min(($canvasW - 2 * $padX) / $box.Width, $availH / $box.Height)
+    # All sizes below are in the 3x render's pixels; the box and the draw rect are 3x, the canvas is
+    # 1x, so the source box maps onto a rect 3x smaller.
+    $scaleMax = [math]::Min((($canvasW - 2 * $padX) * 3.0) / $box.Width,
+                            ($availH * 3.0) / $box.Height)
     # the class scale: the model's world length (from the render's camera line) at units-per-pixel
     $scale = $scaleMax
     $half = [regex]::Match($log, "half \(([-\d.]+) ([-\d.]+) ([-\d.]+)\)")
@@ -131,7 +135,8 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
     } else {
         Write-Warning "$ref : no camera line, using fill-to-box"
     }
-    $drawW = [int]($box.Width * $scale); $drawH = [int]($box.Height * $scale)
+    $drawW3 = [int]($box.Width * $scale); $drawH3 = [int]($box.Height * $scale)
+    $drawW = [int]($drawW3 / 3); $drawH = [int]($drawH3 / 3)
     $dstX = [int](($canvasW - $drawW) / 2)
     $dstY = [int]($padY + ($availH - $drawH) / 2 + $shiftY)
 
@@ -148,7 +153,28 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
     $canvas.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
     $canvas.Dispose()
     $done.Add([pscustomobject]@{ ref = $ref; image = $image; png = $png })
+    # scale record for icon-check.ps1: the model's world length, the class target and what was drawn
+    $worldLength = 0.0
+    if ($half.Success) { $worldLength = 2.0 * [double]::Parse($half.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) }
+    $unitsPerPx = $CLASS_UNITS_PER_PX[$class]
+    $targetPx = 0
+    if ($worldLength -gt 0.1) { $targetPx = [math]::Round($worldLength / $unitsPerPx, 1) }
+    $canvasText = "{0}x{1}" -f $canvasW, $canvasH
+    $scaleRecord.Add([pscustomobject]@{
+        ref = $ref; image = $image; klass = $class
+        worldLength = [math]::Round($worldLength, 2).ToString([Globalization.CultureInfo]::InvariantCulture)
+        unitsPerPx = $unitsPerPx.ToString([Globalization.CultureInfo]::InvariantCulture)
+        targetPx = $targetPx.ToString([Globalization.CultureInfo]::InvariantCulture)
+        drawnPx = [math]::Round($drawW, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
+        canvas = $canvasText
+    })
     Write-Host ("{0} -> {1} ({2}x{3} content)" -f $ref, $image, $box.Width, $box.Height)
+}
+
+if ($scaleRecord.Count) {
+    $scalePath = Join-Path $OutDir "icon-scale.csv"
+    $scaleRecord | Export-Csv -Path $scalePath -NoTypeInformation -Encoding UTF8
+    "scale record: $scalePath ($($scaleRecord.Count) icons)"
 }
 
 if ($Sheet -and $done.Count) {

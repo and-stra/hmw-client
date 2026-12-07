@@ -8,7 +8,10 @@
 # outer <Edge> columns/rows. Exit 1 when something is cut.
 param(
     [string]$Dir = "F:\hmw-workspace\work\icons",
-    [int]$Edge = 2
+    [int]$Edge = 2,
+    # icon-scale.csv written by render-hmw-icons.ps1: checks drawnPx against the class target
+    [string]$Scale = "",
+    [double]$Tolerance = 0.10
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -61,4 +64,39 @@ foreach ($file in (Get-ChildItem $Dir -Filter *.png | Where-Object { $_.Name -ne
 
 $rows | Sort-Object result, icon | Format-Table -AutoSize
 "icons: {0}, cut/empty: {1}" -f $rows.Count, $cut.Count
-if ($cut.Count) { "cut: " + ($cut -join ", "); exit 1 }
+if ($cut.Count) { "cut: " + ($cut -join ", ") }
+
+# Part 4 proof: our icon pixel length vs the model length, per class, against the class ratio.
+if ($Scale) {
+    if (-not (Test-Path $Scale)) { throw "no scale record: $Scale" }
+    $scaleRows = Import-Csv $Scale
+    $bad = @(); $table = @()
+    foreach ($r in $scaleRows) {
+        if (-not $r.targetPx -or [double]::Parse($r.targetPx, [Globalization.CultureInfo]::InvariantCulture) -le 0) { continue }
+        $drawn = [double]::Parse($r.drawnPx, [Globalization.CultureInfo]::InvariantCulture)
+        $target = [double]::Parse($r.targetPx, [Globalization.CultureInfo]::InvariantCulture)
+        $len = [double]::Parse($r.worldLength, [Globalization.CultureInfo]::InvariantCulture)
+        $ratio = $drawn / $target
+        $ok = [math]::Abs(1.0 - $ratio) -le $Tolerance
+        $table += [pscustomobject]@{ ref = $r.ref; klass = $r.klass; worldLength = $r.worldLength
+                                     unitsPerPx = $r.unitsPerPx; targetPx = $r.targetPx
+                                     drawnPx = $r.drawnPx; ratio = [math]::Round($ratio, 3)
+                                     result = if ($ok) { "ok" } else { "OFF" } }
+        if (-not $ok) { $bad += $r.ref }
+    }
+    $table | Sort-Object klass, ref | Format-Table -AutoSize
+    "scale: {0} icons, off by more than {1:P0}: {2}" -f $table.Count, $Tolerance, $bad.Count
+    if ($bad.Count) { "off: " + ($bad -join ", ") }
+    $byClass = $table | Group-Object klass | ForEach-Object {
+        $pairs = $_.Group | ForEach-Object { [double]::Parse($_.worldLength, [Globalization.CultureInfo]::InvariantCulture) / [double]::Parse($_.drawnPx, [Globalization.CultureInfo]::InvariantCulture) }
+        [pscustomobject]@{ klass = $_.Name; icons = $_.Count
+                           unitsPerPx = [math]::Round((($pairs | Measure-Object -Average).Average), 4)
+                           min = [math]::Round(($pairs | Measure-Object -Minimum).Minimum, 4)
+                           max = [math]::Round(($pairs | Measure-Object -Maximum).Maximum, 4) }
+    }
+    "per class (units per icon pixel, measured from the drawn width):"
+    $byClass | Format-Table -AutoSize
+}
+
+if ($cut.Count) { "cut: " + ($cut -join ", "); }
+if ($cut.Count -or ($bad -and $bad.Count)) { exit 1 }
