@@ -126,10 +126,55 @@ namespace weapon
 			}
 		}
 
+		// W4 (7 Dec): MWR's thermal scope model is untextured as shipped (colour map `grey`). The user
+		// wants one thermal look on every gun, MW2's textured one. mwx_attachments overrides the four
+		// thermalmwr* attachments, but the stock MWR guns (common_mp / hmw_patch_common_mp, loaded
+		// before our zones) keep pointers to the stock attachment structs. So swap the model pointers
+		// in every attachment asset, overridden ones included; the zone override covers the rest.
+		void use_mw2_thermal_model()
+		{
+			const auto* mw2 = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "attach_h2_thermal_vm", 0).model;
+			if (!mw2)
+			{
+				return;
+			}
+
+			auto swapped = 0u;
+			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&](game::XAssetHeader header)
+			{
+				auto* attachment = header.attachment;
+				if (!attachment)
+				{
+					return;
+				}
+
+				for (auto* models : {attachment->worldModels, attachment->viewModels})
+				{
+					for (auto i = 0; models && i < 2; i++)
+					{
+						const auto* model = models[i];
+						if (model && model->name && (!std::strcmp(model->name, "attach_h1_scope_thermal_vm_mp")
+							|| !std::strcmp(model->name, "attach_h1_scope_thermal_npc_mp")))
+						{
+							models[i] = const_cast<game::XModel*>(mw2);
+							swapped++;
+						}
+					}
+				}
+			}, true);
+
+			if (swapped)
+			{
+				weapon_log("[weapon] thermal: %u MWR thermal model pointer(s) -> attach_h2_thermal_vm", swapped);
+			}
+		}
+
 		void g_setup_level_weapon_def_stub()
 		{
 			// precache level weapons first
 			g_setup_level_weapon_def_hook.invoke<void>();
+
+			use_mw2_thermal_model();
 
 			const auto level_count = *game::g_weaponNameCount;
 
