@@ -213,6 +213,10 @@ namespace weapon
 				return replacement ? replacement : model;
 			};
 
+			// Q20 2e (7 Dec): the sheets show the sensor floating on the M14 although the fitted copy
+			// carries tag_heartbeat, so log the model the game really points at for every weapon: the
+			// view model (gunModel[0]) always, other slots when they were swapped. A def that names a
+			// `_patch`/`_p_tr` renamed model, or a variant asset the swap skips, shows up here.
 			fastfiles::enum_assets(game::ASSET_TYPE_WEAPON, [&](game::XAssetHeader header)
 			{
 				auto* weapon = header.weapon;
@@ -221,15 +225,28 @@ namespace weapon
 					return;
 				}
 
+				const auto* weapon_name = weapon->name ? weapon->name : "(unnamed)";
+
 				for (auto* models : {weapon->gunModel, weapon->worldModel})
 				{
+					const auto is_view_model = models == weapon->gunModel;
 					for (auto i = 0; models && i < 2; i++)
 					{
-						auto* replacement = replacement_for(models[i]);
-						if (replacement != models[i])
+						auto* model = models[i];
+						auto* replacement = replacement_for(model);
+						if (replacement != model)
 						{
 							models[i] = replacement;
 							swapped++;
+							weapon_log("[weapon] %s %s %s -> %s", weapon_name,
+								is_view_model ? "vm" : "wm",
+								model && model->name ? model->name : "(null)",
+								replacement->name ? replacement->name : "(null)");
+						}
+						else if (is_view_model && i == 0)
+						{
+							weapon_log("[weapon] %s vm %s (no mwx_ copy)", weapon_name,
+								model && model->name ? model->name : "(null)");
 						}
 					}
 				}
