@@ -671,6 +671,16 @@ namespace arxan
 #endif
 #endif
 
+			// 7 Dec: patch_int2d_trap needs trampolines within +-2 GB of the game module. Nothing
+			// reserved one before Arxan's AddVectoredExceptionHandler call (the client itself is in
+			// range, no trampolines), and by then the game's allocations can fill the window: 3
+			// crashes on 6/7 Dec ("Failed to allocate" in get_memory_near, mwx.exe.8612/5904.dmp),
+			// more often as the zones grew. Reserve the block now, while the window is free.
+			if (game::base_address && !utils::hook::reserve_near(reinterpret_cast<void*>(game::base_address)))
+			{
+				console::warn("arxan: no trampoline memory near the game module\n");
+			}
+
 			remove_hardware_breakpoints();
 			hide_being_debugged();
 			scheduler::loop(hide_being_debugged, scheduler::pipeline::async);

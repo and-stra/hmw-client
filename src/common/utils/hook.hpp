@@ -165,6 +165,11 @@ namespace utils::hook
 	void copy_string(size_t place, const char* str);
 
 	bool is_relatively_far(const void* pointer, const void* data, int offset = 5);
+
+	// Reserves the trampoline block near `address` now (later far jumps/calls near it reuse it).
+	// Call it at startup: the +-2 GB window around the game fills up as the game allocates, and
+	// a late first reservation can find no free block (std::runtime_error "Failed to allocate").
+	bool reserve_near(const void* address);
 	bool is_relatively_far(size_t pointer, size_t data, int offset = 5);
 
 	void call(void* pointer, void* data);
