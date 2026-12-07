@@ -205,6 +205,26 @@ $PARTS['mwx_weapons'] = @($PARTS['hmw_weapons'])
 # and element (X_camo -> X_<element>, the camo table's suffix); HMW made them only for its MW2 guns.
 $PARTS['mwx_weapons'] += @{ part = 'elemental_camos'; source = 'mwx_camos'; filter = 'all'
     note = 'elemental camo materials of the MWR guns (gen-elemental-camos.py)' }
+# W8 (7 Dec): the MWR AK-47 view model was the giant dark-red plane. The stock def (h1_ak47_mp, in the
+# loaded patch_common_mp) names wpn_h1_asl_ak47_vm_camo / _npc_camo, but the engine loads the PATCH
+# transients (mp_vm/wm/lm_ak47_base_p_tr: the zone loader prefers the _p_tr file of the same name), and
+# those carry the RENAMED models wpn_h1_asl_ak47_vm_patch_camo / _npc_patch_camo / _lobby_patch (the
+# patch_common_mp.asslist entry maps only those hashes). The base models were therefore never streamed
+# and the game drew its missing-model stand-in (trim_char_f_1_1, getnumparts = 2). A def with the patch
+# names does not win (a weapon def from a later zone does not replace the loaded one), so the three
+# stock transient zones are carried resident here, like mwr_melee_models_*: the models are found in a
+# loaded zone before any transient is requested (verified in game, sheet h1_ak47 bare + 3 camos).
+$PARTS['mwx_weapons'] += @(
+    @{ part = 'mwr_ak47_models_vm'; source = 'mp_vm_ak47_base_tr'; filter = 'all'
+       exclude = '^mp_vm_ak47_base_tr$'
+       note = 'W8: the AK-47 view model (wpn_h1_asl_ak47_vm_camo + _wet_camo and their surfaces), resident so the engine never needs the renamed patch transient' }
+    @{ part = 'mwr_ak47_models_wm'; source = 'mp_wm_ak47_base_tr'; filter = 'all'
+       exclude = '^mp_wm_ak47_base_tr$'
+       note = 'W8: the AK-47 world model (wpn_h1_asl_ak47_npc_camo + _wet_camo and their surfaces)' }
+    @{ part = 'mwr_ak47_models_lm'; source = 'mp_lm_ak47_base_tr'; filter = 'all'
+       exclude = '^mp_lm_ak47_base_tr$'
+       note = 'W8: the AK-47 lobby model (wpn_h1_asl_ak47_lobby + its surface, the CAC preview)' }
+)
 $PARTS['mwx_factions'] = @(
     @{ part = 'factions'; source = 'hmw_dlc_factions'; filter = 'all'
        note = 'HMW DLC factions / team emblems (Z3)' }
