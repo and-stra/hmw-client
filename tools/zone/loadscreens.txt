@@ -1,0 +1,45 @@
+# Loadscreen images of the MAP SELECT / loading screen, staged into work\stage\mwx_ui by
+# tools\zone\stage-loadscreens.ps1 and built into mwx_ui (repack.ps1 part `loadscreens`).
+# Format: <image>=<source zone>; "usermap" = the image lives in the usermap's own dump (GAME\dump).
+# N35 (7 Dec): the 38 usermap loadscreens; Q20: loadscreen_mp_plaza2ab (Arkaden, hmw_nightshade only -
+# the stock MWR Arkaden preview is loadscreen_mp_plaza2).
+loadscreen_mp_abandon=hmw_post_gfx
+loadscreen_mp_afghan=hmw_post_gfx
+loadscreen_mp_alpha=hmw_nightshade
+loadscreen_mp_boneyard=hmw_post_gfx
+loadscreen_mp_bootleg=hmw_post_gfx
+loadscreen_mp_bravo=hmw_nightshade
+loadscreen_mp_brecourt=hmw_post_gfx
+loadscreen_mp_checkpoint=hmw_post_gfx
+loadscreen_mp_compact=hmw_post_gfx
+loadscreen_mp_complex=hmw_post_gfx
+loadscreen_mp_courtyard_ss=hmw_nightshade
+loadscreen_mp_derail=hmw_post_gfx
+loadscreen_mp_dome=hmw_nightshade
+loadscreen_mp_estate=hmw_post_gfx
+loadscreen_mp_favela=hmw_post_gfx
+loadscreen_mp_fuel2=hmw_post_gfx
+loadscreen_mp_greenband=usermap
+loadscreen_mp_hardhat=hmw_post_gfx
+loadscreen_mp_highrise=hmw_post_gfx
+loadscreen_mp_invasion=hmw_post_gfx
+loadscreen_mp_lambeth=hmw_nightshade
+loadscreen_mp_mogadishu=hmw_nightshade
+loadscreen_mp_nightshift=hmw_post_gfx
+loadscreen_mp_paris=hmw_nightshade
+loadscreen_mp_plaza2=hmw_post_gfx
+loadscreen_mp_plaza2ab=hmw_nightshade
+loadscreen_mp_quarry=hmw_post_gfx
+loadscreen_mp_rundown=hmw_post_gfx
+loadscreen_mp_rust=hmw_post_gfx
+loadscreen_mp_seatown=hmw_nightshade
+loadscreen_mp_storm=hmw_post_gfx
+loadscreen_mp_subbase=hmw_post_gfx
+loadscreen_mp_terminal=hmw_post_gfx
+loadscreen_mp_trailerpark=hmw_post_gfx
+loadscreen_mp_underground=hmw_nightshade
+loadscreen_mp_underpass=hmw_post_gfx
+s1_loadscreen_mp_spark=usermap
+s1_loadscreen_mp_terrace=usermap
+s1_loadscreen_mp_torqued_dlc=usermap
+s1_loadscreen_mp_urban=usermap

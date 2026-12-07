@@ -395,6 +395,9 @@ $game = Get-GameDir $GameDir
 $tool = Join-Path $game 'x64zt.exe'
 # CLEAN-1 step 4: the dumps live in the workspace (paths.json zones.dump), not in the game folder.
 # N35: build sources that are not dumps (the staged map loadscreens) live in paths.json zones.stage.
+# The list of images and their source zones is tools\zone\loadscreens.txt; stage-loadscreens.ps1
+# (re)creates the stage folder from the dumps (Q20: loadscreen_mp_plaza2ab for Arkaden, which exists
+# only in hmw_nightshade - the stock MWR preview is loadscreen_mp_plaza2).
 $dumpRoot = Join-Path $game 'dump'
 $stageRoot = Join-Path $game 'stage'
 foreach ($paths in @((Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\paths.json'), 'F:\hmw-workspace\paths.json'))
