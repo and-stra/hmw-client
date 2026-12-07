@@ -44,7 +44,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | ID | item | doc |
 |---|---|---|
 | L1 | AW map ports (30+ maps, after the zone packs). | `guides/aw-maps.md` |
-| L2 | Splitscreen follow-ups: Create-a-Class/Personalization on player 2's waiting screen (both need the party/lobby context and do not open standalone), PlayStation pads (the engine's HID path needs a per-instance device filter), per-player audio output (hardlink `mwx-p2.exe` + Windows' per-app output), "press START to join" from the main menu. | `guides/splitscreen.md` |
+| L2 | Splitscreen follow-ups: Create-a-Class/Personalization on player 2's waiting screen (the buttons build with `LUI.MPLobbyBase.AddCACButton(menu, true)` + `menu.type` + `menu.OnCAC`, but `CacMenu` itself errors outside the lobby: `lui_common:103: operator < is not supported for number < nil`), "press START to join" from the main menu. Per-player audio is done (hardlink `mwx-p2.exe` + Windows per-app output). PlayStation pads dropped by decision (user, 7 Dec). | `guides/splitscreen.md` |
 | L2 | Release prep: the "just play" branch stacked on `aw-weapons`, then a release checklist. | `overview/branches.md` |
 | L3 | Ball gametype. | â€” |
 | L4 | Startup time (zone list + load order; the vlobby "stall" was I/O starvation). | `investigations/zone-load-stall.md` |
