@@ -1,34 +1,63 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
-#include "game/game.hpp"
+#include "console.hpp"
 
-#include <utils/hook.hpp>
+#include <utils/flags.hpp>
 
+// 7 Dec: the engine opens videos only from <game>\raw\video (then raw\<lang>\video) and never from
+// zone\, where this install keeps its .bik files. Every menu video (the main menu smoke, the CAC
+// load fx, the map load videos) then failed to open and finished at once: a black main menu.
+// Hard-link each zone\*.bik into raw\video at startup (same volume: no disk space, no copy).
 namespace videos
 {
 	namespace
 	{
-		utils::hook::detour playvid_hook;
-
-		std::unordered_map<std::string, std::string> video_replaces;
-
-		void playvid(const char* name, const int a2, const int a3)
+		void link_zone_videos()
 		{
-			/*
-			const auto vid = video_replaces.find(name);
-			if (vid != video_replaces.end())
+			std::error_code ec;
+			const auto base = std::filesystem::current_path(ec);
+			if (ec)
 			{
-				char path[256];
-				game::Sys_BuildAbsPath(path, sizeof(path), game::SF_VIDEO, vid->second.data(), ".bik");
+				return;
+			}
 
-				if (game::Sys_FileExists(path))
+			const auto zone = base / "zone";
+			const auto target = base / "raw" / "video";
+			if (!std::filesystem::is_directory(zone, ec))
+			{
+				return;
+			}
+			std::filesystem::create_directories(target, ec);
+
+			auto linked = 0, failed = 0;
+			for (const auto& entry : std::filesystem::directory_iterator(zone, ec))
+			{
+				if (!entry.is_regular_file(ec) || entry.path().extension() != ".bik")
 				{
-					name = vid->second.data();
+					continue;
+				}
+
+				const auto link = target / entry.path().filename();
+				if (std::filesystem::exists(link, ec))
+				{
+					continue;
+				}
+
+				if (CreateHardLinkW(link.wstring().data(), entry.path().wstring().data(), nullptr))
+				{
+					++linked;
+				}
+				else
+				{
+					++failed;
 				}
 			}
-			*/
-			return playvid_hook.invoke<void>(name, a2, a3);
+
+			if (linked || failed)
+			{
+				console::info("[videos] raw\video: %i video(s) linked from zone, %i failed\n", linked, failed);
+			}
 		}
 	}
 
@@ -37,15 +66,9 @@ namespace videos
 	public:
 		void post_unpack() override
 		{
-			playvid_hook.create(0x1405B0AF0, &playvid);
-
-			if (game::environment::is_mp())
-			{
-				video_replaces["menus_bg_comp2"] = "menus_bg_h1mod";
-				video_replaces["mp_menus_bg_options"] = "menus_bg_h1mod_blur";
-			}
+			link_zone_videos();
 		}
 	};
 }
 
-//REGISTER_COMPONENT(videos::component)
+REGISTER_COMPONENT(videos::component)
