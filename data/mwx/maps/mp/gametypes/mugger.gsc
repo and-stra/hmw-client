@@ -66,10 +66,6 @@ initializematchrules()
 {
     maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
 
-    setdynamicdvar("scr_mugger_timelimit", MG_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("mugger", MG_TIMELIMIT);
-    setdynamicdvar("scr_mugger_scorelimit", MG_SCORELIMIT);
-    maps\mp\_utility::registerscorelimitdvar("mugger", MG_SCORELIMIT);
     setdynamicdvar("scr_mugger_winlimit", 1);
     maps\mp\_utility::registerwinlimitdvar("mugger", 1);
     setdynamicdvar("scr_mugger_roundlimit", 1);

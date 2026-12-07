@@ -71,8 +71,6 @@ initializematchrules()
 {
     maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
 
-    setdynamicdvar("scr_oic_timelimit", OIC_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("oic", OIC_TIMELIMIT);
     setdynamicdvar("scr_oic_winlimit", 1);
     maps\mp\_utility::registerwinlimitdvar("oic", 1);
     setdynamicdvar("scr_oic_roundlimit", 1);
@@ -81,8 +79,6 @@ initializematchrules()
     maps\mp\_utility::registerhalftimedvar("oic", 0);
 
     // 3 lives: set the dvar before the watched dvar is registered
-    setdynamicdvar("scr_oic_numlives", OIC_NUMLIVES);
-    maps\mp\_utility::registernumlivesdvar("oic", OIC_NUMLIVES);
 
     setdynamicdvar("scr_player_maxhealth", 100);
     setdynamicdvar("scr_game_onlyheadshots", 0);

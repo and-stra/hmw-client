@@ -67,8 +67,6 @@ initializematchrules()
 {
     maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
 
-    setdynamicdvar("scr_reinforce_timelimit", RF_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("reinforce", RF_TIMELIMIT);
     setdynamicdvar("scr_reinforce_winlimit", RF_WINLIMIT);
     maps\mp\_utility::registerwinlimitdvar("reinforce", RF_WINLIMIT);
     setdynamicdvar("scr_reinforce_roundlimit", 0);

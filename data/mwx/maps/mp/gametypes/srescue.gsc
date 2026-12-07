@@ -72,8 +72,6 @@ initializematchrules()
 {
     maps\mp\_utility::setcommonrulesfrommatchrulesdata();
 
-    setdynamicdvar("scr_srescue_timelimit", SR_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("srescue", SR_TIMELIMIT);
     setdynamicdvar("scr_srescue_winlimit", SR_WINLIMIT);
     maps\mp\_utility::registerwinlimitdvar("srescue", SR_WINLIMIT);
     setdynamicdvar("scr_srescue_roundlimit", 0);
