@@ -6,6 +6,7 @@
 #include "command.hpp"
 #include "console.hpp"
 #include "lan.hpp"
+#include "memory.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
 
@@ -527,19 +528,14 @@ namespace splitscreen
 		// exited"), so refuse with a message the player can act on.
 		bool has_memory_for_second_instance()
 		{
-			MEMORYSTATUSEX status{};
-			status.dwLength = sizeof(status);
-			if (!GlobalMemoryStatusEx(&status))
-			{
-				return true;
-			}
-
-			const auto available_gb = static_cast<double>(status.ullAvailPageFile) / (1024.0 * 1024.0 * 1024.0);
+			// free commit plus what a system-managed page file can still grow by (the free commit
+			// alone refused splitscreen on a 32 GB PC that runs two clients fine, 7 Dec)
+			const auto available_gb = memory::commit_headroom_gb();
 			if (available_gb < 12.0)
 			{
 				const auto message = utils::string::va(
 					"Not enough memory for a second player.\n\n"
-					"%.1f GB of commit is available, about 12 GB are needed for the second\n"
+					"%.1f GB of memory (RAM + page file) is available, about 12 GB are needed for the second\n"
 					"instance. Close other programs (or restart the PC) and try again.",
 					available_gb);
 
