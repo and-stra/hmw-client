@@ -323,9 +323,13 @@ $MATERIAL_FIXES = @{
 # our zones carry; the h2m_weapon_* icons live in HMW's own patch zone.
 $IconDir = 'F:\hmw-workspace\work\icons'
 $ICON_IMAGES = @{
-    mwx_weapons = @('weapon_mp7', 'weapon_msr', 'weapon_pm9', 'weapon_as50',
-        'weapon_g36c', 'weapon_ksg', 'd25s', 'pkp_pecheneg', 'weapon_l118a', 'weapon_iw5acr',
-        'weapon_usr', 'weapon_aac1', 'h2m_weapon_fmg9')
+    # 7 Dec (QUEUE-21 part 4): only HMW's own image name stays ours. The other 12 names
+    # (weapon_mp7, weapon_msr, weapon_pm9, weapon_as50, weapon_g36c, weapon_ksg, d25s,
+    # pkp_pecheneg, weapon_l118a, weapon_iw5acr, weapon_usr, weapon_aac1) are ALSO the CAC icon
+    # cells of the stock MWR guns of the same name, and the user/Claude decision is that those keep
+    # the stock MWR art - replacing the image file would change both. The HMW guns of those names
+    # keep HMW's art as well (a same-name override does not replace HMW's assets anyway).
+    mwx_weapons = @('h2m_weapon_fmg9')
 }
 $DEF_RENAMES = @{
     hmw_weapons = @{
@@ -1136,6 +1140,7 @@ function Copy-Source([string]$zoneName, $parts)
     }
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     $copied = 0
+    $refreshed = 0
     $skipped = 0
     $transientSkipped = 0
 
@@ -1161,8 +1166,16 @@ function Copy-Source([string]$zoneName, $parts)
                 if ($key -and $TransientExclude.ContainsKey($key)) { $transientSkipped++; continue }
             }
             $dst = Join-Path $target $rel
-            # a staged part is the only source of its files: its copy replaces an older one
-            if ((Test-Path $dst) -and -not $p.staged) { $skipped++; continue }
+            # a staged part is the only source of its files: its copy replaces an older one.
+            # QUEUE-21 part 4: a *newer* source file also replaces an older copy - the icon
+            # re-render writes new TGAs into work\icons (the mwx_fixes source) and the zone kept
+            # the first copy for ever, so 43 icons never reached the game (P226/MP412 "half size").
+            if ((Test-Path $dst) -and -not $p.staged)
+            {
+                $existing = Get-Item $dst
+                if ($existing.LastWriteTime -ge $file.LastWriteTime) { $skipped++; continue }
+                $refreshed++
+            }
             if (-not $DryRun)
             {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
@@ -1174,7 +1187,7 @@ function Copy-Source([string]$zoneName, $parts)
             $copied++
         }
     }
-    Say ("source {0}: {1} files copied, {2} already present (shared assets keep the first copy)" -f $zoneName, $copied, $skipped)
+    Say ("source {0}: {1} files copied, {2} refreshed (newer source), {3} already present" -f $zoneName, $copied, $refreshed, $skipped)
     if ($transientSkipped -gt 0) { Say ("source {0}: {1} transient model file(s) not copied" -f $zoneName, $transientSkipped) }
 
     # Z4: an older tree can still hold a model that now lives in a transient (the pilot moved the
