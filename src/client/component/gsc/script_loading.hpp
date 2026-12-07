@@ -26,4 +26,7 @@ namespace gsc
 	// Scripts loaded at runtime (the test interface) need their own begin/end around the load.
 	void begin_runtime_compile();
 	void end_runtime_compile();
+
+	// N15: true when <name> was loaded by this level's normal script load (not at runtime)
+	bool is_level_script(const std::string& name);
 }
