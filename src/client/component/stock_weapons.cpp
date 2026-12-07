@@ -426,6 +426,32 @@ namespace stock_weapons
 				}
 			}
 
+			// Q21B (7 Dec, option A): the stock MWR statstable rows list the cut MWR attachment
+			// `heartbeatmwr` in their attachment columns; the class gives HMW's `heartbeat` and GSC's
+			// isvalidattachment (getweaponattachmentarrayfromstats) must find it there too. The def's
+			// attachment pointer is swapped in weapon.cpp (use_heartbeat_attachment).
+			if (is_stats)
+			{
+				auto renamed = 0;
+				for (auto r = 0; r < result->rowCount; ++r)
+				{
+					for (auto c = 11; c <= 24 && c < cols; ++c)
+					{
+						auto& cell = result->values[static_cast<size_t>(r) * cols + c];
+						if (cell.string && std::strcmp(cell.string, "heartbeatmwr") == 0)
+						{
+							cell.string = allocator.duplicate_string("heartbeat");
+							cell.hash = static_cast<int>(hash("heartbeat"));
+							renamed++;
+						}
+					}
+				}
+				if (renamed)
+				{
+					console::info("stock weapons: %i heartbeatmwr statstable cell(s) -> heartbeat\n", renamed);
+				}
+			}
+
 			// a weapon zone that loads later still needs its row: only stop rebuilding when every
 			// row is in (rows skipped as duplicates stay missing, so that case rebuilds on demand)
 			if (complete != nullptr)

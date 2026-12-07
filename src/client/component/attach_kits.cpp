@@ -56,7 +56,10 @@ namespace attach_kits
 			{"reflexvarmwr", "reflexvarmwr", "", "ast smg lmg sht", "reflex", "MPUI_RED_DOT_SIGHT_VAR", nullptr, nullptr},
 			{"thermalmwr", "thermalmwr", "", "ast smg lmg snp", "thermal", nullptr, nullptr, nullptr},
 			{"xmagmwr", "xmagmwr", "", "ast smg lmg snp sht pst", "xmag", nullptr, nullptr, nullptr},
-			{"heartbeatmwr", "heartbeatmwr", "", "ast snp", "heartbeat", nullptr, nullptr, nullptr},
+			// Q21B (7 Dec, option A): the MWR sensor retired - MWR cut the heartbeat sensor, its screen
+			// is a blank plate (reports\Q21B-hb\CHECKPOINT-Q21B-hb1). Every heartbeat gun now uses HMW's
+			// MW2 `heartbeat` kit (id 28), so this row keeps its id but is offered for no weapon class.
+			{"heartbeatmwr", "heartbeatmwr", "", "", "heartbeat", nullptr, nullptr, nullptr},
 			{"masterkeymwr", "masterkeymwr", "masterkeypremwr", "ast", "sho", nullptr, nullptr, nullptr},
 			{"longbarrelmwr", "longbarrelmwr", "", "ast smg lmg snp sht pst", "fmj", "MPUI_MWX_LONGBARREL", "PERKS_DESC_MWX_LONGBARREL", nullptr},
 		};
