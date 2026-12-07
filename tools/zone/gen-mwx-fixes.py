@@ -62,9 +62,11 @@ ICON_TEMPLATE_NAME = "weapon_mp7"
 
 
 def hmw_icons():
-    """h2m_weapon_* CAC icons: HMW's own zone (not one we repack) defines these 2d materials. Our
-    copy (same name, a 2d_h2 material like HMW's weapon_mp7, image mwx_<name>) is in mwx_factions,
-    the last zone, so it replaces HMW's: the MWR-style renders of render-hmw-icons.ps1."""
+    """h2m_weapon_* CAC icons: HMW's early zones define these 2d materials, and a same-name asset
+    in a later zone does NOT replace an asset already registered (checked in game 7 Dec: the
+    overrides kept HMW's icons). So ours get new names: material and image mwx_<name> (a 2d_h2
+    material like HMW's weapon_mp7), in mwx_factions; the client points the statstable icon
+    column (6) at mwx_<name> when that material is loaded (stock_weapons.cpp use_mwx_icons)."""
     out = []
     if not os.path.isdir(ICON_DIR):
         return out
@@ -144,10 +146,10 @@ def main():
     techset = template["techniqueSet->name"]
     for name in icons:
         material = dict(template)
-        material["name"] = name
+        material["name"] = "mwx_" + name
         material["textureTable"] = [dict(template["textureTable"][0], image="mwx_" + name)]
         os.makedirs(os.path.join(OUT, "materials"), exist_ok=True)
-        with io.open(os.path.join(OUT, "materials", name + ".json"), "w", encoding="utf-8", newline="\n") as f:
+        with io.open(os.path.join(OUT, "materials", "mwx_" + name + ".json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(material, f, indent=4)
             f.write("\n")
         for kind, exts in (("state", ("statebits", "statebitsmap", "stateinfo")), ("constantbuffer", ("cbi", "cbt"))):
@@ -155,7 +157,7 @@ def main():
                 src = os.path.join(ICON_TEMPLATE, "techsets", kind, techset, ICON_TEMPLATE_NAME + "." + ext)
                 dst_dir = os.path.join(OUT, "techsets", kind, techset)
                 os.makedirs(dst_dir, exist_ok=True)
-                shutil.copyfile(src, os.path.join(dst_dir, name + "." + ext))
+                shutil.copyfile(src, os.path.join(dst_dir, "mwx_" + name + "." + ext))
         os.makedirs(os.path.join(OUT, "images"), exist_ok=True)
         shutil.copyfile(os.path.join(ICON_DIR, name + ".tga"), os.path.join(OUT, "images", "mwx_" + name + ".tga"))
 
@@ -193,7 +195,7 @@ def main():
             f.write("attachment,%s\n" % name)
         for name in icons:
             f.write("image,mwx_%s\n" % name)
-            f.write("material,%s\n" % name)
+            f.write("material,mwx_%s\n" % name)
 
     print("wrote", OUT)
 
