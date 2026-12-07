@@ -169,12 +169,85 @@ namespace weapon
 			}
 		}
 
+		// Q20 2b (7 Dec): W1-W3 attachment tags. The tags (heartbeat, thermal scope, silencer, the
+		// M40A3's tag_scope) are added to copies of the stock models under an `mwx_` name, because a
+		// model with the stock name is always replaced by the streamed transient zone - a same-name
+		// asset never wins (docs/guides/zones.md), and our resident copy lost to the stock transient
+		// (load_times.log: `start mp_wm_aprast_base_tr`, never our file). The defs still name the
+		// stock models, so swap the def's model pointers to the `mwx_` copies: the def is what the
+		// viewmodel/NPC code draws, so the streamed stock model is no longer used. `mwx_weapons`
+		// ships the copies resident (repack part `mwr_w1w3_models`), so they are always loaded.
+		void use_mwx_models()
+		{
+			std::unordered_map<std::string, game::XModel*> cache;
+			auto swapped = 0u;
+
+			const auto replacement_for = [&](game::XModel* model) -> game::XModel*
+			{
+				if (!model || !model->name)
+				{
+					return model;
+				}
+
+				const std::string name = model->name;
+				if (name.rfind("mwx_", 0) == 0)
+				{
+					return model;
+				}
+
+				const auto cached = cache.find(name);
+				if (cached != cache.end())
+				{
+					return cached->second ? cached->second : model;
+				}
+
+				const auto mwx_name = "mwx_" + name;
+				game::XModel* replacement = nullptr;
+				// DB_XAssetExists first: DB_FindXAssetHeader would create the default model
+				// for a name no zone has.
+				if (game::DB_XAssetExists(game::ASSET_TYPE_XMODEL, mwx_name.data()) != 0)
+				{
+					replacement = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, mwx_name.data(), 0).model;
+				}
+				cache.emplace(name, replacement);
+				return replacement ? replacement : model;
+			};
+
+			fastfiles::enum_assets(game::ASSET_TYPE_WEAPON, [&](game::XAssetHeader header)
+			{
+				auto* weapon = header.weapon;
+				if (!weapon)
+				{
+					return;
+				}
+
+				for (auto* models : {weapon->gunModel, weapon->worldModel})
+				{
+					for (auto i = 0; models && i < 2; i++)
+					{
+						auto* replacement = replacement_for(models[i]);
+						if (replacement != models[i])
+						{
+							models[i] = replacement;
+							swapped++;
+						}
+					}
+				}
+			}, true);
+
+			if (swapped)
+			{
+				weapon_log("[weapon] mwx models: %u weapon model pointer(s) -> the tagged mwx_ copies", swapped);
+			}
+		}
+
 		void g_setup_level_weapon_def_stub()
 		{
 			// precache level weapons first
 			g_setup_level_weapon_def_hook.invoke<void>();
 
 			use_mw2_thermal_model();
+			use_mwx_models();
 
 			const auto level_count = *game::g_weaponNameCount;
 
