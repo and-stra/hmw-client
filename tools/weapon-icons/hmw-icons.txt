@@ -55,7 +55,7 @@ h2_g36c=weapon_g36c=rifle
 h2_ksg=weapon_ksg=shotgun
 h2_d25s=d25s=sniper
 h2_pkm=pkp_pecheneg=lmg
-h2_mp412=mp412=sidearm
+h2_mp412=weapon_mp412=sidearm
 # h2_mp5=smg_mp5   (skipped: the stock MWR smg_mp5 icon is the real MWR art, nothing to re-render)
 h2_l118a=weapon_l118a=sniper
 h2_iw5acr=weapon_iw5acr=rifle
