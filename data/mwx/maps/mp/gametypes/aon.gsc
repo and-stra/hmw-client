@@ -22,6 +22,9 @@ main()
     maps\mp\gametypes\_callbacksetup::setupcallbacks();
     maps\mp\gametypes\_globallogic::setupcallbacks();
 
+    // kills to win; the private match score limit replaces it (initializematchrules)
+    level.aon_scorelimit = AON_SCORELIMIT;
+
     if (isusingmatchrulesdata())
     {
         level.initializematchrules = ::initializematchrules;
@@ -71,12 +74,12 @@ main()
 
 initializematchrules()
 {
+    // time and score limit come from the private match options (setcommonrulesfrommatchrulesdata)
     maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
+    menu_score = getmatchrulesdata("commonOption", "scoreLimit");
+    if (isdefined(menu_score) && menu_score > 0)
+        level.aon_scorelimit = menu_score;
 
-    setdynamicdvar("scr_aon_timelimit", AON_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("aon", AON_TIMELIMIT);
-    setdynamicdvar("scr_aon_scorelimit", AON_SCORELIMIT);
-    maps\mp\_utility::registerscorelimitdvar("aon", AON_SCORELIMIT);
     setdynamicdvar("scr_aon_winlimit", 1);
     maps\mp\_utility::registerwinlimitdvar("aon", 1);
     setdynamicdvar("scr_aon_roundlimit", 1);
@@ -89,7 +92,7 @@ initializematchrules()
     setdynamicdvar("scr_game_onlyheadshots", 0);
     setdynamicdvar("scr_game_hardpoints", 0);
 
-    maps\mp\_utility::setoverridewatchdvar("scorelimit", AON_SCORELIMIT);
+    maps\mp\_utility::setoverridewatchdvar("scorelimit", level.aon_scorelimit);
 }
 
 onstartgametype()
@@ -203,13 +206,13 @@ onnormaldeath(victim, attacker, inflictor)
     attacker.aon_kills++;
 
     // "1 kill left"
-    if (attacker.aon_kills == AON_SCORELIMIT - 1 && !isdefined(attacker.aon_onekillsplash))
+    if (attacker.aon_kills == level.aon_scorelimit - 1 && !isdefined(attacker.aon_onekillsplash))
     {
         attacker.aon_onekillsplash = 1;
         level thread aononekillsplash(attacker);
     }
 
-    if (attacker.aon_kills >= AON_SCORELIMIT && !isdefined(level.aon_ending))
+    if (attacker.aon_kills >= level.aon_scorelimit && !isdefined(level.aon_ending))
     {
         level.aon_ending = 1;
         level thread aonend(attacker, game["end_reason"]["score_limit_reached"]);

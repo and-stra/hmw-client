@@ -71,8 +71,6 @@ initializematchrules()
 {
     maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
 
-    setdynamicdvar("scr_arena_timelimit", AR_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("arena", AR_TIMELIMIT);
     setdynamicdvar("scr_arena_winlimit", AR_WINLIMIT);
     maps\mp\_utility::registerwinlimitdvar("arena", AR_WINLIMIT);
     setdynamicdvar("scr_arena_roundlimit", 0);

@@ -34,6 +34,101 @@ local function build_list()
     return list
 end
 
+-- 7 Dec: private match rules for our modes. The stock "Game" options page only knows the stock
+-- gametypes (GameOptionsFeeder in mpgamesetupoptionsmenu: a time limit for war/dm/dom/..., a score
+-- limit per gametype) and MatchRules keeps "war" for our refs, so every party mode showed Team
+-- Deathmatch's options and defaults. Each mode gets its defaults written into the match rules when it
+-- is picked, and its own Game options page; the mode scripts read these values
+-- (setcommonrulesfrommatchrulesdata) and keep everything else that defines the mode fixed.
+local T = function(minutes, key)
+    return { text = key or (tostring(minutes) .. " Minutes"), value = minutes }
+end
+local P = function(points)
+    return { text = "@LUA_MENU_RULES_" .. tostring(points) .. "POINTS", value = points }
+end
+local UNLIMITED = { text = "@LUA_MENU_RULES_UNLIMITED", value = 0 }
+local TIMES = {
+    UNLIMITED, T(2.5, "@LUA_MENU_RULES_2_5MINUTES"), T(3, "@LUA_MENU_RULES_3MINUTES"), T(4),
+    T(5, "@LUA_MENU_RULES_5MINUTES"), T(8, "@LUA_MENU_RULES_8MINUTES"), T(10, "@LUA_MENU_RULES_10MINUTES"),
+    T(15, "@LUA_MENU_RULES_15MINUTES"), T(20, "@LUA_MENU_RULES_20MINUTES"), T(30, "@LUA_MENU_RULES_30MINUTES")
+}
+local LIVES = {
+    UNLIMITED, { text = "@LUA_MENU_RULES_ITEM_LIFE", value = 1 }, { text = "@LUA_MENU_RULES_ITEM_2LIVES", value = 2 },
+    { text = "@LUA_MENU_RULES_ITEM_3LIVES", value = 3 }, { text = "@LUA_MENU_RULES_ITEM_5LIVES", value = 5 },
+    { text = "@LUA_MENU_RULES_ITEM_9LIVES", value = 9 }
+}
+-- per mode: defaults (time, score, lives) and which of them the host may change (score/lives lists)
+local mode_rules = {
+    ph = { time = 4, score = 0, lives = 1 },
+    mprops = { time = 4, score = 0, lives = 4 },
+    slasher = { time = 10, score = 0, lives = 1 },
+    rpg = { time = 10, score = 75, lives = 0, scores = { UNLIMITED, P(25), P(50), P(75), P(100), P(150) }, lives_menu = true },
+    cranked = { time = 10, score = 75, lives = 0, scores = { UNLIMITED, P(25), P(50), P(75), P(100), P(150) } },
+    sharpshooter = { time = 10, score = 75, lives = 0, scores = { UNLIMITED, P(25), P(50), P(75), P(100), P(150) } },
+    aon = { time = 10, score = 20, lives = 0, scores = { P(5), P(10), P(15), P(20), P(25), P(30), P(50) } },
+    mugger = { time = 10, score = 30, lives = 0, scores = { P(10), P(20), P(30), P(50), P(75), P(100) } },
+    oic = { time = 10, score = 0, lives = 3, lives_menu = true },
+    sas = { time = 10, score = 0, lives = 0 },
+    infect = { time = 10, score = 0, lives = 0 },
+    arena = { time = 5, score = 0, lives = 1 },
+    reinforce = { time = 5, score = 0, lives = 1 },
+    srescue = { time = 5, score = 0, lives = 1 }
+}
+
+local function selected_mode()
+    local ok, ref = pcall(function() return Engine.GetDvarString("mwx_selected_gametype") end)
+    if ok and ref and mode_rules[ref] then
+        return ref
+    end
+    return nil
+end
+
+local function apply_mode_defaults(ref)
+    local rules = mode_rules[ref]
+    if not rules then
+        return
+    end
+    pcall(function()
+        MatchRules.SetData("commonOption", "timeLimit", rules.time)
+        MatchRules.SetData("commonOption", "scoreLimit", rules.score)
+        MatchRules.SetData("commonOption", "numLives", rules.lives)
+    end)
+end
+
+-- the options menu module (module(..., package.seeall) + LockTable): replace its GameOptionsFeeder
+-- with rawset (LockTable only blocks normal assignment); OptionsFeeder looks the name up at call time
+local function hook_options_feeder()
+    if mwx_options_feeder_hooked then
+        return
+    end
+    for name, mod in pairs(package.loaded) do
+        if type(mod) == "table" and type(rawget(mod, "GameOptionsFeeder")) == "function"
+            and type(rawget(mod, "OptionFactory")) == "function" then
+            local original = rawget(mod, "GameOptionsFeeder")
+            local factory = rawget(mod, "OptionFactory")
+            rawset(mod, "GameOptionsFeeder", function(...)
+                local ref = selected_mode()
+                if not ref then
+                    return original(...)
+                end
+                local rules = mode_rules[ref]
+                local list = {}
+                list[#list + 1] = factory("commonOption", "timeLimit", "@LUA_MENU_RULES_TIME_LIMIT", TIMES)
+                if rules.scores then
+                    list[#list + 1] = factory("commonOption", "scoreLimit", "@LUA_MENU_RULES_SCORE_LIMIT", rules.scores)
+                end
+                if rules.lives_menu then
+                    list[#list + 1] = factory("commonOption", "numLives", "@LUA_MENU_RULES_NUMBER_OF_LIVES", LIVES)
+                end
+                return list
+            end)
+            mwx_options_feeder_hooked = true
+            if type(mwx_trace) == "function" then mwx_trace("gamemodes: options feeder in " .. tostring(name)) end
+            return
+        end
+    end
+end
+
 -- M4b: MatchRules.SetData("gametype", ref) only accepts the gametypes of the base fastfile table;
 -- for the party refs it returns false and leaves ui_gametype at "war", so the private match started
 -- as Team Deathmatch. Remember the pick (read by the C++ side when xpartygo starts) and keep the
@@ -66,9 +161,15 @@ local function install_hooks()
             end
 
             local ok, result = pcall(set_data, field, value)
+            if tostring(field) == "gametype" and picking_mode() then
+                -- after the engine applied (or refused) the gametype: our mode's own defaults
+                apply_mode_defaults(tostring(value))
+                hook_options_feeder()
+            end
             return ok and result or false
         end
     end
+    hook_options_feeder()
 
     -- the party state still says "war" for a party ref; the lobby panel reads ui_gametype
     if Lobby ~= nil and type(Lobby.GameTypeNameAbbreviated) == "function" and not mwx_lobby_name_hook then

@@ -74,10 +74,6 @@ initializematchrules()
 {
     maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
 
-    setdynamicdvar("scr_sharpshooter_timelimit", SS_TIMELIMIT);
-    maps\mp\_utility::registertimelimitdvar("sharpshooter", SS_TIMELIMIT);
-    setdynamicdvar("scr_sharpshooter_scorelimit", SS_SCORELIMIT);
-    maps\mp\_utility::registerscorelimitdvar("sharpshooter", SS_SCORELIMIT);
     setdynamicdvar("scr_sharpshooter_winlimit", 1);
     maps\mp\_utility::registerwinlimitdvar("sharpshooter", 1);
     setdynamicdvar("scr_sharpshooter_roundlimit", 1);
