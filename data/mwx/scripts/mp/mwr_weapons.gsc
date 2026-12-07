@@ -314,9 +314,6 @@ mwx_isvalidprimary(weapon, flag)
         case "iw5_exocrossbow":
         // F1 (6 Dec): the CAC/class path passes the built name in some flows; accept it too
         case "iw5_exocrossbow_mp":
-        // AW pilot (D): M1 Garand (iw5_dlcgun23) and MP40 (iw5_dlcgun18)
-        case "iw5_dlcgun23":
-        case "iw5_dlcgun18":
         // MWR DLC (11, duplicates excluded)
         case "h1_xmlar":
         case "h1_aprast":
