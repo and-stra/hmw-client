@@ -28,6 +28,7 @@ Index of the project documentation. One line per document; the backlog is the on
 | [guides/weapon-icons.md](guides/weapon-icons.md) | the MWR-style weapon icon renderer and its blockers |
 | [guides/localization.md](guides/localization.md) | localized strings, menu text, loading screens |
 | [guides/mods.md](guides/mods.md) | mods (`data/mods`, mod.json, GSC loading) |
+| [guides/splitscreen.md](guides/splitscreen.md) | two players on one PC: menu entry, player 2 profile farm, input remap, waiting screen |
 
 ## Features
 

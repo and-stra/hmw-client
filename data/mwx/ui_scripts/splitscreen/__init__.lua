@@ -1,0 +1,206 @@
+-- MWX: local splitscreen (see component/splitscreen.cpp).
+--
+-- Player 1: a SPLITSCREEN entry in the main menu starts the second instance.
+-- Player 2: the normal frontend is replaced by a waiting screen that follows what
+-- player 1 is doing and joins the match on its own.
+--
+-- The role comes from the mwx_ss_role dvar (0 none, 1 player 1, 2 player 2), the
+-- status from mwx_ss_state / mwx_ss_map / mwx_ss_gametype, both written by the
+-- component. Everything is polled with vanilla LUI timers, so no menu is left
+-- holding a stale event handler.
+
+if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
+
+local STRINGS = {
+    { "MWX_SS_MENU", "SPLITSCREEN" },
+    { "MWX_SS_MENU_DESC", "Two players on this PC: player 1 hosts, player 2 joins" },
+    { "MWX_SS_LEAVE", "LEAVE SPLITSCREEN" },
+    { "MWX_SS_LEAVE_DESC", "Close player 2 and go back to a full window" },
+    { "MWX_SS_TITLE", "PLAYER 2" },
+    { "MWX_SS_WAITING", "WAITING FOR PLAYER 1" },
+    { "MWX_SS_HOST_MENU", "Player 1 is in the main menu" },
+    { "MWX_SS_HOST_LOBBY", "Player 1 is setting up a match" },
+    { "MWX_SS_JOINING", "JOINING PLAYER 1..." },
+    { "MWX_SS_IN_GAME", "IN MATCH" },
+    { "MWX_SS_CONTROLS", "CONTROLS" },
+}
+
+for _, entry in ipairs(STRINGS) do
+    game:addlocalizedstring(entry[1], entry[2])
+end
+
+local function role()
+    return Engine.GetDvarInt("mwx_ss_role") or 0
+end
+
+local function dvar(name)
+    local value = Engine.GetDvarString(name)
+    if value == nil then return "" end
+    return value
+end
+
+local function status_line()
+    local state = dvar("mwx_ss_state")
+    if state == "menu" then return Engine.Localize("@MWX_SS_HOST_MENU") end
+    if state == "lobby" then return Engine.Localize("@MWX_SS_HOST_LOBBY") end
+    if state == "joining" then return Engine.Localize("@MWX_SS_JOINING") end
+    if state == "ingame" then return Engine.Localize("@MWX_SS_IN_GAME") end
+    return Engine.Localize("@MWX_SS_WAITING")
+end
+
+local function detail_line()
+    local map = dvar("mwx_ss_map")
+    local gametype = dvar("mwx_ss_gametype")
+    if map == "" then return "" end
+    if gametype == "" then return map end
+    return gametype .. " - " .. map
+end
+
+local function is_top(menu_name)
+    local ok, result = pcall(function()
+        return LUI.FlowManager.IsMenuTopmost(Engine.GetLuiRoot(), menu_name)
+    end)
+    return ok and result == true
+end
+
+local function open_waiting()
+    if is_top("mwx_ss_waiting") then return end
+    local ok = pcall(function()
+        LUI.FlowManager.RequestAddMenu(nil, "mwx_ss_waiting", false, 0, false, {})
+    end)
+    if not ok then
+        pcall(function() LUI.FlowManager.RequestAddMenu(nil, "mwx_ss_waiting") end)
+    end
+end
+
+-- --- player 2: the waiting screen -------------------------------------------
+
+LUI.MenuBuilder.registerType("mwx_ss_waiting", function(root)
+    local menu = LUI.MenuTemplate.new(root, {
+        menu_title = "@MWX_SS_TITLE",
+        exclusiveController = 0,
+        menu_width = 420,
+        menu_top_indent = LUI.MenuTemplate.spMenuOffset,
+        showTopRightSmallBar = true,
+        uppercase_title = true
+    })
+
+    menu:AddButton("@MWX_SS_CONTROLS", function()
+        LUI.FlowManager.RequestAddMenu(nil, "pc_controls", true, 0, false)
+    end)
+    menu:AddOptionsButton(false, true)
+    menu:AddButton("@MWX_SS_LEAVE", function()
+        Engine.Exec("mwx_splitscreen stop")
+    end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
+
+    -- status block, bottom left: the menu list owns the centre
+    local status = LUI.UIText.new({
+        leftAnchor = true, left = 26,
+        topAnchor = false, bottomAnchor = true, bottom = 150,
+        height = CoD.TextSettings.TitleFontSmallBold.Height,
+        font = CoD.TextSettings.TitleFontSmallBold.Font,
+        color = { r = 1, g = 1, b = 1, a = 1 }
+    })
+    status:setText(status_line())
+    menu:addElement(status)
+
+    local detail = LUI.UIText.new({
+        leftAnchor = true, left = 26,
+        topAnchor = false, bottomAnchor = true, bottom = 118,
+        height = CoD.TextSettings.BodyFontVeryTiny.Height,
+        font = CoD.TextSettings.BodyFontVeryTiny.Font,
+        color = { r = 0.8, g = 0.8, b = 0.8, a = 1 }
+    })
+    detail:setText(detail_line())
+    menu:addElement(detail)
+
+    menu:addElement(LUI.UITimer.new(500, "mwx_ss_refresh"))
+    menu:registerEventHandler("mwx_ss_refresh", function()
+        status:setText(status_line())
+        detail:setText(detail_line())
+    end)
+
+    LUI.Options.InitScrollingList(menu.list, nil)
+    menu:CreateBottomDivider()
+    menu.optionTextInfo = LUI.Options.AddOptionTextInfo(menu)
+
+    return menu
+end)
+
+-- --- the main menu hook ------------------------------------------------------
+
+local function move_before_last(list)
+    local children = {}
+    local child = list:getFirstChild()
+    while child ~= nil do
+        children[#children + 1] = child
+        child = child:getNextSibling()
+    end
+
+    local count = #children
+    if count < 2 then return end
+
+    -- the last element is the button AddButton just added, the one before it is Quit
+    local added = children[count]
+    for i = 1, count do
+        list:removeElement(children[i])
+    end
+
+    for i = 1, count - 2 do
+        list:addElement(children[i])
+    end
+
+    list:addElement(added)
+    list:addElement(children[count - 1])
+end
+
+if LUI.MenuBuilder == nil or LUI.MenuBuilder.m_types_build == nil then return end
+local build_main_menu = LUI.MenuBuilder.m_types_build["mp_main_menu"]
+if type(build_main_menu) ~= "function" then return end
+
+-- Player 2 is kept on the waiting screen by a timer on the main menu: the LUI
+-- root does not exist yet when this script loads, but it does when the menu is
+-- built. The role dvar appears on the first main-thread frame, i.e. right around
+-- the first menu build, so the timer is what makes it reliable.
+local function add_guard(menu, controller)
+    menu:addElement(LUI.UITimer.new(500, "mwx_ss_guard"))
+    menu:registerEventHandler("mwx_ss_guard", function()
+        if role() ~= 2 then return end
+        -- only while the vanilla frontend is the top menu: not during a match,
+        -- and not while player 2 has one of our own sub-menus open
+        if is_top("mwx_ss_waiting") then return end
+        if not is_top("mp_main_menu") then return end
+        open_waiting()
+    end)
+end
+
+LUI.MenuBuilder.m_types_build["mp_main_menu"] = function(menu, event)
+    local result = build_main_menu(menu, event)
+
+    local controller = 0
+    if event ~= nil and event.controller ~= nil then
+        controller = event.controller
+    end
+
+    add_guard(result, controller)
+
+    if role() == 2 then
+        return result
+    end
+
+    if role() == 1 then
+        result:AddButton("@MWX_SS_LEAVE", function()
+            Engine.Exec("mwx_splitscreen stop")
+        end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
+    else
+        result:AddButton("@MWX_SS_MENU", function()
+            local layout = dvar("mwx_ss_layout")
+            if layout ~= "side" then layout = "top" end
+            Engine.Exec("mwx_splitscreen start " .. layout)
+        end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_MENU_DESC") })
+    end
+
+    pcall(move_before_last, result.list)
+
+    return result
+end
