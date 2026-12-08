@@ -39,6 +39,20 @@ loadscreen_mp_terminal=hmw_post_gfx
 loadscreen_mp_trailerpark=hmw_post_gfx
 loadscreen_mp_underground=hmw_nightshade
 loadscreen_mp_underpass=hmw_post_gfx
+# AWFIX: the 12 ported AW maps (their loadscreen image is in GAME\zonetool\<map>\images, renamed to
+# loadscreen_mp_<map> by this script; the material is made from a stock one - the AW dump has no
+# loadscreen material). Greenband was the pilot; the other 11 were added on 8 Dec.
+loadscreen_mp_bigben2=usermap
+loadscreen_mp_blackbox=usermap
+loadscreen_mp_climate_3=usermap
+loadscreen_mp_clowntown3=usermap
+loadscreen_mp_comeback=usermap
+loadscreen_mp_dam=usermap
+loadscreen_mp_detroit=usermap
+loadscreen_mp_fracture=usermap
+loadscreen_mp_highrise2=usermap
+loadscreen_mp_instinct=usermap
+loadscreen_mp_torqued=usermap
 s1_loadscreen_mp_spark=usermap
 s1_loadscreen_mp_terrace=usermap
 s1_loadscreen_mp_torqued_dlc=usermap
