@@ -256,15 +256,26 @@ namespace splitscreen
 				return link;
 			}
 
-			std::error_code error{};
-			std::filesystem::remove(link, error);
-
-			if (CreateHardLinkW(link.wstring().data(), exe.wstring().data(), nullptr))
+			// the build replaces mwx.exe (rename + copy), which leaves the old hardlink
+			// pointing at the previous file; a scanner or a leftover guest can hold the
+			// link for a moment, so retry briefly before falling back to mwx.exe
+			for (int attempt = 0; attempt < 3; ++attempt)
 			{
-				console::info("[ss] player 2 executable: %s\n", link.string().data());
-				return link;
+				std::error_code error{};
+				std::filesystem::remove(link, error);
+
+				if (!std::filesystem::exists(link) &&
+					CreateHardLinkW(link.wstring().data(), exe.wstring().data(), nullptr))
+				{
+					console::info("[ss] player 2 executable: %s\n", link.string().data());
+					return link;
+				}
+
+				Sleep(100);
 			}
 
+			console::warn("[ss] can't re-create %s, player 2 runs as %s (no per-app audio)\n",
+				link.string().data(), exe.string().data());
 			return exe;
 		}
 
