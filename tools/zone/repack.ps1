@@ -1818,8 +1818,19 @@ if ($UseTransients -and -not $DryRun)
 {
     # verify the final state: each flagged def must exist in one of our zone trees and be true
     $missing = @()
+    # a manifest source whose dump has no weapons\ (q20_stock: the MWR guns' own models) names stock
+    # defs; those live in the game's zones with their stock transient flag, not in our trees
+    $stockDefs = @{}
+    if (-not $DryRun)
+    {
+        foreach ($prop in $manifest.defs.PSObject.Properties)
+        {
+            if (-not (Test-Path (Join-Path (Join-Path $dumpRoot $prop.Name) 'weapons'))) { foreach ($d in $prop.Value) { $stockDefs[$d] = $true } }
+        }
+    }
     foreach ($def in $TransientDefs)
     {
+        if ($stockDefs.ContainsKey($def) -and -not (Get-ChildItem $zonetoolRoot -Directory | Where-Object { $_.Name -like 'mwx_*' -and (Test-Path (Join-Path $_.FullName ('weapons\' + $def + '.json'))) })) { continue }
         $files = @(Get-ChildItem $zonetoolRoot -Directory | Where-Object { $_.Name -like 'mwx_*' } | ForEach-Object {
             Get-ChildItem (Join-Path $_.FullName ('weapons\' + $def + '.json')) -ErrorAction SilentlyContinue })
         if ($files.Count -eq 0) { $missing += $def; continue }

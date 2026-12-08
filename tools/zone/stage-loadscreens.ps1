@@ -74,5 +74,26 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
     $staged++
     "staged $image"
 }
+# F11 (7 Dec): the AW ports have no map-vote previews (MWR/MW3 maps have preview_/loadscreen_<map>_vote
+# in hmw_nightshade), so the vote screen drew a checkerboard. Each is a copy of the map's loadscreen
+# material under the vote name (same image, the way the stock vote materials reuse their image).
+$awVote = [ordered]@{
+    mp_greenband = "loadscreen_mp_greenband"; mp_spark = "s1_loadscreen_mp_spark"; mp_terrace = "s1_loadscreen_mp_terrace"
+    mp_torqued = "s1_loadscreen_mp_torqued_dlc"; mp_urban = "s1_loadscreen_mp_urban"
+}
+$voteMade = 0
+foreach ($map in $awVote.Keys) {
+    $srcMat = Join-Path $stage ("materials\" + $awVote[$map] + ".json")
+    if (-not (Test-Path $srcMat)) { $missing += ("vote source " + $awVote[$map]); continue }
+    $json = Get-Content $srcMat -Raw | ConvertFrom-Json
+    foreach ($name in @("preview_$($map)_vote", "loadscreen_$($map)_vote")) {
+        $dst = Join-Path $stage "materials\$name.json"
+        if ((Test-Path $dst) -and -not $Force) { continue }
+        $json.name = $name
+        [IO.File]::WriteAllText($dst, ($json | ConvertTo-Json -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+        $voteMade++
+    }
+}
+"stage-loadscreens: $voteMade AW vote material(s) written"
 "stage-loadscreens: $staged staged, $skipped already there, $($missing.Count) missing"
 if ($missing.Count) { "missing: $($missing -join ', ')"; exit 1 }
