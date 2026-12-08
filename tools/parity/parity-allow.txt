@@ -1,0 +1,13 @@
+# Rows of HMW's tables whose asset this install does not ship, and which mwx handles on purpose.
+# One `kind/id` per line; `kind/*` matches a whole table. The reason goes after `#`.
+# The parity report marks these green with this file as evidence; everything else red is a defect.
+
+# PT-FIX-2 (8 Dec): HMW's customweapons.csv lists five MW3 perks/deathstreaks as Melee/Lethal rows.
+# No weapon asset of those names exists in any zone (checked against every listing); mwx keeps them
+# out of the CAC (data\mwx\ui_scripts\cac_weapons\__init__.lua out_of_scope), so nothing is offered
+# that cannot be picked.
+cac-row-without-asset/specialty_copycat        # MW3 perk, no weapon asset anywhere
+cac-row-without-asset/specialty_combathigh     # MW3 perk, no weapon asset anywhere
+cac-row-without-asset/specialty_grenadepulldeath  # MW3 deathstreak, no weapon asset anywhere
+cac-row-without-asset/specialty_finalstand     # MW3 deathstreak, no weapon asset anywhere
+cac-row-without-asset/specialty_tacticalinsertion  # MW3 equipment, no weapon asset anywhere
