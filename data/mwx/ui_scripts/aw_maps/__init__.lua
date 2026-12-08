@@ -58,42 +58,47 @@ if LUI.MPLobbyMap and type(LUI.MPLobbyMap.SetMapImage) == "function" and not LUI
 end
 
 -- AWFIX: the AW descriptions are two lines (the stock MWR ones are one) and the details window puts
--- the game label 20 px under the description (AddDetailsWindow in HMW's map_selection_new.lua), so
--- the second line ran into "Advanced Warfare". Give the description its second line and move the
--- game label down while an AW map is selected; the other tabs keep the stock layout.
+-- the game label ("Advanced Warfare", one line) 20 px under the description, so the second line ran
+-- into it (map_selection_new.lua AddDetailsWindow). The description itself wraps correctly; hiding
+-- the game label for the AW maps is enough (the tab already says AW (2014), and the label read like
+-- placeholder text). The other tabs get it back.
 local function fix_details_lines(root, is_aw)
-    local desc = root:getFirstDescendentById("mapsetup_mapdesc")
     local game = root:getFirstDescendentById("mapsetup_mapgame")
-    if desc == nil or game == nil then
+    if game == nil then
         return
     end
-    local height = 11
-    local ok, value = pcall(function() return CoD.TextSettings.BodyFontVeryTiny.Height end)
-    if ok and type(value) == "number" then
-        height = value
+    if is_aw then
+        game:hide()
+    else
+        game:show()
     end
-    desc:registerAnimationState("mwx_aw_lines", { height = is_aw and height * 2 or height })
-    desc:animateToState("mwx_aw_lines")
-    game:registerAnimationState("mwx_aw_lower", { top = is_aw and (120 + height) or 120 })
-    game:animateToState("mwx_aw_lower")
 end
-if LUI.MapSetup and type(LUI.MapSetup.new) == "function" and not LUI.MapSetup.mwx_aw_details then
-    LUI.MapSetup.mwx_aw_details = true
-    local base_mapsetup_new = LUI.MapSetup.new
-    LUI.MapSetup.new = function(menu, controller)
-        local root = base_mapsetup_new(menu, controller)
-        if root then
-            -- registered after HMW's own update_map_new, so the details are already set
-            root:registerEventHandler("update_map_new", function(element, event)
+
+-- The details update is an event emitted to the root (asynchronously), so hiding the label from the
+-- button's over handler would run before HMW's UpdateMap re-shows the window. Wrap the emit instead:
+-- the returned function updates the details first, then fixes the label.
+if MBh and type(MBh.EmitEventToRoot) == "function" and not MBh.mwx_aw_details then
+    MBh.mwx_aw_details = true
+    local base_emit = MBh.EmitEventToRoot
+    MBh.EmitEventToRoot = function(event, ...)
+        local emit = base_emit(event, ...)
+        if type(event) ~= "table" or event.name ~= "update_map_new" or type(emit) ~= "function" then
+            return emit
+        end
+        return function(...)
+            local result = emit(...)
+            local root = Engine.GetLuiRoot()
+            local menu = root and root:getFirstDescendentById("mapsetup_root")
+            if menu then
                 local is_aw = false
                 local iw5_maps = package.loaded and package.loaded["data.iw5_maps"]
-                if iw5_maps and event and event.idx and iw5_maps[event.idx] and aw_image[iw5_maps[event.idx].loadName] then
-                    is_aw = true
+                if iw5_maps and event.idx and iw5_maps[event.idx] then
+                    is_aw = aw_image[iw5_maps[event.idx].loadName] ~= nil
                 end
-                fix_details_lines(element, is_aw)
-            end)
+                fix_details_lines(menu, is_aw)
+            end
+            return result
         end
-        return root
     end
 end
 
@@ -252,8 +257,13 @@ LUI.MapSetup.AddTabs = function(menu)
 
     for count = 1, #tabs do
         local counter = count
+        local tab_name = ({ "h1_tab", "iw4_tab", "iw5_tab", "aw_tab" })[count]
         tabManager:addTab(menu.controller, tabs[counter]:GetTabLabel(), function()
             menu:ChangeTab(tabs[counter], tabManager)
+            -- AWFIX: back to the stock one-line details layout on the other tabs
+            if tab_name ~= "aw_tab" then
+                fix_details_lines(menu, false)
+            end
         end)
     end
 

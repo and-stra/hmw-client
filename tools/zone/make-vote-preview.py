@@ -69,19 +69,20 @@ def decode_bc1(data, width, height):
     return out
 
 
-def png(width, height, rgb):
-    raw = bytearray()
-    for y in range(height):
-        raw.append(0)
-        raw += rgb[y * width * 3:(y + 1) * width * 3]
-
-    def chunk(tag, data):
-        return (struct.pack(">I", len(data)) + tag + data +
-                struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
-
-    return (b"\x89PNG\r\n\x1a\n" +
-            chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
-            chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+def tga(width, height, rgb):
+    """Uncompressed 24-bit TGA (bottom-up). x64zt builds an image from images\\<name>.tga via
+    DirectXTex LoadFromTGAFile - the PNG path was not exercised by any zone and came out empty."""
+    header = bytearray(18)
+    header[2] = 2  # uncompressed true-color
+    header[12:14] = struct.pack("<H", width)
+    header[14:16] = struct.pack("<H", height)
+    header[16] = 24
+    body = bytearray()
+    for y in range(height - 1, -1, -1):
+        row = rgb[y * width * 3:(y + 1) * width * 3]
+        for x in range(0, len(row), 3):
+            body += bytes((row[x + 2], row[x + 1], row[x]))
+    return bytes(header) + bytes(body)
 
 
 def main(argv):
@@ -106,7 +107,7 @@ def main(argv):
             s = (sy * width + xmap[x]) * 3
             d = (y * sw + x) * 3
             rgb[d:d + 3] = pixels[s:s + 3]
-    open(dst, "wb").write(png(720, 224, rgb))
+    open(dst, "wb").write(tga(720, 224, rgb))
     print("%s: %dx%d BC1 -> %s (720x224)" % (name, width, height, dst))
     return 0
 

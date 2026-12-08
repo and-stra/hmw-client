@@ -135,7 +135,7 @@ foreach ($map in $awVote.Keys) {
     $previewImage = $null
     if ($awVote[$map] -like "loadscreen_mp_*" -and (Test-Path $py)) {
         $loadImage = Join-Path $stage ("images\" + $awVote[$map] + ".h1Image")
-        $previewFile = Join-Path $stage "images\preview_$($map)_vote.png"
+        $previewFile = Join-Path $stage "images\preview_$($map)_vote.tga"
         if (Test-Path $loadImage) {
             $out = & $py (Join-Path $repo "tools\zone\make-vote-preview.py") $loadImage $previewFile 2>&1
             if ($LASTEXITCODE -eq 0) { $previewImage = "preview_$($map)_vote" } else { "vote preview $map`: $out" }
