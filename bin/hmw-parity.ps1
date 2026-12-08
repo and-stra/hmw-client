@@ -376,21 +376,40 @@ if ($Maps -or $Modes) {
     Ensure-Game | Out-Null
     # a map/mode load is a console command + the status; no gsc_eval here (N15: an eval script in
     # a later match hangs the process at exit - this script kills it anyway, but keep it clean)
+    # PT-FIX-2: one process hits the engine material limit after 12 map loads ("Sys_Error:
+    # Exceeded limit of 17536 'material' assets", minidumps\hang-2026-12-09-00-16-06.txt), so a
+    # batch of 6 loads then a fresh client (the gate is per map, not a rotation test)
+    function Restart-Game {
+        if ($script:started) { Stop-Process -Id $script:started.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 4 }
+        Ensure-Game | Out-Null
+    }
+
     function Load-Map([string]$map, [string]$mode = '') {
-        if ($mode) { try { Invoke-Rpc 'command' @{ command = "g_gametype $mode" } 20 | Out-Null } catch {} }
-        try { Invoke-Rpc 'command' @{ command = "map $map" } 20 | Out-Null } catch { return $null }
-        for ($i = 0; $i -lt 40; $i++) {
-            Start-Sleep -Seconds 3
-            $st = Get-Status
-            if ($st -and $st.in_game -and $st.map -eq $map) { return $st }
+        if ($mode) {
+            # the lobby sets both dvars; a bare `map` keeps the previous mode otherwise
+            try { Invoke-Rpc 'command' @{ command = "set ui_gametype $mode" } 20 | Out-Null } catch {}
+            try { Invoke-Rpc 'command' @{ command = "g_gametype $mode" } 20 | Out-Null } catch {}
+        }
+        for ($try = 1; $try -le 2; $try++) {
+            try { Invoke-Rpc 'command' @{ command = "map $map" } 20 | Out-Null } catch { }
+            for ($i = 0; $i -lt 50; $i++) {
+                Start-Sleep -Seconds 3
+                $st = Get-Status
+                if ($st -and $st.in_game -and $st.map -eq $map) { return $st }
+            }
+            # a load that never reached the map (slow cold start, dropped match): fresh client, once
+            if ($try -eq 1) { Say ("[parity]   {0} did not load, fresh client and retry" -f $map); Restart-Game }
         }
         return $null
     }
 
     if ($Maps) {
-        $maps = @($inventory | Where-Object { $_.kind -eq 'map' } | ForEach-Object { $_.id })
-        Say ("[parity] maps: {0}" -f $maps.Count)
-        foreach ($m in $maps) {
+        $mapList = @($inventory | Where-Object { $_.kind -eq 'map' } | ForEach-Object { $_.id })
+        Say ("[parity] maps: {0}" -f $mapList.Count)
+        $loads = 0
+        foreach ($m in $mapList) {
+            $loads++
+            if ($loads -gt 1 -and (($loads - 1) % 6) -eq 0) { Say "[parity]   (fresh client after 6 loads)"; Restart-Game }
             $st = Load-Map $m
             if ($st) { Add-Behaviour 'map' $m $true "loaded ($($st.map) / $($st.gametype))" }
             else { Add-Behaviour 'map' $m $false "did not load" }
@@ -399,9 +418,14 @@ if ($Maps -or $Modes) {
     }
 
     if ($Modes) {
-        $modes = @($inventory | Where-Object { $_.kind -eq 'gametype' } | ForEach-Object { $_.id })
-        Say ("[parity] modes: {0} (mp_shipment)" -f $modes.Count)
-        foreach ($g in $modes) {
+        $modeList = @($inventory | Where-Object { $_.kind -eq 'gametype' } | ForEach-Object { $_.id })
+        Say ("[parity] modes: {0} (mp_shipment)" -f $modeList.Count)
+        $loads = 0
+        $awModes = @('sr', 'horde', 'ball', 'zombies', 'goliath', 'twar')
+        foreach ($g in $modeList) {
+            if ($awModes -contains $g) { Add-Behaviour 'gametype' $g $false "AW mode, out of scope (no icon_pl_* art)"; continue }
+            $loads++
+            if ($loads -gt 1 -and (($loads - 1) % 6) -eq 0) { Say "[parity]   (fresh client after 6 loads)"; Restart-Game }
             $st = Load-Map 'mp_shipment' $g
             $ok = ($st -and $st.gametype -eq $g)
             Add-Behaviour 'gametype' $g $ok "g_gametype=$($st.gametype) map=$($st.map)"
@@ -487,9 +511,10 @@ function State-Of([string]$kind, [string]$id) {
             if ($t -eq 'mapfile') { continue }
             if ($runtimeMissing.ContainsKey("$t|$n")) { $st += "asset: $t/$n" }
         }
-        $b = $behaviour | Where-Object { $_.kind -eq $kind -and $_.id -eq $id }
-        foreach ($x in $b) { if (-not $x.ok) { $st += "behaviour: $($x.detail)" } }
     }
+    # the behaviour rows exist for -Maps/-Modes/-Ui runs too (no -Runtime)
+    $b = $behaviour | Where-Object { $_.kind -eq $kind -and $_.id -eq $id }
+    foreach ($x in $b) { if (-not $x.ok) { $st += "behaviour: $($x.detail)" } }
     return $st
 }
 
@@ -569,6 +594,10 @@ Say ("[parity] wrote {0} ({1} red row(s))" -f $Out, $redTotal) $(if ($redTotal -
 Stop-Ours
 if ($redTotal -gt 0 -and -not $NoFail) { exit 1 }
 exit 0
+
+
+
+
 
 
 
