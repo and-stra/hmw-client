@@ -1,4 +1,4 @@
-﻿# Port one Advanced Warfare MP map to MWX (Q6 pipeline, mp_greenband as the reference).
+# Port one Advanced Warfare MP map to MWX (Q6 pipeline, mp_greenband as the reference).
 #
 #   powershell -File tools\aw-port\port-map.ps1 -Map mp_dam
 #   ... -SkipDump        # the AW dump already exists in $AW\dump\<map>
@@ -52,33 +52,13 @@ function Invoke-DumpMap {
     $awTool = Join-Path $AwDir 'zonetool.exe'
     if (-not (Test-Path $awTool)) { throw "missing $awTool (copy the x64-zt release into the AW folder)" }
     $log = Join-Path $logDir "aw-dump-$Map.log"
-    # Read the tool's stdout line by line (not "size unchanged for 150 s": converting the map's
-    # gfx_world can run for minutes without writing a byte and killed mp_dam's dump mid-zone).
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $awTool
-    $psi.Arguments = '-unbuffered-io'
-    $psi.WorkingDirectory = $AwDir
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardInput = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.CreateNoWindow = $true
-    $p = [System.Diagnostics.Process]::Start($psi)
-    $errTask = $p.StandardError.ReadToEndAsync()
-    "started $($p.Id): dumpmap h1 $Map" | Out-File $log -Encoding UTF8
-    Start-Sleep -Seconds 80          # the tool drops commands sent before "initialization complete"
-    $p.StandardInput.WriteLine("dumpmap h1 $Map")
-    $p.StandardInput.Flush()
-    $deadline = (Get-Date).AddMinutes($DumpTimeoutMinutes)
-    $done = $false
-    while ((Get-Date) -lt $deadline -and -not $done) {
-        $line = $p.StandardOutput.ReadLine()
-        if ($null -eq $line) { if ($p.HasExited) { break }; Start-Sleep -Milliseconds 200; continue }
-        Add-Content -Path $log -Value $line
-        if ($line -match "Map `"$Map`" dumped") { $done = $true }
-    }
-    if (-not $p.HasExited) { try { $p.Kill() } catch {} }
-    ($errTask.Result) | Out-File "$log.err" -Encoding UTF8
+    # Our x64-zt (8 Dec, F:\x64-zt build-s1: games h1 + s1, fixed S1 worldVertFormat order) is the
+    # command-line tool: it reads the AW zones directly, no game start and no stdin console.
+    $p = Start-Process -FilePath $awTool -ArgumentList "-game s1 dumpmap $Map --target h1" -WorkingDirectory $AwDir `
+        -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $null = $p.Handle   # without the cached handle ExitCode stays empty after the exit
+    if (-not $p.WaitForExit($DumpTimeoutMinutes * 60 * 1000)) { try { $p.Kill() } catch {}; throw "dumpmap $Map timed out ($log)" }
+    if ($p.ExitCode -ne 0 -or -not (Select-String -Path $log -Pattern "Map `"$Map`" dumped" -Quiet)) { throw "dumpmap $Map exit $($p.ExitCode) ($log)" }
     if (-not (Test-Path $dump)) { throw "dumpmap produced no $dump (log $log)" }
     Say "dump: $((Get-ChildItem $dump -Recurse -File).Count) files, $([Math]::Round((Get-ChildItem $dump -Recurse -File | Measure-Object Length -Sum).Sum/1GB,2)) GB"
 }
@@ -149,9 +129,10 @@ function Get-HeliNodes([string]$ents) {
         $b = $data.bounds
         $cx = ($b[0] + $b[3]) / 2; $cy = ($b[1] + $b[4]) / 2; $top = $b[5]
         $dx = ($b[3] - $b[0]) / 2; $dy = ($b[4] - $b[1]) / 2
-        $start = @(@($cx, $cy - $dy * 0.9, $top + 800), @($cx, $cy + $dy * 0.9, $top + 800))
-        $loop = @(@($cx - $dx * 0.5, $cy - $dy * 0.5, $top + 600), @($cx + $dx * 0.5, $cy - $dy * 0.5, $top + 600),
-                  @($cx + $dx * 0.5, $cy + $dy * 0.5, $top + 600), @($cx - $dx * 0.5, $cy + $dy * 0.5, $top + 600))
+        # parentheses: PowerShell binds the comma before - and *, so "a, b - c" fails (8 Dec)
+        $start = @(@($cx, ($cy - $dy * 0.9), ($top + 800)), @($cx, ($cy + $dy * 0.9), ($top + 800)))
+        $loop = @(@(($cx - $dx * 0.5), ($cy - $dy * 0.5), ($top + 600)), @(($cx + $dx * 0.5), ($cy - $dy * 0.5), ($top + 600)),
+                  @(($cx + $dx * 0.5), ($cy + $dy * 0.5), ($top + 600)), @(($cx - $dx * 0.5), ($cy + $dy * 0.5), ($top + 600)))
         $center = @($cx, $cy, $top)
         Say "heli path: bounds fallback (no AW chopper path)"
     } else {
@@ -229,7 +210,7 @@ function Write-MapScript {
 
 # --- 7. the loadscreen zone --------------------------------------------------------------------
 function Write-LoadZone {
-    $load = Join-Path $source '..' "$($Map)_load"
+    $load = Join-Path (Split-Path -Parent $source) "$($Map)_load"   # PS 5.1 Join-Path: two positionals only
     $load = [System.IO.Path]::GetFullPath($load)
     $reference = Join-Path $GameDir 'dump\mp_spark_load'      # a dumped community _load zone (templates)
     if (-not (Test-Path $reference)) { Write-Warning "no $reference - skipping the loadscreen zone"; return }
@@ -263,19 +244,77 @@ function Write-LoadZone {
 }
 
 # --- run ---------------------------------------------------------------------------------------
-if (-not $SkipDump -and -not (Test-Path $dump)) { Invoke-DumpMap }
-if (-not (Test-Path $dump)) { throw "no dump at $dump (use -SkipDump only when it exists)" }
-
-Say "copy source -> $source"
-New-Item -ItemType Directory -Force -Path $source | Out-Null
-robocopy $dump $source /E /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
+if (-not $SkipDump -and -not (Test-Path $dump) -and -not (Test-Path $source)) { Invoke-DumpMap }
+if (Test-Path $dump) {
+    # move, not copy (8 Dec): a map dump is ~4 GB and F: holds all 30 maps
+    Say "move source -> $source"
+    New-Item -ItemType Directory -Force -Path $source | Out-Null
+    robocopy $dump $source /E /MOVE /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
+}
+if (-not (Test-Path $source)) { throw "no dump at $dump and no build source at $source" }
 
 $csv = Join-Path $GameDir "zone_source\$Map.csv"
 if (-not (Test-Path $csv)) {
-    Invoke-ZoneToolConsole "generatecsv $Map" $csv "generatecsv-$Map"
+    Invoke-ZoneTool "generatecsv $Map" "generatecsv-$Map" | Out-Null   # our x64-zt takes it on the command line
     if (-not (Test-Path $csv)) { throw "generatecsv wrote no $csv" }
 }
+# generatecsv skips the rumble rawfiles the map's FX/scriptables use; H1 then fails the load with
+# "Could not load rumble info file [rumble/steady_rumble]" (torqued, 8 Dec)
+$rows = @(Get-Content $csv)
+foreach ($dir in @('rumble', 'rumble_graph')) {
+    $root = Join-Path $source $dir
+    if (-not (Test-Path $root)) { continue }
+    foreach ($f in Get-ChildItem $root -Recurse -File) {
+        $row = 'rawfile,' + ($dir + '/' + $f.FullName.Substring($root.Length).TrimStart('\')).Replace('\', '/')
+        if ($rows -notcontains $row) { Add-Content -Path $csv -Value $row; Say "csv += $row" }
+    }
+}
 Say "csv: $((Get-Content $csv).Count) rows"
+
+# AW copies of models that H1/HMW already load (viewmodel_base_viewhands, viewmodel_knife,
+# weapon_parabolic_knife, tag_origin, fx shards): the map zone loads last, so its copy replaced the
+# stock model, and a render worker read a null material in the remote killstreak views (torqued,
+# 8 Dec). Without the file the build writes a name reference and the game keeps its stock model.
+$stockModels = @{}
+foreach ($z in @('common_mp', 'hmw_patch_common_mp', 'hmw_patch_code_post_gfx_mp', 'hmw_smg')) {
+    $dir = Join-Path $GameDir "dump\$z\xmodel"
+    if (Test-Path $dir) { Get-ChildItem $dir -Filter *.xmb | ForEach-Object { $stockModels[$_.BaseName] = $true } }
+}
+$aside = Join-Path (Split-Path -Parent $source) "$($Map)_stock_overrides\xmodel"
+$moved = 0
+foreach ($f in @(Get-ChildItem (Join-Path $source 'xmodel') -Filter *.xmb -ErrorAction SilentlyContinue)) {
+    if ($stockModels.ContainsKey($f.BaseName)) {
+        New-Item -ItemType Directory -Force -Path $aside | Out-Null
+        Move-Item $f.FullName (Join-Path $aside $f.Name) -Force
+        $moved++
+    }
+}
+if ($moved) { Say "stock models kept: $moved AW copies moved to $aside" }
+
+# The AW "care_package" script_models (HMW's _airdrop reads them for the crate collision) use the AW
+# pod model, which H1 does not have: the entity got the default model (tag_origin, 1 surface) with
+# the lighting indices of the 3-surface pod, and a render worker crashed on the null material of
+# surface 2 (torqued, every streak that showed the far map, 8 Dec). Use HMW's crate model and drop
+# the AW lighting indices.
+$entsFile = Join-Path $source "maps\mp\$Map.d3dbsp.ents"
+if (Test-Path $entsFile) {
+    $ents = [IO.File]::ReadAllText($entsFile)
+    $fixed = [regex]::Replace($ents, '\{[^{}]*"targetname" "care_package"[^{}]*\}', {
+        param($m)
+        $b = $m.Value -replace '"model" "[^"]*"', '"model" "com_plasticcase_friendly"'
+        $b -replace '"ltindices" "[^"]*"\r?\n', ''
+    })
+    if ($fixed -ne $ents) {
+        [IO.File]::WriteAllText($entsFile, $fixed)
+        Say "care_package entities: model com_plasticcase_friendly"
+    }
+    $known = @{}
+    foreach ($n in $stockModels.Keys) { $known[$n] = $true }
+    Get-ChildItem (Join-Path $source 'xmodel') -Filter *.xmb -ErrorAction SilentlyContinue | ForEach-Object { $known[$_.BaseName] = $true }
+    $missing = @([regex]::Matches($fixed, '"model" "([A-Za-z][^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique |
+        Where-Object { -not $known.ContainsKey($_) -and $_ -ne 'com_plasticcase_friendly' })
+    if ($missing.Count) { Write-Warning "entity models with no model in the build: $($missing -join ', ')" }
+}
 
 if (-not $SkipBuild) {
     Write-MapScript

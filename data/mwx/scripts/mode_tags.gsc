@@ -67,5 +67,12 @@ mwx_mode_tags()
 			pickup.radius = 128;
 			pickup.targetname = "sab_bomb_pickup_trig";
 		}
+
+		// sab.gsc main() runs before the map script and its sabotage() looks the entities up at
+		// once, so on these maps it found nothing (level.sabbomb undefined). Run it again now.
+		if ( !isdefined( level.sabbomb ) && isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
+		{
+			level thread maps\mp\gametypes\sab::sabotage();
+		}
 	}
 }

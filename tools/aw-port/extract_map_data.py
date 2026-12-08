@@ -52,7 +52,10 @@ def main(path):
                 nodes["start"].append(o)      # the approach node(s)
             else:
                 nodes["loop"].append(o)       # the script_linkname chain (the orbit)
-    origins = [o for o in (origin(e) for e in ents) if o]
+    # the playable area: spawn points (all entity origins include skybox props far outside the map,
+    # torqued's reached 34000 units in y); all origins only when a map has no spawns
+    spawns = [o for o in (origin(e) for e in ents if str(e.get("classname", "")).startswith("mp_") and "spawn" in str(e.get("classname", ""))) if o]
+    origins = spawns or [o for o in (origin(e) for e in ents) if o]
     bounds = None
     center = None
     if origins:
