@@ -130,7 +130,16 @@ for spec in a.table:
         for t, idx in want:
             if idx < len(p):
                 n = p[idx].strip()
-                if n and n not in ("null", "0") and (t, n.lower()) not in R:
+                if not n or n in ("null", "0"):
+                    continue
+                low = n.lower()
+                if t == "art":
+                    found = ("material", low) in R or ("image", low) in R
+                elif t == "sound":
+                    found = ("sound", low) in R or ("loaded_sound", low) in R
+                else:
+                    found = (t, low) in R
+                if not found:
                     print("TABLE %s row %s: %s %s not in any loaded zone" % (
                         os.path.basename(path), p[0], t, n))
                     table_missing += 1

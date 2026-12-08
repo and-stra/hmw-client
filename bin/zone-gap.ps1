@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     zone-gap - "is everything of HMW's zones actually loaded in a match?" (PT-FIX item 0)
 
@@ -77,7 +77,7 @@ $loadedFile = Join-Path $env:TEMP 'zone-gap-loaded.txt'
 $tableArgs = @()
 $splashTable = Join-Path $GameDir 'dump\assets\mp\splashtable.csv'
 if (Test-Path $splashTable) {
-    $tableArgs = @('--table', "$splashTable|image=3,material=9")
+    $tableArgs = @('--table', "$splashTable|art=3,sound=9")
 } else {
     Write-Host "[gap] splash table not dumped ($splashTable) - table check skipped" -ForegroundColor Yellow
 }
@@ -86,3 +86,4 @@ if (Test-Path $splashTable) {
     --hmw (Join-Path $ClientDir 'tools\zone\zone-gap-hmw.txt') --out $Out `
     --allow (Join-Path $ClientDir 'tools\zone\zone-gap-allow.txt') @tableArgs
 exit $LASTEXITCODE
+

@@ -236,6 +236,11 @@ $PARTS['mwx_weapons'] += @{ part = 'nightshade_rest'; source = 'hmw_nightshade';
 # and element (X_camo -> X_<element>, the camo table's suffix); HMW made them only for its MW2 guns.
 $PARTS['mwx_weapons'] += @{ part = 'elemental_camos'; source = 'mwx_camos'; filter = 'all'
     note = 'elemental camo materials of the MWR guns (gen-elemental-camos.py)' }
+# PT-FIX-2 (8 Dec): the AW exo crossbow's camo material is m/mtl_crossbow_camo, which
+# gen-elemental-camos.py does not cover (it walks mtl_wpn_h1_* only), so every elemental camo asked
+# the engine for a material no zone had -> the default (checkerboard). Same recipe as the MWR guns.
+$PARTS['mwx_weapons'] += @{ part = 'crossbow_camos'; source = 'mwx_crossbow_camos'; filter = 'all'
+    note = 'elemental camo materials of the AW exo crossbow (gen-crossbow-camos.py)' }
 # W8 (7 Dec): the MWR AK-47 view model was the giant dark-red plane. The stock def (h1_ak47_mp, in the
 # loaded patch_common_mp) names wpn_h1_asl_ak47_vm_camo / _npc_camo, but the engine loads the PATCH
 # transients (mp_vm/wm/lm_ak47_base_p_tr: the zone loader prefers the _p_tr file of the same name), and
@@ -294,6 +299,11 @@ $PARTS['mwx_ui'] = @(
        # localize asset named KEY in a loaded zone; mwx_ui is a startup zone, so no extra
        # fastfile is needed (the 9-zone limit, ZL-4). Keys: zone_source\mwx_ui\strings.txt.
        extraFile = 'zone_source\mwx_ui\strings.txt,zone_source\mwx_ui\vote.txt' }
+    # PT-FIX-2 (8 Dec): the four AAR award materials mp/awardtable.csv names but no zone ships
+    # (award_skull/hero/trophy/triumph); copies of the closest stock medal materials, listed as
+    # substitutions in reports\PTFIX2.md (gen-award-icons.py).
+    @{ part = 'award_icons'; source = 'mwx_award_icons'; filter = 'all'
+       note = 'AAR award art HMW names but does not ship (stock medal substitutes)' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
