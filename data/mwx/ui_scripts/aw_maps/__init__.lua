@@ -18,7 +18,7 @@ local aw_all = {
     { loadName = "mp_lost", name = "Core", description = "MPUI_DESC_MAP_LOST", image = "loadscreen_mp_lost", game = "Advanced Warfare" },
     { loadName = "mp_laser2", name = "Defender", description = "MPUI_DESC_MAP_LASER2", image = "loadscreen_mp_laser2", game = "Advanced Warfare" },
     { loadName = "mp_detroit", name = "Detroit", description = "MPUI_DESC_MAP_DETROIT", image = "loadscreen_mp_detroit", game = "Advanced Warfare" },
-    { loadName = "mp_torqued", name = "Drift", description = "MPUI_DESC_MAP_TORQUED", image = "s1_loadscreen_mp_torqued_dlc", game = "Advanced Warfare" },
+    { loadName = "mp_torqued", name = "Drift", description = "MPUI_DESC_MAP_TORQUED", image = "loadscreen_mp_torqued", game = "Advanced Warfare" },
     { loadName = "mp_fracture", name = "Fracture", description = "MPUI_DESC_MAP_FRACTURE", image = "loadscreen_mp_fracture", game = "Advanced Warfare" },
     { loadName = "mp_greenband", name = "Greenband", description = "MPUI_DESC_MAP_GREENBAND", image = "loadscreen_mp_greenband", game = "Advanced Warfare" },
     { loadName = "mp_levity", name = "Horizon", description = "MPUI_DESC_MAP_LEVITY", image = "loadscreen_mp_levity", game = "Advanced Warfare" },
@@ -57,13 +57,52 @@ if LUI.MPLobbyMap and type(LUI.MPLobbyMap.SetMapImage) == "function" and not LUI
     end
 end
 
+-- AWFIX: the AW descriptions are two lines (the stock MWR ones are one) and the details window puts
+-- the game label 20 px under the description (AddDetailsWindow in HMW's map_selection_new.lua), so
+-- the second line ran into "Advanced Warfare". Give the description its second line and move the
+-- game label down while an AW map is selected; the other tabs keep the stock layout.
+local function fix_details_lines(root, is_aw)
+    local desc = root:getFirstDescendentById("mapsetup_mapdesc")
+    local game = root:getFirstDescendentById("mapsetup_mapgame")
+    if desc == nil or game == nil then
+        return
+    end
+    local height = 11
+    local ok, value = pcall(function() return CoD.TextSettings.BodyFontVeryTiny.Height end)
+    if ok and type(value) == "number" then
+        height = value
+    end
+    desc:registerAnimationState("mwx_aw_lines", { height = is_aw and height * 2 or height })
+    desc:animateToState("mwx_aw_lines")
+    game:registerAnimationState("mwx_aw_lower", { top = is_aw and (120 + height) or 120 })
+    game:animateToState("mwx_aw_lower")
+end
+if LUI.MapSetup and type(LUI.MapSetup.new) == "function" and not LUI.MapSetup.mwx_aw_details then
+    LUI.MapSetup.mwx_aw_details = true
+    local base_mapsetup_new = LUI.MapSetup.new
+    LUI.MapSetup.new = function(menu, controller)
+        local root = base_mapsetup_new(menu, controller)
+        if root then
+            -- registered after HMW's own update_map_new, so the details are already set
+            root:registerEventHandler("update_map_new", function(element, event)
+                local is_aw = false
+                local iw5_maps = package.loaded and package.loaded["data.iw5_maps"]
+                if iw5_maps and event and event.idx and iw5_maps[event.idx] and aw_image[iw5_maps[event.idx].loadName] then
+                    is_aw = true
+                end
+                fix_details_lines(element, is_aw)
+            end)
+        end
+        return root
+    end
+end
+
 -- M2: the map probe (Engine.ControllerHasMap) is an engine/database call. Running it here executes it
 -- on a LUI (re)start (entering the lobby / starting a match) and killed the client at one point. The
 -- AW maps are only needed when the map setup menu is built, so the probe runs lazily there.
 local aw_first = nil
 local aw_last = nil
 local aw_ready = false
-
 local function ensure_aw_maps()
     if aw_ready then
         return aw_first ~= nil
