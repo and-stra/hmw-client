@@ -1209,6 +1209,79 @@ namespace splitscreen
 
 		// --- dvars + commands ---------------------------------------------------
 
+		void cap_patch(int value, bool apply)
+		{
+			// The engine resets cl_maxLocalClients with a RIP-relative store
+			// `mov dword ptr [cl_maxLocalClients], 1` at a menu/map reset. Find
+			// every such store in the loaded image (the file on disk is Arxan
+			// encrypted, the dump in F:\refs is not) and optionally set its
+			// immediate. No value: scan only.
+			const auto base = game::base_address;
+			const auto target = reinterpret_cast<std::uintptr_t>(game::cl_maxLocalClients.get());
+			const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+			const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+			const auto* sections = IMAGE_FIRST_SECTION(nt);
+			auto hits = 0;
+
+			for (int s = 0; s < nt->FileHeader.NumberOfSections; ++s)
+			{
+				const auto& section = sections[s];
+				if ((section.Characteristics & IMAGE_SCN_MEM_EXECUTE) == 0)
+				{
+					continue;
+				}
+
+				const auto* code = reinterpret_cast<const std::uint8_t*>(base + section.VirtualAddress);
+				const auto size = std::max(section.Misc.VirtualSize, section.SizeOfRawData);
+
+				const auto report = [&](std::uint32_t i, std::uint32_t imm_offset)
+				{
+					auto* imm = const_cast<std::uint32_t*>(reinterpret_cast<const std::uint32_t*>(code + i + imm_offset));
+					if (apply)
+					{
+						DWORD old = 0;
+						VirtualProtect(imm, sizeof(*imm), PAGE_EXECUTE_READWRITE, &old);
+						*imm = static_cast<std::uint32_t>(value);
+						VirtualProtect(imm, sizeof(*imm), old, &old);
+						FlushInstructionCache(GetCurrentProcess(), imm, sizeof(*imm));
+					}
+
+					console::info("[ss] cap store at RVA %llX imm %i%s\n",
+						static_cast<unsigned long long>(section.VirtualAddress + i), *imm,
+						apply ? " (patched)" : "");
+					++hits;
+				};
+
+				for (std::uint32_t i = 0; i + 11 < size; ++i)
+				{
+					// mov dword ptr [rip + disp32], imm32
+					if (code[i] == 0xC7 && code[i + 1] == 0x05)
+					{
+						const auto rel = *reinterpret_cast<const std::int32_t*>(code + i + 2);
+						const auto address = base + section.VirtualAddress + i;
+						if (address + 10 + rel == target)
+						{
+							report(i, 6);
+							continue;
+						}
+					}
+
+					// mov dword ptr [abs32], imm32
+					if (code[i] == 0xC7 && code[i + 1] == 0x04 && code[i + 2] == 0x25)
+					{
+						const auto address = *reinterpret_cast<const std::uint32_t*>(code + i + 3);
+						if (address == static_cast<std::uint32_t>(target & 0xFFFFFFFFu))
+						{
+							report(i, 7);
+						}
+					}
+				}
+			}
+
+			console::info("[ss] cap scan: %i store(s), value %i, %s\n", hits, value,
+				apply ? "applied" : "scan only");
+		}
+
 		void register_dvars()
 		{
 			dvars::register_int("mwx_ss_role", 0, 0, 2, game::DVAR_FLAG_NONE,
@@ -1232,6 +1305,8 @@ namespace splitscreen
 				"Splitscreen window mode (single = one window, two = two windows)");
 			dvars::register_string("mwx_ss_pad", "", game::DVAR_FLAG_NONE,
 				"Player 2 controller (1..4, none)");
+			dvars::register_int("mwx_ss_hold", 0, 0, 1, game::DVAR_FLAG_NONE,
+				"Test: keep cl_maxLocalClients at 2 (native splitscreen)");
 			dvars::register_int("mwx_ss_saved_w", 0, 0, 16384, game::DVAR_FLAG_SAVED,
 				"Window width before splitscreen");
 			dvars::register_int("mwx_ss_saved_h", 0, 0, 16384, game::DVAR_FLAG_SAVED,
@@ -1585,6 +1660,24 @@ namespace splitscreen
 				}
 			});
 
+			command::add("mwx_ss_hold", [](const command::params& params)
+			{
+				const auto value = params.size() > 1 ? std::atoi(params.get(1)) : 1;
+				set_dvar("mwx_ss_hold", value ? "1" : "0");
+				console::info("[ss] cap hold %s\n", value ? "on" : "off");
+			});
+
+			command::add("mwx_ss_patch_cap", [](const command::params& params)
+			{
+				if (params.size() <= 1)
+				{
+					cap_patch(0, false);
+					return;
+				}
+
+				cap_patch(std::atoi(params.get(1)), true);
+			});
+
 			command::add("mwx_ss_native_pad", [](const command::params& params)
 			{
 				const auto index = params.size() > 1 ? std::atoi(params.get(1)) : 1;
@@ -1596,6 +1689,25 @@ namespace splitscreen
 			scheduler::once([]
 			{
 				register_dvars();
+
+				// native splitscreen test: the engine resets cl_maxLocalClients to 1
+				// when it initialises the local clients at a map load; hold it at 2
+				// while mwx_ss_hold is set so the engine creates the second client.
+				scheduler::schedule([]
+				{
+					if (get_dvar_int("mwx_ss_hold") != 1)
+					{
+						return scheduler::cond_continue;
+					}
+
+					if (*game::cl_maxLocalClients != 2)
+					{
+						*game::cl_maxLocalClients = 2;
+						console::info("[ss] cap hold: cl_maxLocalClients -> 2\n");
+					}
+
+					return scheduler::cond_continue;
+				}, scheduler::pipeline::main);
 
 				auto& s = state();
 				if (s.current == role::guest)
