@@ -196,6 +196,15 @@ $PARTS['mwx_killstreaks'] = @(
     # the whole zone and its closure; nothing of it is in a stock zone (bin\zone-gap.ps1).
     @{ part = 'killstreaks_media'; source = 'hmw_dlc_killstreaks'; filter = 'all'
        note = 'PT-FIX: everything else of HMW DLC killstreaks - faction announcer voices, medal images, killstreak models, vehicles' }
+    # PT-FIX item 3 (8 Dec): the killstreak-earned splashes of `mp/splashtable.csv` (kind
+    # `killstreak_splash`, e.g. "Advanced UAV", "Sentry Gun", "AH6 Overwatch") name an IMAGE
+    # `dpad_killstreak_<x>`; HMW ships only the same-named MATERIAL, so the popup drew the broken
+    # default art instead of the icon. gen-splash-icons.py copies each material's colour map into an
+    # image of that name (staged dump `splash_icons`, 16 rows). The 10 splash images with no
+    # same-named material (compass_objpoint_*, the stock medal_*_earned rows, 4 dpad) are HMW's own
+    # stock art and are not in this install; the LUI draws its own art for those `splash` rows.
+    @{ part = 'splash_icons'; source = 'splash_icons'; filter = 'all'
+       note = 'PT-FIX: the dpad killstreak splash icons (images named dpad_killstreak_*, art from the same-named materials)' }
 )
 $PARTS['mwx_mw2_rifles'] = @(
     @{ part = 'ar1'; source = 'hmw_ar1'; filter = 'all'

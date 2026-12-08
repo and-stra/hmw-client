@@ -16,6 +16,9 @@ ap.add_argument("--loaded", required=True, help="file: one loaded zone name per 
 ap.add_argument("--hmw", required=True, help="file: the HMW zones mwx stopped loading")
 ap.add_argument("--out", default="zone-gap.tsv")
 ap.add_argument("--allow", default="", help="file: type/name rows that are proven unused")
+ap.add_argument("--table", action="append", default=[],
+                help="extra table to check: <csv>|<type>=<column>,<type>=<column> (0-based, "
+                     "e.g. splash popups: mp/splashtable.csv|image=3,material=9)")
 a = ap.parse_args()
 
 LIST = os.path.join(a.game, "asset_listing", "h1")
@@ -108,4 +111,26 @@ for z in hmw:
 out.close()
 print("missing total %d (%d allowed as unused) -> %s" % (missing_total, allowed_total, a.out))
 print("by type:", dict(tot.most_common(20)))
-sys.exit(1 if missing_total else 0)
+
+# --- extra asset tables (UI popups): every name a loaded table references must exist in a loaded zone
+table_missing = 0
+for spec in a.table:
+    path, _, cols = spec.partition("|")
+    path = path if os.path.isabs(path) else os.path.join(a.game, path)
+    want = []
+    for c in cols.split(","):
+        t, _, idx = c.partition("=")
+        want.append((t.strip(), int(idx)))
+    rows = 0
+    for line in open(path, encoding="utf-8", errors="replace"):
+        p = line.rstrip("\n").split(",")
+        rows += 1
+        for t, idx in want:
+            if idx < len(p):
+                n = p[idx].strip()
+                if n and n not in ("null", "0") and (t, n.lower()) not in R:
+                    print("TABLE %s row %s: %s %s not in any loaded zone" % (
+                        os.path.basename(path), p[0], t, n))
+                    table_missing += 1
+    print("table %s: %d rows checked" % (os.path.basename(path), rows))
+sys.exit(1 if (missing_total or table_missing) else 0)
