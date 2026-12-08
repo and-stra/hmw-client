@@ -47,7 +47,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | ID | item | doc |
 |---|---|---|
 | L1 | AW map ports (30+ maps, after the zone packs). | `guides/aw-maps.md` |
-| L2 | Splitscreen follow-ups: "press START to join" from the main menu (would watch for a START press in the normal menu, so it needs an explicit opt-in setting). Create-a-Class/killstreaks/personalization on player 2's waiting screen are done (the lobby menus need `onlinegame 1` for their build window only, see the guide). PlayStation pads dropped by decision (user, 7 Dec). | `guides/splitscreen.md` |
+| L2 | Splitscreen follow-ups: "press START to join" from the main menu (would watch for a START press in the normal menu, so it needs an explicit opt-in setting). Create-a-Class/killstreaks/personalization on player 2's waiting screen are done (the lobby menus need `onlinegame 1` for their build window only, see the guide). PlayStation pads dropped by decision (user, 7 Dec). Window/input follow-ups done (8 Dec): full-monitor halves over the taskbar, topmost only while focused, player 1 keeps pad 0 / player 2 pad 1 with the host blocking her pad in state/keystroke/caps, no splash or console window for player 2, opt-in single-window mode (`mwx_ss_window single`, two windows stay the default until its freeze tests pass). | `guides/splitscreen.md` |
 | L2 | Release prep: the "just play" branch stacked on `aw-weapons`, then a release checklist. | `overview/branches.md` |
 | L3 | Ball gametype. | — |
 | L4 | Startup time (zone list + load order; the vlobby "stall" was I/O starvation). | `investigations/zone-load-stall.md` |

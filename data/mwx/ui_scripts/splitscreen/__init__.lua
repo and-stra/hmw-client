@@ -24,6 +24,8 @@ local STRINGS = {
     { "MWX_SS_IN_GAME", "IN MATCH" },
     { "MWX_SS_CONTROLS", "CONTROLS" },
     { "MWX_SS_CAC", "CREATE A CLASS" },
+    { "MWX_SS_PAD", "CONTROLLER" },
+    { "MWX_SS_CONNECT_PAD", "CONNECT A CONTROLLER" },
 }
 
 for _, entry in ipairs(STRINGS) do
@@ -55,6 +57,14 @@ local function detail_line()
     if map == "" then return "" end
     if gametype == "" then return map end
     return gametype .. " - " .. map
+end
+
+local function pad_line()
+    local pad = dvar("mwx_ss_pad")
+    if pad == "" or pad == "none" then
+        return Engine.Localize("@MWX_SS_CONNECT_PAD")
+    end
+    return Engine.Localize("@MWX_SS_PAD") .. " " .. pad
 end
 
 local function is_top(menu_name)
@@ -206,10 +216,21 @@ LUI.MenuBuilder.registerType("mwx_ss_waiting", function(root)
     detail:setText(detail_line())
     menu:addElement(detail)
 
+    local pad = LUI.UIText.new({
+        leftAnchor = true, left = 26,
+        topAnchor = false, bottomAnchor = true, bottom = 94,
+        height = CoD.TextSettings.BodyFontVeryTiny.Height,
+        font = CoD.TextSettings.BodyFontVeryTiny.Font,
+        color = { r = 0.7, g = 0.7, b = 0.7, a = 1 }
+    })
+    pad:setText(pad_line())
+    menu:addElement(pad)
+
     menu:addElement(LUI.UITimer.new(500, "mwx_ss_refresh"))
     menu:registerEventHandler("mwx_ss_refresh", function()
         status:setText(status_line())
         detail:setText(detail_line())
+        pad:setText(pad_line())
     end)
 
     LUI.Options.InitScrollingList(menu.list, nil)
