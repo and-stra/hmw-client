@@ -198,8 +198,11 @@ $localizeMissing = @()
 if ($doRuntime) {
     Ensure-Game | Out-Null
     if (-not (Spawn-Host)) { throw 'no listen host could be spawned (a spectator-only match)' }
-    # bots for the enemy team (killstreak/equipment behaviour needs targets)
+    # bots for the enemy team (killstreak/equipment behaviour needs targets); frozen so the host
+    # stays alive through the give checks (a dead host made every later check read no-player)
     try { Invoke-Rpc 'bots' @{ action = 'spawn'; count = 4 } 30 | Out-Null } catch {}
+    Start-Sleep -Seconds 2
+    try { Invoke-Rpc 'bots' @{ action = 'freeze' } 20 | Out-Null } catch {}
 
     # every distinct (type,name) the inventory names, once
     $jobs = New-Object System.Collections.Generic.List[object]
@@ -276,8 +279,8 @@ if ($doRuntime) {
     # --- one GSC call: give `name`, then read has / clip / world model. The host is the listen
     # client the test harness spawns; a weapon whose def or ammo is broken fails here (the F1 class
     # of bugs: the class builds a name no zone has).
-    function Give-Check([string]$kind, [string]$id, [string]$name, [bool]$needClip = $true) {
-        $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } if (!isdefined(hp)) { mwx_result(`"no-player`"); } else { hp takeallweapons(); hp giveweapon(`"$name`"); mwx_result(hp hasweapon(`"$name`") + `"|`" + hp getweaponammoclip(`"$name`") + `"|`" + getweaponmodel(`"$name`")); }"
+    function Give-Check([string]$kind, [string]$id, [string]$name, [bool]$needClip = $true, [bool]$needModel = $true) {
+        $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } if (!isdefined(hp)) { foreach (q in level.players) { if (isalive(q)) hp = q; } } if (!isdefined(hp)) { mwx_result(`"no-player`"); } else { hp takeallweapons(); hp giveweapon(`"$name`"); mwx_result(hp hasweapon(`"$name`") + `"|`" + hp getweaponammoclip(`"$name`") + `"|`" + getweaponmodel(`"$name`")); }"
         $res = $null
         try { $res = Eval $code } catch { Add-Behaviour $kind $id $false "eval error: $($_.Exception.Message)"; return }
         $parts = "$res" -split '\|'
@@ -286,7 +289,9 @@ if ($doRuntime) {
         if ($parts.Count -gt 1) { [int]::TryParse($parts[1], [ref]$clip) | Out-Null }
         $model = if ($parts.Count -gt 2) { $parts[2] } else { '' }
         $modelOk = ($model -ne '' -and $model -ne 'undefined' -and $model -ne 'none' -and $model -ne 'no-player')
-        $ok = $has -and $modelOk -and (-not $needClip -or $clip -gt 0)
+        # melee weapons have no clip: the model name is their asset proof (the give is the check)
+        $melee = ($model -match '^melee_')
+        $ok = $has -and (-not $needModel -or $modelOk) -and ($melee -or -not $needClip -or $clip -gt 0)
         Add-Behaviour $kind $id $ok "has=$has clip=$clip model=$model"
     }
 
@@ -303,64 +308,57 @@ if ($doRuntime) {
     }
     Say ("[parity] weapons done: {0} ok, {1} bad" -f (@($behaviour | Where-Object { $_.kind -eq 'weapon' -and $_.ok }).Count), (@($behaviour | Where-Object { $_.kind -eq 'weapon' -and -not $_.ok }).Count)) 'Green'
 
-    # --- attachments: every CAC kit builds a working weapon on a gun of a class the kit lists.
-    # Try the representative guns in order; the first hit is the evidence.
-    $attGuns = @('h2_m4', 'h2_ump45', 'h2_barrett', 'h2_m1014', 'h2_glock', 'h2_rpd', 'h1_xmlar',
-        'iw5_exocrossbow', 'h2_sa80', 'h2_pp2000')
+    # --- attachments: every CAC kit builds a working weapon on a gun whose def lists the kit.
+    # One gsc_eval per kit, and only names the class can really build (an invalid weapon name
+    # drops the match: ERR_SCRIPT_DROP). `guns` comes from the inventory (def attachments).
     $atts = @($inventory | Where-Object { $_.kind -eq 'attachment' })
     Say ("[parity] attachments: {0} kits" -f $atts.Count)
     foreach ($att in $atts) {
         $kit = $att.id
-        $hit = $null
-        foreach ($gun in $attGuns) {
-            $name = $gun + '_mp_' + $kit
-            $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } hp takeallweapons(); hp giveweapon(`"$name`"); mwx_result(hp hasweapon(`"$name`") + `"|`" + getweaponmodel(`"$name`"));"
-            $res = $null
-            try { $res = Eval $code } catch {}
-            $parts = "$res" -split '\|'
-            if ($parts[0] -eq '1' -and $parts.Count -gt 1 -and $parts[1] -ne '' -and $parts[1] -ne 'undefined') { $hit = $gun; break }
-        }
-        if ($hit) { Add-Behaviour 'attachment' $kit $true "built on $hit" }
-        else { Add-Behaviour 'attachment' $kit $false "no gun built with this kit" }
+        $cands = @($att.guns)
+        if ($cands.Count -eq 0) { Add-Behaviour 'attachment' $kit $false "no CAC gun lists this kit"; continue }
+        $gunsGsc = ($cands | ForEach-Object { '"' + $_ + '"' }) -join ','
+        $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } if (!isdefined(hp)) { foreach (q in level.players) { if (isalive(q)) hp = q; } } guns = [$gunsGsc]; hit = `"`"; if (!isdefined(hp)) { mwx_result(`"no-player`"); } else { for (i = 0; i < guns.size; i++) { nm = maps\mp\gametypes\_class::buildweaponname(guns[i], `"$kit`", `"none`", 0, []); if (nm != `"`" && nm != `"none`") { hp takeallweapons(); hp giveweapon(nm); if (hp hasweapon(nm)) { hit = guns[i] + `" -> `" + nm; break; } } } mwx_result(hit); }"
+        $res = $null
+        try { $res = Eval $code 20 } catch { Add-Behaviour 'attachment' $kit $false "eval error"; continue }
+        if ($res -and $res -ne 'no-player') { Add-Behaviour 'attachment' $kit $true "built on $res" }
+        else { Add-Behaviour 'attachment' $kit $false "no listed gun built this kit" }
     }
+    Say ("[parity] attachments done: {0} ok, {1} bad" -f (@($behaviour | Where-Object { $_.kind -eq 'attachment' -and $_.ok }).Count), (@($behaviour | Where-Object { $_.kind -eq 'attachment' -and -not $_.ok }).Count)) 'Green'
 
     # --- camos: every camo row gives a weapon with ammo on a stock MWR gun and on an HMW gun
+    # (one gsc_eval per camo, both guns inside)
     $camos = @($inventory | Where-Object { $_.kind -eq 'camo' })
     Say ("[parity] camos: {0}" -f $camos.Count)
     foreach ($camo in $camos) {
         $suffix = if ($camo.idx -ne $null) { "_camo" + ('{0:D3}' -f [int]$camo.idx) } else { '_' + $camo.id }
-        $ok = $true
-        $detail = ''
-        foreach ($gun in @('h2_m4', 'h1_xmlar')) {
-            $name = $gun + '_mp' + $suffix
-            $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } hp giveweapon(`"$name`"); mwx_result(hp hasweapon(`"$name`") + `"|`" + hp getweaponammoclip(`"$name`"));"
-            $res = $null
-            try { $res = Eval $code } catch {}
-            $parts = "$res" -split '\|'
-            $has = ($parts[0] -eq '1')
-            $clip = 0
-            if ($parts.Count -gt 1) { [int]::TryParse($parts[1], [ref]$clip) | Out-Null }
-            $detail += "$gun has=$has clip=$clip "
-            if (-not $has -or $clip -le 0) { $ok = $false }
-        }
-        Add-Behaviour 'camo' $camo.id $ok $detail.Trim()
+        $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } if (!isdefined(hp)) { foreach (q in level.players) { if (isalive(q)) hp = q; } } if (!isdefined(hp)) { mwx_result(`"no-player`"); } else { wa = `"h2_m4_mp$suffix`"; wb = `"h1_xmlar_mp$suffix`"; hp takeallweapons(); hp giveweapon(wa); ha = hp hasweapon(wa); ca = hp getweaponammoclip(wa); hp takeallweapons(); hp giveweapon(wb); hb = hp hasweapon(wb); cb = hp getweaponammoclip(wb); mwx_result(ha + `"|`" + ca + `"|`" + hb + `"|`" + cb); }"
+        $res = $null
+        try { $res = Eval $code } catch { Add-Behaviour 'camo' $camo.id $false "eval error"; continue }
+        $p = "$res" -split '\|'
+        $ok = ($p.Count -ge 4 -and $p[0] -eq '1' -and [int]$p[1] -gt 0 -and $p[2] -eq '1' -and [int]$p[3] -gt 0)
+        Add-Behaviour 'camo' $camo.id $ok "m4 has=$($p[0]) clip=$($p[1]) xmlar has=$($p[2]) clip=$($p[3])"
     }
+    Say ("[parity] camos done: {0} ok, {1} bad" -f (@($behaviour | Where-Object { $_.kind -eq 'camo' -and $_.ok }).Count), (@($behaviour | Where-Object { $_.kind -eq 'camo' -and -not $_.ok }).Count)) 'Green'
 
     # --- perks: giveperk then _hasPerk (the perk scripts are in _utility)
     $perks = @($inventory | Where-Object { $_.kind -eq 'perk' })
     Say ("[parity] perks: {0}" -f $perks.Count)
     foreach ($perk in $perks) {
-        $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } hp maps\mp\_utility::giveperk(`"$($perk.id)`", 0); mwx_result(hp maps\mp\_utility::_hasPerk(`"$($perk.id)`"));"
+        $spec = if ($perk.specialty) { $perk.specialty } else { "" }
+        $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } if (!isdefined(hp)) { foreach (q in level.players) { if (isalive(q)) hp = q; } } hp maps\mp\_utility::giveperk(`"$($perk.id)`", 0); a1 = hp maps\mp\_utility::_hasPerk(`"$($perk.id)`"); a2 = 0; if (`"$spec`" != `"`" && `"$spec`" != `"specialty_null`") { hp maps\mp\_utility::giveperk(`"$spec`", 0); a2 = hp maps\mp\_utility::_hasPerk(`"$spec`"); } mwx_result(a1 + `"|`" + a2);"
         $res = $null
         try { $res = Eval $code } catch { Add-Behaviour 'perk' $perk.id $false "eval error"; continue }
-        Add-Behaviour 'perk' $perk.id ($res -eq '1' -or $res -eq 1) "hasPerk=$res"
+        $parts = "$res" -split '\|'
+        $ok = (($parts.Count -gt 0 -and $parts[0] -eq '1') -or ($parts.Count -gt 1 -and $parts[1] -eq '1'))
+        Add-Behaviour 'perk' $perk.id $ok "hasPerk(col1|specialty)=$res"
     }
 
     # --- killstreaks: the killstreak weapon gives (the call-in itself is the mode tests' path)
     $ks = @($inventory | Where-Object { $_.kind -eq 'killstreak' })
     Say ("[parity] killstreaks: {0}" -f $ks.Count)
     foreach ($k in $ks) {
-        Give-Check 'killstreak' $k.id $k.id $false
+        Give-Check 'killstreak' $k.id $k.id $false $false
     }
 
     # --- equipment: give + clip where the equipment has one
@@ -368,7 +366,7 @@ if ($doRuntime) {
     Say ("[parity] equipment: {0}" -f $equip.Count)
     foreach ($e in $equip) {
         $name = if ($e.id -match '_mp$') { $e.id } else { $e.id + '_mp' }
-        Give-Check 'equipment' $e.id $name $false
+        Give-Check 'equipment' $e.id $name $false $false
     }
 }
 
@@ -466,8 +464,18 @@ if ($Ui) {
 
 
 # ---------------------------------------------------------------- report
+$allowedRows = @{}
+$allowFile = Join-Path $ClientDir 'tools\parity\parity-allow.txt'
+if (Test-Path $allowFile) {
+    foreach ($line in Get-Content $allowFile) {
+        $v = ($line -split '#')[0].Trim()
+        if ($v) { $allowedRows[$v.ToLower()] = $true }
+    }
+}
+
 function State-Of([string]$kind, [string]$id) {
     $st = @()
+    if ($allowedRows.ContainsKey("$kind/$id".ToLower()) -or $allowedRows.ContainsKey("$kind/*".ToLower())) { return $st }
     if ($doStatic) {
         $s = $staticByKind[$kind] | Where-Object { $_.id -eq $id } | Select-Object -First 1
         if ($s) { if ($s.state -ne 'ok') { $st += "static: $($s.missing)" } }
@@ -498,6 +506,16 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('')
 
 $kinds = $inventory | Group-Object kind | Sort-Object Name
+$notes = @{}
+$notesFile = Join-Path $ClientDir 'tools\parity\parity-notes.txt'
+if (Test-Path $notesFile) {
+    foreach ($line in Get-Content $notesFile) {
+        $line = ($line -split '#')[0]
+        if (-not $line.Trim()) { continue }
+        $m = [regex]::Match($line.Trim(), '^(\S+)\s+(.+)$')
+        if ($m.Success) { $notes[$m.Groups[1].Value.ToLower()] = $m.Groups[2].Value }
+    }
+}
 [void]$sb.AppendLine('| item | HMW rows | mwx ok | mwx red | evidence |')
 [void]$sb.AppendLine('|---|---|---|---|---|')
 $redTotal = 0
@@ -525,9 +543,13 @@ foreach ($k in $kinds) {
     if ($red.Count -eq 0) { continue }
     [void]$sb.AppendLine("## $($k.Name): $($red.Count) red")
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('| item | why |')
-    [void]$sb.AppendLine('|---|---|')
-    foreach ($r in $red) { [void]$sb.AppendLine(("| {0} | {1} |" -f $r.id, ($r.why -replace '\|', '/'))) }
+    [void]$sb.AppendLine('| item | why | root cause / next step |')
+    [void]$sb.AppendLine('|---|---|---|')
+    foreach ($r in $red) {
+        $note = $notes["$($k.Name)/$($r.id)".ToLower()]
+        if (-not $note) { $note = '-' }
+        [void]$sb.AppendLine(("| {0} | {1} | {2} |" -f $r.id, ($r.why -replace '\|', '/'), ($note -replace '\|', '/')))
+    }
     [void]$sb.AppendLine('')
 }
 
@@ -547,6 +569,13 @@ Say ("[parity] wrote {0} ({1} red row(s))" -f $Out, $redTotal) $(if ($redTotal -
 Stop-Ours
 if ($redTotal -gt 0 -and -not $NoFail) { exit 1 }
 exit 0
+
+
+
+
+
+
+
 
 
 

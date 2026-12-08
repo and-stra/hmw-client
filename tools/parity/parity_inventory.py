@@ -1,4 +1,4 @@
-r"""HMW parity inventory (PT-FIX-2 Part A).
+﻿r"""HMW parity inventory (PT-FIX-2 Part A).
 
 Reads HMW's own data tables (dumped from hmw_pre_gfx / hmw_files with x64zt) and emits one row per
 thing official HMW offers, together with the assets the game must resolve for it. The runtime half
@@ -126,7 +126,41 @@ for ref, s in sorted(stats.items()):
     add("weapon-notincac", ref, s["name"], weapon_checks(ref), "statstable.csv")
 
 # --- attachments: the components of every kit in attachkits.csv (the statstable's ak_* rows are the
-# kit refs the class passes to buildweaponname, not assets)
+# kit refs the class passes to buildweaponname, not assets). `guns` = CAC guns whose def lists the
+# kit's component, so the runtime half gives only names the class can really build (an invalid
+# weapon name drops the match: ERR_SCRIPT_DROP).
+def load_defs():
+    import glob
+    out = {}
+    for root in (r"F:\hmw-workspace\work\dump", os.path.join(a.game, "dump")):
+        for path in glob.glob(os.path.join(root, "*", "weapons", "*_mp.json")):
+            ref = os.path.basename(path)[:-len("_mp.json")]
+            if ref in out:
+                continue
+            try:
+                out[ref] = json.load(io.open(path, encoding="utf-8"))
+            except ValueError:
+                pass
+    return out
+
+
+def cac_refs():
+    refs = []
+    for r in rows("customweapons.csv"):
+        ref, cls = cell(r, 0), cell(r, 1)
+        if ref and cls.startswith(("weapon_", "equipment_")) and not ref.startswith("specialty_"):
+            refs.append(ref)
+    hpp = os.path.join(r"F:\hmw-client-pt", "src", "client", "component", "stock_weapons_data.hpp")
+    if os.path.exists(hpp):
+        text = io.open(hpp, encoding="utf-8", errors="replace").read()
+        for m in re.finditer(r'\{\s*"[^"]*",\s*"[^"]*",\s*"weapon_[a-z_]+",\s*"[^"]*",\s*"([a-z0-9_]+)"', text):
+            if m.group(1) not in refs:
+                refs.append(m.group(1))
+    return refs
+
+
+defs = load_defs()
+cac = cac_refs()
 for r in rows("attachkits.csv")[1:]:
     kit = cell(r, 1)
     if not kit or kit == "none":
@@ -136,7 +170,11 @@ for r in rows("attachkits.csv")[1:]:
     art(checks, cell(r, 10))
     if cell(r, 8):
         checks.append(["localize", cell(r, 8)])
+    want = {c.lower() for c in comps if c} | {kit.lower()}
+    guns = [ref for ref in cac if ref in defs and
+            want & {str(x).lower() for x in (defs[ref].get("attachments") or [])}]
     add("attachment", kit, cell(r, 8), checks, "attachkits.csv")
+    items[-1]["guns"] = guns[:4]
 
 # --- camos: camotable.csv (row 0 is "none")
 for r in rows("camotable.csv"):
@@ -162,6 +200,7 @@ for r in rows("perktable.csv")[1:]:
     if cell(r, 2):
         checks.append(["localize", cell(r, 2)])
     add("perk", ref, cell(r, 2), checks, "perktable.csv")
+    items[-1]["specialty"] = cell(r, 3)
 
 # --- killstreaks: killstreaktable.csv (row 0 is none)
 for r in rows("killstreaktable.csv")[1:]:
@@ -280,3 +319,4 @@ for it in items:
     kinds[it["kind"]] = kinds.get(it["kind"], 0) + 1
 print("%d item(s): %s" % (len(items), ", ".join("%s %d" % (k, v) for k, v in sorted(kinds.items()))))
 print("wrote %s" % a.out)
+
