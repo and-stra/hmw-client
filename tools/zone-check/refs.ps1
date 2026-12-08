@@ -1,4 +1,4 @@
-# W0 reference lint (CLEANUP-PLAN.md): run tools\zone-check\zone_check.py refs with the paths of
+﻿# W0 reference lint (CLEANUP-PLAN.md): run tools\zone-check\zone_check.py refs with the paths of
 # this machine. Reports\lint.md in the workspace; exits 1 when the lint has an error.
 #
 #   powershell -File tools\zone-check\refs.ps1 [-Out <file>] [-Json <file>] [-Quiet]
@@ -106,5 +106,15 @@ foreach ($name in @("H1-GSC", "HMW-GSC")) {
     if (Test-Path $root) { $lintArgs += @("--hmw-src", $root) }
 }
 
-& $python @pythonArgs @lintArgs
-exit $LASTEXITCODE
+# the refs load set is thousands of arguments; a response file keeps the launch under the Windows
+# 32K command line limit (the old direct call failed with "filename or extension is too long")
+$argsFile = Join-Path $env:TEMP ("zone-check-refs-{0}.args" -f (Get-Date -Format 'yyyyMMddHHmmss'))
+Set-Content -Path $argsFile -Value ($lintArgs | Where-Object { $_ -ne $tool }) -Encoding ASCII
+try {
+    & $python @pythonArgs $tool --args-file $argsFile
+    $code = $LASTEXITCODE
+} finally {
+    Remove-Item $argsFile -Force -ErrorAction SilentlyContinue
+}
+exit $code
+
