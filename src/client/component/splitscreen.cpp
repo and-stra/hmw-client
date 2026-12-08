@@ -72,7 +72,8 @@ namespace splitscreen
 			// single-window mode: player 1's window and player 2's are children of
 			// one wrapper window, so the desktop shows one window (one taskbar entry)
 			bool single_window = false;
-			HWND parent = nullptr;     // wrapper (host: container, guest: parent)
+			HWND parent = nullptr;     // single-window: player 2's focus reference
+			HWND cover = nullptr;      // single-window: black cover over player 2's half
 			HWND guest_hwnd = nullptr; // host, two-window mode: player 2's window
 			bool window_child = false; // this instance's window is a child of parent
 		};
@@ -131,12 +132,24 @@ namespace splitscreen
 				return TRUE;
 			}
 
-			if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) != nullptr)
+			// player 2's game window is hidden until the split guard has placed it,
+			// and in single-window mode it is a tool window: the game's class still
+			// identifies the main window in both cases
+			char cls[16]{};
+			GetClassNameA(hwnd, cls, sizeof(cls));
+			const auto game_window = std::strcmp(cls, "H1") == 0;
+
+			if (!IsWindowVisible(hwnd) && !game_window)
 			{
 				return TRUE;
 			}
 
-			if (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)
+			if (GetWindow(hwnd, GW_OWNER) != nullptr)
+			{
+				return TRUE;
+			}
+
+			if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) && !game_window)
 			{
 				return TRUE;
 			}
@@ -365,12 +378,28 @@ namespace splitscreen
 
 		void strip_frame(const HWND hwnd)
 		{
+			auto changed = false;
+
 			const auto style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-			if (style & WS_CAPTION)
+			const auto wanted = style & ~static_cast<LONG_PTR>(WS_CAPTION | WS_THICKFRAME |
+				WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_DLGFRAME);
+			if (wanted != style)
 			{
-				SetWindowLongPtrW(hwnd, GWL_STYLE,
-					style & ~static_cast<LONG_PTR>(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
-						WS_MAXIMIZEBOX | WS_SYSMENU));
+				SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+				changed = true;
+			}
+
+			const auto ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+			const auto wanted_ex = ex & ~static_cast<LONG_PTR>(WS_EX_CLIENTEDGE | WS_EX_WINDOWEDGE |
+				WS_EX_DLGMODALFRAME | WS_EX_STATICEDGE);
+			if (wanted_ex != ex)
+			{
+				SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted_ex);
+				changed = true;
+			}
+
+			if (changed)
+			{
 				SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
 					SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 			}
@@ -401,12 +430,40 @@ namespace splitscreen
 				SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 		}
 
+		// Single-window mode: a plain black window over player 2's half hides the
+		// desktop while her instance is starting. It is a tool window (no taskbar or
+		// alt-tab entry) and stays behind her top-level window once it is up.
+		HWND create_cover(const RECT& rect)
+		{
+			const auto instance = utils::nt::library{}.get_handle();
+
+			WNDCLASSEXW wc{};
+			wc.cbSize = sizeof(wc);
+			wc.lpfnWndProc = DefWindowProcW;
+			wc.hInstance = instance;
+			wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+			wc.lpszClassName = L"MWX Splitscreen Cover";
+			RegisterClassExW(&wc); // already registered on a later split
+
+			const auto hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+				L"MWX Splitscreen Cover", L"", WS_POPUP | WS_VISIBLE, rect.left, rect.top,
+				rect.right - rect.left, rect.bottom - rect.top, nullptr, nullptr, instance, nullptr);
+			if (!hwnd)
+			{
+				console::error("[ss] can't create the cover window (error %lu)\n", GetLastError());
+			}
+
+			return hwnd;
+		}
+
 		// --- single-window mode -------------------------------------------------
 		//
-		// One borderless topmost wrapper window covers the monitor; player 1's and
-		// player 2's game windows are WS_CHILD halves of it. The desktop then shows
-		// one window (one taskbar entry) instead of two. The game windows stay
-		// normal DXGI windows, only their parent changes.
+		// One borderless topmost wrapper window covers the monitor. Player 1's game
+		// window is a WS_CHILD half of it; player 2's stays a top-level window but is
+		// turned into a borderless tool window owned by the wrapper (no taskbar or
+		// alt-tab entry), so the desktop shows one window. Player 2 is deliberately
+		// not a child: cross-process parent/child windows link the two programs'
+		// input queues and a guest that is loading a map freezes the host.
 
 		constexpr auto wrapper_class = L"MWX Splitscreen Window";
 		HWND wrapper_host_window = nullptr;
@@ -531,6 +588,27 @@ namespace splitscreen
 			ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 		}
 
+		// Single-window mode, player 2: a cross-process child window links the two
+		// programs' input queues, and a guest that is loading a map then freezes the
+		// host's window. Player 2 therefore stays a top-level window, but becomes a
+		// borderless tool window (no taskbar button, no alt-tab entry) that is raised
+		// above the wrapper. No owner either: an owner would link the message queues.
+		void make_guest_window(const HWND hwnd)
+		{
+			if (!hwnd || !IsWindow(hwnd))
+			{
+				return;
+			}
+
+			const auto ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+			const auto wanted = (ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) &
+				~static_cast<LONG_PTR>(WS_EX_APPWINDOW);
+			if (wanted != ex)
+			{
+				SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
+			}
+		}
+
 		HWND guest_window()
 		{
 			auto& s = state();
@@ -563,6 +641,14 @@ namespace splitscreen
 				}
 
 				s.window_ready = false;
+
+				// the engine creates the window with its frame: keep it hidden until it
+				// is stripped and placed, so the frame never flashes on screen. Only
+				// while a split target exists: after a restore the window must stay up.
+				if (s.target_valid)
+				{
+					ShowWindow(s.hwnd, SW_HIDE);
+				}
 			}
 
 			if (!s.target_valid)
@@ -574,29 +660,14 @@ namespace splitscreen
 			const auto width = s.target.right - s.target.left;
 			const auto height = s.target.bottom - s.target.top;
 
-			// single-window mode: this game window lives inside the wrapper
-			if (s.single_window && s.parent && IsWindow(s.parent))
+			// single-window mode: player 1's window stays a normal top-level window,
+			// player 2's is a borderless tool window; both are positioned directly
+			if (s.single_window && s.current == role::guest && s.parent && IsWindow(s.parent))
 			{
-				if (!s.window_child || GetParent(hwnd) != s.parent)
-				{
-					s.window_child = attach_child(hwnd, s.parent, s.target);
-					if (!s.window_child)
-					{
-						s.single_window = false; // fall back to two windows
-					}
-					else if (s.current == role::host)
-					{
-						// the wrapper is the top-level now: make it the foreground
-						// before the focus spoof starts swallowing SetForegroundWindow
-						SetForegroundWindow(s.parent);
-						splitscreen_input::install_focus_spoof(hwnd, s.parent);
-					}
-				}
+				make_guest_window(hwnd);
 			}
-			else
-			{
-				s.window_child = false;
-			}
+
+			s.window_child = false;
 
 			strip_frame(hwnd);
 
@@ -625,7 +696,7 @@ namespace splitscreen
 				window.right - window.left != width || window.bottom - window.top != height)
 			{
 				SetWindowPos(hwnd, s.window_child ? nullptr : HWND_TOP, left, top, width, height,
-					SWP_NOACTIVATE | SWP_SHOWWINDOW | (s.window_child ? SWP_NOZORDER : 0));
+					SWP_NOACTIVATE | (s.window_child ? SWP_NOZORDER : 0));
 			}
 
 			// topmost while the split has the focus (covers the taskbar), dropped on
@@ -633,22 +704,41 @@ namespace splitscreen
 			if (s.current == role::host)
 			{
 				const auto foreground = splitscreen_input::real_foreground();
-				const auto active = s.window_child ? foreground == s.parent : foreground == hwnd;
+				const auto active = foreground == hwnd;
 
-				set_topmost(s.window_child ? s.parent : hwnd, active);
+				set_topmost(hwnd, active);
 
-				if (!s.single_window)
+				if (s.single_window)
 				{
-					if (const auto guest = guest_window())
-					{
-						set_topmost(guest, active);
-					}
+					set_topmost(s.cover, active);
+				}
+				else if (const auto guest = guest_window())
+				{
+					set_topmost(guest, active);
+				}
+			}
+			else if (s.current == role::guest && s.single_window && s.parent && IsWindow(s.parent))
+			{
+				// player 2's tool window follows player 1's window: raised above it
+				// while player 1 is the foreground, normal z-order when alt-tabbed away
+				if (splitscreen_input::real_foreground() == s.parent)
+				{
+					SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+						SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+				}
+				else
+				{
+					set_topmost(hwnd, false);
 				}
 			}
 
 			if (!s.window_ready)
 			{
+				// the engine (re-)adds a frame while resizing: strip it once more before
+				// the window is shown, so no border is visible
+				strip_frame(hwnd);
 				s.window_ready = true;
+				ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 				console::info("[ss] window placed: %i,%i %ix%i\n", s.target.left, s.target.top, width, height);
 			}
 
@@ -852,7 +942,6 @@ namespace splitscreen
 			const auto hwnd = s.hwnd ? s.hwnd : find_main_window();
 			if (hwnd)
 			{
-				detach_child(hwnd);
 				set_topmost(hwnd, false);
 
 				const auto style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -869,12 +958,13 @@ namespace splitscreen
 				}
 			}
 
-			if (s.parent && IsWindow(s.parent))
+			if (s.cover && IsWindow(s.cover))
 			{
-				set_topmost(s.parent, false);
-				ShowWindow(s.parent, SW_HIDE);
+				set_topmost(s.cover, false);
+				ShowWindow(s.cover, SW_HIDE);
 			}
 
+			s.cover = nullptr;
 			s.parent = nullptr;
 			s.window_child = false;
 			s.single_window = false;
@@ -991,6 +1081,11 @@ namespace splitscreen
 					std::to_wstring(reinterpret_cast<ULONG_PTR>(s.parent));
 			}
 
+			if (get_dvar_int("mwx_ss_test_pad2") != 0)
+			{
+				command += L" -ss_fake_pad";
+			}
+
 			const auto debug_port = own_debug_port();
 			if (debug_port > 0)
 			{
@@ -1095,6 +1190,14 @@ namespace splitscreen
 				? std::to_string(s.pad + 1) : "none");
 
 			scheduler::loop(guard_tick, scheduler::pipeline::main, 1s);
+
+			// the guest window appears with the engine's frame; poll quickly until it is
+			// found, hidden, stripped and placed (then the 1 s loop maintains it)
+			scheduler::schedule([]
+			{
+				guard_tick();
+				return state().window_ready ? scheduler::cond_end : scheduler::cond_continue;
+			}, scheduler::pipeline::main, 50ms);
 			if (!utils::flags::has_flag("ss_no_link"))
 			{
 				scheduler::loop(link_tick, scheduler::pipeline::network, 2s);
@@ -1119,10 +1222,14 @@ namespace splitscreen
 				"Splitscreen frame cap per instance");
 			dvars::register_int("mwx_ss_min_commit", 12, 0, 64, game::DVAR_FLAG_NONE,
 				"Free commit (GB) required for player 2 (0 = no check)");
+			dvars::register_int("mwx_ss_test_pad", -1, -1, 3, game::DVAR_FLAG_NONE,
+				"Test: fake controller in player 1's instance (physical index, -1 off)");
+			dvars::register_int("mwx_ss_test_pad2", 0, 0, 1, game::DVAR_FLAG_NONE,
+				"Test: fake controller in player 2's instance");
 			dvars::register_string("mwx_ss_input2", "auto", game::DVAR_FLAG_SAVED,
 				"Player 2 input device (auto, pad0..pad3, kbm)");
-			dvars::register_string("mwx_ss_window", "two", game::DVAR_FLAG_SAVED,
-				"Splitscreen window mode (two = two windows, single = one window)");
+			dvars::register_string("mwx_ss_window", "single", game::DVAR_FLAG_SAVED,
+				"Splitscreen window mode (single = one window, two = two windows)");
 			dvars::register_string("mwx_ss_pad", "", game::DVAR_FLAG_NONE,
 				"Player 2 controller (1..4, none)");
 			dvars::register_int("mwx_ss_saved_w", 0, 0, 16384, game::DVAR_FLAG_SAVED,
@@ -1286,19 +1393,17 @@ namespace splitscreen
 		s.current = role::host;
 		set_dvar("mwx_ss_role", "1");
 
-		// single-window mode: one borderless window holds both game windows
+		// single-window mode: player 1 keeps a normal top-level window (top half),
+		// player 2 becomes a borderless tool window (bottom half) and a black cover
+		// hides the desktop until her window is up. No parent/child link between the
+		// processes: that link froze the host during the guest's map load.
 		if (s.single_window)
 		{
-			wrapper_host_window = hwnd;
-			s.parent = create_wrapper(monitor);
-			if (!s.parent)
+			s.parent = hwnd; // player 2's focus reference
+			s.cover = create_cover(guest_rect);
+			if (!s.cover)
 			{
-				s.single_window = false;
-			}
-			else
-			{
-				SetForegroundWindow(s.parent);
-				set_topmost(s.parent, true);
+				s.single_window = false; // two windows; the desktop shows until the guest
 			}
 		}
 
@@ -1308,6 +1413,9 @@ namespace splitscreen
 		{
 			splitscreen_input::install_block(s.pad);
 		}
+
+		// test only: a synthetic pad at a chosen physical index (the blocked pad wins)
+		splitscreen_input::set_fake_pad(get_dvar_int("mwx_ss_test_pad"));
 
 		create_farm();
 		if (!spawn_guest(guest_rect, host_port))
@@ -1359,6 +1467,17 @@ namespace splitscreen
 	class component final : public component_interface
 	{
 	public:
+		void post_start() override
+		{
+			// player 2: create the game window borderless from the start, before
+			// the engine shows it (no frame flash)
+			const auto role = utils::flags::get_flag("ss_role");
+			if (role.has_value() && *role == "guest")
+			{
+				splitscreen_input::install_window_guard();
+			}
+		}
+
 		void post_unpack() override
 		{
 			if (game::environment::is_dedi())

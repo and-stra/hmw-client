@@ -35,6 +35,14 @@ namespace splitscreen_input
 	// host, single-window mode: the game window is a child of `owner`
 	void install_focus_spoof(HWND hwnd, HWND owner);
 
+	// player 2: create the game window borderless from the start (call from
+	// post_start, before the engine creates it), so no frame is ever shown
+	void install_window_guard();
+
+	// test only: make the host's instance see a synthetic pad (A toggling) at this
+	// physical index; -1 disables it. The blocked pad always wins.
+	void set_fake_pad(int index);
+
 	void uninstall();
 
 	// XInput poll accounting (diagnostics: proves the engine is still polling

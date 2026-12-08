@@ -65,6 +65,13 @@ namespace splitscreen_input
 			// seconds, so an automated run can prove the engine still reads and acts
 			// on controller input while the window is unfocused.
 			bool fake_pad = false;
+
+			// player 2: the game window is created without a frame (no border flash)
+			utils::hook::detour create_window_ex_w_hook;
+			utils::hook::detour create_window_ex_a_hook;
+
+			// test only: synthetic pad on the host's instance (A toggling)
+			int fake_index = -1;
 		};
 
 		input_state& state()
@@ -124,6 +131,21 @@ namespace splitscreen_input
 					}
 
 					neutral_state(out);
+					return ERROR_SUCCESS;
+				}
+
+				if (s.fake_index >= 0 && index == static_cast<DWORD>(s.fake_index))
+				{
+					if (!out)
+					{
+						return ERROR_BAD_ARGUMENTS;
+					}
+
+					const auto tick = GetTickCount64() / 2000;
+					XINPUT_STATE fake{};
+					fake.dwPacketNumber = static_cast<DWORD>(tick);
+					fake.Gamepad.wButtons = (tick % 2) ? XINPUT_GAMEPAD_A : 0;
+					*out = fake;
 					return ERROR_SUCCESS;
 				}
 
@@ -370,6 +392,89 @@ namespace splitscreen_input
 			return TRUE;
 		}
 
+		bool is_game_class_w(const LPCWSTR name, wchar_t* buffer, const int size)
+		{
+			if (!name)
+			{
+				return false;
+			}
+
+			const auto value = reinterpret_cast<ULONG_PTR>(name);
+			if ((value & 0xFFFF0000) == 0xFFFF0000)
+			{
+				return false; // MAKEINTATOM resource id, not a class name
+			}
+
+			// RegisterClass + CreateWindowEx can pass an atom instead of the string
+			if (value <= 0xFFFF)
+			{
+				return GetAtomNameW(static_cast<ATOM>(reinterpret_cast<ULONG_PTR>(name)), buffer, size) != 0 &&
+					_wcsicmp(buffer, L"H1") == 0;
+			}
+
+			return _wcsicmp(name, L"H1") == 0;
+		}
+
+		bool is_game_class_a(const LPCSTR name, char* buffer, const int size)
+		{
+			if (!name)
+			{
+				return false;
+			}
+
+			const auto value = reinterpret_cast<ULONG_PTR>(name);
+			if ((value & 0xFFFF0000) == 0xFFFF0000)
+			{
+				return false; // MAKEINTATOM resource id, not a class name
+			}
+
+			if (value <= 0xFFFF)
+			{
+				return GetAtomNameA(static_cast<ATOM>(reinterpret_cast<ULONG_PTR>(name)), buffer, size) != 0 &&
+					_stricmp(buffer, "H1") == 0;
+			}
+
+			return _stricmp(name, "H1") == 0;
+		}
+
+		HWND WINAPI create_window_ex_w_stub(DWORD ex_style, LPCWSTR class_name, LPCWSTR window_name,
+			DWORD style, const int x, const int y, const int width, const int height,
+			const HWND parent, const HMENU menu, const HINSTANCE instance, const LPVOID param)
+		{
+			auto& s = state();
+			wchar_t cls[64]{};
+			if (is_game_class_w(class_name, cls, 64))
+			{
+				style &= ~static_cast<DWORD>(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
+					WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_DLGFRAME);
+				style |= WS_POPUP;
+				ex_style &= ~static_cast<DWORD>(WS_EX_CLIENTEDGE | WS_EX_WINDOWEDGE |
+					WS_EX_DLGMODALFRAME | WS_EX_STATICEDGE | WS_EX_APPWINDOW);
+			}
+
+			return s.create_window_ex_w_hook.invoke<HWND>(ex_style, class_name, window_name, style,
+				x, y, width, height, parent, menu, instance, param);
+		}
+
+		HWND WINAPI create_window_ex_a_stub(DWORD ex_style, LPCSTR class_name, LPCSTR window_name,
+			DWORD style, const int x, const int y, const int width, const int height,
+			const HWND parent, const HMENU menu, const HINSTANCE instance, const LPVOID param)
+		{
+			auto& s = state();
+			char cls[64]{};
+			if (is_game_class_a(class_name, cls, 64))
+			{
+				style &= ~static_cast<DWORD>(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX |
+					WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_DLGFRAME);
+				style |= WS_POPUP;
+				ex_style &= ~static_cast<DWORD>(WS_EX_CLIENTEDGE | WS_EX_WINDOWEDGE |
+					WS_EX_DLGMODALFRAME | WS_EX_STATICEDGE | WS_EX_APPWINDOW);
+			}
+
+			return s.create_window_ex_a_hook.invoke<HWND>(ex_style, class_name, window_name, style,
+				x, y, width, height, parent, menu, instance, param);
+		}
+
 		BOOL WINAPI clip_cursor_stub(const RECT*)
 		{
 			// free any clip the engine asks for: the real cursor belongs to player 1
@@ -582,6 +687,26 @@ namespace splitscreen_input
 		install_focus(hwnd, owner);
 	}
 
+	void install_window_guard()
+	{
+		auto& s = state();
+		if (s.create_window_ex_w_hook.get_original())
+		{
+			return;
+		}
+
+		const auto user32 = GetModuleHandleW(L"user32.dll");
+		hook_export(user32, "CreateWindowExW", reinterpret_cast<void*>(&create_window_ex_w_stub),
+			s.create_window_ex_w_hook);
+		hook_export(user32, "CreateWindowExA", reinterpret_cast<void*>(&create_window_ex_a_stub),
+			s.create_window_ex_a_hook);
+	}
+
+	void set_fake_pad(const int index)
+	{
+		state().fake_index = index;
+	}
+
 	void uninstall()
 	{
 		auto& s = state();
@@ -614,6 +739,8 @@ namespace splitscreen_input
 		s.active_hook.clear();
 		s.focus_hook.clear();
 		s.set_foreground_hook.clear();
+		s.create_window_ex_w_hook.clear();
+		s.create_window_ex_a_hook.clear();
 		s.clip_cursor_hook.clear();
 		s.set_cursor_pos_hook.clear();
 		s.async_key_state_hook.clear();

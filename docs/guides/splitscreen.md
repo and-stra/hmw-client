@@ -3,8 +3,10 @@
 MWX can run two local players on one machine with no extra software: player 1
 hosts a normal private match, player 2 joins over loopback, and the two game
 views sit in the top and bottom half of the screen (or left/right), covering the
-whole desktop including the taskbar. Optionally both game windows live inside one
-borderless window (see `mwx_ss_window` below).
+whole desktop including the taskbar. By default the desktop shows one window
+(one taskbar entry): player 1's window is the top half, player 2's is a borderless
+tool window in the bottom half, and a black cover hides the desktop while her
+instance is starting. `mwx_ss_window two` gives two ordinary topmost windows.
 
 It is started from the game itself — no command line, no launcher:
 
@@ -12,7 +14,8 @@ It is started from the game itself — no command line, no launcher:
 2. Choose **SPLITSCREEN** (right above QUIT).
 3. The window becomes the top half; player 2's window opens in the bottom half
    with the **PLAYER 2** waiting screen. The halves cover the taskbar too, and
-   both windows drop to the normal desktop again when you alt-tab.
+   both windows drop to the normal desktop again when you alt-tab. Until player 2
+   is up, her half is a black cover (no desktop, no window frame).
 4. Player 1 plays as usual (PLAY ONLINE -> PRIVATE MATCH -> start). Player 2
    joins by itself; the waiting screen shows what player 1 is doing.
 5. **LEAVE SPLITSCREEN** on player 2 (or closing its window) gives player 1 the
@@ -45,11 +48,15 @@ Two `mwx.exe` processes, nothing injected:
   The halves are measured from the monitor, not the work area, so they cover the
   taskbar; both windows are topmost while the split has the focus and drop back
   to the normal desktop on alt-tab, so dialogs and other windows can come up.
-- With `mwx_ss_window single` the client also creates one borderless window over
-  the monitor and puts both game windows inside it as children (the desktop then
-  shows one window, one taskbar entry). This mode is opt-in: Windows links the
-  input handling of a parent and its child windows, so a frozen player 2 can
-  stall player 1. If the reparenting fails the client falls back to two windows.
+- By default (`mwx_ss_window single`) player 1's window stays a normal top-level
+  window in the top half and player 2's is a borderless tool window in the bottom
+  half: no taskbar button and no alt-tab entry for her, so the desktop shows one
+  window. A plain black cover window over her half hides the desktop until her
+  instance is up. Player 2 is deliberately **not** a child of player 1's window:
+  Windows links a parent's and a child's input queues, and a guest that is
+  loading a map would then freeze the host's window (measured; the top-level
+  design stays responsive). `mwx_ss_window two` gives two ordinary topmost
+  windows instead.
 - That directory is a farm of junctions to the game content (`main`, `zone`,
   `mwx`, `hmw-mod`, `mods`, `raw`, ...) plus a hardlink to `h1_mp64_ship.exe`.
   The engine resolves `players2`, `mwx-logs`, `minidumps` and the crash marker
@@ -95,7 +102,7 @@ remembered by Windows.
 | `mwx_ss_maxfps` | `60` | frame cap per instance (an unfocused window is not vsync-throttled) |
 | `mwx_ss_min_commit` | `12` | free commit (GB) required before player 2 starts; `0` disables the check (a system-managed page file grows on demand) |
 | `mwx_ss_input2` | `auto` | player 2's controller: `auto` = pad 1 if connected, else pad 0; or `pad0`..`pad3`, `kbm` |
-| `mwx_ss_window` | `two` | `two` = two topmost windows, `single` = one window with both game views inside (opt-in, see above) |
+| `mwx_ss_window` | `single` | `single` = one window (player 2 is a borderless tool window + black cover), `two` = two ordinary topmost windows |
 | `mwx_ss_pad` | | which controller player 2 has (`1`..`4`, `none`); written by player 2, shown on the waiting screen |
 | `mwx_ss_role` | `0` | 0 normal, 1 player 1, 2 player 2 (read-only in practice) |
 | `mwx_ss_state` | | waiting-screen state (`menu`, `lobby`, `joining`, `ingame`) |
@@ -135,10 +142,10 @@ They live in the normal config, so the layout and the cap survive a restart.
 - `mwx-logs\load_times.log` and `mwx-logs\console-errors.log` in
   `GAME\mwx-ss\p2` are player 2's; the `[ss]` lines show the state machine, the
   window placement and the controller poll rate.
-- `single` falls back to two windows when the game window cannot be put inside
-  the wrapper; the log then says `can't put window ... using two windows`. If
-  player 2 freezes in `single` mode (a map load, a crash), player 1 can stall
-  too — set `mwx_ss_window two` and restart splitscreen.
+- `single` needs no special fallback: player 1 is always a normal top-level
+  window. If the black cover cannot be created the split still works; the desktop
+  shows in player 2's half until her window is up (`mwx_ss_window two` does the
+  same). A guest map load or crash does not freeze or close player 1 (tested).
 - If player 2 does not appear, check that `GAME\mwx-ss\p2\zone` and `main` are
   junctions (`dir /AL`) — deleting that folder is safe, it is rebuilt on the next
   start.
