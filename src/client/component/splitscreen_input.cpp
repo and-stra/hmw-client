@@ -211,6 +211,13 @@ namespace splitscreen_input
 		{
 			auto& s = state();
 
+			if (s.fake_index >= 0 && index == static_cast<DWORD>(s.fake_index))
+			{
+				if (!caps) { return ERROR_BAD_ARGUMENTS; }
+				generic_caps(caps);
+				return ERROR_SUCCESS;
+			}
+
 			if (s.block)
 			{
 				if (is_blocked(index))
@@ -252,6 +259,18 @@ namespace splitscreen_input
 		{
 			auto& s = state();
 
+			if (s.fake_index >= 0 && index == static_cast<DWORD>(s.fake_index))
+			{
+				if (!stroke) { return ERROR_BAD_ARGUMENTS; }
+				const auto tick = GetTickCount64() / 2000;
+				stroke->VirtualKey = VK_PAD_A;
+				stroke->Unicode = 0;
+				stroke->Flags = (tick % 2) ? XINPUT_KEYSTROKE_KEYDOWN : XINPUT_KEYSTROKE_KEYUP;
+				stroke->UserIndex = static_cast<BYTE>(index);
+				stroke->HidCode = 0;
+				return ERROR_SUCCESS;
+			}
+
 			if (s.block)
 			{
 				if (is_blocked(index))
@@ -275,6 +294,13 @@ namespace splitscreen_input
 		DWORD WINAPI get_battery_stub(const DWORD index, const BYTE device, XINPUT_BATTERY_INFORMATION* info)
 		{
 			auto& s = state();
+
+			if (s.fake_index >= 0 && index == static_cast<DWORD>(s.fake_index))
+			{
+				if (!info) { return ERROR_BAD_ARGUMENTS; }
+				generic_battery(info);
+				return ERROR_SUCCESS;
+			}
 
 			if (s.block)
 			{

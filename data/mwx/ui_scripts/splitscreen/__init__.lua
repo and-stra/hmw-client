@@ -12,8 +12,10 @@
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
 
 local STRINGS = {
-    { "MWX_SS_MENU", "SPLITSCREEN" },
-    { "MWX_SS_MENU_DESC", "Two players on this PC: player 1 hosts, player 2 joins" },
+    { "MWX_SS_MENU", "SPLITSCREEN (NATIVE)" },
+    { "MWX_SS_MENU_DESC", "Official splitscreen: player 2 joins as a guest (test)" },
+    { "MWX_SS_MENU_TWO", "SPLITSCREEN (2 WINDOWS)" },
+    { "MWX_SS_MENU_TWO_DESC", "Second instance: player 2 joins in a second window" },
     { "MWX_SS_LEAVE", "LEAVE SPLITSCREEN" },
     { "MWX_SS_LEAVE_DESC", "Close player 2 and go back to a full window" },
     { "MWX_SS_TITLE", "PLAYER 2" },
@@ -267,6 +269,68 @@ local function move_before_last(list)
     list:addElement(children[count - 1])
 end
 
+-- --- native splitscreen spike ------------------------------------------------
+-- The engine, the stock UI and the stock GSC still contain the console
+-- splitscreen mode; the PC main menu never adds its button. These steps mirror
+-- the stock OnSplitscreenButton (s1mpmainmenu) and log every step to the game
+-- console with the [mwx-native] prefix, so a run shows exactly where the PC
+-- build stops. This is test-only; the two-instance entry stays below it.
+local function native_splitscreen(menu, event)
+    local controller = 0
+    if event ~= nil and event.controller ~= nil then
+        controller = event.controller
+    end
+
+    -- `echo` does not reach the console log on this build; write the last step
+    -- into the registered mwx_ss_state dvar instead, the harness reads it.
+    local function log(text)
+        Engine.Exec("set mwx_ss_state \"native " .. text .. "\"")
+        Engine.Exec("echo [mwx-native] " .. text)
+    end
+
+    local function step(name, fn)
+        local ok, err = pcall(fn)
+        if ok then
+            log(name .. " ok")
+        else
+            log(name .. " FAILED " .. tostring(err))
+        end
+        return ok
+    end
+
+    local max_controllers, p2_active = 0, false
+    pcall(function() max_controllers = Engine.GetMaxControllerCount() end)
+    pcall(function() p2_active = Engine.HasActiveLocalClient(1) end)
+    log("start controller " .. tostring(controller) .. " max " .. tostring(max_controllers) ..
+        " p2active " .. tostring(p2_active))
+
+    step("stopparty", function() Engine.Exec("xstopprivateparty") end)
+    step("resetsignin", function() Engine.Exec("resetSplitscreenSignIn") end)
+    step("forcecontrol", function() Engine.Exec("forcesplitscreencontrol main_SPLITSCREEN") end)
+    step("systemlink", function() Engine.SetSystemLink(false) end)
+    step("setsplit", function() Engine.SetSplitScreen(true) end)
+    step("onlinegame", function() Engine.SetOnlineGame(false) end)
+    step("privatematch", function() Engine.SetDvarBool("xblive_privatematch", false) end)
+    step("config", function()
+        if MPConfig == nil or MPConfig.default_splitscreen == nil then
+            error("MPConfig.default_splitscreen missing")
+        end
+        Engine.Exec(MPConfig.default_splitscreen)
+    end)
+    step("cache", function() Engine.CacheUserDataForController(controller) end)
+    step("active", function() Engine.MakeLocalClientActive(1) end)
+    pcall(function() p2_active = Engine.HasActiveLocalClient(1) end)
+    log("active p2active " .. tostring(p2_active))
+    Engine.Exec("set mwx_ss_pad \"" .. (p2_active and "p2active" or "p2inactive") .. "\"")
+    -- the PC UI has no menu_splitscreensignin LUI menu (assert: unknown type);
+    -- try the old .menu path once, the only official sign-in left
+    step("signin_old", function()
+        Engine.SetDvarBool("lui_splitscreensignin_menu", false)
+        LUI.FlowManager.RequestOldMenu(menu, "menu_splitscreensignin", false)
+    end)
+    log("done")
+end
+
 if LUI.MenuBuilder == nil or LUI.MenuBuilder.m_types_build == nil then return end
 local build_main_menu = LUI.MenuBuilder.m_types_build["mp_main_menu"]
 if type(build_main_menu) ~= "function" then return end
@@ -331,11 +395,14 @@ LUI.MenuBuilder.m_types_build["mp_main_menu"] = function(menu, event)
             Engine.Exec("mwx_splitscreen stop")
         end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
     else
-        result:AddButton("@MWX_SS_MENU", function()
+        result:AddButton("@MWX_SS_MENU", native_splitscreen, nil, true, nil,
+            { desc_text = Engine.Localize("@MWX_SS_MENU_DESC") })
+        pcall(move_before_last, result.list)
+        result:AddButton("@MWX_SS_MENU_TWO", function()
             local layout = dvar("mwx_ss_layout")
             if layout ~= "side" then layout = "top" end
             Engine.Exec("mwx_splitscreen start " .. layout)
-        end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_MENU_DESC") })
+        end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_MENU_TWO_DESC") })
     end
 
     pcall(move_before_last, result.list)

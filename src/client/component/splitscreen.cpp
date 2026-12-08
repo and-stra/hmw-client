@@ -1570,6 +1570,29 @@ namespace splitscreen
 				}
 			});
 
+			command::add("mwx_ss_cap", [](const command::params& params)
+			{
+				const auto current = *game::cl_maxLocalClients;
+				if (params.size() > 1)
+				{
+					const auto value = std::atoi(params.get(1));
+					*game::cl_maxLocalClients = value;
+					console::info("[ss] cl_maxLocalClients: %i -> %i\n", current, value);
+				}
+				else
+				{
+					console::info("[ss] cl_maxLocalClients = %i\n", current);
+				}
+			});
+
+			command::add("mwx_ss_native_pad", [](const command::params& params)
+			{
+				const auto index = params.size() > 1 ? std::atoi(params.get(1)) : 1;
+				splitscreen_input::install_block(-1);
+				splitscreen_input::set_fake_pad(index);
+				console::info("[ss] native test pad %i (no block)\n", index);
+			});
+
 			scheduler::once([]
 			{
 				register_dvars();
