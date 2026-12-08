@@ -59,6 +59,10 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | L4 | Startup time (zone list + load order; the vlobby "stall" was I/O starvation). | `investigations/zone-load-stall.md` |
 | L5 | Ghosts weapons — the very last item. | `weapons/aw-plan.md` |
 | L6 | **Arkaden map image is a checkerboard** (user, 7 Dec, last seen earlier): check its preview/loadscreen image in MAP SELECT and the loading screen (cf. N35: `loadscreen_mp_<map>` images live in the map's `_load.ff`, the `mwx_ui` zone copies 38 of them). | - |
+| L7 | **x64-zt cannot convert some AW maps** (6 Dec): `dumpmap h1 mp_dam` and `mp_torqued` die in the main zone with `FATAL Unable to map worldVertFormat 14 for technique 'l_sm_lmpb_..._nfwpf'` - no `.ents`/gfxmap/colmap, so `generatecsv` says "Missing mapents" and nothing can be built. Both POC maps are parked until a newer x64-zt build (or a converter patch) exists. | open | `guides/aw-maps.md` |
+| L8 | **hp on AW maps crashes the client** (6 Dec): `mp_greenband` hp -> engine AV `0xC0000005 @0x14050D195` 2/2 (`minidumps\hmw-mod-crash-1-2026-12-06-05-12-36.zip`), while hp on `mp_crash` runs clean (7 players, 5 `hp_zone_trigger`). Symbolize the dump before retesting; hp stays off for AW maps. | open | `reports/Q6.md` |
+| L9 | **AW port loadscreen shows the checkerboard** (6 Dec): `loadscreen_mp_greenband` material and image resolve (asset_exists), and a known-good H1 image renamed to it still checkboards, so the image/mips are innocent - the binding is the suspect (the AW tab never updates the map-select background/details either). Next: dump the built material and compare its texture table with a working loadscreen. | open | `reports/Q6.md` |
+| L10 | **Sabotage on AW maps has no live bomb** (6 Dec): `mwx_mode_tags` retags the SD set (`sd_bomb`->`sab_bomb`, `bombzone`->`sab_bomb_allies/axis`, defuse origins, pickup trigger) and the match starts with bots, but `level.sabbomb`/`level.bombzones` stay undefined - H1's `common_bomb_gameobject` setup does not complete. | open | `data\mwx\scripts\mode_tags.gsc` |
 
 ## DONE (recent)
 
