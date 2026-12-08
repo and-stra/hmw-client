@@ -11,6 +11,7 @@
 #include "gamemodes.hpp"
 #include "mods.hpp"
 #include "factions.hpp"
+#include "arena.hpp"
 #include "attach_kits.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
@@ -1340,6 +1341,10 @@ namespace fastfiles
 			{
 				current_usermap_ = usermap;
 			});
+		// AWFIX: the frontend loads the arena list before a map is picked (ui_mapname empty), so a
+		// usermap's arena (factions, gametype list, description, image) never reached the engine.
+		// The map load opens the usermap's .ff after ui_mapname is set: add the arena here.
+		arena::load_usermap_arena(usermap);
 	}
 
 	void clear_usermap()

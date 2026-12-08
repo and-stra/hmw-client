@@ -1,6 +1,8 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "arena.hpp"
+
 #include "game/game.hpp"
 
 #include "filesystem.hpp"
@@ -10,6 +12,9 @@
 #include <utils/io.hpp>
 #include <utils/memory.hpp>
 
+#include <mutex>
+#include <set>
+
 #define MAX_ARENAS 64
 
 namespace arena
@@ -17,6 +22,9 @@ namespace arena
 	namespace
 	{
 		std::recursive_mutex arena_mutex;
+		// AWFIX: usermaps parsed since the last full arena (re)load, so a map load does not add the
+		// same arena twice (the engine list has 64 slots and HMW's basemaps use most of them)
+		std::set<std::string> parsed_usermaps;
 
 		bool parse_arena(const std::string& path)
 		{
@@ -55,6 +63,10 @@ namespace arena
 		{
 			*game::ui_num_arenas = 0;
 			*game::ui_arena_buf_pos = 0;
+			{
+				std::lock_guard<std::recursive_mutex> _0(arena_mutex);
+				parsed_usermaps.clear();
+			}
 
 			parse_arena("mp/basemaps.arena");
 
@@ -62,11 +74,28 @@ namespace arena
 			const auto mapname = game::Dvar_FindVar("ui_mapname");
 			if (mapname && mapname->current.string)
 			{
-				const auto usermap_path = "hmw-usermaps/"s + mapname->current.string;
-				const auto arena_path = usermap_path + "/" + mapname->current.string + ".arena";
-				parse_arena(arena_path);
+				load_usermap_arena(mapname->current.string);
 			}
 		}
+	}
+
+	void load_usermap_arena(const std::string& map)
+	{
+		if (map.empty())
+		{
+			return;
+		}
+
+		{
+			std::lock_guard<std::recursive_mutex> _0(arena_mutex);
+			if (parsed_usermaps.contains(map))
+			{
+				return;
+			}
+			parsed_usermaps.insert(map);
+		}
+
+		parse_arena("hmw-usermaps/"s + map + "/" + map + ".arena");
 	}
 
 	class component final : public component_interface
