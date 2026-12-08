@@ -108,7 +108,9 @@ function Invoke-ZoneTool([string]$argumentLine, [string]$logName) {
 }
 
 # --- 4. the H1 map script (written before the build; the AW original is kept aside) -------------
-function Format-Node($o) { "( {0}, {1}, {2} )" -f [Math]::Round([double]$o[0], 1), [Math]::Round([double]$o[1], 1), [Math]::Round([double]$o[2], 1) }
+# InvariantCulture: on a German Windows "-f" writes 27883,6 - a GSC syntax error that kept the whole map
+# script from loading (no minimap, heli nodes, FX; 8 Dec)
+function Format-Node($o) { [string]::Format([Globalization.CultureInfo]::InvariantCulture, "( {0}, {1}, {2} )", [Math]::Round([double]$o[0], 1), [Math]::Round([double]$o[1], 1), [Math]::Round([double]$o[2], 1)) }
 function Format-NodeArray($list) { '[' + (($list | ForEach-Object { Format-Node $_ }) -join ', ') + ']' }
 
 # the node origins for mwx_heli_path: the AW chopper path when the map has one, else a rectangle
@@ -143,8 +145,8 @@ function Get-HeliNodes([string]$ents) {
     $cx = ($all | ForEach-Object { [double]$_[0] } | Measure-Object -Average).Average
     $cy = ($all | ForEach-Object { [double]$_[1] } | Measure-Object -Average).Average
     $center = @($cx, $cy, $loop[0][2])
-    $leave = @(@((2 * $center[0] - $start[0][0]), (2 * $center[1] - $start[0][1]), $start[0][2]))
-    $crash = @(@($center[0], $center[1], $loop[0][2]))
+    $leave = ,@((2 * $center[0] - $start[0][0]), (2 * $center[1] - $start[0][1]), $start[0][2])   # unary comma: @(@(x)) flattens to 3 nodes
+    $crash = ,@($center[0], $center[1], $loop[0][2])
     return @{ start = $start; loop = $loop; leave = $leave; crash = $crash }
 }
 
@@ -205,6 +207,10 @@ function Write-MapScript {
     }
     # no BOM: the GSC compiler rejects a UTF-8 BOM ("bad token" at 1:1)
     [System.IO.File]::WriteAllText($gsc, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+    # a syntax error does not stop the match, it silently drops the whole map script (8 Dec: decimal
+    # commas from the German locale, all 12 maps without minimap/FX/heli nodes) - refuse to build it
+    $bad = [regex]::Matches(($lines -join "`n"), '\(\s*-?\d+(?:\.\d+)?(?:\s*,\s*-?\d+(?:\.\d+)?){3,}\s*\)|\d,\d')
+    if ($bad.Count -gt 0) { throw "map script ${gsc}: malformed numbers/vectors, e.g. '$($bad[0].Value)'" }
     Say "map script: $($clips.Count) patch clips from the AW main()"
 }
 
@@ -316,8 +322,57 @@ if (Test-Path $entsFile) {
     if ($missing.Count) { Write-Warning "entity models with no model in the build: $($missing -join ', ')" }
 }
 
+# AW misc_turret weapons (mp_dam: turret_minigun_mp) are not H1 weapons: the server drops to the menu
+# with 'Bad weaponinfo "turret_minigun_mp"'. Use Backlot's SAW turret (user's choice, 8 Dec): swap the
+# entity keys and build the turret's weapon, model, anims, icon and sounds from mp_backlot into the map.
+$awTurrets = @{ 'turret_minigun_mp' = $true }
+if ((Test-Path $entsFile) -and ([IO.File]::ReadAllText($entsFile) -match '"weaponinfo" "([^"]+)"') -and $awTurrets.ContainsKey($Matches[1])) {
+    $ents = [IO.File]::ReadAllText($entsFile)
+    $ents = [regex]::Replace($ents, '\{[^{}]*"classname" "misc_turret"[^{}]*\}', {
+        param($m)
+        $b = $m.Value -replace '"weaponinfo" "[^"]*"', '"weaponinfo" "saw_bipod_crouch_mp"'
+        $b = $b -replace '"model" "[^"]*"', '"model" "weapon_saw_MG_setup"'
+        $b -replace '"ltindices" "[^"]*"\r?\n', ''
+    })
+    [IO.File]::WriteAllText($entsFile, $ents)
+    $turretAssets = @(
+        'weapon saw_bipod_crouch_mp', 'xmodel weapon_saw_mg_setup',
+        'xmodelsurfs wpn_h1_turret_m249_lod0100', 'xmodelsurfs wpn_h1_turret_m249_lod1100', 'xmodelsurfs wpn_h1_turret_m249_lod2100',
+        'xanim h1_wpn_turret_m249saw_idle', 'xanim h1_wpn_turret_m249saw_fire', 'image h1_weaponicons_m249saw_mounted',
+        'sound weap_m249saw_turret_fire_plr', 'sound weap_m249saw_turret_fire_npc_mid', 'sound weap_m249saw_turret_fire_npc_far',
+        'sound h1_wep_M249_trt_fire_lp', 'sound h1_wep_M249_trt_fire_tl', 'sound weap_special_turret',
+        'sound weap_m249saw_fire_npc', 'sound weap_saw_fire_npc_far', 'sound weap_saw_fire_npc_tail')
+    $work = Join-Path $env:TEMP 'aw-port-turret'
+    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    foreach ($a in $turretAssets) {
+        $p = Start-Process -FilePath $tool -ArgumentList "-game h1 -path `"$GameDir`" dumpasset $a mp_backlot" -WorkingDirectory $work `
+            -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'dump.log') -RedirectStandardError (Join-Path $work 'dump.err')
+        $p.WaitForExit()
+        if (-not (Select-String -Path (Join-Path $work 'dump.log') -Pattern 'dumped to' -Quiet)) { throw "turret: dumpasset $a mp_backlot failed" }
+        $row = $a -replace ' ', ','
+        if (@(Get-Content $csv) -notcontains $row) { Add-Content -Path $csv -Value $row }
+    }
+    Copy-Item (Join-Path $work 'dump\assets\*') $source -Recurse -Force
+    Remove-Item -Recurse -Force $work
+    Say "misc_turret: Backlot SAW turret (saw_bipod_crouch_mp), $($turretAssets.Count) assets from mp_backlot"
+}
+
 if (-not $SkipBuild) {
     Write-MapScript
+    # HMW's hmw_patch_common_mp ships rawfile maps/mp/mp_bigben2.gsc as an EMPTY stub. It loads before
+    # the map zone and wins, the client compiles nothing and the engine runs an empty default script
+    # (no minimap/FX/heli nodes, no error logged; 8 Dec). The client reads loose files first, so a map
+    # whose script name HMW already ships gets our script as data\mwx\maps\mp\<map>.gsc (deployed to
+    # GAME\mwx by the client build's mirror; copied here too so the map works right away).
+    if (Test-Path (Join-Path $GameDir "dump\hmw_patch_common_mp\maps\mp\$Map.gsc")) {
+        $gscSrc = Join-Path $source "maps\mp\$Map.gsc"
+        foreach ($dir in @((Join-Path $repo 'data\mwx\maps\mp'), (Join-Path $GameDir 'mwx\maps\mp'))) {
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            Copy-Item $gscSrc (Join-Path $dir "$Map.gsc") -Force
+        }
+        Say "map script shadowed by HMW's zone: loose copy in data\mwx\maps\mp\$Map.gsc"
+    }
     Invoke-ZoneTool "buildzone $Map" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }

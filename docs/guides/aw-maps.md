@@ -277,6 +277,38 @@ zone itself does not crash the map load.
 - **Do not modify game files**: all new files go to new folders (`zonetool\`, `zonetool_paths\`,
   `hmw-usermaps\`, `zone_source\`) plus `AW\zonetool.exe` and `GAME\x64zt.exe`.
 
+## Lessons from the 8 Dec fix pass (read before porting the next maps)
+
+- **Check that the map script loaded.** A GSC syntax error in `maps/mp/<map>.gsc` does not stop the
+  match: the map loads, players spawn, and only `mwx-logs\console-errors.log` says
+  `script 'maps/mp/<map>' failed to load!`. Without the map script nothing in `main()` runs: no
+  minimap (checkerboard backing), no map FX, no heli nodes, no airstrike height. Quick check in game:
+  `gsc_eval return level.mapsize;` is defined only when `setupminimap` ran. A mode sweep that counts
+  runtime script errors does not catch it.
+- **Culture**: PowerShell `-f` formats with the Windows locale; on a German system `27883.6` becomes
+  `27883,6` (a 4-component vector, syntax error). Every number written into GSC goes through
+  `[string]::Format([Globalization.CultureInfo]::InvariantCulture, ...)` (`Format-Node`).
+- **PowerShell arrays**: `@(@(x, y, z))` flattens to three numbers; a one-node list is `,@(x, y, z)`.
+- **The minimap needs no conversion.** AW's `compass_map_<map>` material (techset `2d_s1`) and its
+  BC3 image work in H1 as dumped. The checkerboard is the widget's `h1_hud_minimap_backing` showing
+  through because `setminimap` was never called; `setminimap("black", ...)` from `gsc_eval` is a quick
+  test that the widget itself works. (The zone listing's `material,,compass_map_<map>_dlc` reference
+  is harmless: stock mp_crash has the same.)
+- **Debugging assets live**: `asset_exists` (debug RPC) says loaded/default; for more, find the asset
+  name string in process memory and the pointer to it (Material name at +0, GfxImage name at +0x60) and
+  read the struct (scratch scripts `memscan.py` / `matinfo.py` from the 8 Dec session).
+- **HMW usermaps are the reference**: `x64zt -game h1 listzone|dumpasset <type> <name> <full path to
+  hmw-usermaps\<map>\<map>.ff>` works on a usermap by path; compare our asset with a working HMW one.
+- **HMW can shadow the map script**: `hmw_patch_common_mp` ships `maps/mp/mp_bigben2.gsc` as an empty
+  rawfile, which loads first and wins. Nothing is logged; the map runs an empty script. port-map now
+  writes a loose copy to `data\mwx\maps\mp\<map>.gsc` (loose files load before zone rawfiles) whenever
+  `GAME\dump\hmw_patch_common_mp\maps\mp\<map>.gsc` exists. Check the other 18 map names the same way.
+- **AW turrets are not H1 weapons**: `misc_turret` with `weaponinfo turret_minigun_mp` (mp_dam) drops
+  the server to the menu with `Bad weaponinfo`. port-map swaps it to Backlot's SAW turret
+  (`saw_bipod_crouch_mp`, model `weapon_saw_MG_setup`) and dumps its 17 assets from `mp_backlot` into
+  the map. Add any new AW turret weaponinfo to `$awTurrets` in port-map.
+- **verifyzone of a usermap**: give the full `.ff` path; the bare name only searches `GAME\zone`.
+
 
 
 
