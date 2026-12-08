@@ -308,7 +308,12 @@ zone itself does not crash the map load.
   (`saw_bipod_crouch_mp`, model `weapon_saw_MG_setup`) and dumps its 17 assets from `mp_backlot` into
   the map. Add any new AW turret weaponinfo to `$awTurrets` in port-map.
 - **verifyzone of a usermap**: give the full `.ff` path; the bare name only searches `GAME\zone`.
-
-
-
-
+- **Map texts**: the `.arena` uses `longname MPUI_<NAME>` / `description MPUI_DESC_MAP_<NAME>`
+  (strings in `aw_map_strings.cpp`; official texts are in AW's `eng_patch_code_post_gfx_mp`; DLC keys
+  drop the suffix, e.g. `MPUI_CLIMATE`). The CHANGE TEAM screen ignores the arena and calls
+  `Game.GetMapDisplayName` - wrapped in `ui_scripts/aw_map_names`.
+- **Checkerboard card**: not an asset problem if `RegisterMaterial` draws it; the card passes `""` to
+  `LUI.MPLobbyMap.SetMapImage` for unknown maps (wrapped in `ui_scripts/aw_maps`). The material
+  itself still has to be in `mwx_ui` (`tools/zone/loadscreens.txt`).
+- **`mwx.exe -mcp`** (child of opencode-cli, ~20 MB, no window) is not a running game.
+- **Factions**: the ports use Marines vs OpFor (arena `allieschar`/`axischar`), no AW factions/icons.

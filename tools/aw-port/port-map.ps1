@@ -388,14 +388,17 @@ foreach ($ext in @('ff', 'pak')) {
     $src = Join-Path $GameDir "zone\$Map.$ext"
     if (Test-Path $src) { Copy-Item $src (Join-Path $usermap "$Map.$ext") -Force; Remove-Item $src -Force }
 }
+# Texts are AW's own localize keys; the client supplies them (src/client/component/aw_map_strings.cpp),
+# so the menus and the loading screen show "Atlas Gorge", not "mp_dam". A new map needs its two strings there.
+$key = ($Map -replace '^mp_', '').ToUpperInvariant()
 $arena = Join-Path $usermap "$Map.arena"
-if (-not (Test-Path $arena)) {
+if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s+`"$Map`"" -Quiet)) {
     @(
         '{',
         "    map         `"$Map`"",
-        "    longname    `"$Map`"",
+        "    longname    `"MPUI_$key`"",
         '    gametype    "dm war dom conf sd hp sr twar infect ball"',
-        '    description "Advanced Warfare"',
+        "    description `"MPUI_DESC_MAP_$key`"",
         "    mapimage    `"loadscreen_mp_$($Map -replace '^mp_', '')`"",
         '    mapoverlay  "compass_overlay_map_blank"',
         '    allieschar  "marines"',
@@ -403,7 +406,7 @@ if (-not (Test-Path $arena)) {
         '    environment "urban"',
         '    mappack     "0"',
         '}'
-    ) | Set-Content -Path $arena -Encoding UTF8
+    ) | Set-Content -Path $arena -Encoding ASCII
 }
 Write-LoadZone
 Say "deployed to ${usermap}: $((Get-ChildItem $usermap | ForEach-Object { $_.Name }) -join ', ')"

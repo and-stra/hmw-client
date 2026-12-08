@@ -8,57 +8,52 @@ if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then
 
 -- Advanced Warfare maps (community H1 ports in GAME\hmw-usermaps\<loadName>\); only installed ones are listed
 local aw_all = {
-    { loadName = "mp_refraction", name = "Ascend", description = "Advanced Warfare", image = "loadscreen_mp_refraction", game = "Advanced Warfare" },
-    { loadName = "mp_dam", name = "Atlas Gorge", description = "Advanced Warfare", image = "loadscreen_mp_dam", game = "Advanced Warfare" },
-    { loadName = "mp_lab2", name = "Bio Lab", description = "Advanced Warfare", image = "loadscreen_mp_lab2", game = "Advanced Warfare" },
-    { loadName = "mp_spark", name = "Chop Shop", description = "Advanced Warfare", image = "s1_loadscreen_mp_spark", game = "Advanced Warfare" },
-    { loadName = "mp_climate_3", name = "Climate", description = "Advanced Warfare", image = "loadscreen_mp_climate_3", game = "Advanced Warfare" },
-    { loadName = "mp_comeback", name = "Comeback", description = "Advanced Warfare", image = "loadscreen_mp_comeback", game = "Advanced Warfare" },
-    { loadName = "mp_sector17", name = "Compound", description = "Advanced Warfare", image = "loadscreen_mp_sector17", game = "Advanced Warfare" },
-    { loadName = "mp_lost", name = "Core", description = "Advanced Warfare", image = "loadscreen_mp_lost", game = "Advanced Warfare" },
-    { loadName = "mp_laser2", name = "Defender", description = "Advanced Warfare", image = "loadscreen_mp_laser2", game = "Advanced Warfare" },
-    { loadName = "mp_detroit", name = "Detroit", description = "Advanced Warfare", image = "loadscreen_mp_detroit", game = "Advanced Warfare" },
-    { loadName = "mp_torqued", name = "Drift", description = "Advanced Warfare", image = "s1_loadscreen_mp_torqued_dlc", game = "Advanced Warfare" },
-    { loadName = "mp_fracture", name = "Fracture", description = "Advanced Warfare", image = "loadscreen_mp_fracture", game = "Advanced Warfare" },
-    { loadName = "mp_greenband", name = "Greenband", description = "Advanced Warfare", image = "loadscreen_mp_greenband", game = "Advanced Warfare" },
-    { loadName = "mp_levity", name = "Horizon", description = "Advanced Warfare", image = "loadscreen_mp_levity", game = "Advanced Warfare" },
-    { loadName = "mp_instinct", name = "Instinct", description = "Advanced Warfare", image = "loadscreen_mp_instinct", game = "Advanced Warfare" },
-    { loadName = "mp_kremlin", name = "Kremlin", description = "Advanced Warfare", image = "loadscreen_mp_kremlin", game = "Advanced Warfare" },
-    { loadName = "mp_lair", name = "Overload", description = "Advanced Warfare", image = "loadscreen_mp_lair", game = "Advanced Warfare" },
-    { loadName = "mp_bigben2", name = "Parliament", description = "Advanced Warfare", image = "loadscreen_mp_bigben2", game = "Advanced Warfare" },
-    { loadName = "mp_perplex_1", name = "Perplex", description = "Advanced Warfare", image = "loadscreen_mp_perplex_1", game = "Advanced Warfare" },
-    { loadName = "mp_liberty", name = "Quarantine", description = "Advanced Warfare", image = "loadscreen_mp_liberty", game = "Advanced Warfare" },
-    { loadName = "mp_recovery", name = "Recovery", description = "Advanced Warfare", image = "loadscreen_mp_recovery", game = "Advanced Warfare" },
-    { loadName = "mp_venus", name = "Retreat", description = "Advanced Warfare", image = "loadscreen_mp_venus", game = "Advanced Warfare" },
-    { loadName = "mp_prison", name = "Riot", description = "Advanced Warfare", image = "loadscreen_mp_prison", game = "Advanced Warfare" },
-    { loadName = "mp_clowntown3", name = "Sideshow", description = "Advanced Warfare", image = "loadscreen_mp_clowntown3", game = "Advanced Warfare" },
-    { loadName = "mp_blackbox", name = "Site 244", description = "Advanced Warfare", image = "loadscreen_mp_blackbox", game = "Advanced Warfare" },
-    { loadName = "mp_highrise2", name = "Skyrise", description = "Advanced Warfare", image = "loadscreen_mp_highrise2", game = "Advanced Warfare" },
-    { loadName = "mp_solar", name = "Solar", description = "Advanced Warfare", image = "loadscreen_mp_solar", game = "Advanced Warfare" },
-    { loadName = "mp_seoul2", name = "Swarm", description = "Advanced Warfare", image = "loadscreen_mp_seoul2", game = "Advanced Warfare" },
-    { loadName = "mp_terrace", name = "Terrace", description = "Advanced Warfare", image = "s1_loadscreen_mp_terrace", game = "Advanced Warfare" },
-    { loadName = "mp_urban", name = "Urban", description = "Advanced Warfare", image = "s1_loadscreen_mp_urban", game = "Advanced Warfare" },
+    { loadName = "mp_refraction", name = "Ascend", description = "MPUI_DESC_MAP_REFRACTION", image = "loadscreen_mp_refraction", game = "Advanced Warfare" },
+    { loadName = "mp_dam", name = "Atlas Gorge", description = "MPUI_DESC_MAP_DAM", image = "loadscreen_mp_dam", game = "Advanced Warfare" },
+    { loadName = "mp_lab2", name = "Bio Lab", description = "MPUI_DESC_MAP_LAB2", image = "loadscreen_mp_lab2", game = "Advanced Warfare" },
+    { loadName = "mp_spark", name = "Chop Shop", description = "MPUI_DESC_MAP_SPARK", image = "s1_loadscreen_mp_spark", game = "Advanced Warfare" },
+    { loadName = "mp_climate_3", name = "Climate", description = "MPUI_DESC_MAP_CLIMATE_3", image = "loadscreen_mp_climate_3", game = "Advanced Warfare" },
+    { loadName = "mp_comeback", name = "Comeback", description = "MPUI_DESC_MAP_COMEBACK", image = "loadscreen_mp_comeback", game = "Advanced Warfare" },
+    { loadName = "mp_sector17", name = "Compound", description = "MPUI_DESC_MAP_SECTOR17", image = "loadscreen_mp_sector17", game = "Advanced Warfare" },
+    { loadName = "mp_lost", name = "Core", description = "MPUI_DESC_MAP_LOST", image = "loadscreen_mp_lost", game = "Advanced Warfare" },
+    { loadName = "mp_laser2", name = "Defender", description = "MPUI_DESC_MAP_LASER2", image = "loadscreen_mp_laser2", game = "Advanced Warfare" },
+    { loadName = "mp_detroit", name = "Detroit", description = "MPUI_DESC_MAP_DETROIT", image = "loadscreen_mp_detroit", game = "Advanced Warfare" },
+    { loadName = "mp_torqued", name = "Drift", description = "MPUI_DESC_MAP_TORQUED", image = "s1_loadscreen_mp_torqued_dlc", game = "Advanced Warfare" },
+    { loadName = "mp_fracture", name = "Fracture", description = "MPUI_DESC_MAP_FRACTURE", image = "loadscreen_mp_fracture", game = "Advanced Warfare" },
+    { loadName = "mp_greenband", name = "Greenband", description = "MPUI_DESC_MAP_GREENBAND", image = "loadscreen_mp_greenband", game = "Advanced Warfare" },
+    { loadName = "mp_levity", name = "Horizon", description = "MPUI_DESC_MAP_LEVITY", image = "loadscreen_mp_levity", game = "Advanced Warfare" },
+    { loadName = "mp_instinct", name = "Instinct", description = "MPUI_DESC_MAP_INSTINCT", image = "loadscreen_mp_instinct", game = "Advanced Warfare" },
+    { loadName = "mp_kremlin", name = "Kremlin", description = "MPUI_DESC_MAP_KREMLIN", image = "loadscreen_mp_kremlin", game = "Advanced Warfare" },
+    { loadName = "mp_lair", name = "Overload", description = "MPUI_DESC_MAP_LAIR", image = "loadscreen_mp_lair", game = "Advanced Warfare" },
+    { loadName = "mp_bigben2", name = "Parliament", description = "MPUI_DESC_MAP_BIGBEN2", image = "loadscreen_mp_bigben2", game = "Advanced Warfare" },
+    { loadName = "mp_perplex_1", name = "Perplex", description = "MPUI_DESC_MAP_PERPLEX_1", image = "loadscreen_mp_perplex_1", game = "Advanced Warfare" },
+    { loadName = "mp_liberty", name = "Quarantine", description = "MPUI_DESC_MAP_LIBERTY", image = "loadscreen_mp_liberty", game = "Advanced Warfare" },
+    { loadName = "mp_recovery", name = "Recovery", description = "MPUI_DESC_MAP_RECOVERY", image = "loadscreen_mp_recovery", game = "Advanced Warfare" },
+    { loadName = "mp_venus", name = "Retreat", description = "MPUI_DESC_MAP_VENUS", image = "loadscreen_mp_venus", game = "Advanced Warfare" },
+    { loadName = "mp_prison", name = "Riot", description = "MPUI_DESC_MAP_PRISON", image = "loadscreen_mp_prison", game = "Advanced Warfare" },
+    { loadName = "mp_clowntown3", name = "Sideshow", description = "MPUI_DESC_MAP_CLOWNTOWN3", image = "loadscreen_mp_clowntown3", game = "Advanced Warfare" },
+    { loadName = "mp_blackbox", name = "Site 244", description = "MPUI_DESC_MAP_BLACKBOX", image = "loadscreen_mp_blackbox", game = "Advanced Warfare" },
+    { loadName = "mp_highrise2", name = "Skyrise", description = "MPUI_DESC_MAP_HIGHRISE2", image = "loadscreen_mp_highrise2", game = "Advanced Warfare" },
+    { loadName = "mp_solar", name = "Solar", description = "MPUI_DESC_MAP_SOLAR", image = "loadscreen_mp_solar", game = "Advanced Warfare" },
+    { loadName = "mp_seoul2", name = "Swarm", description = "MPUI_DESC_MAP_SEOUL2", image = "loadscreen_mp_seoul2", game = "Advanced Warfare" },
+    { loadName = "mp_terrace", name = "Terrace", description = "MPUI_DESC_MAP_TERRACE", image = "s1_loadscreen_mp_terrace", game = "Advanced Warfare" },
+    { loadName = "mp_urban", name = "Urban", description = "MPUI_DESC_MAP_URBAN", image = "s1_loadscreen_mp_urban", game = "Advanced Warfare" },
 }
 
--- The GAME SETUP "MAPS" row and the in-game map name use Lobby.GetMapName(), which resolves the stock
--- map names to their display names and falls back to the raw name for everything else
--- ("mp_greenband"). Wrap it for the AW maps so the lobby shows the same name as the tab.
-local aw_display = {}
+-- The lobby map card gets an EMPTY image name for maps the engine's map table does not know, which
+-- draws as a checkerboard (L9, 8 Dec). Answer with the AW entry's image for those.
+local aw_image = {}
 for _, map in ipairs(aw_all) do
-    aw_display[map.loadName] = map.name
-    aw_display[(map.loadName:gsub("^mp_", "mp."))] = map.name
+    aw_image[map.loadName] = map.image
 end
-if type(Lobby) == "table" and type(Lobby.GetMapName) == "function" then
-    local base_get_map_name = Lobby.GetMapName
-    Lobby.GetMapName = function(...)
-        local name = base_get_map_name(...)
-        if type(name) == "string" then
-            local display = aw_display[name] or aw_display[name:lower()]
-            if display then
-                return Engine.Localize(display)
-            end
+if LUI.MPLobbyMap and type(LUI.MPLobbyMap.SetMapImage) == "function" and not LUI.MPLobbyMap.mwx_aw_image then
+    LUI.MPLobbyMap.mwx_aw_image = true
+    local base_set_map_image = LUI.MPLobbyMap.SetMapImage
+    LUI.MPLobbyMap.SetMapImage = function(self, image, ...)
+        if image == nil or image == "" then
+            image = aw_image[Engine.GetDvarString("ui_mapname")] or image
         end
-        return name
+        return base_set_map_image(self, image, ...)
     end
 end
 
