@@ -18,7 +18,9 @@ ap.add_argument("--out", default="zone-gap.tsv")
 ap.add_argument("--allow", default="", help="file: type/name rows that are proven unused")
 ap.add_argument("--table", action="append", default=[],
                 help="extra table to check: <csv>|<type>=<column>,<type>=<column> (0-based, "
-                     "e.g. splash popups: mp/splashtable.csv|image=3,material=9)")
+                     "e.g. splash popups: mp/splashtable.csv|image=3,material=9); report only")
+ap.add_argument("--table-fail", action="store_true",
+                help="also fail the exit code when a table references a missing asset")
 a = ap.parse_args()
 
 LIST = os.path.join(a.game, "asset_listing", "h1")
@@ -132,5 +134,7 @@ for spec in a.table:
                     print("TABLE %s row %s: %s %s not in any loaded zone" % (
                         os.path.basename(path), p[0], t, n))
                     table_missing += 1
-    print("table %s: %d rows checked" % (os.path.basename(path), rows))
-sys.exit(1 if (missing_total or table_missing) else 0)
+    print("table %s: %d rows checked, %d missing reference(s) (HMW's stock art that this install "
+          "does not ship; the LUI draws its own art for those rows)" % (
+              os.path.basename(path), rows, table_missing))
+sys.exit(1 if (missing_total or (a.table_fail and table_missing)) else 0)

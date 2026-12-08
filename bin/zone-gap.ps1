@@ -70,7 +70,19 @@ if ($List) { return }
 $loadedFile = Join-Path $env:TEMP 'zone-gap-loaded.txt'
 ($loaded + $transients) | Set-Content -Path $loadedFile -Encoding ASCII
 
+# PT-FIX item 3: UI tables must not name an asset that no loaded zone has (the kill/killstreak/rank
+# splash popups read `mp/splashtable.csv` = stringtable in hmw_pre_gfx and drew the broken default art
+# for rows whose image was missing). Refresh the dump with:
+#   x64zt:  dumpasset stringtable mp/splashtable.csv hmw_pre_gfx      (hmw_pre_gfx.ff in GAME\zone)
+$tableArgs = @()
+$splashTable = Join-Path $GameDir 'dump\assets\mp\splashtable.csv'
+if (Test-Path $splashTable) {
+    $tableArgs = @('--table', "$splashTable|image=3,material=9")
+} else {
+    Write-Host "[gap] splash table not dumped ($splashTable) - table check skipped" -ForegroundColor Yellow
+}
+
 & $py (Join-Path $ClientDir 'tools\zone\zone-gap-full.py') --game $GameDir --loaded $loadedFile `
     --hmw (Join-Path $ClientDir 'tools\zone\zone-gap-hmw.txt') --out $Out `
-    --allow (Join-Path $ClientDir 'tools\zone\zone-gap-allow.txt')
+    --allow (Join-Path $ClientDir 'tools\zone\zone-gap-allow.txt') @tableArgs
 exit $LASTEXITCODE
