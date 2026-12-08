@@ -1344,6 +1344,7 @@ namespace fastfiles
 		// AWFIX: the frontend loads the arena list before a map is picked (ui_mapname empty), so a
 		// usermap's arena (factions, gametype list, description, image) never reached the engine.
 		// The map load opens the usermap's .ff after ui_mapname is set: add the arena here.
+		console::info("fastfiles: usermap set %s\n", usermap.data());
 		arena::load_usermap_arena(usermap);
 	}
 

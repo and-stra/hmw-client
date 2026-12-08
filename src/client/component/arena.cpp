@@ -95,7 +95,9 @@ namespace arena
 			parsed_usermaps.insert(map);
 		}
 
-		parse_arena("hmw-usermaps/"s + map + "/" + map + ".arena");
+		const auto path = "hmw-usermaps/"s + map + "/" + map + ".arena";
+		const auto ok = parse_arena(path);
+		console::info("arena: usermap arena %s %s\n", path.data(), ok ? "loaded" : "missing");
 	}
 
 	class component final : public component_interface
