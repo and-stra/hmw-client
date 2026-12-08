@@ -221,6 +221,18 @@ namespace attach_kits
 			// MWR has no CAC text for the long barrel (it was a loot-variant part there)
 			localized_strings::override("MPUI_MWX_LONGBARREL", "Long Barrel");
 			localized_strings::override("PERKS_DESC_MWX_LONGBARREL", "Increased range.");
+
+			// PT-FIX-2: HMW's mp/attachkits.csv names the stock MWR attachment strings, but
+			// HMW's patch_ui_mp replaced the zone that carried them, so the CAC showed the raw
+			// tokens (bin\hmw-parity.ps1: the only 8 untranslated display names). Stock MWR text.
+			localized_strings::override("MPUI_GRENADELAUNCHER", "Grenade Launcher");
+			localized_strings::override("MPUI_FOREGRIP", "Foregrip");
+			localized_strings::override("MPUI_RED_DOT_SIGHT", "Red Dot Sight");
+			localized_strings::override("MPUI_SILENCER", "Silencer");
+			localized_strings::override("MPUI_ACOG_SCOPE", "ACOG Scope");
+			localized_strings::override("MPUI_FMJ", "FMJ");
+			localized_strings::override("MPUI_THERMAL", "Thermal");
+			localized_strings::override("MPUI_HEARTBEAT", "Heartbeat Sensor");
 		}
 	};
 }
