@@ -1,0 +1,8 @@
+# type/name rows that are proven unused: every remaining gap name must be here with its proof, or
+# the zone build must provide it. One row per line, `type/name`, the rest of the line after # is the
+# reason (zone-gap-full.py matches the part before the #).
+#
+# rawfile/<zone>: x64zt writes a 28-byte extensionless file named after the zone next to the dump
+# (repack.ps1 Copy-Source skips it as "not an asset"); nothing references it, it is the dump marker.
+rawfile/hmw_nightshade
+rawfile/hmw_dlc_killstreaks
