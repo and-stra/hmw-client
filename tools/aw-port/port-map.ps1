@@ -221,7 +221,7 @@ function Write-MapScript {
     foreach ($name in ($refs.Keys | Sort-Object)) {
         if ($defined -contains $name) { continue }
         $lines.Add('')
-        $lines.Add("// MWX: stub for the AW fx/art scripts (maps\mp\$Map::$name)")
+        $lines.Add("// MWX: stub for the AW fx/art scripts (maps\mp\${Map}::$name)")
         $lines.Add("$name()")
         $lines.Add('{')
         $lines.Add('}')
@@ -366,7 +366,7 @@ if (Test-Path $entsFile) {
         else {
             $fixed = [regex]::Replace($fixed, ('\{[^{}]*"model" "' + [regex]::Escape($m) + '"[^{}]*\}'), '')
             $changed = $true
-            Say "entity model $m: no equivalent, entity removed"
+            Say "entity model ${m}: no equivalent, entity removed"
         }
     }
     if ($changed) {
