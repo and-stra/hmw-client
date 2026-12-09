@@ -304,6 +304,12 @@ $PARTS['mwx_ui'] = @(
     # substitutions in reports\PTFIX2.md (gen-award-icons.py).
     @{ part = 'award_icons'; source = 'mwx_award_icons'; filter = 'all'
        note = 'AAR award art HMW names but does not ship (stock medal substitutes)' }
+    # PT-FIX-2 (8 Dec): HMW's patch_ui_mp replaced the zone that carried the stock MWR gametype
+    # icons, so mp/gametypestable.csv's image column pointed at materials no loaded zone had (the
+    # private-match mode rows drew the default). Dumped from techsets_ui_mp; the images they name
+    # (h1_game_mode_*) are in ui_mp, which loads. `dz`/`infect` already resolve.
+    @{ part = 'gametype_icons'; source = 'mwx_gametype_icons'; filter = 'all'
+       note = 'stock MWR gametype icon materials (h1_ui_icon_gamemode_*)' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
