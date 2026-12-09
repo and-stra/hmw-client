@@ -57,6 +57,49 @@ What this PC has (checked 9 Dec 2026):
 `F:\hmw-workspace\work\mwx3-hillside\wait-and-dump.ps1` is the watcher that waited for the Steam
 install and tried the 32-bit dump; keep it only as the record of that attempt.
 
+### 1b. Getting the 32-bit build (pre-2026 depots)
+
+Activision replaced the 32-bit executables with 64-bit ones in September 2026; the 32-bit
+content is still downloadable from the pre-2026 depot manifests, with the Steam account that owns
+the game. Open the Steam console (`Win+R` -> `steam://open/console`), then run the lines one by
+one and wait for `Depot download complete`:
+
+```
+download_depot 42690 42682 2661317971072643596      # content (main iwds, zones), 32-bit
+download_depot 42690 42691 4104640605720756125      # MP binaries: iw5mp.exe (PE32/0x14c)
+download_depot 42690 42683 1595601894688570808      # English localization
+download_depot 42750 42751 9089183337461621316      # 32-bit dedicated server (iw5mp_server.exe, 4 077 480 B)
+```
+
+DLC (only the ones owned; the 32-bit map zones we already have are the same `IWff0100` format):
+
+```
+download_depot 42690 42695 9005316271397236436      # Collection 1
+download_depot 42690 42696 2478272765185873756      # Collection 2
+download_depot 42690 42697 5810618727794750362      # Collection 3: Chaos Pack
+download_depot 42690 42698 5997898371746217629      # Collection 4: Final Assault
+```
+
+Then:
+
+1. The depots land in `...\Steam\steamapps\content\app_<appid>\depot_<id>\`.
+2. Build a **separate** 32-bit copy (do not overwrite the live install):
+   `F:\games\Call of Duty Modern Warfare 3 32bit`, with `depot_42682`, `depot_42683`, the DLC
+   depots and `depot_42751` merged into it, plus `zone\dlc` from the F: copy.
+3. Check `iw5mp.exe` is `PE32`/`0x14c` and `iw5mp_server.exe` is 4 077 480 B before running
+   anything.
+4. Steam -> MW3 -> Properties -> Updates -> "Only update this game when I launch it", or it will
+   put the 64-bit build back.
+
+`zonetool_iw5.exe` is a patched 32-bit *dedicated server*: it needs the 32-bit `main\` iwds
+(step 1), not `iw5mp.exe`. The 2015 binary cannot read the 2026 iwd set, which is the most likely
+reason it dies at startup on the 64-bit install.
+
+Sources: Steam guide "CoD MW3: How to Install the Old (Stable) 32-Bit Version (+DLC)"
+(<https://steamcommunity.com/sharedfiles/filedetails/?id=3796576439>), gist "Alterware/Plutonium
+compatible Steam depots" (<https://gist.github.com/Josu-A/b3698ee46b66225401a5583044f5789a>),
+SteamDB depot 42682/42691 history. Manifests change; re-check before use.
+
 ## 2. What x64-zt can do without the game (verified 9 Dec 2026)
 
 x64-zt 2 (`develop`) reads IW5 fastfiles directly - no game exe. Build it with the IW5 module:
