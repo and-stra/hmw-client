@@ -1,60 +1,61 @@
 # Porting a Modern Warfare 3 (IW5) map to MWR (H1)
 
-Worked example: `mp_hillside_ss`. Written 9 Dec 2026. State: the pipeline is proven up to the
-dump; the dump itself needs the MW3 client binary (see "Prerequisite"). Everything after the
-dump is scripted in [`tools/mw3-port/`](../../tools/mw3-port/) and documented here.
+Worked example: `mp_hillside_ss`. Written 9 Dec 2026. State: the zone is read and analysed, the
+build/deploy/menu steps are scripted and documented; the IW5 -> H1 asset conversion is the open
+part (see §1). Everything else is in [`tools/mw3-port/`](../../tools/mw3-port/).
 
 Paths used below:
 
 | name | path |
 |---|---|
-| `MW3` | `F:\games\Call of Duty Modern Warfare 3` (zone data + dedicated-server stub only) |
+| `MW3` | `F:\games\Call of Duty Modern Warfare 3` (zone data + main iwds) |
+| `STEAM_MW3` | `D:\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3` (the Steam install) |
 | `GAME` | `F:\games\Call of Duty Modern Warfare Remastered` (MWR + MWX) |
 | `X64ZT` | `F:\x64-zt` (x64-zt source and build) |
 
-## 1. Prerequisite: the MW3 client binary
+## 1. The route: 64-bit re-release, no 32-bit toolchain
 
-MW3 zones cannot be converted to H1 by a standalone tool today. The community route
-(<https://docs.auroramod.dev/map-porting-iw5>) is a **DLL that runs inside the game process**:
-Joelrau's `zonetool.dll` converts the assets of the loaded zone into the H1 layout and dumps
-them; `x64zt.exe` then builds the H1 zone.
+**Fact (9 Dec 2026): the Steam build of MW3 is 64-bit.** `iw5mp.exe` in `STEAM_MW3` is
+`PE32+`/`0x8664`, built 2026 (`C:\trees\iw5\game\pc\iw5mp_ship.pdb`), and it imports
+`steam_api64.dll`/`bink2w64.dll`. `iw5mp_server.exe` is a 117 KB x64 stub; `iw5mp.exe -dedicated`
+runs as the server. The zone files are still the 2011 32-bit format (`IWff0100`), which is why a
+64-bit reader can load them.
 
-The game process is required because the DLL uses the game's own zone loader (the assets are
-already parsed and resident when it dumps them). A dedicated-server stub is not enough.
+Consequence: the documented IW5 route
+(<https://docs.auroramod.dev/map-porting-iw5>, "Joelrau's zonetool DLL") **cannot run on this
+install**. Both parts are 32-bit:
 
-What this PC has:
+- `zonetool_iw5.exe` (ZoneTool/zonetool-binaries, built 2015) is a patched 32-bit *dedicated
+  server* (`iw5mp_server.exe` module name) that imports the Steam API and d3d9 from
+  `zonetool.dll`. On this PC it dies at startup: `0xC0000005` at `iw5mp_server+0x2581f0`, a
+  `memcpy` from a null pointer (a per-index function table returns null). Tried: no args,
+  `-dedicated`, `+map`, `steam_appid.txt` 42690/42750, no appid, MWR's x86 `steam_api.dll` renamed
+  to `zonetool.dll`, Joelrau's release and debug DLL, from `MW3` and from `STEAM_MW3`, before and
+  after the Steam install completed - same crash every time.
+- Joelrau's `zonetool.dll` is x86 (`0x14c`); it cannot be loaded into the x64 client.
 
-- `MW3\iw5mp_server.exe` (117 744 bytes, 6 sections, 3 404 bytes of code) - a launcher stub, no
-  engine.
-- `MW3\iw5mp.exe` - **missing**. Steam app `42690` ("Call of Duty: Modern Warfare 3 (2011) -
-  Multiplayer") is installed in `D:\SteamLibrary` but its appmanifest has
-  `StateFlags 68` (update required), `BytesToDownload 14654921632`, `BytesDownloaded 0`.
-  Steam -> MW3 MP -> Properties -> Installed Files -> "Verify integrity of game files"
-  restores the binary.
-- `F:\games\Call of Duty Modern Warfare 3` and `D:\SteamLibrary\...\Call of Duty Modern Warfare 3`
-  are the same content (dedicated-server install, shared folder).
+So the only route on this install is a **64-bit converter**: extend x64-zt (`src/convert/iw5_h1`)
+so that the assets it already reads (§2) are converted to the H1 layout. That is a code project,
+not a tool run; `src/convert/iw5_iw7` (same source game, v2 structure) and `src/convert/s1_h1`
+(same target game) are the two references, and the legacy 32-bit IW5->H1 logic in
+Joelrau/zonetool (`src/IW5/Dumper/H1/`) is the conversion reference.
 
-Tools to place in `MW3\` once the binary is there:
+Until that converter exists, an old 32-bit MW3 install (2011 depot, `iw5mp.exe` `PE32`/`0x14c`) is
+the only way to use the tool route: it can run `zonetool_iw5.exe` + `zonetool.dll` exactly as the
+docs describe.
 
-| file | source |
+What this PC has (checked 9 Dec 2026):
+
+| file | state |
 |---|---|
-| `zonetool_iw5.exe` | <https://github.com/ZoneTool/zonetool-binaries> (launcher for IW5) |
-| `zonetool.dll` | <https://github.com/Joelrau/zonetool/releases/tag/latest> (`Release.zonetool.zip`, branch `x64`); the zip names it `ZoneTool.dll`, rename it to `zonetool.dll` - that is the name the launcher loads |
+| `STEAM_MW3\iw5mp.exe` | present, x64, 2026 build, runs (`-dedicated` stays up) |
+| `STEAM_MW3\iw5mp_server.exe` | 117 KB x64 stub |
+| `STEAM_MW3\zone\dlc\*` | **not** in the Steam install; the DLC zones live in `MW3\zone\dlc\` |
+| `MW3\zone\dlc\mp_hillside_ss.ff` | 44 605 461 B, `IWff0100`, 830 assets |
+| Steam app 42690 | `StateFlags 4`, 23.4 GB on disk, download complete |
 
-Do not overwrite anything in `MW3\`; both files are new.
-
-Launcher details (from the binary's strings and the zonetool README):
-
-- `zonetool_iw5.exe` starts the game with the DLL injected through `d3d9.dll`/`ddraw.dll`/
-  `WINMM.dll`, and looks for the game exe as **`iw5mp_ship.exe`** (or `iw5sp_ship.exe`). The Steam
-  install ships `iw5mp.exe`, so keep a copy named `iw5mp_ship.exe` next to it (a new file, nothing
-  is modified).
-- Run it from the folder that holds `zone\` and `main\`. A copy of the install outside the Steam
-  library needs `steam_appid.txt` with `42690` (the MP app id) for the Steamworks check.
-- On this PC Steam installs MW3 into `D:\SteamLibrary\steamapps\common\Call of Duty Modern
-  Warfare 3`; `F:\games\Call of Duty Modern Warfare 3` is a separate copy that holds only the zone
-  data (`zone\`, `main\`), so the client binaries have to be copied over after a Steam verify.
-  `F:\hmw-workspace\work\mwx3-hillside\wait-and-dump.ps1` does that and then runs the dump.
+`F:\hmw-workspace\work\mwx3-hillside\wait-and-dump.ps1` is the watcher that waited for the Steam
+install and tried the 32-bit dump; keep it only as the record of that attempt.
 
 ## 2. What x64-zt can do without the game (verified 9 Dec 2026)
 
@@ -79,7 +80,12 @@ x64-zt (images, models, materials, worlds are not dumped) and there is no `iw5_h
 `tools/mw3-port/mw3-analyze.ps1` runs exactly these commands and writes the analysis artifacts
 used in §7.
 
-## 3. Dump the map for H1 (in `MW3`, with the game process)
+## 3. Dump the map for H1 (only on a 32-bit install, see §1)
+
+This section is the documented community route. It needs a **32-bit** MW3 (`iw5mp.exe` `PE32`,
+2011 depot); on the 64-bit Steam build of this PC `zonetool_iw5.exe` crashes at startup (§1).
+It is kept because it is the fastest route when an old install exists, and because its output is
+the input that `mw3-build.ps1` expects - a `dump/<map>/` tree in H1 layout plus the CSV.
 
 `zonetool_iw5.exe` opens an interactive console after the game finished loading; commands sent
 before that are read and dropped, and redirected stdout is block-buffered without
@@ -294,9 +300,9 @@ Entry fields (same shape as `ui_scripts/aw_maps`):
 
 ## 11. Checklist for the next MW3 map
 
-- [ ] `iw5mp.exe` present (§1), `zonetool_iw5.exe` + `zonetool.dll` in `MW3\`
+- [ ] a 32-bit MW3 install (then §3) **or** the `iw5_h1` converter (§13)
 - [ ] `tools/mw3-port/mw3-analyze.ps1 -Map <map>` (offline sanity: verifyzone + CSV + scripts)
-- [ ] `tools/mw3-port/mw3-dump.ps1 -Map <map>` (H1 dump)
+- [ ] the dump (§3) or `zonetool.exe -game iw5 dumpzone <map> --target h1` (§13)
 - [ ] `tools/mw3-port/mw3-build.ps1 -Map <map> -Stage -Csv -Build -Deploy`
 - [ ] `fix-materials.py --report` and the override table (§6)
 - [ ] map GSC (§5), CSV script block, `rename` rows
@@ -314,7 +320,37 @@ Entry fields (same shape as `ui_scripts/aw_maps`):
 | `fix-materials.py` | report/apply the unmapped techsets of a dump (§6) |
 | `techset-overrides.txt` | the hand-written `iw5_name,h1_name` table that `fix-materials.py` applies |
 
-## 12. Known issues to watch for
+## 13. The 64-bit route: `src/convert/iw5_h1` in x64-zt
+
+On the 64-bit Steam build (§1) the dump has to come from a converter inside x64-zt. The reader is
+already there (§2), so the work is the conversion only. Order it by "smallest type that the next
+one needs", and prove each step with `dumpzone mp_hillside_ss --target h1` + `buildzone` +
+`verifyzone`:
+
+| step | asset | IW5 source side | H1 target side |
+|---|---|---|---|
+| 1 | `image` | `src/games/iw5/assets/gfximage.cpp`, `src/convert/iw5_iw7/assets/gfx_image.cpp` | `src/games/h1/assets/gfximage.cpp`, `src/convert/s1_h1/assets/gfximage.cpp` |
+| 2 | `material`, `techset` | `src/convert/iw5_iw7/assets/material.cpp` (1292 lines) | `s1_h1/material.cpp` + `s1_h1/techset.cpp` (685), the mapping rules in §6 |
+| 3 | `xmodel`, `xmodelsurfs`, `xanim` | `iw5_iw7/xmodel.cpp`, `xsurface.cpp`, `xanim_parts.cpp` | `s1_h1` copies these structs unchanged |
+| 4 | `com_map`, `glass_map`, `fx_map`, `map_ents` | `iw5_iw7/comworld.cpp`, `glass_world.cpp`, `mapents.cpp` | `s1_h1` copies them; the entity string needs the token conversion |
+| 5 | `col_map_mp` | `iw5_iw7/clipmap.cpp` (1292) + `clipmap_collision.cpp` (1708) | `s1_h1` copies it |
+| 6 | `gfx_map` (+ umbra) | `iw5_iw7/gfxworld.cpp` (2223) + `gfxworld_umbra.cpp` (414) + `lightgrid/*` | `s1_h1/gfxworld.cpp` (176) |
+| 7 | `aipaths`, `fx`, `sound`, `rawfile`, `stringtable`, `scriptfile`, `netconststrings` | `iw5_iw7` | `s1_h1` |
+
+Rules:
+
+- The map does not load until `gfx_map`, `com_map`, `col_map_mp`, `map_ents`, `glass_map`, `fx_map`,
+  the materials, the techsets, the images and the models are all converted. That is the minimum set
+  for the first load; everything else can follow.
+- The IW5 entity string is tokenised (numeric keys). Convert each id with the IW5 token table
+  (gsc-tool in `deps/gsc-tool`, MW3 scripts in `F:\refs\source\iw5-scripts`) and re-emit it with
+  H1 ids, the same way `src/convert/iw7_h1` does for IW7.
+- `netconststrings` (`ncs_*_level`) does not exist in IW5; generate it like `iw5_iw7/level.cpp`
+  does, and check it against a stock H1 map zone (`mp_courtyard_ss` has 24 of them).
+- Register the converter in premake (`ZONETOOL_CONVERTERS`) and build with `--games=h1,iw5`.
+- Keep the techset/sortkey table in one place (§6) so every MW3 map benefits.
+
+## 14. Known issues to watch for
 
 - Dedicated-server abort `0xC0000409` after a converted map loads: seen once on the AW port
   (`docs/guides/aw-maps.md`); the same fail-fast would need a cdb run with
