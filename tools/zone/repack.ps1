@@ -1531,6 +1531,41 @@ function Edit-PartSource([string]$zoneName, $parts)
 
 function Build-Zone([string]$zoneName)
 {
+    # PT-FIX-3: drop the materials nothing references (tools\zone\unreferenced-materials.txt, made by
+    # tools\parity\material-closure.py). The material asset pool (17,536) is nearly full with the full
+    # content set; these rows are the proven-unused part of it. Delete the file and rebuild to undo.
+    $dropFile = Join-Path $PSScriptRoot 'unreferenced-materials.txt'
+    $dropCsv = Join-Path $sourceRoot "$zoneName.csv"
+    if ((Test-Path $dropFile) -and (Test-Path $dropCsv) -and -not $DryRun)
+    {
+        $drop = @{}
+        foreach ($l in [IO.File]::ReadAllLines($dropFile))
+        {
+            $l = $l.Trim()
+            if ($l -and -not $l.StartsWith('//')) { $drop[$l.ToLower()] = $true }
+        }
+        if ($drop.Count -gt 0)
+        {
+            $kept = New-Object System.Collections.Generic.List[string]
+            $removed = 0
+            foreach ($line in [IO.File]::ReadAllLines($dropCsv))
+            {
+                if ($line -and -not $line.StartsWith('//'))
+                {
+                    $p2 = $line.Split(',')
+                    if ($p2[0] -eq 'material' -and $drop.ContainsKey($p2[-1].Trim().ToLower())) { $removed++; continue }
+                }
+                $kept.Add($line)
+            }
+            if ($removed -gt 0)
+            {
+                Copy-Item $dropCsv "$dropCsv.bak-$stamp" -Force
+                [IO.File]::WriteAllLines($dropCsv, $kept)
+                Say ("drop: {0} unreferenced material row(s) removed from {1}" -f $removed, $zoneName)
+            }
+        }
+    }
+
     # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
     # (or a killed process) used to leave it there and the old Test-Path check called that a
     # success with the old size. Keep the timestamp and require the build to rewrite the file.

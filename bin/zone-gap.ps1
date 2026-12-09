@@ -82,8 +82,19 @@ if (Test-Path $splashTable) {
     Write-Host "[gap] splash table not dumped ($splashTable) - table check skipped" -ForegroundColor Yellow
 }
 
+# PT-FIX-3: the dropped (unreferenced) materials are allowed; the gate checks "referenced by HMW
+# content" - see tools\parity\material-closure.py
+$allowFile = Join-Path $env:TEMP 'zone-gap-allow.txt'
+$allowParts = @()
+foreach ($a in @('tools\zone\zone-gap-allow.txt', 'tools\zone\zone-gap-allow-unreferenced.txt')) {
+    $ap = Join-Path $ClientDir $a
+    if (Test-Path $ap) { $allowParts += (Get-Content $ap) }
+}
+$allowParts | Set-Content -Path $allowFile -Encoding UTF8
+
 & $py (Join-Path $ClientDir 'tools\zone\zone-gap-full.py') --game $GameDir --loaded $loadedFile `
     --hmw (Join-Path $ClientDir 'tools\zone\zone-gap-hmw.txt') --out $Out `
-    --allow (Join-Path $ClientDir 'tools\zone\zone-gap-allow.txt') @tableArgs
+    --allow $allowFile @tableArgs
 exit $LASTEXITCODE
+
 
