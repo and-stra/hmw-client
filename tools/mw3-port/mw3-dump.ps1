@@ -28,7 +28,8 @@ if (Test-Path $dump) { "note: $dump exists, the dump continues into it" }
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $launcher
-$psi.Arguments = '-unbuffered-io'
+# no arguments: the patched 32-bit server exits cleanly on -unbuffered-io or any unknown switch
+$psi.Arguments = ''
 $psi.WorkingDirectory = $Game
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
@@ -58,6 +59,7 @@ $deadline = (Get-Date).AddMinutes($MaxMinutes)
 $lastSize = -1
 $stableSince = Get-Date
 $done = $false
+$resent = 0
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 10
     if ($p.HasExited) { "exited, code=$($p.ExitCode)"; break }
@@ -70,6 +72,13 @@ while ((Get-Date) -lt $deadline) {
         $lastSize = $size
         $stableSince = Get-Date
         "{0:HH:mm:ss} dump size {1:N0}" -f (Get-Date), $size
+    }
+    elseif ($size -le 0 -and $resent -lt 3) {
+        # the console reads and drops lines that arrive before it is ready: repeat until files appear
+        $resent++
+        $p.StandardInput.WriteLine($command)
+        $p.StandardInput.Flush()
+        "no files yet, resent ($resent): $command"
     }
     elseif ($size -gt 0 -and ((Get-Date) - $stableSince).TotalSeconds -ge $StableSeconds) {
         "dump stable for ${StableSeconds}s"; $done = $true; break

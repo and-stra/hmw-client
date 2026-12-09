@@ -1,8 +1,8 @@
-# Porting a Modern Warfare 3 (IW5) map to MWR (H1)
+﻿# Porting a Modern Warfare 3 (IW5) map to MWR (H1)
 
 Worked example: `mp_hillside_ss`. Written 9 Dec 2026. State: the zone is read and analysed, the
 build/deploy/menu steps are scripted and documented; the IW5 -> H1 asset conversion is the open
-part (see §1). Everything else is in [`tools/mw3-port/`](../../tools/mw3-port/).
+part (see Â§1). Everything else is in [`tools/mw3-port/`](../../tools/mw3-port/).
 
 Paths used below:
 
@@ -35,7 +35,7 @@ install**. Both parts are 32-bit:
 - Joelrau's `zonetool.dll` is x86 (`0x14c`); it cannot be loaded into the x64 client.
 
 So the only route on this install is a **64-bit converter**: extend x64-zt (`src/convert/iw5_h1`)
-so that the assets it already reads (§2) are converted to the H1 layout. That is a code project,
+so that the assets it already reads (Â§2) are converted to the H1 layout. That is a code project,
 not a tool run; `src/convert/iw5_iw7` (same source game, v2 structure) and `src/convert/s1_h1`
 (same target game) are the two references, and the legacy 32-bit IW5->H1 logic in
 Joelrau/zonetool (`src/IW5/Dumper/H1/`) is the conversion reference.
@@ -107,7 +107,7 @@ x64-zt 2 (`develop`) reads IW5 fastfiles directly - no game exe. Build it with t
 ```powershell
 cd F:\x64-zt
 tools\build.bat h1+iw5            # cmd splits a "," list, use "+"
-# result: build\bin\x64\Release\zonetool.exe   (this set is required for every step in §3)
+# result: build\bin\x64\Release\zonetool.exe   (this set is required for every step in Â§3)
 ```
 
 | command | result on `mp_hillside_ss` |
@@ -121,19 +121,20 @@ tools\build.bat h1+iw5            # cmd splits a "," list, use "+"
 So the reader is complete for this map, and the **writers are not**: IW5 is a read-only game in
 x64-zt (images, models, materials, worlds are not dumped) and there is no `iw5_h1` converter.
 `tools/mw3-port/mw3-analyze.ps1` runs exactly these commands and writes the analysis artifacts
-used in §7.
+used in Â§7.
 
-## 3. Dump the map for H1 (only on a 32-bit install, see §1)
+## 3. Dump the map for H1 (only on a 32-bit install, see Â§1)
 
 This section is the documented community route. It needs a **32-bit** MW3 (`iw5mp.exe` `PE32`,
-2011 depot); on the 64-bit Steam build of this PC `zonetool_iw5.exe` crashes at startup (§1).
+2011 depot); on the 64-bit Steam build of this PC `zonetool_iw5.exe` crashes at startup (Â§1).
 It is kept because it is the fastest route when an old install exists, and because its output is
 the input that `mw3-build.ps1` expects - a `dump/<map>/` tree in H1 layout plus the CSV.
 
 `zonetool_iw5.exe` opens an interactive console after the game finished loading; commands sent
-before that are read and dropped, and redirected stdout is block-buffered without
-`-unbuffered-io`. Use `tools/mw3-port/mw3-dump.ps1 -Map mp_hillside_ss` (same stdin driver as
-the AW port), or by hand:
+before that are read and dropped. **Start it with no arguments**: it exits cleanly (code 0) on
+`-dedicated`, on `+set` lines and on `-unbuffered-io` (that flag belongs to x64-zt, not to this
+tool). Use `tools/mw3-port/mw3-dump.ps1 -Map mp_hillside_ss` (same stdin driver as the AW port),
+or by hand:
 
 ```
 cd MW3
@@ -151,7 +152,7 @@ dumpzone mp_hillside_ss H1
   dropped; `menu` (3) and `impactfx` (1) exist in this zone and will be missing after the port.
   Harmless for a map, but note it in the map report.
 - Warnings such as `Could not find mapped X techset for Y techset` / `sortkey` are the normal
-  first-pass output; see §6.
+  first-pass output; see Â§6.
 
 ## 4. Stage, generate the CSV, build
 
@@ -289,7 +290,7 @@ target layout to compare against: `netconststrings` `ncs_*_level` (24), `aipaths
 | game modes in the zone | 16 configstring tables: conf, ctf, dd, dm, dom, grnd, gun, infect, jugg, koth, oic, sab, sd, tdef, tjugg, war |
 | scripts | `maps/mp/mp_hillside_ss_fx.gsc` (loadfx table), `maps/createfx/mp_hillside_ss_fx.gsc` (123 CreateFX entities), `maps/createart/mp_hillside_ss_fog.gsc` (vision set), 5 `vision/*.vision` |
 | entities | `maps/mp/mp_hillside_ss.d3dbsp.ents`, 49 490 chars, tokenized (numeric keys) - the DLL converts it to H1 tokens |
-| map | Hillside, one of the cut/unreleased MW3 maps; it reuses Meteora effects (`..._mp_meteora`) |
+| map | **Getaway** (the retail name of `mp_hillside_ss`; zone names and map names differ: `mp_courtyard_ss` = Erosion, `mp_meteora` = Sanctuary, `mp_italy` = Piazza, `mp_park` = Liberation, `mp_moab` = Gulch, `mp_nola` = Parish, `mp_qadeem` = Oasis, `mp_cement` = Foundation, `mp_burn_ss` = U-Turn, `mp_crosswalk_ss` = Intersection, `mp_restrepo_ss` = Lookout, `mp_six_ss` = Vortex, `mp_shipbreaker` = Decommission, `mp_roughneck` = Offshore, `mp_morningwood` = Blackbox). It reuses Meteora effects (`..._mp_meteora`) |
 
 The map is self-contained (it ships its own images/materials/techsets), so the port does not
 depend on MW3 `common_mp` assets - only the techset mapping does.
@@ -311,14 +312,14 @@ Copy-Item <GAME>\zone\mp_hillside_ss.ff,<GAME>\zone\mp_hillside_ss.pak <GAME>\hm
 
 The MWX menu already has HMW's "Modern Warfare 3" tab: its map data lives in
 `package.loaded["data.iw5_maps"]`. `data/mwx/ui_scripts/mw3_maps/__init__.lua` appends the MW3
-set (Hillside first, then the other 14 MW3 zones) to that table. The tab then lists them like
+set (all 20 DLC/Face Off zones, Getaway first) to that table. The tab then lists them like
 stock maps, and only entries whose usermap folder exists are shown (`mwx_usermaps` dvar, built by
 the client from `GAME\hmw-usermaps`).
 
 Entry fields (same shape as `ui_scripts/aw_maps`):
 
 ```lua
-{ loadName = "mp_hillside_ss", name = "Hillside", description = "Modern Warfare 3",
+{ loadName = "mp_hillside_ss", name = "Getaway", description = "Modern Warfare 3 DLC",
   image = "loadscreen_mp_hillside_ss", game = "Modern Warfare 3" }
 ```
 
@@ -341,15 +342,31 @@ Entry fields (same shape as `ui_scripts/aw_maps`):
 5. Look: no fullbright models, no red/white materials, fog and sun match the MW3 map.
 6. Menu: the map appears in the MW3 tab, card image, name and description, vote/preview.
 
+## 10b. Bots
+
+The map must carry its `aipaths` (`PathData`) for native bot pathing; the conversion produces it
+from the IW5 `PathData` of the zone (step 7 of §13). A port without `aipaths` loads, but bots stand
+still.
+
+Reference and fallback: [ineedbots/iw5_bot_warfare](https://github.com/ineedbots/iw5_bot_warfare)
+ships waypoint data per MW3 map, including this one: `scripts/mp/mp_hillside_ss/wps_getaway.gsc`
+(51 KB, the retail name is Getaway). The waypoints are GSC for Plutonium IW5, so they are not
+loaded by HMW; use them as (a) proof that the map is meant to be bot-playable, (b) the expected
+walkable areas, and (c) the source for a waypoint set if the native `aipaths` turn out to be too
+sparse. The folder names there are also the authoritative zone -> retail name list (§7).
+
+Creating or editing waypoints needs the game running (the mod's in-game editor, `bots_main_debug 2`),
+so this is a task for a session where the client may be started.
+
 ## 11. Checklist for the next MW3 map
 
-- [ ] a 32-bit MW3 install (then §3) **or** the `iw5_h1` converter (§13)
+- [ ] a 32-bit MW3 install (then Â§3) **or** the `iw5_h1` converter (Â§13)
 - [ ] `tools/mw3-port/mw3-analyze.ps1 -Map <map>` (offline sanity: verifyzone + CSV + scripts)
-- [ ] the dump (§3) or `zonetool.exe -game iw5 dumpzone <map> --target h1` (§13)
+- [ ] the dump (Â§3) or `zonetool.exe -game iw5 dumpzone <map> --target h1` (Â§13)
 - [ ] `tools/mw3-port/mw3-build.ps1 -Map <map> -Stage -Csv -Build -Deploy`
-- [ ] `fix-materials.py --report` and the override table (§6)
-- [ ] map GSC (§5), CSV script block, `rename` rows
-- [ ] test list (§10) on the DS with bots, every mode
+- [ ] `fix-materials.py --report` and the override table (Â§6)
+- [ ] map GSC (Â§5), CSV script block, `rename` rows
+- [ ] test list (Â§10) on the DS with bots, every mode
 - [ ] menu entry in `mw3_maps/__init__.lua` + card image
 - [ ] one paragraph in this file: map name, zone size, asset count, what was special
 
@@ -360,20 +377,20 @@ Entry fields (same shape as `ui_scripts/aw_maps`):
 | `mw3-analyze.ps1` | offline read of the MW3 zone with x64-zt: verifyzone, asset list, rawfiles, numbers |
 | `mw3-dump.ps1` | drives `zonetool_iw5.exe` + `zonetool.dll` and waits for the H1 dump |
 | `mw3-build.ps1` | stage, `generatecsv`, script-block fix, `buildzone`, `verifyzone`, deploy to usermaps |
-| `fix-materials.py` | report/apply the unmapped techsets of a dump (§6) |
+| `fix-materials.py` | report/apply the unmapped techsets of a dump (Â§6) |
 | `techset-overrides.txt` | the hand-written `iw5_name,h1_name` table that `fix-materials.py` applies |
 
 ## 13. The 64-bit route: `src/convert/iw5_h1` in x64-zt
 
-On the 64-bit Steam build (§1) the dump has to come from a converter inside x64-zt. The reader is
-already there (§2), so the work is the conversion only. Order it by "smallest type that the next
+On the 64-bit Steam build (Â§1) the dump has to come from a converter inside x64-zt. The reader is
+already there (Â§2), so the work is the conversion only. Order it by "smallest type that the next
 one needs", and prove each step with `dumpzone mp_hillside_ss --target h1` + `buildzone` +
 `verifyzone`:
 
 | step | asset | IW5 source side | H1 target side |
 |---|---|---|---|
 | 1 | `image` | `src/games/iw5/assets/gfximage.cpp`, `src/convert/iw5_iw7/assets/gfx_image.cpp` | `src/games/h1/assets/gfximage.cpp`, `src/convert/s1_h1/assets/gfximage.cpp` |
-| 2 | `material`, `techset` | `src/convert/iw5_iw7/assets/material.cpp` (1292 lines) | `s1_h1/material.cpp` + `s1_h1/techset.cpp` (685), the mapping rules in §6 |
+| 2 | `material`, `techset` | `src/convert/iw5_iw7/assets/material.cpp` (1292 lines) | `s1_h1/material.cpp` + `s1_h1/techset.cpp` (685), the mapping rules in Â§6 |
 | 3 | `xmodel`, `xmodelsurfs`, `xanim` | `iw5_iw7/xmodel.cpp`, `xsurface.cpp`, `xanim_parts.cpp` | `s1_h1` copies these structs unchanged |
 | 4 | `com_map`, `glass_map`, `fx_map`, `map_ents` | `iw5_iw7/comworld.cpp`, `glass_world.cpp`, `mapents.cpp` | `s1_h1` copies them; the entity string needs the token conversion |
 | 5 | `col_map_mp` | `iw5_iw7/clipmap.cpp` (1292) + `clipmap_collision.cpp` (1708) | `s1_h1` copies it |
@@ -391,7 +408,7 @@ Rules:
 - `netconststrings` (`ncs_*_level`) does not exist in IW5; generate it like `iw5_iw7/level.cpp`
   does, and check it against a stock H1 map zone (`mp_courtyard_ss` has 24 of them).
 - Register the converter in premake (`ZONETOOL_CONVERTERS`) and build with `--games=h1,iw5`.
-- Keep the techset/sortkey table in one place (§6) so every MW3 map benefits.
+- Keep the techset/sortkey table in one place (Â§6) so every MW3 map benefits.
 
 ## 14. Known issues to watch for
 
@@ -404,3 +421,4 @@ Rules:
 - The MW3 zone's `stringtable` configstrings (`mp/configstrings/cs_pc_<map>_<mode>.csv`) are mode
   spawn tables; HMW's gametypes do not read them. Spawns come from the entity string, so check
   each mode's spawns in game.
+

@@ -12,26 +12,33 @@
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
 if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then return end
 
--- The 15 map zones of the MW3 install that are not stock HMW maps. Port one at a time; a map is
--- listed as soon as its usermap folder exists. `image` must be an image asset of the map zone:
--- MW3's own loadscreen is not in the map zone and cannot be extracted without the MW3 client, so
--- the card stays empty until the port adds loadscreen_mp_<map> to the zone (TODO, see the guide).
+-- The map zones of the MW3 install that are not stock HMW maps (the DLC/Face Off set). Port one at a
+-- time; a map is listed as soon as its usermap folder exists. Names are the retail map names (the
+-- zone name and the map name differ: mp_hillside_ss is "Getaway", mp_courtyard_ss is "Erosion", ...).
+-- `image` must be an image asset of the map zone: MW3's own loadscreen is not in the map zone and
+-- cannot be extracted without the MW3 client, so the card stays empty until the port adds
+-- loadscreen_mp_<map> to the zone (TODO, see the guide).
 local mw3_all = {
-    { loadName = "mp_hillside_ss", name = "Hillside", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_courtyard_ss", name = "Courtyard", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_meteora", name = "Meteora", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_morningwood", name = "Morningwood", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_overwatch", name = "Overwatch", description = "Modern Warfare 3", image = "" },
-    { loadName = "mp_italy", name = "Italy", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_park", name = "Park", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_moab", name = "Moab", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_nola", name = "Nola", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_qadeem", name = "Qadeem", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_cement", name = "Cement", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_aground_ss", name = "Aground", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_boardwalk_ss", name = "Boardwalk", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_burn_ss", name = "Burn", description = "Modern Warfare 3 (cut map)", image = "" },
-    { loadName = "mp_crosswalk_ss", name = "Crosswalk", description = "Modern Warfare 3 (cut map)", image = "" },
+    { loadName = "mp_hillside_ss", name = "Getaway", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_aground_ss", name = "Aground", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_boardwalk", name = "Boardwalk", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_burn_ss", name = "U-Turn", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_cement", name = "Foundation", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_courtyard_ss", name = "Erosion", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_crosswalk_ss", name = "Intersection", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_italy", name = "Piazza", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_meteora", name = "Sanctuary", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_moab", name = "Gulch", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_morningwood", name = "Blackbox", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_nola", name = "Parish", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_overwatch", name = "Overwatch", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_park", name = "Liberation", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_qadeem", name = "Oasis", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_restrepo_ss", name = "Lookout", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_roughneck", name = "Offshore", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_shipbreaker", name = "Decommission", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_six_ss", name = "Vortex", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_terminal_cls", name = "Terminal", description = "Modern Warfare 3 DLC", image = "" },
 }
 
 local mw3_ready = false
