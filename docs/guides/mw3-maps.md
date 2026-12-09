@@ -328,6 +328,20 @@ target layout to compare against: `netconststrings` `ncs_*_level` (24), `aipaths
 The map is self-contained (it ships its own images/materials/techsets), so the port does not
 depend on MW3 `common_mp` assets - only the techset mapping does.
 
+State of the first build (9 Dec 2026):
+
+| item | state |
+|---|---|
+| zone | `zone\mp_hillside_ss.ff` 37 734 153 B, assetbase 11 292, `verifyzone` passed |
+| world | gfx_map, com_map, col_map_mp, map_ents, glass_map, fx_map, phys_worldmap all present |
+| content | 1 044 images, 508 materials, 299 xmodels, 46 phys_collmaps, 54 loaded sounds |
+| deployed | `GAME\hmw-usermaps\mp_hillside_ss\mp_hillside_ss.ff` (shows as "Getaway" in the MW3 ports tab) |
+| fx | parked: 63 fx rows are references, no particle effects (§4) |
+| aipaths | not in the dump -> no native bot pathing; use Bot Warfare waypoints (§10b) as the reference |
+| netconststrings | 24 rows as references, the DLL did not generate the `ncs_*_level` tables |
+| compass | `compass_map_mp_hillside_ss` missing, default compass |
+| techsets | 9 remapped by hand (24 materials), provisional |
+
 ## 8. Deploy as an MWX usermap
 
 HMW usermap layout: `GAME\hmw-usermaps\<map>\<map>.ff` (+ `<map>.pak`; HMW's stock usermaps
