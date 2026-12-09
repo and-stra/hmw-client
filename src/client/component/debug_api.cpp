@@ -1,4 +1,4 @@
-#include <std_include.hpp>
+﻿#include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
 #include "command.hpp"
@@ -6,6 +6,7 @@
 #include "debug_api.hpp"
 #include "debug_server.hpp"
 #include "dvars.hpp"
+#include "fastfiles.hpp"
 #include "fps.hpp"
 #include "logfile.hpp"
 #include "scheduler.hpp"
@@ -814,6 +815,15 @@ namespace debug_api
 	}
 
 	// item 12: does an asset exist and is it not the empty default? (manifest runtime checks)
+	json asset_pool(const json& params)
+	{
+		const auto type = static_cast<game::XAssetType>(params.value("type",
+			static_cast<int>(game::ASSET_TYPE_MATERIAL)));
+		auto count = 0;
+		fastfiles::enum_assets(type, [&count](game::XAssetHeader) { count++; }, true);
+		return json{{"type", static_cast<int>(type)}, {"count", count}, {"size", game::g_poolSize[type]}};
+	}
+
 	json asset_exists(const json& params)
 	{
 		const auto name = params.value("name", "");
@@ -1550,3 +1560,4 @@ namespace debug_api
 }
 
 REGISTER_COMPONENT(debug_api::component)
+

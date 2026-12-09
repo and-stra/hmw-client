@@ -1,4 +1,4 @@
-#include <std_include.hpp>
+﻿#include <std_include.hpp>
 #include <condition_variable>
 #include "loader/component_loader.hpp"
 
@@ -756,6 +756,11 @@ namespace debug_server
 				return on_main_thread([params] { return json{{"result", debug_api::asset_exists(params)}}; }, 10000ms);
 			}
 
+			if (method == "asset_pool")
+			{
+				return on_main_thread([params] { return json{{"result", debug_api::asset_pool(params)}}; }, 10000ms);
+			}
+
 			if (method == "ddl_dump")
 			{
 				return on_main_thread([params] { return json{{"result", debug_api::ddl_dump(params)}}; }, 30000ms);
@@ -913,5 +918,6 @@ namespace debug_server
 }
 
 REGISTER_COMPONENT(debug_server::component)
+
 
 
