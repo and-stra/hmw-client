@@ -426,6 +426,29 @@ namespace stock_weapons
 				}
 			}
 
+			// PT-FIX-3 item 5: the CAC camo tabs filter by the statstable's loot category (last
+			// column): Gold / LootDrop5 / ReflectiveSolid / Elements / Bonus. HMW's table has Doomsday
+			// (camo057) in Bonus; the tab layout wants it in Elements with the other elemental camos.
+			if (is_stats)
+			{
+				auto fixed = 0;
+				for (auto r = 0; r < result->rowCount; ++r)
+				{
+					auto& ref = result->values[static_cast<size_t>(r) * cols + 4];
+					if (ref.string && std::strcmp(ref.string, "camo057") == 0 && cols > 66)
+					{
+						auto& cell = result->values[static_cast<size_t>(r) * cols + 66];
+						cell.string = allocator.duplicate_string("Elements");
+						cell.hash = static_cast<int>(hash("Elements"));
+						fixed++;
+					}
+				}
+				if (fixed)
+				{
+					console::info("stock weapons: %i camo category cell(s) -> Elements\n", fixed);
+				}
+			}
+
 			// Q21B (7 Dec, option A): the stock MWR statstable rows list the cut MWR attachment
 			// `heartbeatmwr` in their attachment columns; the class gives HMW's `heartbeat` and GSC's
 			// isvalidattachment (getweaponattachmentarrayfromstats) must find it there too. The def's
