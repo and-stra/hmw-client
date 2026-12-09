@@ -332,3 +332,36 @@ zone itself does not crash the map load.
   (`tools/zone/loadscreens.txt`).
 - **`mwx.exe -mcp`** (child of opencode-cli, ~20 MB, no window) is not a running game.
 - **Factions**: the ports use Marines vs OpFor (arena `allieschar`/`axischar`), no AW factions/icons.
+
+## New map checklist (run before a map counts as ported)
+
+`tools\aw-port\check-map.ps1` runs every automatic check; `-Port` adds the live ones in a running
+match. A map is ported only when every line says PASS and the manual list below is done.
+
+```
+powershell -File tools\aw-port\check-map.ps1 -Map mp_dam
+powershell -File tools\aw-port\check-map.ps1 -All            # every installed port, offline checks
+powershell -File tools\aw-port\check-map.ps1 -Map mp_dam -Port 27099   # + live (in a match)
+```
+
+| check | what it proves |
+|---|---|
+| files | `<map>.ff`, `<map>.pak`, `<map>_load.ff`, `<map>.arena` exist and are not empty |
+| zone | `x64zt verifyzone` says passed and the listing has >1000 assets |
+| arena | longname/description/mapimage/factions/gametypes set; longname is not the load name |
+| loadscreen | the `mapimage` material **and** image are in `mwx_ui` |
+| script | the map GSC exists (loose copy or in the zone) and calls `setupminimap` + sets `level.mapsize` |
+| strings | `MPUI_<NAME>` and `MPUI_DESC_MAP_<NAME>` are in `aw_map_strings.cpp` |
+| live | in a match: the loadscreen material resolves, `level.mapsize` is defined |
+
+Manual (needs a screenshot or a log line each, never "looks fine"):
+
+1. **Loads and plays**: private match start (not `+map`), spawn in bounds, walk the map once.
+2. **Menu**: AW tab entry, card image, details name/description, loading screen name, no `mp_<name>`.
+3. **Minimap**: `[minimap] icon <n>` lines in `load_times.log` end below 29, no
+   `G_FindConfigstringIndex` error, the minimap draws the map (not the checkerboard backing).
+4. **Turrets**: every `misc_turret` is Backlot's SAW (port-map swaps it); mount, fire, kill.
+5. **Killstreaks**: `tools\aw-port\ks-gate.ps1` green, airdrop markers thrown by hand.
+6. **Modes**: every mode in the arena `gametype` line starts, objectives exist and are reachable.
+7. **Missing assets**: `mwx-logs\missing-assets.log` stays empty over the run (test mode).
+8. **Pool**: `zone-pools.log` shows the map's material count with headroom (>= 1,500 free).
