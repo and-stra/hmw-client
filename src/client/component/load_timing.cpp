@@ -1,8 +1,10 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "configstrings.hpp"
 #include "console.hpp"
 #include "exception.hpp"
+#include "fastfiles.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
 #include "test_mode.hpp"
@@ -100,6 +102,41 @@ namespace load_timing
 				console::info("[load_timing] %s\n", line.data());
 			}
 			utils::io::write_file("mwx-logs/load_times.log", line + "\n", true);
+		}
+
+		// PT-FIX-3 item 4: one line per zone with the pool usage and configstring ranges, so a map
+		// that hangs at a zone (mp_seoul2: hmw_patch_ui_mp) can be compared with one that loads
+		// (mp_lab2) and checked against the engine limits. Test mode only; the walk is O(assets).
+		std::atomic_bool pools_ready{false};
+
+		void write_pool_line(const std::string& zone)
+		{
+			// the DB walk is only safe once the game is up (post_unpack); the startup zones load
+			// before that and are not the ones we compare (a map load is)
+			if (!test_mode::is_test_run() || !pools_ready)
+			{
+				return;
+			}
+
+			const auto count = [](const game::XAssetType type)
+			{
+				auto n = 0;
+				fastfiles::enum_assets(type, [&n](game::XAssetHeader) { n++; }, true);
+				return n;
+			};
+
+			std::string line = utils::string::va("%10.0f ms  pool   %-40s model=%d/%d fx=%d/%d material=%d/%d sound=%d/%d",
+				since_start_ms(clock::now()), zone.data(),
+				count(game::ASSET_TYPE_XMODEL), game::g_poolSize[game::ASSET_TYPE_XMODEL],
+				count(game::ASSET_TYPE_FX), game::g_poolSize[game::ASSET_TYPE_FX],
+				count(game::ASSET_TYPE_MATERIAL), game::g_poolSize[game::ASSET_TYPE_MATERIAL],
+				count(game::ASSET_TYPE_SOUND), game::g_poolSize[game::ASSET_TYPE_SOUND]);
+			const auto cs = configstrings::snapshot();
+			if (!cs.empty())
+			{
+				line += " cs=" + cs;
+			}
+			utils::io::write_file("mwx-logs/zone-pools.log", line + "\n", true);
 		}
 
 		// closes the running zone (if any); mutex must be held
@@ -384,6 +421,7 @@ namespace load_timing
 			}
 		}
 		trace("zone   start %s", last_zone.data());
+		write_pool_line(last_zone);
 
 		last_progress_ms = static_cast<long long>(since_start_ms(now));
 		// Z4: a transient model zone (weapon view/world/lobby, character head/shirt/arm) is loaded
@@ -417,6 +455,8 @@ namespace load_timing
 		utils::io::write_file("mwx-logs/load_times.log",
 			utils::string::va("\n==== MWX start (%s pid %u thread %u) ====\n",
 				dedicated ? "dedicated" : "client", GetCurrentProcessId(), GetCurrentThreadId()), true);
+		// PT-FIX-3 item 4: the per-zone pool log starts fresh with every process
+		utils::io::write_file("mwx-logs/zone-pools.log", "", false);
 
 		// QUEUE-19 12 (N20): -boost-startup raises the process to ABOVE_NORMAL for the startup
 		// window (first hook -> main menu) and -boost-startup-thread also the main thread to
@@ -588,6 +628,7 @@ namespace load_timing
 		void post_unpack() override
 		{
 			console_ready = true;
+			pools_ready = true;
 			mark("client hooks installed");
 
 			// TOOLS-1/DUMP-1: on by default for automated runs, off for a normal game. The value
