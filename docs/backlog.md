@@ -25,6 +25,8 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | N36c | **Crossbow preview shows no ACOG/red-dot model.** The AW crossbow's acog/reflex attachments have no world/view model in H1 (the MWR/HMW attachment assets carry none; AW only changes the ADS anim/reticle), and the crossbow's scope is part of the base model. Option: put the MWR acog/reflex models on a crossbow tag for the preview. Cosmetic; the in-match FP model shows the difference. | open | `reports/N36.md` |
 | N8 | **Part 2 "just play".** One Create-a-Class end to end, the STATS menu unlock buttons (`data/cdata/ui_scripts/stats`), turn on `cg_unlockall_loot`/items so the yellow "not owned" rows and the loot marker disappear, then re-check the CAC rows. | open | `features/cac.md` |
 
+| N39 | **AW maps: every game mode, prop hunt first.** Prop hunt builds its prop list from a per-map table mp\ph_props_<mapname>.csv (_hodgepodge_ph.gsc populateproplist; madprops mode uses a fixed 7-model list). No AW map has that table, so prop hunt on an AW map has no props. The madprops models are also missing from our zones (com_cardboardbox06, com_computer_case, com_propane_tank, com_trashbag, com_trashbag2_white, me_banana_box1, s_h1_mwr_com_tv1_cinematic - they are in the backlot missing-asset log and in the refraction port warning as entity models with no model in the build). Work: write ph_props_<map>.csv per AW map from models the map actually ships (precache them), add the 7 madprop models to a zone, then the full mode list per map (dm war dom conf sd sr sab koth hp twar infect ball gun oic gtnw arena ph): start, objectives, no script errors. | open | guides/aw-maps.md, 	asks/AW-FIX-1.md item D |
+
 ## NEXT
 
 | ID | item | state | doc |

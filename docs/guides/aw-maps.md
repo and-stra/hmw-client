@@ -363,5 +363,8 @@ Manual (needs a screenshot or a log line each, never "looks fine"):
 4. **Turrets**: every `misc_turret` is Backlot's SAW (port-map swaps it); mount, fire, kill.
 5. **Killstreaks**: `tools\aw-port\ks-gate.ps1` green, airdrop markers thrown by hand.
 6. **Modes**: every mode in the arena `gametype` line starts, objectives exist and are reachable.
+   **Prop hunt** needs a per-map `mp\ph_props_<map>.csv` (`_hodgepodge_ph.gsc` builds its list from it)
+   with models the map really ships, plus the 7 madprops models in a zone - an AW map without the
+   table has no props (backlog N39).
 7. **Missing assets**: `mwx-logs\missing-assets.log` stays empty over the run (test mode).
 8. **Pool**: `zone-pools.log` shows the map's material count with headroom (>= 1,500 free).
