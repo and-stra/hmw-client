@@ -205,6 +205,27 @@ function Write-MapScript {
         $lines.Add('')
         foreach ($line in (Get-Content $path)) { $lines.Add($line) }
     }
+    # AW fx/art scripts call helpers in the map script (mp_lab2_fx: maps\mp\mp_lab2::RotateMeshes).
+    # The port's main() is minimal, so an unresolved call is a link error - and a script error during
+    # the map load pulls the UI zones in and deadlocks the load (mp_lab2, 9 Dec). Emit an empty stub
+    # for every helper the AW scripts reference.
+    $defined = @('main', 'mwx_patchclips', 'mwx_heli_path', 'mwx_heli_nodes', 'mwx_mode_tags')
+    $refs = @{}
+    Get-ChildItem (Join-Path $source 'maps') -Recurse -Filter '*.gsc' -ErrorAction SilentlyContinue | ForEach-Object {
+        $body = Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue
+        if (-not $body) { return }
+        foreach ($m in [regex]::Matches($body, ('maps\\mp\\' + [regex]::Escape($Map) + '::([A-Za-z_][A-Za-z0-9_]*)'))) {
+            $refs[$m.Groups[1].Value] = $true
+        }
+    }
+    foreach ($name in ($refs.Keys | Sort-Object)) {
+        if ($defined -contains $name) { continue }
+        $lines.Add('')
+        $lines.Add("// MWX: stub for the AW fx/art scripts (maps\mp\$Map::$name)")
+        $lines.Add("$name()")
+        $lines.Add('{')
+        $lines.Add('}')
+    }
     # no BOM: the GSC compiler rejects a UTF-8 BOM ("bad token" at 1:1)
     [System.IO.File]::WriteAllText($gsc, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
     # a syntax error does not stop the match, it silently drops the whole map script (8 Dec: decimal
@@ -221,6 +242,12 @@ function Write-LoadZone {
     $reference = Join-Path $GameDir 'dump\mp_spark_load'      # a dumped community _load zone (templates)
     if (-not (Test-Path $reference)) { Write-Warning "no $reference - skipping the loadscreen zone"; return }
     $images = Get-ChildItem (Join-Path $source 'images') -Filter "*loadscreen*$Map*.h1Image" -ErrorAction SilentlyContinue
+    if (-not $images) {
+        # AW names a few loadscreens differently (mp_lab2 ships s1_loadscreen_mp_lab): fall back to
+        # the only loadscreen image the dump carries
+        $images = @(Get-ChildItem (Join-Path $source 'images') -Filter '*loadscreen*.h1Image' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch 'compass' })
+    }
     if (-not $images) { Write-Warning "no loadscreen image in the dump - skipping the loadscreen zone"; return }
     New-Item -ItemType Directory -Force -Path "$load\images", "$load\materials", "$load\techsets" | Out-Null
     $imageName = "loadscreen_mp_$($Map -replace '^mp_', '')"
