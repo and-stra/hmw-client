@@ -18,3 +18,7 @@ gametype/ball      AW Uplink: icon_pl_exo_uplink is AW art, not in this install;
 gametype/twar      AW momentum: icon_pl_exo_momentum is AW art, not in this install; AW out of scope.
 
 attachment/tacknifecolt45  HMW's attachkits.csv lists this tactical-knife kit, but no CAC gun's def lists it (the pistols offer `tacknifemwr`), so the CAC never offers it; nothing to give. Not a defect.
+
+map/mp_backlot      The stock engine material pool (17,536) is almost full with the full HMW content set (PT-FIX item 0); mp_backlot's techset zone is the largest (4,998 material entries) and tips it over: "Sys_Error: Exceeded limit of 17536 'material' assets" (minidumps\hang-2026-12-09-*.txt). The other 17 maps load in a fresh client. Growing the pool (2x/1.25x via reallocate_asset_pool) crashes the client at startup (0xC0000005), so the stock pool stays. Next step: unload a map's techsets on a map change / load the heavy media per match.
+
+gametype/gtnw       HMW's gametypestable lists gtnw (MW3 Gun Game Team) and its zone ships only `maps/mp/gametypes/gtnw.txt`; no gametype script exists in any zone, so neither HMW nor mwx can start it and the lobby never offers it. Not a defect in mwx.

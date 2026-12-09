@@ -258,8 +258,26 @@ if ($doRuntime) {
 
 # ---------------------------------------------------------------- runtime: behaviour
 $behaviour = New-Object System.Collections.Generic.List[object]
+$behaviourFile = 'F:\hmw-workspace\reports\parity-behaviour.json'
+# each phase (-Runtime, -Maps, -Modes, -Ui) can run on its own; the rows are merged into this file
+# so a later report (e.g. -Static) still shows the behaviour results of the earlier runs
+if (Test-Path $behaviourFile) {
+    try {
+        foreach ($b in (Get-Content $behaviourFile -Raw | ConvertFrom-Json)) {
+            $behaviour.Add([pscustomobject]@{ kind = $b.kind; id = $b.id; ok = [bool]$b.ok; detail = $b.detail })
+        }
+    } catch {}
+}
 function Add-Behaviour([string]$kind, [string]$id, [bool]$ok, [string]$detail) {
+    for ($i = $behaviour.Count - 1; $i -ge 0; $i--) {
+        if ($behaviour[$i].kind -eq $kind -and $behaviour[$i].id -eq $id) { $behaviour.RemoveAt($i) }
+    }
     $behaviour.Add([pscustomobject]@{ kind = $kind; id = $id; ok = $ok; detail = $detail })
+}
+function Save-Behaviour {
+    if ($behaviour.Count -gt 0) {
+        $behaviour | ConvertTo-Json -Depth 4 | Set-Content -Path $behaviourFile -Encoding UTF8
+    }
 }
 
 function Eval([string]$code, [int]$timeout = 40) {
@@ -578,12 +596,14 @@ foreach ($k in $kinds) {
 [void]$sb.AppendLine('  placeholder, which is exactly the checkerboard/`void` case.')
 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
+Save-Behaviour
 $sb.ToString() | Set-Content -Path $Out -Encoding UTF8
 Say ("[parity] wrote {0} ({1} red row(s))" -f $Out, $redTotal) $(if ($redTotal -eq 0) { 'Green' } else { 'Yellow' })
 
 Stop-Ours
 if ($redTotal -gt 0 -and -not $NoFail) { exit 1 }
 exit 0
+
 
 
 
