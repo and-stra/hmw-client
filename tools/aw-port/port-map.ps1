@@ -320,6 +320,31 @@ if (Test-Path $entsFile) {
     $missing = @([regex]::Matches($fixed, '"model" "([A-Za-z][^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique |
         Where-Object { -not $known.ContainsKey($_) -and $_ -ne 'com_plasticcase_friendly' })
     if ($missing.Count) { Write-Warning "entity models with no model in the build: $($missing -join ', ')" }
+
+    # An AW entity model we do not have (9 Dec, user): use a stock equivalent when there is one,
+    # otherwise remove the entity - the port's minimal H1 script references no props by targetname,
+    # so a removed prop costs nothing, while a missing model breaks the map's model precache.
+    $replaceModel = @{
+        'vehicle_drop_pod'               = 'com_plasticcase_friendly' # HMW's _airdrop crate
+        'orbital_carepackage_pod_01_ai'  = 'com_plasticcase_friendly'
+    }
+    $changed = $false
+    foreach ($m in $missing) {
+        if ($replaceModel.ContainsKey($m)) {
+            $to = $replaceModel[$m]
+            $fixed = [regex]::Replace($fixed, ('\{[^{}]*"model" "' + [regex]::Escape($m) + '"[^{}]*\}'), { param($b) $b.Value -replace ('"model" "' + [regex]::Escape($m) + '"'), ('"model" "' + $to + '"') })
+            $changed = $true
+            Say "entity model $m -> $to"
+        }
+        else {
+            $fixed = [regex]::Replace($fixed, ('\{[^{}]*"model" "' + [regex]::Escape($m) + '"[^{}]*\}'), '')
+            $changed = $true
+            Say "entity model $m: no equivalent, entity removed"
+        }
+    }
+    if ($changed) {
+        [IO.File]::WriteAllText($entsFile, $fixed)
+    }
 }
 
 # AW misc_turret weapons (mp_dam: turret_minigun_mp) are not H1 weapons: the server drops to the menu
