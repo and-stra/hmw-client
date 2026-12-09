@@ -143,7 +143,6 @@ gfx_rockdebri_02
 gfx_rockdebri_03
 gfx_rockdebri_04
 gfx_smk_cc116_atlas
-gfx_smk_white_atlas
 gfx_smk_white_atlas_z1
 gfx_smk_white_atlas_z128
 gfx_smk_white_atlas_z3
@@ -3685,7 +3684,6 @@ mwx_weapon_cm901
 mwx_weapon_m320
 mwx_weapon_mp412
 mwx_weapon_p226
-pointflash
 reticle_zombie
 scope_iw3_ogscope
 scope_usr_ogscope

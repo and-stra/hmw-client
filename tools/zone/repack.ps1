@@ -1566,6 +1566,37 @@ function Build-Zone([string]$zoneName)
         }
     }
 
+    # Hard rule (user, 9 Dec): an asset may leave a zone only when it is on the approved removal
+    # list (tools\zone\removed-assets.txt, name<TAB>reason, Claude reviews it). Compare the final
+    # build list with the previous build and stop on any name that vanished without approval.
+    $snapshot = Join-Path $sourceRoot "$zoneName.assets.txt"
+    $approvedRemovals = @{}
+    $removedFile = Join-Path $PSScriptRoot 'removed-assets.txt'
+    if (Test-Path $removedFile)
+    {
+        foreach ($l in [IO.File]::ReadAllLines($removedFile))
+        {
+            if ($l -and -not $l.StartsWith('//')) { $approvedRemovals[(($l -split "`t")[0]).Trim()] = $true }
+        }
+    }
+    if ((Test-Path $dropCsv) -and -not $DryRun)
+    {
+        $newNames = @([IO.File]::ReadAllLines($dropCsv) | Where-Object { $_ -and -not $_.StartsWith('//') } |
+            ForEach-Object { ($_ -split ',')[-1].Trim() } | Where-Object { $_ })
+        if (Test-Path $snapshot)
+        {
+            $gone = @([IO.File]::ReadAllLines($snapshot) | Where-Object { $_ -and $newNames -notcontains $_ })
+            $unapproved = @($gone | Where-Object { -not $approvedRemovals.ContainsKey($_) })
+            if ($unapproved.Count -gt 0)
+            {
+                throw ("zone {0}: {1} asset(s) vanished without an approved removal (tools\zone\removed-assets.txt): {2}" -f
+                    $zoneName, $unapproved.Count, ($unapproved[0..([Math]::Min(7, $unapproved.Count - 1))] -join ', '))
+            }
+            if ($gone.Count -gt 0) { Say ("asset removals approved: {0} name(s) of {1}" -f $gone.Count, $zoneName) }
+        }
+        $newNames | Set-Content $snapshot -Encoding UTF8
+    }
+
     # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
     # (or a killed process) used to leave it there and the old Test-Path check called that a
     # success with the old size. Keep the timestamp and require the build to rewrite the file.

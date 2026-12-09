@@ -95,6 +95,23 @@ $allowParts | Set-Content -Path $allowFile -Encoding UTF8
 & $py (Join-Path $ClientDir 'tools\zone\zone-gap-full.py') --game $GameDir --loaded $loadedFile `
     --hmw (Join-Path $ClientDir 'tools\zone\zone-gap-hmw.txt') --out $Out `
     --allow $allowFile @tableArgs
-exit $LASTEXITCODE
+$gapExit = $LASTEXITCODE
+
+# PT-FIX-3 follow-up: a dropped material must not still be *named* by a script or a table. The
+# closure sees asset-graph edges only; `precacheshader("...")` / `RegisterMaterial("...")` and table
+# cells are strings, so those references are invisible to it (reaper/turret HUD, pointflash,
+# gfx_smk_white_atlas were dropped this way and missed at runtime).
+$dropRefs = Join-Path $ClientDir 'tools\zone\drop-refs.py'
+if (Test-Path $dropRefs) {
+    $dropOut = Join-Path $ClientDir 'zone-gap-drop-refs.tsv'
+    & $py $dropRefs --game $GameDir --out $dropOut
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ("[gap] drop-list names still named by a script/table: {0}" -f $dropOut) -ForegroundColor Red
+        $gapExit = 1
+    }
+} else {
+    Write-Host "[gap] drop-refs.py missing - script/table name check skipped" -ForegroundColor Yellow
+}
+exit $gapExit
 
 
