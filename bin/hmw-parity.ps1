@@ -38,6 +38,7 @@ param(
     [switch]$Ui,
     [switch]$Maps,
     [switch]$Modes,
+    [switch]$AwMaps,
     [switch]$NoFail,
     [switch]$SkipStart,
     [switch]$KeepClient,
@@ -392,7 +393,7 @@ if ($doRuntime) {
 
 
 # ---------------------------------------------------------------- runtime: maps, modes, UI
-if ($Maps -or $Modes) {
+if ($Maps -or $Modes -or $AwMaps) {
     # A map/mode load is a fresh client with `+map <map>` (+ `+set g_gametype <mode>` for a mode):
     # a changed map in a running process keeps the previous map's techset materials and hits the
     # engine pool ("Sys_Error: Exceeded limit of 17536 'material' assets", minidumps\hang-2026-12-09-*),
@@ -438,6 +439,24 @@ if ($Maps -or $Modes) {
             $ok = ($st -and $st.gametype -eq $g)
             Add-Behaviour 'gametype' $g $ok "g_gametype=$($st.gametype) map=$($st.map)"
             Say ("[parity]   mode {0}: {1}" -f $g, $(if ($ok) { 'ok' } else { "FAILED (g_gametype=$($st.gametype))" }))
+        }
+    }
+
+    if ($AwMaps) {
+        # the Advanced Warfare ports in the AW tab (data\mwx\ui_scripts\aw_maps\__init__.lua); only
+        # the installed ones are tested, each in a fresh client (the material pool, see -Maps)
+        $awNames = @('mp_refraction', 'mp_dam', 'mp_lab2', 'mp_spark', 'mp_climate_3', 'mp_comeback',
+            'mp_sector17', 'mp_lost', 'mp_laser2', 'mp_detroit', 'mp_torqued', 'mp_fracture',
+            'mp_greenband', 'mp_levity', 'mp_instinct', 'mp_kremlin', 'mp_lair', 'mp_bigben2',
+            'mp_perplex_1', 'mp_liberty', 'mp_recovery', 'mp_venus', 'mp_prison', 'mp_clowntown3',
+            'mp_blackbox', 'mp_highrise2', 'mp_solar', 'mp_seoul2', 'mp_terrace', 'mp_urban')
+        $installed = @($awNames | Where-Object { Test-Path (Join-Path $GameDir "hmw-usermaps\$_\$_.ff") })
+        Say ("[parity] AW maps: {0} of {1} installed (fresh client each)" -f $installed.Count, $awNames.Count)
+        foreach ($m in $installed) {
+            $st = Fresh-Load $m
+            if ($st) { Add-Behaviour 'awmap' $m $true "loaded ($($st.map) / $($st.gametype))" }
+            else { Add-Behaviour 'awmap' $m $false "did not load in a fresh client" }
+            Say ("[parity]   AW map {0}: {1}" -f $m, $(if ($st) { 'ok' } else { 'FAILED' }))
         }
     }
 }
@@ -603,6 +622,8 @@ Say ("[parity] wrote {0} ({1} red row(s))" -f $Out, $redTotal) $(if ($redTotal -
 Stop-Ours
 if ($redTotal -gt 0 -and -not $NoFail) { exit 1 }
 exit 0
+
+
 
 
 
