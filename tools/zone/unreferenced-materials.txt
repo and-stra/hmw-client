@@ -3686,10 +3686,6 @@ mwx_weapon_m320
 mwx_weapon_mp412
 mwx_weapon_p226
 pointflash
-reaper_enemy_mp
-reaper_friendly_mp
-reaper_overlay_mp
-remote_turret_overlay_mp
 reticle_zombie
 scope_iw3_ogscope
 scope_usr_ogscope
