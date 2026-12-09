@@ -40,21 +40,14 @@ local aw_all = {
     { loadName = "mp_urban", name = "Urban", description = "MPUI_DESC_MAP_URBAN", image = "s1_loadscreen_mp_urban", game = "Advanced Warfare" },
 }
 
--- The lobby map card gets an EMPTY image name for maps the engine's map table does not know, which
--- draws as a checkerboard (L9, 8 Dec). Answer with the AW entry's image for those.
+-- The lobby map card used to get an EMPTY image name for maps the engine's map table did not know,
+-- which drew as a checkerboard (L9, 8 Dec). Since the arena list holds every AW map (arena.cpp, 128
+-- slots) the engine passes the arena's `mapimage` itself: with the old LUI.MPLobbyMap.SetMapImage
+-- wrapper disabled the private-match card shows the real image and "ATLAS GORGE" (verified 9 Dec),
+-- so the wrapper is gone. The table stays - fix_details_lines uses it to spot the AW entries.
 local aw_image = {}
 for _, map in ipairs(aw_all) do
     aw_image[map.loadName] = map.image
-end
-if LUI.MPLobbyMap and type(LUI.MPLobbyMap.SetMapImage) == "function" and not LUI.MPLobbyMap.mwx_aw_image then
-    LUI.MPLobbyMap.mwx_aw_image = true
-    local base_set_map_image = LUI.MPLobbyMap.SetMapImage
-    LUI.MPLobbyMap.SetMapImage = function(self, image, ...)
-        if image == nil or image == "" then
-            image = aw_image[Engine.GetDvarString("ui_mapname")] or image
-        end
-        return base_set_map_image(self, image, ...)
-    end
 end
 
 -- AWFIX: the AW descriptions are two lines (the stock MWR ones are one) and the details window puts

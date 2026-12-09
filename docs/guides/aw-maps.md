@@ -321,10 +321,14 @@ zone itself does not crash the map load.
 - **verifyzone of a usermap**: give the full `.ff` path; the bare name only searches `GAME\zone`.
 - **Map texts**: the `.arena` uses `longname MPUI_<NAME>` / `description MPUI_DESC_MAP_<NAME>`
   (strings in `aw_map_strings.cpp`; official texts are in AW's `eng_patch_code_post_gfx_mp`; DLC keys
-  drop the suffix, e.g. `MPUI_CLIMATE`). The CHANGE TEAM screen ignores the arena and calls
-  `Game.GetMapDisplayName` - wrapped in `ui_scripts/aw_map_names`.
-- **Checkerboard card**: not an asset problem if `RegisterMaterial` draws it; the card passes `""` to
-  `LUI.MPLobbyMap.SetMapImage` for unknown maps (wrapped in `ui_scripts/aw_maps`). The material
-  itself still has to be in `mwx_ui` (`tools/zone/loadscreens.txt`).
+  drop the suffix, e.g. `MPUI_CLIMATE`). Since the arena list holds the AW maps (`arena.cpp`, 128
+  slots) the frontend answers from it: with `ui_scripts/aw_map_names` disabled, `Lobby.GetMapName()`
+  returns "Atlas Gorge" for `ui_mapname mp_dam` and the private-match card shows the real image and
+  name (9 Dec). **In a match** the same call still returns the load name (`mp_dam`) and
+  `Game.GetMapDisplayName` (CHANGE TEAM) reads the cgame map, so `aw_map_names` stays - it is the
+  in-match half only now.
+- **Checkerboard card**: gone with the arena list (the lobby now passes the arena `mapimage`; the
+  `LUI.MPLobbyMap.SetMapImage` wrapper was removed 9 Dec). The material still has to be in `mwx_ui`
+  (`tools/zone/loadscreens.txt`).
 - **`mwx.exe -mcp`** (child of opencode-cli, ~20 MB, no window) is not a running game.
 - **Factions**: the ports use Marines vs OpFor (arena `allieschar`/`axischar`), no AW factions/icons.
