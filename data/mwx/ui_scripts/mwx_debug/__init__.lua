@@ -534,6 +534,208 @@ function mwx_debug.click_tab(text)
 end
 
 
+-- PT-FIX-3 item 5: drive the CAC camo screen from the debug RPC (bin/camo-tabs.ps1 uses it, and
+-- docs/guides/mcp.md lists it): list/select a tab, list the items of the current tab, pick one.
+-- The tab bar is a row of MFTabHeader elements; the manager is the parent of that row and keeps
+-- tabsList[i].tabHeader/.tabCreatorFn plus tabSelected, and refreshTab(controllerIndex) rebuilds
+-- the list for the selected tab (that is also what the game calls when the menu opens).
+-- The grid is the LUIGrid under cacbuttongrid_cacdetails; its buttons are
+-- cacdetails_luigrid_vlist_button_<n> (0-based), the label is the first text below the button.
+
+local function cac_tab_manager()
+    local root = get_root()
+    if root == nil then
+        return nil
+    end
+    local container = safe(function() return root:getFirstDescendentById('CacDetails_container') end, nil)
+    if container == nil then
+        return nil
+    end
+
+    local header = nil
+    local function find(node, depth)
+        if header ~= nil or node == nil or depth > 8 then
+            return
+        end
+        if string.lower(tostring(safe(function() return node.id end, '') or '')) == 'mftabheader' then
+            header = node
+            return
+        end
+        local count = safe(function() return node:getNumChildren() end, 0)
+        local child = safe(function() return node:getFirstChild() end, nil)
+        local index = 0
+        while child ~= nil and index < count do
+            find(child, depth + 1)
+            child = safe(function() return child:getNextSibling() end, nil)
+            index = index + 1
+        end
+    end
+    find(container, 0)
+
+    if header == nil then
+        return nil
+    end
+    local row = safe(function() return header:getParent() end, nil)
+    if row == nil then
+        return nil
+    end
+    return safe(function() return row:getParent() end, nil)
+end
+
+local function first_text(element)
+    local text = safe(function() return element:getText() end, nil)
+    if type(text) == 'string' and text ~= '' then
+        return (string.gsub(text, '[%z\1-\31]', ''))
+    end
+    local count = safe(function() return element:getNumChildren() end, 0)
+    local child = safe(function() return element:getFirstChild() end, nil)
+    local index = 0
+    while child ~= nil and index < count do
+        text = first_text(child)
+        if text ~= '' then
+            return text
+        end
+        child = safe(function() return child:getNextSibling() end, nil)
+        index = index + 1
+    end
+    return ''
+end
+
+local function cac_grid_buttons()
+    local root = get_root()
+    if root == nil then
+        return {}
+    end
+    -- the grid is created at runtime, so getFirstDescendentById does not index it: walk the menu
+    local container = safe(function() return root:getFirstDescendentById('CacDetails_container') end, nil)
+    if container == nil then
+        return {}
+    end
+
+    local buttons = {}
+    local function visit(node, depth)
+        if node == nil or depth > 9 then
+            return
+        end
+        local id = string.lower(tostring(safe(function() return node.id end, '') or ''))
+        if string.find(id, 'cacdetails_luigrid_vlist_button_', 1, true) ~= nil then
+            buttons[#buttons + 1] = node
+        end
+        local count = safe(function() return node:getNumChildren() end, 0)
+        local child = safe(function() return node:getFirstChild() end, nil)
+        local index = 0
+        while child ~= nil and index < count do
+            visit(child, depth + 1)
+            child = safe(function() return child:getNextSibling() end, nil)
+            index = index + 1
+        end
+    end
+    visit(container, 0)
+    return buttons
+end
+
+function mwx_debug.camo_tabs()
+    local manager = cac_tab_manager()
+    if manager == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no CAC camo tab bar (open the camo screen)' })
+    end
+
+    local tabs = {}
+    local list = safe(function() return manager.tabsList end, nil) or {}
+    for index, entry in ipairs(list) do
+        tabs[index] = {
+            index = index,
+            name = first_text(safe(function() return entry.tabHeader end, nil) or {})
+        }
+    end
+
+    return mwx_debug.to_json({
+        ok = true,
+        selected = safe(function() return manager.tabSelected end, 0),
+        tabs = tabs
+    })
+end
+
+function mwx_debug.camo_tab(index_or_name)
+    local manager = cac_tab_manager()
+    if manager == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no CAC camo tab bar (open the camo screen)' })
+    end
+
+    local list = safe(function() return manager.tabsList end, nil) or {}
+    local selected = nil
+    if type(index_or_name) == 'number' then
+        if index_or_name >= 1 and index_or_name <= #list then
+            selected = index_or_name
+        end
+    elseif index_or_name ~= nil then
+        local wanted = string.upper(tostring(index_or_name))
+        for index, entry in ipairs(list) do
+            if string.find(string.upper(first_text(entry.tabHeader or {})), wanted, 1, true) ~= nil then
+                selected = index
+                break
+            end
+        end
+    end
+
+    if selected == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no such tab', count = #list })
+    end
+
+    local controller = safe(function() return Cac.GetSelectedControllerIndex() end, 0)
+    local ok = safe(function()
+        manager.tabSelected = selected
+        manager:refreshTab(controller)
+        return true
+    end, false)
+
+    return mwx_debug.to_json({
+        ok = ok,
+        selected = selected,
+        note = 'the list rebuilds on the next frame'
+    })
+end
+
+function mwx_debug.camo_items()
+    local items = {}
+    for index, button in ipairs(cac_grid_buttons()) do
+        items[index] = {
+            index = index,
+            id = tostring(safe(function() return button.id end, '')),
+            text = first_text(button)
+        }
+    end
+    return mwx_debug.to_json({ ok = true, items = items })
+end
+
+function mwx_debug.camo_pick(index_or_text)
+    local buttons = cac_grid_buttons()
+    local target = nil
+    if type(index_or_text) == 'number' then
+        target = buttons[index_or_text]
+    elseif index_or_text ~= nil then
+        local wanted = string.upper(tostring(index_or_text))
+        for _, button in ipairs(buttons) do
+            if string.find(string.upper(first_text(button)), wanted, 1, true) ~= nil then
+                target = button
+                break
+            end
+        end
+    end
+
+    if target == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no such camo item', count = #buttons })
+    end
+
+    local root = get_root()
+    local label = first_text(target)
+    local queued = queue_action(root, function()
+        target:processEvent({ name = 'button_action', controller = 0, controllerIndex = 0 })
+    end)
+
+    return mwx_debug.to_json({ ok = queued, item = label })
+end
+
 function mwx_debug.actions()
     return mwx_debug.to_json(pending_actions)
 end
