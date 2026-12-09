@@ -1264,12 +1264,18 @@ namespace fastfiles
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_XANIM, 2>();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_LOADED_SOUND, 2>();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_LOCALIZE_ENTRY, 2>();
-			// PT-FIX-3 follow-up item 3: the material pool (17,536) is the last full pool. Growing
-			// it (20,000: ptr 0x144133BB0 -> 0x1612E970, size 20,000) crashes at 0x364BA7 during
-			// common_mp: the loader walks a per-asset-type table (0x5fb6880 + type*0x28) and reads
-			// a 16-bit field from the pointer at +0x18, which is null for the grown pool. That table
-			// (not g_poolSize) is the cache the earlier 2x attempt left stale, so the stock pool
-			// stays until the table entry is patched too (see reports\PTFIX3.md item 3).
+			// PT-FIX-3 follow-up item 3: the material pool (17,536) is the last full pool. Test
+			// switch only: `+set mwx_material_pool 1` grows it to 20,000 (the crash investigation).
+			{
+				const auto* command_line = GetCommandLineW();
+				const std::wstring_view line = command_line != nullptr ? std::wstring_view(command_line)
+				                                                       : std::wstring_view();
+				if (line.find(L"mwx_material_pool 1") != std::wstring_view::npos)
+				{
+					reallocate_asset_pool<game::ASSET_TYPE_MATERIAL, 20000>();
+					console::info("material pool grown to %d\n", game::g_poolSize[game::ASSET_TYPE_MATERIAL]);
+				}
+			}
 			// PT-FIX-2: the full HMW content set (PT-FIX item 0) leaves the stock material pool
 			// (17,536) almost full; mp_backlot (the largest techset zone) then fails with
 			// "Exceeded limit of 17536 'material' assets". Growing the pool was tried (2x and

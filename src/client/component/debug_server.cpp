@@ -760,6 +760,16 @@ namespace debug_server
 				return on_main_thread([params] { return json{{"result", debug_api::asset_exists(params)}}; }, 10000ms);
 			}
 
+			if (method == "read_memory")
+			{
+				return json{{"result", debug_api::read_memory(params)}};
+			}
+
+			if (method == "find_qword")
+			{
+				return json{{"result", debug_api::find_qword(params)}};
+			}
+
 			if (method == "asset_pool")
 			{
 				return on_main_thread([params] { return json{{"result", debug_api::asset_pool(params)}}; }, 10000ms);

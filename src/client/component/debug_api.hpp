@@ -19,6 +19,8 @@ namespace debug_api
 	nlohmann::json players();
 	nlohmann::json asset_exists(const nlohmann::json& params);
 	nlohmann::json asset_pool(const nlohmann::json& params);
+	nlohmann::json read_memory(const nlohmann::json& params);
+	nlohmann::json find_qword(const nlohmann::json& params);
 	// playerdata DDL: structs, members (type/array size) and enum members - the CAC
 	// can only store weapon names that are members of its weapon enum.
 	nlohmann::json ddl_dump(const nlohmann::json& params);
