@@ -144,6 +144,15 @@ dumpzone mp_hillside_ss H1
 ```
 
 - Output: `MW3\dump\mp_hillside_ss\` (H1-shaped assets) and `MW3\dump\mp_hillside_ss\mp_hillside_ss.csv`.
+- **Use the Debug build of the DLL** (`Debug.zonetool.zip`). The release DLL (2026-08 build) crashes
+  with `0xC0000005` after ~24 dumped files on both `mp_dome` and `mp_hillside_ss`, right after the
+  first `PhysCollmap ... generated` line; the Debug DLL of the same release dumps `mp_dome`
+  completely (2 312 files, 275 MB). Both DLLs are x86 and both import the same Steam/d3d9 proxies,
+  so this is a release-build bug, not a setup problem.
+- The tool writes to its **own console** and ignores stdin. Send commands with
+  `F:\hmw-workspace\work\mwx3-hillside\zt-console.ps1 -ProcessId <pid> -Send "dumpzone <map> H1`r"`
+  (`WriteConsoleInput`), and read the output with `-Read`; `zt-run.ps1` does both and keeps the
+  console text in a log, which is the only way to see why a dump stopped.
 - `H1` is the default target; `IW6`, `S1`, `IW7` are the other targets. Do not use `H2` (dump to
   H1, then convert H1 -> H2 with x64-zt).
 - Expect a long run (the zone carries 1 337 images, 657 materials, 199 techsets). Wait until the
@@ -157,25 +166,49 @@ dumpzone mp_hillside_ss H1
 ## 4. Stage, generate the CSV, build
 
 ```powershell
-# 1. stage the dump where x64-zt looks for build sources
+# 1. stage the dump where x64-zt looks for build sources (mw3-build.ps1 -Stage)
 robocopy <MW3>\dump\mp_hillside_ss <GAME>\zonetool\mp_hillside_ss /E
 
-# 2. common techsets of MWR, so the build stops reporting common ones
+# 2. H1 techsets into GAME\zonetool_paths\ (build-time only, never shipped). The build needs every
+#    techset the converted materials reference; they are spread over the per-map techset zones and
+#    the post-gfx zones, not only techsets_common_mp:
 cd <GAME>
-.\x64zt.exe dumpzone techsets_common_mp
-.\x64zt.exe dumpzone techsets_mp_killhouse      # optional, same purpose
-# move every dumped techset zone into GAME\zonetool_paths\ (build-time only, never shipped)
+foreach ($z in (& .\x64zt.exe listzones) -match '^techsets') { .\x64zt.exe dumpzone ($z -replace '\.ff$','') }
+.\x64zt.exe dumpzone code_post_gfx ; .\x64zt.exe dumpzone code_post_gfx_mp ; .\x64zt.exe dumpzone common_mp
+#    move each dump\<zone> to zonetool_paths\<zone>
 
-# 3. CSV from the staged tree
+# 3. CSV from the staged tree (mw3-build.ps1 -Csv)
 .\x64zt.exe generatecsv mp_hillside_ss          # -> GAME\zone_source\mp_hillside_ss.csv
 
-# 3b. unmapped techsets (report, then the override table, see section 6)
-python tools\mw3-port\fix-materials.py --tree <GAME>\zonetool\mp_hillside_ss --listing <GAME>\asset_listing\h1 --report
+# 3b. techsets that no zone provides: report, fill tools\mw3-port\techset-overrides.txt, apply
+python tools\mw3-port\fix-materials.py --tree <GAME>\zonetool\mp_hillside_ss `
+    --listing <GAME>\asset_listing\h1 --available <GAME>\zonetool_paths --report
+python tools\mw3-port\fix-materials.py --tree <GAME>\zonetool\mp_hillside_ss `
+    --listing <GAME>\asset_listing\h1 --available <GAME>\zonetool_paths `
+    --apply tools\mw3-port\techset-overrides.txt --write
 
-# 4. build
-.\x64zt.exe buildzone mp_hillside_ss            # -> GAME\zone\mp_hillside_ss.ff (+ .pak)
+# 3c. particle effects: park them for the first build (see "fx" below)
+Rename-Item <GAME>\zonetool\mp_hillside_ss\effects <GAME>\zonetool\mp_hillside_ss\effects.disabled
+
+# 4. build (mw3-build.ps1 -Build)
+.\x64zt.exe buildzone mp_hillside_ss            # -> GAME\zone\mp_hillside_ss.ff
 .\x64zt.exe verifyzone mp_hillside_ss
 ```
+
+Result for `mp_hillside_ss` (9 Dec 2026): `zone\mp_hillside_ss.ff` 37 734 153 B, `verifyzone`
+passed, 11 292 asset base. Deployed as `GAME\hmw-usermaps\mp_hillside_ss\mp_hillside_ss.ff`.
+
+Known gap of this build - **fx**:
+
+- The DLL dumps effects as `effects\<name>.json`; x64-zt's H1 fx reader expects the binary
+  `effects\<name>.fxe` (that is what `dumpasset fx` writes). Building with the JSON files fails
+  with `[json.exception.invalid_iterator.202] (/elems) iterators first and last must point to
+  arrays`, for every fx of the map and of `mp_dome`, so it is the format, not the map.
+- With the `effects` folder renamed, the fx rows in the CSV become references (`fx X not found,
+  adding it as a reference`) and the zone builds. The map then has no particle effects (water,
+  fire, sparks); `loadfx` calls in the map script return nothing.
+- Fix: convert the fx JSON to the `.fxe` layout x64-zt writes (or teach x64-zt to read the DLL's
+  JSON schema), then remove the rename and rebuild.
 
 CSV rules that decide whether the map loads at all:
 

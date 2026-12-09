@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Find and fix the MW3 (IW5) techsets that the IW5->H1 dump could not map.
 
 The zonetool IW5->H1 dumper maps most IW5 techsets itself and writes the original name into
@@ -23,8 +23,13 @@ from collections import Counter
 from pathlib import Path
 
 
-def load_catalog(listing: Path) -> set[str]:
+def load_catalog(listing: Path, paths: Path | None = None) -> set[str]:
     names = set()
+    if paths is not None:
+        for techset in paths.glob("*\\techsets\\*.techset"):
+            names.add(techset.name[: -len(".techset")])
+        if names:
+            return names
     for zone in listing.glob("*.zone"):
         for line in zone.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.startswith("techset,"):
@@ -36,7 +41,7 @@ def load_catalog(listing: Path) -> set[str]:
 
 def load_overrides(path: Path) -> dict[str, str]:
     overrides = {}
-    for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
         line = line.split("#")[0].strip()
         if not line:
             continue
@@ -51,7 +56,7 @@ def material_files(tree: Path):
     for folder in ("materials", "material"):
         path = tree / folder
         if path.is_dir():
-            yield from sorted(path.glob("*.json"))
+            yield from sorted(path.rglob("*.json"))
 
 
 def read_materials(tree: Path):
@@ -68,49 +73,50 @@ def report(tree: Path, catalog: set[str], out: Path | None) -> int:
     counts: Counter[str] = Counter()
     examples: dict[str, str] = {}
     for _file, data in read_materials(tree):
-        current = data.get("techniqueSet->name")
+        techset = data.get("techniqueSet->name")
         original = data.get("techniqueSet->og_name")
-        if not original or current != "2d":
+        if not techset or techset in catalog:
             continue
-        counts[original] += 1
-        examples.setdefault(original, str(data.get("name", "")))
+        counts[techset] += 1
+        examples.setdefault(techset, f"{data.get('name', '')} (iw5: {original})")
 
     lines = []
-    known = 0
     for name, count in counts.most_common():
-        h1 = name in catalog
-        known += 1 if h1 else 0
-        lines.append(f"{'h1' if h1 else 'MISSING':7} {count:4} {name} (e.g. {examples[name]})")
+        lines.append(f"{count:4} {name} (e.g. {examples[name]})")
     text = "\n".join(lines)
-    print(text if lines else "no material fell back to 2d")
+    print(text if lines else "every material techset is provided by zonetool_paths")
     if out:
         out.write_text(text + "\n", encoding="utf-8")
         print(f"written: {out}")
-    print(f"unmapped techsets: {len(counts)} ({known} of them exist in the H1 listing under the same name)")
+    print(f"materials with a techset that zonetool_paths does not provide: {sum(counts.values())} "
+          f"in {len(counts)} techsets")
     return 0
 
 
-def apply(tree: Path, overrides: dict[str, str], catalog: set[str], write: bool) -> int:
+def apply(tree: Path, overrides: dict[str, str], catalog: set[str], write: bool, force: bool = False) -> int:
     missing = [target for target in overrides.values() if target not in catalog]
     if missing:
-        print(f"warning: {len(missing)} override target(s) are not in the H1 listing: {', '.join(missing[:5])}")
+        print(f"warning: {len(missing)} override target(s) are not provided either: {', '.join(missing[:5])}")
 
     changed = 0
     skipped = 0
     for file, data in read_materials(tree):
-        original = data.get("techniqueSet->og_name")
-        if not original or data.get("techniqueSet->name") != "2d":
-            continue
-        target = overrides.get(original)
+        techset = data.get("techniqueSet->name")
+        original = data.get("techniqueSet->og_name", "")
+        target = overrides.get(techset) or overrides.get(original)
         if not target:
-            skipped += 1
+            if techset and techset not in catalog:
+                skipped += 1
+                print(f"unmapped {data.get('name', file.stem)}: {techset}")
             continue
-        print(f"{data.get('name', file.stem)}: {original} -> {target}")
+        if not force and techset in catalog and techset not in overrides:
+            continue
+        print(f"{data.get('name', file.stem)}: {techset} -> {target}")
         changed += 1
         if write:
             data["techniqueSet->name"] = target
             file.write_text(json.dumps(data, indent=4), encoding="utf-8")
-    print(f"materials rewritten: {changed}, still unmapped: {skipped}, write={write}")
+    print(f"materials rewritten: {changed}, still missing: {skipped}, write={write}")
     return 0
 
 
@@ -133,16 +139,18 @@ def self_test(csv: Path, catalog: set[str], overrides: dict[str, str]) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="report and fix unmapped IW5 techsets of a map dump")
     parser.add_argument("--listing", type=Path, required=True, help="GAME/asset_listing/h1")
+    parser.add_argument("--available", type=Path, help="GAME/zonetool_paths (techset sources)")
     parser.add_argument("--tree", type=Path, help="GAME/zonetool/<map> of the staged dump")
     parser.add_argument("--self-test", type=Path, help="map CSV: list the techsets that need a mapping")
     parser.add_argument("--report", action="store_true", help="list materials whose techset fell back to 2d")
     parser.add_argument("--apply", type=Path, help="override file: iw5_name,h1_name per line")
     parser.add_argument("--write", action="store_true", help="write the material JSON files")
+    parser.add_argument("--force", action="store_true", help="apply the override even if a techset of that name exists")
     parser.add_argument("--out", type=Path, help="write the report to this file")
     args = parser.parse_args()
 
     sys.stdout.reconfigure(encoding="utf-8")
-    catalog = load_catalog(args.listing)
+    catalog = load_catalog(args.listing, args.available)
     print(f"H1 techsets in the listing: {len(catalog)}")
 
     overrides = load_overrides(args.apply) if args.apply else {}
@@ -151,9 +159,13 @@ def main() -> int:
     if not args.tree:
         parser.error("--tree is required with --report/--apply")
     if args.apply:
-        return apply(args.tree, overrides, catalog, args.write)
+        return apply(args.tree, overrides, catalog, args.write, args.force)
     return report(args.tree, catalog, args.out)
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+
+

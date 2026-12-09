@@ -1,7 +1,7 @@
-# Stage an H1 dump of an MW3 map, generate and fix its CSV, build the zone, verify it, deploy it
+﻿# Stage an H1 dump of an MW3 map, generate and fix its CSV, build the zone, verify it, deploy it
 # as an MWX usermap. See docs/guides/mw3-maps.md sections 4 and 8.
 #
-# Run mw3-dump.ps1 first (needs iw5mp.exe + Joelrau's zonetool DLL).
+# Run mw3-dump.ps1 first (needs the 32-bit MW3 + ZoneTool's zonetool_iw5.exe and zonetool.dll).
 param(
     [string]$Map = 'mp_hillside_ss',
     [string]$Mw3 = 'F:\games\Call of Duty Modern Warfare 3',
@@ -20,7 +20,7 @@ if (-not (Test-Path $X64ZT)) { throw "x64zt not found: $X64ZT" }
 
 $source = Join-Path $Mw3 "dump\$Map"
 $tree = Join-Path $H1 "zonetool\$Map"
-$csv = Join-Path $H1 "zone_source\$Map.csv"
+$csvPath = Join-Path $H1 "zone_source\$Map.csv"
 
 function Invoke-ZoneTool {
     param([string[]]$Arguments)
@@ -47,10 +47,10 @@ if ($Csv) {
     }
     "generatecsv $Map"
     Invoke-ZoneTool @('generatecsv', $Map) | Select-Object -Last 5
-    if (-not (Test-Path $csv)) { throw "generatecsv wrote no CSV: $csv" }
+    if (-not (Test-Path $csvPath)) { throw "generatecsv wrote no CSV: $csvPath" }
 
-    Copy-Item $csv "$csv.bak" -Force
-    $rows = Get-Content $csv
+    Copy-Item $csvPath "$csvPath.bak" -Force
+    $rows = Get-Content $csvPath
     $added = @()
     foreach ($name in @("maps/mp/$Map.gsc", "maps/mp/${Map}_fx.gsc", "maps/createfx/${Map}_fx.gsc",
                         "maps/mp/${Map}_precache.gsc", "maps/createart/${Map}_art.gsc",
@@ -58,11 +58,11 @@ if ($Csv) {
         $file = Join-Path $tree ($name -replace '/', '\')
         if (-not (Test-Path $file)) { continue }
         if ($rows -contains "rawfile,$name") { continue }
-        Add-Content $csv "rawfile,$name"
+        Add-Content $csvPath "rawfile,$name"
         $added += $name
     }
     if ($added.Count -gt 0) { "added rawfile rows: $($added -join ', ')" } else { 'script block already complete' }
-    "rows=$((Get-Content $csv).Count) (backup: $csv.bak)"
+    "rows=$((Get-Content $csvPath).Count) (backup: $csvPath.bak)"
 }
 
 if ($Build) {
