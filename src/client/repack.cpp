@@ -404,6 +404,17 @@ namespace repack
 				}
 			}
 
+			// the zones our build scripts write (mwx_ui, the AW usermaps' vm/wm zones, ...) are
+			// zonetool zlib builds: the client forces LZ4 when it reads stream files, so they hang
+			// on load until they are repacked like HMW's own zones
+			for (const auto& entry : std::filesystem::directory_iterator("mwx/zone", ec))
+			{
+				if (entry.is_regular_file() && entry.path().extension() == ".ff")
+				{
+					zones.emplace_back(entry.path());
+				}
+			}
+
 			return zones;
 		}
 
