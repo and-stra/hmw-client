@@ -324,9 +324,9 @@ zone itself does not crash the map load.
   drop the suffix, e.g. `MPUI_CLIMATE`). Since the arena list holds the AW maps (`arena.cpp`, 128
   slots) the frontend answers from it: with `ui_scripts/aw_map_names` disabled, `Lobby.GetMapName()`
   returns "Atlas Gorge" for `ui_mapname mp_dam` and the private-match card shows the real image and
-  name (9 Dec). **In a match** the same call still returns the load name (`mp_dam`) and
-  `Game.GetMapDisplayName` (CHANGE TEAM) reads the cgame map, so `aw_map_names` stays - it is the
-  in-match half only now.
+  name (9 Dec). **In a match** the same call returns the load name (`mp_dam`) without the wrapper, so
+  `aw_map_names` stays - it is the in-match half only now. `Game.GetMapDisplayName` (CHANGE TEAM)
+  cannot be called from `lua_eval` (it errors outside the HUD), so it stays wrapped unverified.
 - **Checkerboard card**: gone with the arena list (the lobby now passes the arena `mapimage`; the
   `LUI.MPLobbyMap.SetMapImage` wrapper was removed 9 Dec). The material still has to be in `mwx_ui`
   (`tools/zone/loadscreens.txt`).
