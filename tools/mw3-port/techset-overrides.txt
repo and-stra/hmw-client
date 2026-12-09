@@ -1,0 +1,14 @@
+# Techset overrides for the IW5 -> H1 map dump. One pair per line: iw5_name,h1_name
+# Used by fix-materials.py --apply; it rewrites only materials whose techset fell back to "2d".
+# Pick the H1 name from GAME/asset_listing/h1/*.zone, and compare with a stock H1 material of the
+# same kind (docs/guides/mw3-maps.md section 6).
+#
+# Notes from the IW5 dumper's own table (Joelrau/zonetool x64, src/IW5/Dumper/H1/Assets/Material.cpp):
+# - "_sat" and ".5x" suffixes are stripped before the lookup; "iw3/" prefix too.
+# - IW5 feature names change shape in H1: s0 -> sd0, o0 -> om0, and the variant suffix
+#   (_nfwpf opaque, _nfwpf_frt_aat decal, _cltrans blend) follows the material sort key.
+# - "_hsm_" (IW5) has no H1 counterpart: H1 has no techset with "_hsm_" (checked against the
+#   4957 techsets of GAME/asset_listing/h1). Map it to the "_sm_" family and check the speculars.
+#
+# Example:
+# wc_l_hsm_r0c0,wc_l_sm_r0c0n0sd0_nfwpf

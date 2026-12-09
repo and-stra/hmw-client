@@ -1,0 +1,84 @@
+# Stage an H1 dump of an MW3 map, generate and fix its CSV, build the zone, verify it, deploy it
+# as an MWX usermap. See docs/guides/mw3-maps.md sections 4 and 8.
+#
+# Run mw3-dump.ps1 first (needs iw5mp.exe + Joelrau's zonetool DLL).
+param(
+    [string]$Map = 'mp_hillside_ss',
+    [string]$Mw3 = 'F:\games\Call of Duty Modern Warfare 3',
+    [string]$H1 = 'F:\games\Call of Duty Modern Warfare Remastered',
+    [string]$X64ZT = 'F:\games\Call of Duty Modern Warfare Remastered\x64zt.exe',
+    [switch]$Stage,
+    [switch]$Csv,
+    [switch]$Build,
+    [switch]$Deploy,
+    [switch]$All
+)
+$ErrorActionPreference = 'Stop'
+if ($All) { $Stage = $true; $Csv = $true; $Build = $true; $Deploy = $true }
+if (-not ($Stage -or $Csv -or $Build -or $Deploy)) { throw 'nothing to do: pass -Stage -Csv -Build -Deploy (or -All)' }
+if (-not (Test-Path $X64ZT)) { throw "x64zt not found: $X64ZT" }
+
+$source = Join-Path $Mw3 "dump\$Map"
+$tree = Join-Path $H1 "zonetool\$Map"
+$csv = Join-Path $H1 "zone_source\$Map.csv"
+
+function Invoke-ZoneTool {
+    param([string[]]$Arguments)
+    Push-Location $H1
+    try { & $X64ZT @Arguments 2>&1 } finally { Pop-Location }
+}
+
+if ($Stage) {
+    if (-not (Test-Path $source)) { throw "no dump at $source (run mw3-dump.ps1 -Map $Map)" }
+    if (-not (Test-Path (Join-Path $source "$Map.csv"))) { throw "no CSV in the dump: $source" }
+    "staging $source -> $tree"
+    robocopy $source $tree /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy failed: $LASTEXITCODE" }
+}
+
+if ($Csv) {
+    if (-not (Test-Path $tree)) { throw "no staged tree at $tree (pass -Stage)" }
+    "generatecsv $Map"
+    Invoke-ZoneTool @('generatecsv', $Map) | Select-Object -Last 5
+    if (-not (Test-Path $csv)) { throw "generatecsv wrote no CSV: $csv" }
+
+    Copy-Item $csv "$csv.bak" -Force
+    $rows = Get-Content $csv
+    $added = @()
+    foreach ($name in @("maps/mp/$Map.gsc", "maps/mp/${Map}_fx.gsc", "maps/createfx/${Map}_fx.gsc",
+                        "maps/mp/${Map}_precache.gsc", "maps/createart/${Map}_art.gsc",
+                        "maps/createart/${Map}_fog.gsc", "maps/createart/${Map}_fog_hdr.gsc")) {
+        $file = Join-Path $tree ($name -replace '/', '\')
+        if (-not (Test-Path $file)) { continue }
+        if ($rows -contains "rawfile,$name") { continue }
+        Add-Content $csv "rawfile,$name"
+        $added += $name
+    }
+    if ($added.Count -gt 0) { "added rawfile rows: $($added -join ', ')" } else { 'script block already complete' }
+    "rows=$((Get-Content $csv).Count) (backup: $csv.bak)"
+}
+
+if ($Build) {
+    "buildzone $Map"
+    Invoke-ZoneTool @('buildzone', $Map) | Select-Object -Last 8
+    $ff = Join-Path $H1 "zone\$Map.ff"
+    if (-not (Test-Path $ff)) { throw "buildzone wrote no zone: $ff" }
+    "verifyzone $Map"
+    $verify = Invoke-ZoneTool @('verifyzone', $Map)
+    $verify | Select-Object -Last 3
+    if ($verify -notmatch 'passed') { throw "verifyzone failed for the built zone" }
+    Get-ChildItem (Join-Path $H1 'zone') -Filter "$Map.*" | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.Name }
+}
+
+if ($Deploy) {
+    $target = Join-Path $H1 "hmw-usermaps\$Map"
+    New-Item -ItemType Directory -Force $target | Out-Null
+    $copied = 0
+    foreach ($ext in @('ff', 'pak')) {
+        $file = Join-Path $H1 "zone\$Map.$ext"
+        if (Test-Path $file) { Copy-Item $file $target -Force; $copied++ }
+    }
+    if ($copied -eq 0) { throw "nothing to deploy: no $Map.ff in $H1\zone" }
+    "deployed $copied file(s) to $target"
+    Get-ChildItem $target | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.Name }
+}
