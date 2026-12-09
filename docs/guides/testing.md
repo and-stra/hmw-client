@@ -256,6 +256,11 @@ powershell -File tools\test\menu-smoke.ps1 -Runs 1 -Quick -Modes ph,dom   # quic
 
 It starts a fresh client per run (debug ports 27201+), so it does not use `tests.json` servers.
 
+**After a profile reset the EULA is not accepted**: the main menu draws the license dialog over
+PLAY ONLINE, so every run fails "PLAY ONLINE did not open menu_xboxlive" and no Lua error is logged.
+Click `accept_button` once (debug RPC `ui_click {id: "accept_button"}`) in a client, then re-run.
+9 Dec: this was mistaken for a regression - the pre-change build failed the same way.
+
 ## Startup reliability (`start-rate.ps1`)
 
 `tools\test\start-rate.ps1` starts `mwx.exe` N times (optionally `-Parallel 4`) and classifies each
