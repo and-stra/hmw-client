@@ -8,6 +8,7 @@
 #include "ddl_weapon_enum.hpp"
 #include "debug_api.hpp"
 #include "debug_server.hpp"
+#include "missing_assets.hpp"
 #include "exception.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
@@ -367,6 +368,9 @@ namespace debug_server
 			}
 
 			result["players"] = std::move(players);
+			// PT-FIX-3 item 7: default-asset fallbacks counted in test mode (0 = no missing asset)
+			result["missing_assets"] = missing_assets::count();
+			result["last_missing_asset"] = missing_assets::last();
 			return result;
 		}
 

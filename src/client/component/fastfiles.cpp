@@ -6,6 +6,7 @@
 #include "fastfiles.hpp"
 #include "filesystem.hpp"
 #include "imagefiles.hpp"
+#include "missing_assets.hpp"
 #include "weapon.hpp"
 #include "stock_weapons.hpp"
 #include "gamemodes.hpp"
@@ -139,6 +140,31 @@ namespace fastfiles
 			const auto start = game::Sys_Milliseconds();
 			auto result = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, name, allow_create_default);
 			const auto diff = game::Sys_Milliseconds() - start;
+
+			// PT-FIX-3 item 7 (hard rule): in test mode every lookup that falls back to a default
+			// asset is a missing asset; the log (mwx-logs\missing-assets.log) is the proof for an
+			// asset removal, and a test fails when it is not empty.
+			if (name && std::strncmp(name, "override/", 9) != 0 && missing_assets::enabled())
+			{
+				switch (type)
+				{
+				case game::ASSET_TYPE_MATERIAL:
+				case game::ASSET_TYPE_IMAGE:
+				case game::ASSET_TYPE_XMODEL:
+				case game::ASSET_TYPE_XMODEL_SURFS:
+				case game::ASSET_TYPE_SOUND:
+				case game::ASSET_TYPE_LOADED_SOUND:
+				case game::ASSET_TYPE_FX:
+				case game::ASSET_TYPE_WEAPON:
+					if (result.data == nullptr || game::DB_IsXAssetDefault(type, name) != 0)
+					{
+						missing_assets::note(type, name);
+					}
+					break;
+				default:
+					break;
+				}
+			}
 
 #ifdef DEBUG
 			if (type == game::XAssetType::ASSET_TYPE_SCRIPTFILE)

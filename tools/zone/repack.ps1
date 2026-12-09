@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     repack.ps1 - build our two content zones from dumps of HMW's zones.
 
@@ -1567,11 +1567,11 @@ function Build-Zone([string]$zoneName)
     }
 
     # Hard rule (user, 9 Dec): an asset may leave a zone only when it is on the approved removal
-    # list (tools\zone\removed-assets.txt, name<TAB>reason, Claude reviews it). Compare the final
+    # list (tools\zone\removals-approved.txt, name<TAB>reason, Claude reviews it). Compare the final
     # build list with the previous build and stop on any name that vanished without approval.
     $snapshot = Join-Path $sourceRoot "$zoneName.assets.txt"
     $approvedRemovals = @{}
-    $removedFile = Join-Path $PSScriptRoot 'removed-assets.txt'
+    $removedFile = Join-Path $PSScriptRoot 'removals-approved.txt'
     if (Test-Path $removedFile)
     {
         foreach ($l in [IO.File]::ReadAllLines($removedFile))
@@ -1589,7 +1589,7 @@ function Build-Zone([string]$zoneName)
             $unapproved = @($gone | Where-Object { -not $approvedRemovals.ContainsKey($_) })
             if ($unapproved.Count -gt 0)
             {
-                throw ("zone {0}: {1} asset(s) vanished without an approved removal (tools\zone\removed-assets.txt): {2}" -f
+                throw ("zone {0}: {1} asset(s) vanished without an approved removal (tools\zone\removals-approved.txt): {2}" -f
                     $zoneName, $unapproved.Count, ($unapproved[0..([Math]::Min(7, $unapproved.Count - 1))] -join ', '))
             }
             if ($gone.Count -gt 0) { Say ("asset removals approved: {0} name(s) of {1}" -f $gone.Count, $zoneName) }

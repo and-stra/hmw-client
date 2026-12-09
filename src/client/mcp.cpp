@@ -1037,6 +1037,34 @@ namespace mcp
 			const auto total_wait = std::chrono::duration_cast<std::chrono::milliseconds>(
 				std::chrono::steady_clock::now() - start).count() / 1000.0;
 
+			// PT-FIX-3 item 7 (hard rule): a default-asset fallback during the run fails the test.
+			// The server logs it (mwx-logs\missing-assets.log) and counts it; the status RPC carries
+			// the count, so the test summary shows it too.
+			auto missing = 0;
+			std::string last_missing;
+			try
+			{
+				const auto status = rpc(id, "status", json::object(), 3);
+				if (status.contains("result") && status["result"].is_object())
+				{
+					missing = status["result"].value("missing_assets", 0);
+					last_missing = status["result"].value("last_missing_asset", "");
+				}
+			}
+			catch (...)
+			{
+			}
+			if (missing > 0)
+			{
+				failed++;
+				json entry = json::object();
+				entry["ok"] = 0;
+				entry["check"] = "missing assets";
+				entry["detail"] = std::to_string(missing) + " default-asset fallback(s), last: " + last_missing +
+					" (mwx-logs\\missing-assets.log)";
+				failures.emplace_back(std::move(entry));
+			}
+
 			json result{};
 			result["test"] = test.name;
 			result["script"] = test.script;
@@ -1057,6 +1085,8 @@ namespace mcp
 				done["data"]["ok"].get<double>() != 0.0;
 			result["duration_s"] = duration;
 			result["total_s"] = total_wait;
+			result["missing_assets"] = missing;
+			result["last_missing_asset"] = last_missing;
 
 			if (done.is_null())
 			{
