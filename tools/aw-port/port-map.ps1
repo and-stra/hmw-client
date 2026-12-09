@@ -322,10 +322,11 @@ if (Test-Path $entsFile) {
     if ($missing.Count) { Write-Warning "entity models with no model in the build: $($missing -join ', ')" }
 }
 
-# AW misc_turret weapons (mp_dam: turret_minigun_mp) are not H1 weapons: the server drops to the menu
-# with 'Bad weaponinfo "turret_minigun_mp"'. Use Backlot's SAW turret (user's choice, 8 Dec): swap the
-# entity keys and build the turret's weapon, model, anims, icon and sounds from mp_backlot into the map.
-$awTurrets = @{ 'turret_minigun_mp' = $true }
+# AW misc_turret weapons (mp_dam: turret_minigun_mp, mp_refraction: refraction_turret_mp) are not H1
+# weapons: the server drops to the menu with 'Bad weaponinfo "<name>". It likely needs to be precached
+# in script.' Use Backlot's SAW turret (user's choice, 8 Dec): swap the entity keys and build the
+# turret's weapon, model, anims, icon and sounds from mp_backlot into the map.
+$awTurrets = @{ 'turret_minigun_mp' = $true; 'refraction_turret_mp' = $true }
 if ((Test-Path $entsFile) -and ([IO.File]::ReadAllText($entsFile) -match '"weaponinfo" "([^"]+)"') -and $awTurrets.ContainsKey($Matches[1])) {
     $ents = [IO.File]::ReadAllText($entsFile)
     $ents = [regex]::Replace($ents, '\{[^{}]*"classname" "misc_turret"[^{}]*\}', {

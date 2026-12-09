@@ -87,6 +87,9 @@ namespace fastfiles
 				});
 
 			auto result = db_try_load_x_file_internal_hook.invoke<int>(zone_name, flags);
+			// PT-FIX-3 item 1: the load returned - close the zone and disarm the hang watchdog
+			// (a transient mp_vm_* zone has no other finish mark)
+			load_timing::zone_end(zone_name);
 			if (!result)
 			{
 #ifdef DEBUG

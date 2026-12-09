@@ -303,10 +303,21 @@ zone itself does not crash the map load.
   rawfile, which loads first and wins. Nothing is logged; the map runs an empty script. port-map now
   writes a loose copy to `data\mwx\maps\mp\<map>.gsc` (loose files load before zone rawfiles) whenever
   `GAME\dump\hmw_patch_common_mp\maps\mp\<map>.gsc` exists. Check the other 18 map names the same way.
-- **AW turrets are not H1 weapons**: `misc_turret` with `weaponinfo turret_minigun_mp` (mp_dam) drops
-  the server to the menu with `Bad weaponinfo`. port-map swaps it to Backlot's SAW turret
+- **AW turrets are not H1 weapons**: `misc_turret` with `weaponinfo turret_minigun_mp` (mp_dam) or
+  `refraction_turret_mp` (mp_refraction) drops the server to the menu with `Bad weaponinfo
+  "<name>". It likely needs to be precached in script.` port-map swaps it to Backlot's SAW turret
   (`saw_bipod_crouch_mp`, model `weapon_saw_MG_setup`) and dumps its 17 assets from `mp_backlot` into
-  the map. Add any new AW turret weaponinfo to `$awTurrets` in port-map.
+  the map. Add any new AW turret weaponinfo to `$awTurrets` in port-map. The error is a modal box: an
+  unattended run looks like a hang (the main thread spins in the dialog loop, load_times stops).
+- **The minimap-icon configstring block holds 15 names** (engine `G_FindConfigstringIndex` at
+  0x8B530, block start 4273, error text "minimap icon"). The AW maps precache more objective icons
+  than the stock ones; mp_seoul2 was the 16th (`reaper_friendly_mp`, an HMW killstreak icon) and the
+  whole load dropped with `G_FindConfigstringIndex: overflow (4273, max is 15)`. mwx raises the block
+  to the 29 slots the layout has before the next block at 4302 (`patches.cpp`) and logs every icon to
+  `load_times.log` as `[minimap] icon <n>: <name>`. Check that line after a port: 16 on seoul2.
+- **A modal error during a load looks exactly like a deadlock.** In test mode mwx now writes the
+  diagnostic dump and exits on a `Com_Error` while a zone load is open, and the hang watchdog covers
+  the transient `mp_vm_*`/`mp_wm_*` zones (they get a finish mark when the load returns).
 - **verifyzone of a usermap**: give the full `.ff` path; the bare name only searches `GAME\zone`.
 - **Map texts**: the `.arena` uses `longname MPUI_<NAME>` / `description MPUI_DESC_MAP_<NAME>`
   (strings in `aw_map_strings.cpp`; official texts are in AW's `eng_patch_code_post_gfx_mp`; DLC keys

@@ -78,6 +78,9 @@ namespace load_timing
 		constexpr auto hang_timeout_ms = 60000;
 		std::atomic<long long> last_progress_ms{0};
 		std::atomic<bool> load_in_progress{false};
+		// how many zone loads are open (nested loads: a model zone pulled inside a map load);
+		// zone_end closes one, the watchdog is armed while this is not empty
+		std::vector<std::string> open_loads;
 		// QUEUE-19 shots2 A: a zone load can start *inside* a match (a weapon give pulls its
 		// model zones); it never gets a "map loaded" mark, so the watchdog kept counting and
 		// wrote a 319 MB dump every 60 s of match idle. Only count while the client is not in
@@ -424,28 +427,60 @@ namespace load_timing
 		write_pool_line(last_zone);
 
 		last_progress_ms = static_cast<long long>(since_start_ms(now));
-		// Z4: a transient model zone (weapon view/world/lobby, character head/shirt/arm) is loaded
-		// on demand by the model path; it can take seconds and the next zone_start is the only
-		// finish mark, so the watchdog would write a 334 MB false hang dump. Never arm on those.
-		const auto transient_zone = [](const std::string& zone)
+		// PT-FIX-3 item 1: every zone arms the watchdog, transient model zones (mp_vm_*) too - the
+		// M9 stall happens inside one. The false dump the Z4 note feared came from those zones
+		// never getting a finish mark; zone_end() now closes them when the load returns, so the
+		// arm lasts exactly as long as the load.
+		if (open_loads.empty())
 		{
-			static const char* prefixes[] = {"mp_vm_", "mp_wm_", "mp_lm_", "mp_head_", "mp_shirt_",
-				"mp_viewarm_"};
-			for (const auto* prefix : prefixes)
-			{
-				if (zone.rfind(prefix, 0) == 0)
-				{
-					return true;
-				}
-			}
-			return false;
-		}(last_zone);
-		if (!transient_zone && !load_in_progress.exchange(true))
-		{
+			load_in_progress = true;
 			// one line per load batch, so a normal load visibly arms the watchdog again
 			write_line(utils::string::va("%10.0f ms  ---- hang watchdog armed (zone load) ----",
 				since_start_ms(now)));
 		}
+		open_loads.emplace_back(last_zone);
+	}
+
+	void zone_end(const char* name)
+	{
+		const auto now = clock::now();
+		std::lock_guard _(mutex);
+
+		if (open_loads.empty() || !name)
+		{
+			return;
+		}
+
+		const std::string zone = name;
+		if (open_loads.back() == zone)
+		{
+			open_loads.pop_back();
+			if (!last_zone.empty() && last_zone == zone)
+			{
+				finish_last_zone(now, "zone load returned");
+			}
+		}
+		else
+		{
+			// a load that returned out of order (the engine can load a dependency inline)
+			const auto it = std::find(open_loads.rbegin(), open_loads.rend(), zone);
+			if (it == open_loads.rend())
+			{
+				return; // never started here (an already loaded zone)
+			}
+			open_loads.erase(std::next(it).base());
+		}
+
+		last_progress_ms = static_cast<long long>(since_start_ms(now));
+		if (open_loads.empty())
+		{
+			load_in_progress = false;
+		}
+	}
+
+	bool is_loading()
+	{
+		return load_in_progress.load();
 	}
 
 	void begin(const bool dedicated)
@@ -572,6 +607,7 @@ namespace load_timing
 		// DUMP-1: a mark is a milestone outside a load (menu up, in game, server up), so the
 		// watchdog stops counting; the next zone_start arms it again.
 		load_in_progress = false;
+		open_loads.clear();
 	}
 
 	void log_line(const std::string& line)

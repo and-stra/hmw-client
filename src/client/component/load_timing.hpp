@@ -5,6 +5,14 @@ namespace load_timing
 	// Called when the game starts reading a fastfile (DB_InitLoadXFile).
 	void zone_start(const char* name);
 
+	// Called when the load that started with zone_start(name) has returned (the
+	// DB_TryLoadXFileInternal wrapper). Closes the zone and, when the outermost load is done,
+	// disarms the hang watchdog - a transient zone (mp_vm_*) has no "next zone" finish mark.
+	void zone_end(const char* name);
+
+	// True while a fastfile load is in progress (the hang watchdog's arm state).
+	bool is_loading();
+
 	// Starts a new block in the log (called at the start of main)
 	void begin(bool dedicated);
 

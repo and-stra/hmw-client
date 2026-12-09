@@ -5,6 +5,7 @@
 
 #include "party.hpp"
 #include "console.hpp"
+#include "load_timing.hpp"
 
 #include <utils/hook.hpp>
 
@@ -56,6 +57,18 @@ namespace logger
 			}
 
 			party::clear_sv_motd(); // clear sv_motd on error if it exists
+
+			// PT-FIX-3 item 1: in test mode a fatal error *during a load* must not open the modal
+			// EXIT box - an unattended run then waits forever (mp_seoul2's configstring
+			// overflow). Log it, write the diagnostic dump, exit.
+			const auto* test_dvar = game::Dvar_FindVar("mwx_test_mode");
+			const auto test_mode = test_dvar && test_dvar->current.enabled;
+			if (test_mode && (error == game::ERR_FATAL || load_timing::is_loading()))
+			{
+				load_timing::log_line(std::string("[com_error] ") + buffer);
+				load_timing::write_diagnostic_dump(std::string("Com_Error: ") + buffer);
+				TerminateProcess(GetCurrentProcess(), 1);
+			}
 
 			com_error_hook.invoke<void>(error, "%s", buffer);
 		}
