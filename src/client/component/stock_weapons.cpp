@@ -195,6 +195,26 @@ namespace stock_weapons
 		std::unordered_map<std::string, std::string> camo_guids;
 		std::unordered_map<std::string, std::string> sentinel_guids; // "-1" -> "camo024"
 
+		// PT-FIX-3 follow-up 4 (user decision, 9 Dec): the elemental camos are removed from the CAC.
+		// The 8 rows and their indices stay (saved classes store the index), but they get no loot
+		// GUID and a non-empty hidden category (an empty string crashes the engine's type marking,
+		// 0x1403A6C71), and their camotable suffix is pointed at the "none" camo's suffix so a class
+		// saved with one renders without camo.
+		bool is_elemental_camo(const char* ref)
+		{
+			static constexpr const char* refs[] = {
+				"camo048", "camo049", "camo050", "camo051", "camo052", "camo053", "camo057", "toxicwaste"
+			};
+			for (const auto* entry : refs)
+			{
+				if (std::strcmp(ref, entry) == 0)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
 		void assign_camo_guids(game::StringTable* table)
 		{
 			if (table->columnCount <= 66)
@@ -215,6 +235,14 @@ namespace stock_weapons
 					continue;
 				}
 
+				if (is_elemental_camo(ref.string))
+				{
+					// no GUID (no tab), non-empty hidden category (never an empty string)
+					prod.string = const_cast<char*>("Hidden");
+					prod.hash = hash ? static_cast<int>(hash("Hidden")) : 0;
+					continue;
+				}
+
 				auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + 49];
 				if (cell.string && cell.string[0] == '-' && sentinel_guids.find(cell.string) == sentinel_guids.end())
 				{
@@ -227,9 +255,9 @@ namespace stock_weapons
 				++fixed;
 			}
 
-			// The two HMW camos without a statstable row borrow a row of their own category.
+			// The HMW camo without a statstable row borrows a row of its own category.
 			camo_guids["golddiamond"] = "camo039"; // ReflectiveSolid
-			camo_guids["toxicwaste"] = "camo048";  // Elements
+			// toxicwaste is removed (follow-up 4): no GUID
 
 			console::info("stock weapons: %i camo row(s) got their own loot GUID\n", fixed);
 		}
@@ -475,28 +503,8 @@ namespace stock_weapons
 				}
 			}
 
-			// PT-FIX-3 item 5: the CAC camo tabs filter by the statstable's loot category (last
-			// column): Gold / LootDrop5 / ReflectiveSolid / Elements / Bonus. HMW's table has Doomsday
-			// (camo057) in Bonus; the tab layout wants it in Elements with the other elemental camos.
-			if (is_stats)
-			{
-				auto fixed = 0;
-				for (auto r = 0; r < result->rowCount; ++r)
-				{
-					auto& ref = result->values[static_cast<size_t>(r) * cols + 4];
-					if (ref.string && std::strcmp(ref.string, "camo057") == 0 && cols > 66)
-					{
-						auto& cell = result->values[static_cast<size_t>(r) * cols + 66];
-						cell.string = allocator.duplicate_string("Elements");
-						cell.hash = static_cast<int>(hash("Elements"));
-						fixed++;
-					}
-				}
-				if (fixed)
-				{
-					console::info("stock weapons: %i camo category cell(s) -> Elements\n", fixed);
-				}
-			}
+			// PT-FIX-3 follow-up 4: the 8 elemental camos are removed (no Elements tab). Their
+			// statstable category is set to "Hidden" in assign_camo_guids; nothing to retarget here.
 
 			// Q21B (7 Dec, option A): the stock MWR statstable rows list the cut MWR attachment
 			// `heartbeatmwr` in their attachment columns; the class gives HMW's `heartbeat` and GSC's
@@ -606,6 +614,28 @@ namespace stock_weapons
 				continue;
 			}
 
+			if (is_elemental_camo(ref.string))
+			{
+				// follow-up 4: removed from the CAC. Point the row at the "none" camo (name, desc,
+				// image and the suffix columns 9/10) so a class saved with one renders no camo, and
+				// clear the loot GUID columns (12..17) so no tab lists it.
+				static const char* const none_values[] = {"MPUI_NONE", "PERKS_STANDARD_FINISH",
+					"weapon_missing_image", "weapon_missing_image"};
+				for (auto col = 2; col <= 5 && col < table->columnCount; ++col)
+				{
+					auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
+					cell.string = const_cast<char*>(none_values[col - 2]);
+					cell.hash = hash ? static_cast<int>(hash(none_values[col - 2])) : 0;
+				}
+				for (auto col = 9; col <= 17 && col < table->columnCount; ++col)
+				{
+					auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
+					cell.string = const_cast<char*>("");
+					cell.hash = 0;
+				}
+				continue;
+			}
+
 			const auto entry = camo_guids.find(ref.string);
 			const char* guid = nullptr;
 			if (entry != camo_guids.end())
@@ -657,6 +687,12 @@ namespace stock_weapons
 		}
 
 		const std::string name = original->name;
+		// PT-FIX-3 follow-up 4: patch the engine's camo table too (the elemental camo rows are
+		// pointed at the "none" row so a saved class renders no camo).
+		if (name == "mp/camotable.csv")
+		{
+			return patch_camo_table(original);
+		}
 		if (name != "mp/statstable.csv" && name != "mp/customweapons.csv")
 		{
 			return original;

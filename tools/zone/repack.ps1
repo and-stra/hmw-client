@@ -179,8 +179,9 @@ $PARTS['mwx_attachments'] = @(
     # PT-FIX-3 follow-up item 2: the 5 weapon parts whose *_camo has no _<element> variant
     # (h2_m1014 stock/handguard/ironsight, h2_bolo_knife, weapon_honeybadger_360), 40 materials
     # made by tools\zone\gen-missing-elements.py. Built here (small zone) instead of mwx_weapons.
-    @{ part = 'missing_elemental_camos'; source = 'mwx_camos2'; filter = 'all'
-       note = 'elemental camo materials of the 5 parts gen-elemental-camos.py missed' }
+    # PT-FIX-3 follow-up 4: the elemental camos are removed; this part is off (REMOVALS-2.md).
+    # @{ part = 'missing_elemental_camos'; source = 'mwx_camos2'; filter = 'all'
+    #    note = 'elemental camo materials of the 5 parts gen-elemental-camos.py missed' }
 )
 $PARTS['mwx_killstreaks'] = @(
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
@@ -239,13 +240,16 @@ $PARTS['mwx_weapons'] += @{ part = 'nightshade_rest'; source = 'hmw_nightshade';
     note = 'PT-FIX: the nightshade assets no loaded zone had (viewmodel anims, DLC gun textures/materials, DLC NPC models)' }
 # 7 Dec: elemental camos (Ice ... Toxic Waste) for the MWR guns: one flow-camo material per MWR camo material
 # and element (X_camo -> X_<element>, the camo table's suffix); HMW made them only for its MW2 guns.
-$PARTS['mwx_weapons'] += @{ part = 'elemental_camos'; source = 'mwx_camos'; filter = 'all'
-    note = 'elemental camo materials of the MWR guns (gen-elemental-camos.py)' }
+# PT-FIX-3 follow-up 4 (user decision 9 Dec): the elemental camos are removed, so their materials
+# and images leave the zones (reports\REMOVALS-2.md, removals-approved.txt). Undo: uncomment.
+# $PARTS['mwx_weapons'] += @{ part = 'elemental_camos'; source = 'mwx_camos'; filter = 'all'
+#     note = 'elemental camo materials of the MWR guns (gen-elemental-camos.py)' }
 # PT-FIX-2 (8 Dec): the AW exo crossbow's camo material is m/mtl_crossbow_camo, which
 # gen-elemental-camos.py does not cover (it walks mtl_wpn_h1_* only), so every elemental camo asked
 # the engine for a material no zone had -> the default (checkerboard). Same recipe as the MWR guns.
-$PARTS['mwx_weapons'] += @{ part = 'crossbow_camos'; source = 'mwx_crossbow_camos'; filter = 'all'
-    note = 'elemental camo materials of the AW exo crossbow (gen-crossbow-camos.py)' }
+# PT-FIX-3 follow-up 4: the elemental camos are removed, so the crossbow's element materials go too.
+# $PARTS['mwx_weapons'] += @{ part = 'crossbow_camos'; source = 'mwx_crossbow_camos'; filter = 'all'
+#     note = 'elemental camo materials of the AW exo crossbow (gen-crossbow-camos.py)' }
 # W8 (7 Dec): the MWR AK-47 view model was the giant dark-red plane. The stock def (h1_ak47_mp, in the
 # loaded patch_common_mp) names wpn_h1_asl_ak47_vm_camo / _npc_camo, but the engine loads the PATCH
 # transients (mp_vm/wm/lm_ak47_base_p_tr: the zone loader prefers the _p_tr file of the same name), and

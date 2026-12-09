@@ -350,7 +350,10 @@ if ($doRuntime) {
 
     # --- camos: every camo row gives a weapon with ammo on a stock MWR gun and on an HMW gun
     # (one gsc_eval per camo, both guns inside)
-    $camos = @($inventory | Where-Object { $_.kind -eq 'camo' })
+    # PT-FIX-3 follow-up 4: the 8 elemental camos are removed from the CAC (rows kept for the saved
+    # classes, hidden + "none" suffix); the pass covers the remaining 41.
+    $elementalCamos = @('camo048', 'camo049', 'camo050', 'camo051', 'camo052', 'camo053', 'camo057', 'toxicwaste')
+    $camos = @($inventory | Where-Object { $_.kind -eq 'camo' -and $elementalCamos -notcontains $_.id })
     Say ("[parity] camos: {0}" -f $camos.Count)
     foreach ($camo in $camos) {
         $suffix = if ($camo.idx -ne $null) { "_camo" + ('{0:D3}' -f [int]$camo.idx) } else { '_' + $camo.id }
