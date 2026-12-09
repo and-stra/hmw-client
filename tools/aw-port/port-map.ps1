@@ -107,6 +107,31 @@ function Invoke-ZoneTool([string]$argumentLine, [string]$logName) {
     return $text
 }
 
+# PT-FIX-3 follow-up item 3: every output of the port is checked before it is deployed. A 0-byte
+# .pak (mp_liberty, 9 Dec: the build wrote an empty pak and the client died with `Disc read error`)
+# or a zone that does not verify is a hard stop, not a deploy.
+function Assert-ZoneOutput([string]$zoneName, [string]$label, [switch]$NoPak) {
+    $ff = Join-Path $GameDir "zone\$zoneName.ff"
+    if (-not (Test-Path $ff)) { throw "$label`: build wrote no $zoneName.ff" }
+    $ffLen = (Get-Item $ff).Length
+    if ($ffLen -le 0) { throw "$label`: $zoneName.ff is empty" }
+    if (-not $NoPak) {
+        $pak = Join-Path $GameDir "zone\$zoneName.pak"
+        if (-not (Test-Path $pak)) { throw "$label`: build wrote no $zoneName.pak (streamed images would fail at load)" }
+        $pakLen = (Get-Item $pak).Length
+        if ($pakLen -le 0) { throw "$label`: $zoneName.pak is empty (Disc read error at load)" }
+        Say "checked: $zoneName.ff $([Math]::Round($ffLen/1MB,1)) MB + pak $([Math]::Round($pakLen/1MB,1)) MB"
+    }
+    else { Say "checked: $zoneName.ff $([Math]::Round($ffLen/1MB,1)) MB" }
+    $verify = Invoke-ZoneTool "verifyzone $zoneName" "verify-$zoneName"
+    if ($verify -notmatch 'passed') { throw "$label`: verifyzone $zoneName failed: $(($verify -replace '\s+', ' ').Trim())" }
+    $listing = Join-Path $GameDir "asset_listing\h1\$zoneName.zone"
+    if (Test-Path $listing) { Remove-Item $listing -Force }
+    Invoke-ZoneTool "listzone $zoneName" "list-$zoneName" | Out-Null
+    if (-not (Test-Path $listing) -or (Get-Item $listing).Length -le 0) { throw "$label`: listzone $zoneName wrote no asset list" }
+    Say "verified: $zoneName (verifyzone passed, $((Get-Content $listing | Measure-Object).Count) listed assets)"
+}
+
 # --- 4. the H1 map script (written before the build; the AW original is kept aside) -------------
 # InvariantCulture: on a German Windows "-f" writes 27883,6 - a GSC syntax error that kept the whole map
 # script from loading (no minimap, heli nodes, FX; 8 Dec)
@@ -270,6 +295,7 @@ function Write-LoadZone {
         'material,$levelbriefing', 'material,$levelbriefingcrossfade') |
         Set-Content -Path (Join-Path $GameDir "zone_source\$($Map)_load.csv") -Encoding UTF8
     Invoke-ZoneTool "buildzone $($Map)_load" "build-$($Map)_load" | Out-Null
+    Assert-ZoneOutput "$($Map)_load" 'loadscreen' -NoPak
     if ($NoDeploy) { return }
     Copy-Item (Join-Path $GameDir "zone\$($Map)_load.ff") $usermap -Force
     Remove-Item (Join-Path $GameDir "zone\$($Map)_load.ff") -Force
@@ -429,6 +455,7 @@ if (-not $SkipBuild) {
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
     Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff"
+    Assert-ZoneOutput $Map 'map'
 }
 
 if ($NoDeploy) { return }
