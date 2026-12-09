@@ -109,10 +109,12 @@ $typeIds = @{
     rawfile = 48; tracer = 56; vehicle = 57
 }
 
-function Start-ParityClient([string]$map = 'mp_crash', [string]$mode = 'war', [string]$netPort = '27031') {
+function Start-ParityClient([string]$map = 'mp_crash', [string]$mode = 'war', [string]$uiMode = '', [string]$netPort = '27031') {
     $exe = Join-Path $GameDir 'mwx.exe'
     $args = @('-debugport', "$Port", '+set', 'net_port', $netPort, '-mwx-test', '+set', 'mwx_test_mode', '1',
-        '+set', 'sv_bots', '1', '+set', 'g_gametype', $mode, '+set', 'scr_war_scorelimit', '500', '+map', $map)
+        '+set', 'sv_bots', '1', '+set', 'g_gametype', $mode)
+    if ($uiMode) { $args += @('+set', 'ui_gametype', $uiMode) }
+    $args += @('+set', 'scr_war_scorelimit', '500', '+map', $map)
     $script:started = Start-Process -FilePath $exe -WorkingDirectory $GameDir -ArgumentList $args -PassThru
 }
 
@@ -373,60 +375,48 @@ if ($doRuntime) {
 
 # ---------------------------------------------------------------- runtime: maps, modes, UI
 if ($Maps -or $Modes) {
-    Ensure-Game | Out-Null
-    # a map/mode load is a console command + the status; no gsc_eval here (N15: an eval script in
-    # a later match hangs the process at exit - this script kills it anyway, but keep it clean)
-    # PT-FIX-2: one process hits the engine material limit after 12 map loads ("Sys_Error:
-    # Exceeded limit of 17536 'material' assets", minidumps\hang-2026-12-09-00-16-06.txt), so a
-    # batch of 6 loads then a fresh client (the gate is per map, not a rotation test)
-    function Restart-Game {
-        if ($script:started) { Stop-Process -Id $script:started.Id -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 4 }
-        Ensure-Game | Out-Null
+    # A map/mode load is a fresh client with `+map <map>` (+ `+set g_gametype <mode>` for a mode):
+    # a changed map in a running process keeps the previous map's techset materials and hits the
+    # engine pool ("Sys_Error: Exceeded limit of 17536 'material' assets", minidumps\hang-2026-12-09-*),
+    # which is a rotation defect, not a per-map one. This is the gate for "the map loads".
+    function Stop-Client-Now {
+        if ($script:started) {
+            Stop-Process -Id $script:started.Id -Force -ErrorAction SilentlyContinue
+            $script:started = $null
+            Start-Sleep -Seconds 5
+        }
     }
 
-    function Load-Map([string]$map, [string]$mode = '') {
-        if ($mode) {
-            # the lobby sets both dvars; a bare `map` keeps the previous mode otherwise
-            try { Invoke-Rpc 'command' @{ command = "set ui_gametype $mode" } 20 | Out-Null } catch {}
-            try { Invoke-Rpc 'command' @{ command = "g_gametype $mode" } 20 | Out-Null } catch {}
-        }
+    function Fresh-Load([string]$map, [string]$mode = '') {
         for ($try = 1; $try -le 2; $try++) {
-            try { Invoke-Rpc 'command' @{ command = "map $map" } 20 | Out-Null } catch { }
-            for ($i = 0; $i -lt 50; $i++) {
-                Start-Sleep -Seconds 3
-                $st = Get-Status
-                if ($st -and $st.in_game -and $st.map -eq $map) { return $st }
-            }
-            # a load that never reached the map (slow cold start, dropped match): fresh client, once
-            if ($try -eq 1) { Say ("[parity]   {0} did not load, fresh client and retry" -f $map); Restart-Game }
+            Stop-Client-Now
+            if ($mode) { Start-ParityClient -map $map -mode $mode -uiMode $mode }
+            else { Start-ParityClient -map $map }
+            $st = Wait-InGame 180
+            if ($st -and $st.map -eq $map) { return $st }
+            Say ("[parity]   {0}{1} did not load (attempt {2})" -f $map, $(if ($mode) { " / $mode" } else { '' }), $try) 'Yellow'
         }
         return $null
     }
 
     if ($Maps) {
         $mapList = @($inventory | Where-Object { $_.kind -eq 'map' } | ForEach-Object { $_.id })
-        Say ("[parity] maps: {0}" -f $mapList.Count)
-        $loads = 0
+        Say ("[parity] maps: {0} (fresh client each)" -f $mapList.Count)
         foreach ($m in $mapList) {
-            $loads++
-            if ($loads -gt 1 -and (($loads - 1) % 6) -eq 0) { Say "[parity]   (fresh client after 6 loads)"; Restart-Game }
-            $st = Load-Map $m
+            $st = Fresh-Load $m
             if ($st) { Add-Behaviour 'map' $m $true "loaded ($($st.map) / $($st.gametype))" }
-            else { Add-Behaviour 'map' $m $false "did not load" }
+            else { Add-Behaviour 'map' $m $false "did not load in a fresh client" }
             Say ("[parity]   map {0}: {1}" -f $m, $(if ($st) { 'ok' } else { 'FAILED' }))
         }
     }
 
     if ($Modes) {
         $modeList = @($inventory | Where-Object { $_.kind -eq 'gametype' } | ForEach-Object { $_.id })
-        Say ("[parity] modes: {0} (mp_shipment)" -f $modeList.Count)
-        $loads = 0
+        Say ("[parity] modes: {0} (mp_shipment, fresh client each)" -f $modeList.Count)
         $awModes = @('sr', 'horde', 'ball', 'zombies', 'goliath', 'twar')
         foreach ($g in $modeList) {
             if ($awModes -contains $g) { Add-Behaviour 'gametype' $g $false "AW mode, out of scope (no icon_pl_* art)"; continue }
-            $loads++
-            if ($loads -gt 1 -and (($loads - 1) % 6) -eq 0) { Say "[parity]   (fresh client after 6 loads)"; Restart-Game }
-            $st = Load-Map 'mp_shipment' $g
+            $st = Fresh-Load 'mp_shipment' $g
             $ok = ($st -and $st.gametype -eq $g)
             Add-Behaviour 'gametype' $g $ok "g_gametype=$($st.gametype) map=$($st.map)"
             Say ("[parity]   mode {0}: {1}" -f $g, $(if ($ok) { 'ok' } else { "FAILED (g_gametype=$($st.gametype))" }))
@@ -594,6 +584,7 @@ Say ("[parity] wrote {0} ({1} red row(s))" -f $Out, $redTotal) $(if ($redTotal -
 Stop-Ours
 if ($redTotal -gt 0 -and -not $NoFail) { exit 1 }
 exit 0
+
 
 
 
