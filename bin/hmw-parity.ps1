@@ -42,6 +42,7 @@ param(
     [switch]$NoFail,
     [switch]$SkipStart,
     [switch]$KeepClient,
+    [switch]$CamoMatrix,
     [int]$WeaponLimit = 0
 )
 
@@ -361,6 +362,26 @@ if ($doRuntime) {
         Add-Behaviour 'camo' $camo.id $ok "m4 has=$($p[0]) clip=$($p[1]) xmlar has=$($p[2]) clip=$($p[3])"
     }
     Say ("[parity] camos done: {0} ok, {1} bad" -f (@($behaviour | Where-Object { $_.kind -eq 'camo' -and $_.ok }).Count), (@($behaviour | Where-Object { $_.kind -eq 'camo' -and -not $_.ok }).Count)) 'Green'
+
+    # --- PT-FIX-3 follow-up item 2: every CAC gun with every camo (the camo material family is
+    # built from the weapon name + the camo suffix, so one gun proves only one family member).
+    # One gsc_eval per gun, the camo suffixes looped inside (give + world model = the material
+    # lookup); the test-mode missing-asset log is the real proof (0 misses).
+    if ($CamoMatrix) {
+        $camoSuffixes = @($camos | ForEach-Object { if ($_.idx -ne $null) { "_camo" + ('{0:D3}' -f [int]$_.idx) } else { '_' + $_.id } })
+        $cmGuns = @(Weapon-Refs 'weapon')
+        Say ("[parity] camo x gun: {0} guns x {1} camos" -f $cmGuns.Count, $camoSuffixes.Count)
+        $sufGsc = ($camoSuffixes | ForEach-Object { '"' + $_ + '"' }) -join ','
+        foreach ($gun in $cmGuns) {
+            $code = "hp = undefined; foreach (q in level.players) { if (!isbot(q) && isalive(q)) hp = q; } if (!isdefined(hp)) { foreach (q in level.players) { if (isalive(q)) hp = q; } } if (!isdefined(hp)) { mwx_result(`"no-player`"); } else { suf = [$sufGsc]; good = 0; bad = 0; for (i = 0; i < suf.size; i++) { nm = `"$gun`" + `"_mp`" + suf[i]; hp takeallweapons(); hp giveweapon(nm); if (hp hasweapon(nm) && getweaponmodel(nm) != `"none`") { good++; } else { bad++; } } mwx_result(good + `"|`" + bad); }"
+            $res = $null
+            try { $res = Eval $code 90 } catch { Add-Behaviour 'camo-gun' $gun $false "eval error"; continue }
+            $p = "$res" -split '\|'
+            $ok = ($p.Count -ge 2 -and [int]$p[0] -eq $camoSuffixes.Count)
+            Add-Behaviour 'camo-gun' $gun $ok "built $($p[0]), failed $($p[1])"
+        }
+        Say ("[parity] camo x gun done: {0} ok, {1} bad" -f (@($behaviour | Where-Object { $_.kind -eq 'camo-gun' -and $_.ok }).Count), (@($behaviour | Where-Object { $_.kind -eq 'camo-gun' -and -not $_.ok }).Count)) 'Green'
+    }
 
     # --- perks: giveperk then _hasPerk (the perk scripts are in _utility)
     $perks = @($inventory | Where-Object { $_.kind -eq 'perk' })

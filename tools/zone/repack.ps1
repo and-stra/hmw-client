@@ -176,6 +176,11 @@ $PARTS['mwx_attachments'] = @(
     # MWR's own is untextured as shipped. This zone loads after the stock patch zones, so its copy wins.
     @{ part = 'thermal_mwr'; source = 'mwx_fixes'; filter = 'all'; include = '^thermalmwr'
        note = 'W4: MWR thermal attachments use attach_h2_thermal_vm (gen-mwx-fixes.py)' }
+    # PT-FIX-3 follow-up item 2: the 5 weapon parts whose *_camo has no _<element> variant
+    # (h2_m1014 stock/handguard/ironsight, h2_bolo_knife, weapon_honeybadger_360), 40 materials
+    # made by tools\zone\gen-missing-elements.py. Built here (small zone) instead of mwx_weapons.
+    @{ part = 'missing_elemental_camos'; source = 'mwx_camos2'; filter = 'all'
+       note = 'elemental camo materials of the 5 parts gen-elemental-camos.py missed' }
 )
 $PARTS['mwx_killstreaks'] = @(
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
