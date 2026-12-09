@@ -92,6 +92,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--trace", default="")
+    # a removed name that the closure reaches is still referenced: proof (a) of the removal
+    ap.add_argument("--removed", default="",
+                    help="file of removed names (first column, tab separated) to check against the closure")
     a = ap.parse_args()
 
     mats = {}
@@ -187,6 +190,22 @@ def main():
     by = collections.Counter(z for z, _ in unreferenced)
     for z, c in by.most_common():
         print("  %-26s %5d unreachable" % (z, c))
+
+    if a.removed:
+        bad = []
+        total = 0
+        for line in io.open(a.removed, encoding="utf-8", errors="replace"):
+            name = line.strip().split("\t")[0].strip()
+            if not name or name.startswith("//"):
+                continue
+            total += 1
+            if norm(name) in reach:
+                bad.append(name)
+        print("removed names checked: %d, still referenced: %d" % (total, len(bad)))
+        for name in bad:
+            print("  STILL REFERENCED", name)
+        if bad:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

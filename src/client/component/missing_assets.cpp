@@ -19,6 +19,9 @@ namespace missing_assets
 		std::set<std::string> seen;
 		int misses = 0;
 		std::string last_miss;
+		// the post_unpack reset can run before the test-mode dvar exists, so the first note also
+		// starts a fresh log (otherwise a run's misses are appended to the previous run's)
+		bool log_started = false;
 
 		bool test_mode()
 		{
@@ -48,7 +51,8 @@ namespace missing_assets
 		}
 		++misses;
 		last_miss = line;
-		utils::io::write_file("mwx-logs/missing-assets.log", line + "\n", true);
+		utils::io::write_file("mwx-logs/missing-assets.log", line + "\n", log_started);
+		log_started = true;
 		console::warn("missing asset (default fallback): %s\n", line.data());
 	}
 
@@ -71,6 +75,7 @@ namespace missing_assets
 		misses = 0;
 		last_miss.clear();
 		utils::io::write_file("mwx-logs/missing-assets.log", "", false);
+		log_started = true;
 	}
 
 	class component final : public component_interface

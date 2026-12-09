@@ -72,9 +72,13 @@ Wait-Menu 'CacMenu' 60 | Out-Null
 Click @{ id = 'cac_class_button_0'; expect_menu = 'CacLoadoutEditorMenu'; expect_timeout_ms = 30000 } | Out-Null
 Start-Sleep -Milliseconds 1000
 
-# the class primary (the same path cac-smoke uses)
+# the class primary (the same path cac-smoke uses). PT-FIX-3 follow-up 4: the class camo is reset
+# to "none" too - the earlier test left an elemental camo (Ice) on the class and that is the only
+# remaining source of the removed element materials.
 $lua = "Engine.SetPlayerData(0, CoD.GetStatsGroupForGameMode(), 'customClasses', 0, 'weaponSetups', 0, 'weapon', '$Weapon')"
 Lua $lua | Out-Null
+Lua "Engine.SetPlayerData(0, CoD.GetStatsGroupForGameMode(), 'customClasses', 0, 'weaponSetups', 0, 'camo', 'none')" | Out-Null
+Lua "Engine.SetPlayerData(0, CoD.GetStatsGroupForGameMode(), 'customClasses', 0, 'weaponSetups', 1, 'camo', 'none')" | Out-Null
 Say ("set weapon {0}" -f $Weapon)
 Start-Sleep -Seconds 2
 

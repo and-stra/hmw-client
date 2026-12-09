@@ -688,10 +688,18 @@ namespace stock_weapons
 
 		const std::string name = original->name;
 		// PT-FIX-3 follow-up 4: patch the engine's camo table too (the elemental camo rows are
-		// pointed at the "none" row so a saved class renders no camo).
-		if (name == "mp/camotable.csv")
+		// pointed at the "none" row so a saved class renders no camo). The asset is spelled
+		// "mp/camoTable.csv" in the GSC, so match case-insensitively.
 		{
-			return patch_camo_table(original);
+			std::string lower = name;
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c)
+			{
+				return static_cast<char>(std::tolower(c));
+			});
+			if (lower.size() >= 16 && lower.compare(lower.size() - 16, 16, "mp/camotable.csv") == 0)
+			{
+				return patch_camo_table(original);
+			}
 		}
 		if (name != "mp/statstable.csv" && name != "mp/customweapons.csv")
 		{
