@@ -38,6 +38,13 @@ if ($Stage) {
 
 if ($Csv) {
     if (-not (Test-Path $tree)) { throw "no staged tree at $tree (pass -Stage)" }
+    $template = Join-Path $PSScriptRoot "templates\$Map.gsc"
+    if (Test-Path $template) {
+        $target = Join-Path $tree "maps\mp\$Map.gsc"
+        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+        Copy-Item $template $target -Force
+        "map script from templates\$Map.gsc"
+    }
     "generatecsv $Map"
     Invoke-ZoneTool @('generatecsv', $Map) | Select-Object -Last 5
     if (-not (Test-Path $csv)) { throw "generatecsv wrote no CSV: $csv" }

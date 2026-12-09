@@ -39,9 +39,22 @@ Tools to place in `MW3\` once the binary is there:
 | file | source |
 |---|---|
 | `zonetool_iw5.exe` | <https://github.com/ZoneTool/zonetool-binaries> (launcher for IW5) |
-| `zonetool.dll` | <https://github.com/Joelrau/zonetool/releases/tag/latest> (`Release.zonetool.zip`, branch `x64`) |
+| `zonetool.dll` | <https://github.com/Joelrau/zonetool/releases/tag/latest> (`Release.zonetool.zip`, branch `x64`); the zip names it `ZoneTool.dll`, rename it to `zonetool.dll` - that is the name the launcher loads |
 
 Do not overwrite anything in `MW3\`; both files are new.
+
+Launcher details (from the binary's strings and the zonetool README):
+
+- `zonetool_iw5.exe` starts the game with the DLL injected through `d3d9.dll`/`ddraw.dll`/
+  `WINMM.dll`, and looks for the game exe as **`iw5mp_ship.exe`** (or `iw5sp_ship.exe`). The Steam
+  install ships `iw5mp.exe`, so keep a copy named `iw5mp_ship.exe` next to it (a new file, nothing
+  is modified).
+- Run it from the folder that holds `zone\` and `main\`. A copy of the install outside the Steam
+  library needs `steam_appid.txt` with `42690` (the MP app id) for the Steamworks check.
+- On this PC Steam installs MW3 into `D:\SteamLibrary\steamapps\common\Call of Duty Modern
+  Warfare 3`; `F:\games\Call of Duty Modern Warfare 3` is a separate copy that holds only the zone
+  data (`zone\`, `main\`), so the client binaries have to be copied over after a Steam verify.
+  `F:\hmw-workspace\work\mwx3-hillside\wait-and-dump.ps1` does that and then runs the dump.
 
 ## 2. What x64-zt can do without the game (verified 9 Dec 2026)
 
@@ -153,6 +166,11 @@ but are never called.
 The vision rawfiles (`vision/*.vision`) are portable text and give the map its look; the
 `createart/_fog` script is only called if the script calls it - keep the rawfile, do not call it
 until the fog reads correctly.
+
+The compass material `compass_map_mp_hillside_ss` is not in the MW3 map zone (the zone has no
+`compass_map_*` image). Until one is made, `setupminimap` shows the default compass; drop the line
+if the missing image spams the log, and add the image later (it is a top-down render of the world,
+`compass_map_*` in HMW's zones are the reference).
 
 ## 6. Techsets, sortkeys, lighting
 
