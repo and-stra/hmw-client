@@ -1234,6 +1234,12 @@ namespace fastfiles
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_XANIM, 2>();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_LOADED_SOUND, 2>();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_LOCALIZE_ENTRY, 2>();
+			// PT-FIX-2: the full HMW content set (PT-FIX item 0) leaves the stock material pool
+			// (17,536) almost full; mp_backlot (the largest techset zone) then fails with
+			// "Exceeded limit of 17536 'material' assets". Growing the pool was tried (2x and
+			// 1.25x via reallocate_asset_pool) and crashes the client at startup (0xC0000005 in
+			// the game's loader, minidumps\hmw-mod-crash-1-2026-12-09-01-42-44.zip), so the stock
+			// pool stays; see reports\PTFIX2.md (next step: unload a map's techsets on a change).
 		}
 
 		utils::hook::detour db_link_x_asset_entry_hook;
