@@ -639,7 +639,12 @@ namespace stock_weapons
 
 		if (fixed)
 		{
-			console::info("stock weapons: %i camotable row(s) got their loot GUID\n", fixed);
+			static game::StringTable* logged = nullptr;
+			if (logged != table)
+			{
+				logged = table;
+				console::info("stock weapons: %i camotable row(s) got their loot GUID\n", fixed);
+			}
 		}
 		return table;
 	}
