@@ -126,7 +126,7 @@ return out
     Say 'loaded camo table groups:'
     ($table -split "`n") | ForEach-Object { if ($_) { Say ("  " + $_) } }
 
-    $tabNames = @('CLASSIC', 'SOLID', 'POLYATOMIC', 'ELEMENTAL', 'BONUS')
+    $tabNames = @('CLASSIC', 'SOLID', 'POLYATOMIC', 'BONUS')
     $i = 0
     foreach ($t in $tabNames) {
         $i++
@@ -141,6 +141,7 @@ return out
 }
 
 if (-not $KeepClient -and $p) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+
 
 
 
