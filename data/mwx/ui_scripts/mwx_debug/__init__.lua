@@ -1,4 +1,4 @@
--- MWX test interface: LUI helpers (see docs/mcp.md).
+﻿-- MWX test interface: LUI helpers (see docs/mcp.md).
 -- Loaded with the other MWX ui_scripts; nothing runs until the debug RPC calls it.
 --
 -- H1's LUI elements are userdata with a dynamic __index: only a few fields (id) and the methods
@@ -433,6 +433,106 @@ function mwx_debug.click(element_id, text, index)
     return mwx_debug.to_json(info)
 end
 
+-- PT-FIX-3: click a tab of a tabbed menu (MFTabManager). A tab header's text lives on its child
+-- label, so the generic text click matched the label's ancestor container instead; find the
+-- MFTabHeader itself and send it the button action.
+-- PT-FIX-3: the camo screen switches tabs with the bumpers (MFTabManager.button_rb). The tab bar
+-- is the manager under CacDetails_container; send it one right-bumper event.
+function mwx_debug.next_tab()
+    local root = get_root()
+    if root == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no root' })
+    end
+    local container = safe(function() return root:getFirstDescendentById('CacDetails_container') end, nil)
+    if container == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no CacDetails' })
+    end
+    local tmEl = nil
+    local function find(node, depth)
+        if tmEl ~= nil or node == nil or depth > 8 then
+            return
+        end
+        if tostring(node.id or '') == 'MFTabManager' then
+            tmEl = node
+            return
+        end
+        local n = safe(function() return node:getNumChildren() end, 0)
+        local child = safe(function() return node:getFirstChild() end, nil)
+        local i = 0
+        while child ~= nil and i < n do
+            find(child, depth + 1)
+            child = safe(function() return child:getNextSibling() end, nil)
+            i = i + 1
+        end
+    end
+    find(container, 0)
+    if tmEl == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no tab manager' })
+    end
+    local ok = queue_action(root, function()
+        tmEl:processEvent({ name = 'button_rb', controller = 0, controllerIndex = 0 })
+    end)
+    return mwx_debug.to_json({ ok = ok })
+end
+
+function mwx_debug.tabs()
+    local root = get_root()
+    if root == nil then
+        return mwx_debug.to_json({})
+    end
+    local menu = menu_name()
+    local out = {}
+    local ordinal = 0
+    walk(root, function(element)
+        ordinal = ordinal + 1
+        local id = safe(function() return element.id end, '')
+        if string.lower(tostring(id or '')) == 'mftabheader' then
+            local t = safe(function() return element:getText() end, nil)
+            if t == nil then
+                local child = safe(function() return element:getFirstChild() end, nil)
+                if child ~= nil then
+                    t = safe(function() return child:getText() end, nil)
+                end
+            end
+            out[#out + 1] = { text = tostring(t or ''), id = menu .. '#' .. tostring(ordinal) }
+        end
+        return true
+    end, 0, { count = 0 }, {})
+    return mwx_debug.to_json(out)
+end
+
+function mwx_debug.click_tab(text)
+    local root = get_root()
+    if root == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no root' })
+    end
+    local wanted = string.lower(tostring(text))
+    local target = nil
+    walk(root, function(element)
+        -- a tab header carries its caption on a child label; match the label, click the header
+        local id = safe(function() return element.id end, '')
+        if string.lower(tostring(id or '')) == 'luitext' then
+            local t = safe(function() return element:getText() end, nil)
+            if type(t) == 'string' and string.find(string.lower(t), wanted, 1, true) ~= nil then
+                local parent = safe(function() return element:getParent() end, nil)
+                local pid = parent ~= nil and safe(function() return parent.id end, '') or ''
+                if string.lower(tostring(pid or '')) == 'mftabheader' then
+                    target = parent
+                    return false
+                end
+            end
+        end
+        return true
+    end, 0, { count = 0 }, {})
+    if target == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no tab ' .. tostring(text) })
+    end
+    local ok = queue_action(root, function()
+        target:processEvent({ name = 'button_action', controller = 0, controllerIndex = 0 })
+    end)
+    return mwx_debug.to_json({ ok = ok, tab = tostring(text) })
+end
+
 
 function mwx_debug.actions()
     return mwx_debug.to_json(pending_actions)
@@ -497,3 +597,4 @@ function mwx_debug.has_element(element_id)
     end
     return mwx_debug.to_json({ found = true, count = count })
 end
+
