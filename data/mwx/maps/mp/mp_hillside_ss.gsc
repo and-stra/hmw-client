@@ -9,10 +9,6 @@ main()
 	maps\mp\mp_hillside_ss_fx::main();
 	maps\mp\_load::main();
 
-	// AW-FIX-1 item B: the engine's in-match arena lookup has no entry for a ported map
-	// (getmapcustom("allieschar") is empty), so _gamelogic falls back to these.
-	game["allies"] = "delta";
-	game["axis"] = "pmcmw3";
 	maps\mp\_compass::setupminimap( "compass_map_mp_hillside_ss" );
 	game["attackers"] = "allies";
 	game["defenders"] = "axis";

@@ -5,10 +5,6 @@ main()
     maps\mp\mp_urban_fx::main();
     maps\mp\_load::main();
 
-	// AW-FIX-1 item B: the engine's in-match arena lookup has no entry for a ported map
-	// (getmapcustom("allieschar") is empty), so _gamelogic falls back to these.
-	game["allies"] = "delta";
-	game["axis"] = "pmcmw3";
     maps\mp\mp_urban_lighting::main();
     maps\mp\mp_urban_aud::main();
     maps\mp\_compass::setupminimap( "compass_map_mp_urban" );

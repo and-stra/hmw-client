@@ -179,10 +179,8 @@ function Write-MapScript {
         $lines.Add([char]9 + ('mwx_heli_path( {0}, {1}, {2}, {3} );' -f (Format-NodeArray $heli.start), (Format-NodeArray $heli.loop), (Format-NodeArray $heli.leave), (Format-NodeArray $heli.crash)))
     }
     $lines.Add([char]9 + 'maps\mp\_load::main();')
-    # AW-FIX-1 item B: the engine's in-match arena lookup has no entry for a ported map
-    # (getmapcustom("allieschar") is empty), so _gamelogic falls back to these.
-    $lines.Add([char]9 + 'game["allies"] = "delta";')
-    $lines.Add([char]9 + 'game["axis"] = "pmcmw3";')
+    # the factions come from the arena (allieschar/axischar below): the engine's in-match
+    # getmapcustom() reads the 128-slot list, so no game["allies"] lines here (10 Dec).
     $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"compass_map_$Map`" );")
     $lines.Add('')
     $lines.Add([char]9 + 'if ( !isdefined( level.airstrikeoverrides ) )')

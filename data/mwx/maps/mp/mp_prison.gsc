@@ -12,10 +12,6 @@ main()
 	mwx_heli_path( [( -11273.1, -4588.7, 1320 ), ( -9990, 7496, 1328 ), ( 7626.9, 6323.3, 1320 ), ( 6538.9, -5742.7, 1320 )], [( -4919.1, -674.7, 1342 ), ( -4895.1, 1873.3, 1136 ), ( -681.1, 2111.3, 1282 ), ( -333.1, -64.7, 1098 ), ( -3961.1, 647.3, 1136 ), ( -2267.1, 101.3, 1136 ), ( -2395.1, 2499.3, 1136 ), ( -567.1, 1057.3, 1136 ), ( -1845.1, 1101.3, 1322 ), ( -2687.1, 1117.3, 1322 )], [( 6751.9, 6482.5, 1320 )], [( -2260.6, 946.9, 1342 )] );
 	maps\mp\_load::main();
 
-	// AW-FIX-1 item B: the engine's in-match arena lookup has no entry for a ported map
-	// (getmapcustom("allieschar") is empty), so _gamelogic falls back to these.
-	game["allies"] = "delta";
-	game["axis"] = "pmcmw3";
 	maps\mp\_compass::setupminimap( "compass_map_mp_prison" );
 
 	if ( !isdefined( level.airstrikeoverrides ) )

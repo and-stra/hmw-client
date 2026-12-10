@@ -12,10 +12,6 @@ main()
 	mwx_heli_path( [( -4507.1, 99.3, 2672 ), ( -4504, 3264, 2680 ), ( 3108.9, 2835.3, 2672 ), ( 3060.9, 35.3, 2672 )], [( -1323.1, 275.3, 2352 ), ( -859.1, 2579.3, 2352 ), ( 756.9, 2451.3, 2352 ), ( 388.9, 211.3, 2352 )], [( 3537.7, 2838.5, 2672 )], [( -484.7, 1468.9, 2352 )] );
 	maps\mp\_load::main();
 
-	// AW-FIX-1 item B: the engine's in-match arena lookup has no entry for a ported map
-	// (getmapcustom("allieschar") is empty), so _gamelogic falls back to these.
-	game["allies"] = "delta";
-	game["axis"] = "pmcmw3";
 	maps\mp\_compass::setupminimap( "compass_map_mp_sector17" );
 
 	if ( !isdefined( level.airstrikeoverrides ) )
