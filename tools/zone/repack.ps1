@@ -194,6 +194,17 @@ $PARTS['mwx_killstreaks'] = @(
     # dumps each alias and its audio (loaded_sound) plus the fx, into work\dump\stock_gameplay.
     @{ part = 'stock_gameplay'; source = 'stock_gameplay'; filter = 'all'
        note = 'stock melee sounds (alias + loaded_sound) and 3 fx from patch_common_mp' }
+    # PT-FIX round 2 (10 Dec): the last 5 missing-asset names exist in no zone of this install
+    # (vehicle_apache, fire/fire_smoke_trail_l, fx/explosions/sentry_gun_explosion,
+    # fx/smoke/sentry_turret_overheat_smoke, melee_generic_hit). Stand-ins staged by hand in
+    # work\dump\baseline_assets (copies of the closest shipped asset, adding only): the smoke trail
+    # and the melee hit are the real assets under the name the engine asks for, the two sentry fx
+    # reuse a vehicle explosion / the black smoke trail, vehicle_apache is HMW's pavelow model.
+    @{ part = 'baseline_assets'; source = 'baseline_assets'; filter = 'all'; include = '^$'
+       extra = @('fx,fire/fire_smoke_trail_l', 'fx,fx/explosions/sentry_gun_explosion',
+                 'fx,fx/smoke/sentry_turret_overheat_smoke', 'sound,melee_generic_hit',
+                 'xmodel,vehicle_apache')
+       note = 'stand-ins for the 5 missing-asset names no zone ships (adding only)' }
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
        note = 'HMW killstreak content (Z3)' }
     # our killstreaks part is already inside the hmw_weapons list below

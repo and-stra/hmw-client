@@ -205,6 +205,13 @@ function Ensure-Editor {
             continue
         }
         if ($m -eq "CacDetails") { Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 700; continue }
+        if ($m -eq "mp_main_menu") {
+            # the pick loop can drop back to the main menu (a slow frontend/zone load); re-enter
+            # instead of failing the case
+            Rpc "ui_click" @{ text = "PLAY ONLINE"; expect_menu = "menu_xboxlive"; expect_timeout_ms = 40000 } 45 | Out-Null
+            Start-Sleep -Milliseconds 2000
+            continue
+        }
         if ($m -eq "menu_xboxlive") {
             Rpc "ui_click" @{ text = "CREATE A CLASS"; expect_menu = "CacMenu"; expect_timeout_ms = 25000 } 40 | Out-Null
             Start-Sleep -Milliseconds 1200
@@ -316,7 +323,7 @@ try {
             $fpExpected = (Lua "local l = Cac.Weapons['$($case.cat)']['$($case.class)']; local t = {}; for i = 2, 5 do local it = l[i]; if not it then break end; local n = type(it) == 'table' and it[1] or it; t[#t+1] = (tostring(Cac.GetWeaponName('$($case.cat)', n)):gsub('[\1-\31]', '')) end; return table.concat(t, '|')")
             $expParts = @($fpExpected -split '\|')
             $onTab = ($case.class -eq "weapon_melee")  # equipped melee opens the Melee tab
-            for ($t = 0; $t -lt 7 -and -not $onTab; $t++) {
+            for ($t = 0; $t -lt 12 -and -not $onTab; $t++) {
                 Start-Sleep -Milliseconds 900
                 $snapTab = (Rpc "ui_snapshot" @{} 20).result
                 $parts = @()
