@@ -1,4 +1,4 @@
-﻿# cac-smoke: pick every ported weapon in Create-a-Class and read the saved class back.
+# cac-smoke: pick every ported weapon in Create-a-Class and read the saved class back.
 #
 #   powershell -File tools\test\cac-smoke.ps1 [-Port 27260] [-Limit N] [-KeepOpen]
 #
@@ -318,27 +318,39 @@ try {
             $catId = if ($case.cat -eq "Primary") { "CacLoadoutEditorMenu_optionsList_Primary_button_0" } else { "CacLoadoutEditorMenu_optionsList_Secondary_button_0" }
             Wait-Element $catId 20 | Out-Null
             Click @{ id = $catId; expect_timeout_ms = 20000 } "$label category" | Out-Null
-            # Press right until the rendered rows 1..4 match the list's rows 2..5 (a fingerprint;
-            # row 0 alone is not reliable - some lists start with a nameless null entry).
-            $fpExpected = (Lua "local l = Cac.Weapons['$($case.cat)']['$($case.class)']; local t = {}; for i = 2, 5 do local it = l[i]; if not it then break end; local n = type(it) == 'table' and it[1] or it; t[#t+1] = (tostring(Cac.GetWeaponName('$($case.cat)', n)):gsub('[\1-\31]', '')) end; return table.concat(t, '|')")
-            $expParts = @($fpExpected -split '\|')
+            # Press right until the rendered rows are names from this list (a fingerprint; row 0
+            # alone is not reliable - some lists start with a nameless null entry). Membership, not a
+            # fixed window: the list scrolls with the pick loop, so rows 1..4 are not always rows 2..5.
+            # One retry from a fresh editor: after ~40 picks the list can open on a tab that the
+            # right-presses do not leave (h2_mp412 failed that way in the full run, alone it passed).
+            $listNames = (Lua "local l = Cac.Weapons['$($case.cat)']['$($case.class)']; local t = {}; for i = 1, #l do local it = l[i]; local n = type(it) == 'table' and it[1] or it; t[#t+1] = (tostring(Cac.GetWeaponName('$($case.cat)', n)):gsub('[\1-\31]', '')) end; return table.concat(t, '|')")
+            $expParts = @($listNames -split '\|' | Where-Object { $_ -ne "" })
             $onTab = ($case.class -eq "weapon_melee")  # equipped melee opens the Melee tab
-            for ($t = 0; $t -lt 12 -and -not $onTab; $t++) {
-                Start-Sleep -Milliseconds 900
-                $snapTab = (Rpc "ui_snapshot" @{} 20).result
-                $parts = @()
-                for ($r = 1; $r -le 4; $r++) {
-                    $row = @($snapTab.elements | Where-Object { $_.id -eq ("CacDetails_CacDetails_list_button_" + $r) }) | Select-Object -First 1
-                    $parts += if ($row) { ($row.text -replace "[\x01-\x1f]", "").Trim() } else { "" }
+            for ($attempt = 0; $attempt -lt 2 -and -not $onTab; $attempt++) {
+                if ($attempt -gt 0) {
+                    Rpc "ui_back" @{} 15 | Out-Null
+                    Start-Sleep -Milliseconds 900
+                    Ensure-Editor
+                    Wait-Element $catId 20 | Out-Null
+                    Click @{ id = $catId; expect_timeout_ms = 20000 } "$label category (retry)" | Out-Null
                 }
-                $same = 0
-                for ($i = 0; $i -lt [Math]::Min($expParts.Count, $parts.Count); $i++) {
-                    if ($expParts[$i] -ne "" -and $parts[$i] -eq $expParts[$i]) { $same++ }
+                for ($t = 0; $t -lt 12 -and -not $onTab; $t++) {
+                    Start-Sleep -Milliseconds 900
+                    $snapTab = (Rpc "ui_snapshot" @{} 20).result
+                    $parts = @()
+                    for ($r = 1; $r -le 4; $r++) {
+                        $row = @($snapTab.elements | Where-Object { $_.id -eq ("CacDetails_CacDetails_list_button_" + $r) }) | Select-Object -First 1
+                        $parts += if ($row) { ($row.text -replace "[\x01-\x1f]", "").Trim() } else { "" }
+                    }
+                    $same = 0
+                    foreach ($part in $parts) {
+                        if ($part -ne "" -and $expParts -contains $part) { $same++ }
+                    }
+                    if ($same -ge 2) { $onTab = $true; break }
+                    Rpc "input" @{ action = "press"; command = "+moveright"; ms = 120 } 10 | Out-Null
                 }
-                if ($same -ge 2) { $onTab = $true; break }
-                Rpc "input" @{ action = "press"; command = "+moveright"; ms = 120 } 10 | Out-Null
             }
-            if (-not $onTab) { throw "tab not found (expected '$fpExpected')" }
+            if (-not $onTab) { throw "tab not found (expected one of '$($expParts -join '|')')" }
             # the open list (row icons, names, row backgrounds - N17)
             if ($ShotEach -and -not $NoShots) { Shot "cac-$($case.ref)-list" | Out-Null }
 
