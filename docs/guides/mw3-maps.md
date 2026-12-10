@@ -416,6 +416,23 @@ Entry fields (same shape as `ui_scripts/aw_maps`):
 - Text is shown with `Engine.Localize(name)`, so a plain string works; the `MPUI_<map>` keys are
   only needed for stock HMW maps.
 
+AW-parity items `tools/aw-port/check-map.ps1` checks (state for Getaway, 10 Dec 2026):
+
+| check | Getaway |
+|---|---|
+| files `<map>.ff` / `.pak` / `_load.ff` / `.arena` | `.ff` + `.arena` yes; no `.pak` (images are inline) and no `_load.ff` (see below) |
+| zone | pass (verifyzone, 4 148 assets) |
+| arena | pass (longname "Getaway", image `preview_mp_hillside_ss`, marines/opfor, 10 modes) |
+| loadscreen material+image in `mwx_ui` | staged (`work\stage\mwx_ui`, image + `2d` material); needs the next `repack.ps1` run |
+| map GSC | pass (`setupminimap` present; `level.mapsize` not set, not needed) |
+| `MPUI_<MAP>` strings | not used: the arena carries plain text, which the client shows as is |
+
+The `_load.ff` of an AW map (`mp_bigben2_load.ff`) is the loading-screen package: references to
+`$victorybackdrop`, `$defeatbackdrop`, `$levelbriefing`, `$levelbriefingcrossfade`, the map's
+`loadscreen_<map>` image, the `2d` techset and a rawfile named `<map>_load`. Getaway has none yet;
+the client loads the map without it (`usermap_exists` checks `<map>.ff`), the loading screen falls
+back to HMW's default. Building it is the remaining parity item.
+
 ## 10. Test list (per map)
 
 1. `map <map>` on a dedicated server, then `spawnBot 4`: bots join and score.
