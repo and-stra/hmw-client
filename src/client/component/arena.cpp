@@ -7,6 +7,7 @@
 
 #include "filesystem.hpp"
 #include "console.hpp"
+#include "localized_strings.hpp"
 
 #include <utils/hook.hpp>
 #include <utils/io.hpp>
@@ -275,6 +276,18 @@ namespace arena
 
 			// load custom arenas
 			utils::hook::jump(0x4DE030_b, load_arenas_stub);
+
+			// X19 (10 Dec): the AW maps' arenas name the AW factions (atlas/sentinel), which HMW's
+			// mp/factiontable.csv already carries (HMW soldier models + the gign stings) but whose
+			// text keys no zone ships. Stock AW text.
+			localized_strings::override("MP_ATLAS", "ATLAS");
+			localized_strings::override("MP_ATLAS_SHORT_NAME", "ATLAS");
+			localized_strings::override("MP_ATLAS_ELIMINATED", "ELIMINATED");
+			localized_strings::override("MP_ATLAS_FORFEITED", "FORFEITED");
+			localized_strings::override("MP_SENTINEL", "SENTINEL");
+			localized_strings::override("MP_SENTINEL_SHORT_NAME", "SENTINEL");
+			localized_strings::override("MP_SENTINEL_ELIMINATED", "ELIMINATED");
+			localized_strings::override("MP_SENTINEL_FORFEITED", "FORFEITED");
 
 			// PT-FIX-3 follow-up item 1: the three engine reads of ui_arena_infos (lea, 7 bytes,
 			// disp32 at +3) point at our 128-slot array instead of the engine's char*[64]

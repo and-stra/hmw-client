@@ -209,6 +209,12 @@ $PARTS['mwx_gameplay'] = @(
     # (IW5 zonetool dump) extracts the mp3s, converts them to flac and writes the H1 aliases.
     @{ part = 'faction_stings'; source = 'faction_stings'; filter = 'all'
        note = 'HMW faction spawn/victory stings from MW3 localized_common_mp' }
+    # PT-FIX item E (10 Dec): PARKED - the AW maps' own models/materials need the AW techsets
+    # (m_l_sm_..._s1), which the H1 renderer crashes on (mp_dam 0xC0000005 at 0x1406DC397, the
+    # first build that shipped them). tools\zone\stage-aw-map-assets.py + the dumps stay for a
+    # future task; the fx-only variant was not verified either (its fx pull the same materials).
+    # @{ part = 'aw_map_assets'; source = 'aw_map_assets'; filter = 'all'
+    #    note = 'AW map assets no loaded zone has (item E): models/surfaces/materials/images/fx per AW map' }
     # N28 (10 Dec): the MWR-style CAC icons of HMW's four guns whose icon images are HMW's own
     # (weapon_cm901/m320/mp412/p226; re-rendered by render-hmw-icons.ps1, gen-mwx-fixes.py writes
     # the image + 2d material as mwx_weapon_*). mwx_factions (their old home) cannot be rebuilt
