@@ -272,7 +272,7 @@ namespace stock_weapons
 			{
 				return true;
 			}
-			static constexpr const char* extra[] = {"weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226"};
+			static constexpr const char* extra[] = {"weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226", "weapon_l118a"};
 			for (const auto* entry : extra)
 			{
 				if (std::strcmp(name, entry) == 0)

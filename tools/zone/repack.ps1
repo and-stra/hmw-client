@@ -214,8 +214,8 @@ $PARTS['mwx_gameplay'] = @(
     # the image + 2d material as mwx_weapon_*). mwx_factions (their old home) cannot be rebuilt
     # (N41), so they ship here; the client's use_mwx_icons points the statstable icon column at
     # them when the material is loaded.
-    @{ part = 'hmw_icon_extra'; source = 'mwx_fixes'; filter = 'all'; include = '^mwx_weapon_(cm901|m320|mp412|p226)$'
-       note = 'MWR-style CAC icons of the CM901/M320/MP412/P226 (image + 2d material)' }
+    @{ part = 'hmw_icon_extra'; source = 'mwx_fixes'; filter = 'all'; include = '^mwx_weapon_(cm901|m320|mp412|p226|l118a)$'
+       note = 'MWR-style CAC icons of the CM901/M320/MP412/P226 (N28) and the L118A (N30): image + 2d material' }
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
        note = 'HMW killstreak content (Z3)' }
     # our killstreaks part is already inside the hmw_weapons list below
