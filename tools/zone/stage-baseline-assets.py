@@ -28,6 +28,7 @@ The files go to `<zones.dump>\\baseline_assets\\` and the `baseline_assets` part
     python tools\\zone\\stage-baseline-assets.py
 """
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -96,6 +97,36 @@ def dump_asset(zone, typ, name):
     return os.path.join(TMP, "dump", "assets")
 
 
+def stage_sound_audio(zone, assets, name):
+    """A sound alias does not pull its audio: read `soundfile.name` from the alias and dump each
+    loaded_sound from the same zone."""
+    staged = 0
+    alias = os.path.join(assets, "sounds", name + ".json")
+    if not os.path.isfile(alias):
+        return 0
+    try:
+        data = json.load(io.open(alias, encoding="utf-8-sig"))
+    except ValueError:
+        return 0
+    names = set()
+    for head in data.get("head", []):
+        nm = (head.get("soundfile") or {}).get("name")
+        if nm and nm != "null":
+            names.add(nm)
+    for nm in sorted(names):
+        dumped = dump_asset(zone, "loaded_sound", nm)
+        if not dumped:
+            continue
+        for dirpath, _, files in os.walk(os.path.join(dumped, "loaded_sound")):
+            for fn in files:
+                rel = os.path.relpath(os.path.join(dirpath, fn), dumped).replace(os.sep, "/")
+                dst = os.path.join(OUT, rel.replace("/", os.sep))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(os.path.join(dirpath, fn), dst)
+                staged += 1
+    return staged
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     staged = 0
@@ -129,9 +160,12 @@ def main():
                 shutil.copyfile(src, dst)
                 if rename and typ == "sound" and rel == "sounds/" + rename + ".json":
                     text = io.open(dst, encoding="utf-8", newline="").read()
-                    io.open(dst, "w", encoding="utf-8", newline="").write(
-                        text.replace(name, rename))
+                    # only the alias name, not the soundfile paths (streamed/<name>_0 stays)
+                    text = text.replace('"aliasName": "%s"' % name, '"aliasName": "%s"' % rename)
+                    io.open(dst, "w", encoding="utf-8", newline="").write(text)
                 staged += 1
+        if typ == "sound":
+            staged += stage_sound_audio(zone, assets, name)
 
     # the melee alias is the real one under a new name
     alias = os.path.join(OUT, "sounds", "melee_generic_hit.json")
