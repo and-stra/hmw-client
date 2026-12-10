@@ -203,6 +203,12 @@ $PARTS['mwx_gameplay'] = @(
     # and vehicle_apache is HMW's pavelow model. The manifest carries every row.
     @{ part = 'baseline_assets'; source = 'baseline_assets'; filter = 'all'
        note = 'stand-ins for the missing-asset names no zone ships (adding only)' }
+    # 10 Dec: HMW's mp/factiontable.csv names mp_spawn_<faction>/mp_victory_<faction> for every
+    # faction but HMW never shipped those aliases (only the stock MWR ones exist). MW3 has them in
+    # localized_common_mp as <prefix>_spawn_music/<prefix>_victory_music; stage-faction-stings.py
+    # (IW5 zonetool dump) extracts the mp3s, converts them to flac and writes the H1 aliases.
+    @{ part = 'faction_stings'; source = 'faction_stings'; filter = 'all'
+       note = 'HMW faction spawn/victory stings from MW3 localized_common_mp' }
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
        note = 'HMW killstreak content (Z3)' }
     # our killstreaks part is already inside the hmw_weapons list below
