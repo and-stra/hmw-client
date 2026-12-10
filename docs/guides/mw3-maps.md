@@ -207,12 +207,14 @@ passed, 13 488 asset base, deployed as `GAME\hmw-usermaps\mp_hillside_ss\` (`mp_
   each elem has `type` = `looping`/`oneshot`/`emission`, the `spawn.*`/`atlas.*` fields with dotted
   keys, `elemType`/`elemLitType` as `FX_ELEM_TYPE_*`/`FX_ELEM_LIT_TYPE_*` names, `velSamples`,
   `visSamples`, `visuals[]`, `collBounds`, `effectOnImpact/Death/Emitted.handle`, `extended`).
-- **x64-zt bug (fixed 10 Dec 2026, `src/games/h1/assets/fxeffectdef.cpp`)**: `sort_and_count_elems`
-  inserted from `std::array<ordered_json, elem_type_count> categorized_data{}` whose unused
-  categories stay *null*, so `data.insert(end, category.begin(), category.end())` threw
+- **x64-zt bug (fixed 10 Dec 2026)**: `sort_and_count_elems` inserted from
+  `std::array<ordered_json, elem_type_count> categorized_data{}` whose unused categories stay
+  *null*, so `data.insert(end, category.begin(), category.end())` threw
   `[json.exception.invalid_iterator.202] (/elems) iterators first and last must point to arrays` for
   every fx that has at least one elem (x64-zt's own dump too). Fix: initialise each category as an
-  array. After it, the map builds with 90 real fx assets (94 rows, 4 references).
+  array. Committed in `F:\x64-zt` on branch **`mw3-fx-fix`**, commit **`cb42bda9`** (`h1: initialise
+  the fx elem categories as arrays`); merge it into the x64-zt branch that builds the port before
+  the next dump/build. After it, the map builds with 90 real fx assets (94 rows, 4 references).
 - Proof set: `water/bubble_trail01`, `water/body_splash`, `water/player_water_wake` (all real assets
   in the built zone; `listzone` shows them without the `,,` reference marker).
 
