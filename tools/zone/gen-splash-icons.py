@@ -19,7 +19,7 @@ import shutil
 GAME = r"F:\games\Call of Duty Modern Warfare Remastered"
 DUMP = r"F:\hmw-workspace\work\dump"
 STAGE = os.path.join(DUMP, "splash_icons")
-PART = os.path.join(GAME, "zone_source", "mwx_killstreaks", "splash_icons.txt")
+PART = os.path.join(GAME, "zone_source", "mwx_gameplay", "splash_icons.txt")
 # kill-popup kinds only: the art of the "medal/streak/rank earned" splashes
 WANTED_PREFIX = ("dpad_killstreak_", "compass_objpoint_", "medal_airstrike_earned",
                  "medal_helicopter_earned", "medal_radar_earned")

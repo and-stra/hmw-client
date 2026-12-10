@@ -23,7 +23,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_ui', 'mwx_killstreaks', 'mwx_attachments', 'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')]
+    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_ui', 'mwx_gameplay', 'mwx_attachments', 'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')]
     [string[]]$Zone = @('hmw_weapons', 'hmw_gameplay'),
     [string]$GameDir = '',
     [switch]$NoDump,
@@ -183,7 +183,7 @@ $PARTS['mwx_attachments'] = @(
     # @{ part = 'missing_elemental_camos'; source = 'mwx_camos2'; filter = 'all'
     #    note = 'elemental camo materials of the 5 parts gen-elemental-camos.py missed' }
 )
-$PARTS['mwx_killstreaks'] = @(
+$PARTS['mwx_gameplay'] = @(
     # PT-FIX round 2 (10 Dec): prop hunt's madprops models (maps\mp\gametypes\_hodgepodge_ph.gsc
     # populateproplist) are in the stock patch_common_mp zone HMW replaced, so no loaded zone had
     # them. tools\zone\stage-stock-props.py walks each model's closure (xmb -> surfaces -> materials
@@ -194,17 +194,15 @@ $PARTS['mwx_killstreaks'] = @(
     # dumps each alias and its audio (loaded_sound) plus the fx, into work\dump\stock_gameplay.
     @{ part = 'stock_gameplay'; source = 'stock_gameplay'; filter = 'all'
        note = 'stock melee sounds (alias + loaded_sound) and 3 fx from patch_common_mp' }
-    # PT-FIX round 2 (10 Dec): the last 5 missing-asset names exist in no zone of this install
-    # (vehicle_apache, fire/fire_smoke_trail_l, fx/explosions/sentry_gun_explosion,
-    # fx/smoke/sentry_turret_overheat_smoke, melee_generic_hit). Stand-ins staged by hand in
-    # work\dump\baseline_assets (copies of the closest shipped asset, adding only): the smoke trail
-    # and the melee hit are the real assets under the name the engine asks for, the two sentry fx
-    # reuse a vehicle explosion / the black smoke trail, vehicle_apache is HMW's pavelow model.
-    @{ part = 'baseline_assets'; source = 'baseline_assets'; filter = 'all'; include = '^$'
-       extra = @('fx,fire/fire_smoke_trail_l', 'fx,fx/explosions/sentry_gun_explosion',
-                 'fx,fx/smoke/sentry_turret_overheat_smoke', 'sound,melee_generic_hit',
-                 'xmodel,vehicle_apache')
-       note = 'stand-ins for the 5 missing-asset names no zone ships (adding only)' }
+    # PT-FIX round 2 (10 Dec): the missing-asset names that exist in no zone of this install (the
+    # referencing content is HMW's or the engine's). Stand-ins staged by
+    # tools\zone\stage-baseline-assets.py into work\dump\baseline_assets (adding only): two are the
+    # real asset under the name the engine asks for (the smoke trail with the fx/ prefix dropped,
+    # the melee alias), the rest reuse the closest shipped asset (vehicle explosion / black smoke
+    # trail / white square glow / the AW map zones' water fx / the stock metal + emitter sounds),
+    # and vehicle_apache is HMW's pavelow model. The manifest carries every row.
+    @{ part = 'baseline_assets'; source = 'baseline_assets'; filter = 'all'
+       note = 'stand-ins for the missing-asset names no zone ships (adding only)' }
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
        note = 'HMW killstreak content (Z3)' }
     # our killstreaks part is already inside the hmw_weapons list below
@@ -625,7 +623,7 @@ if ($Transients)
     & $python[0] @($python | Select-Object -Skip 1) @pyArgs
     if ($LASTEXITCODE -ne 0) { throw "transients.py failed ($LASTEXITCODE)" }
 }
-# CL (7 Dec): a repack without -Transients used to drop the transient state: mwx_killstreaks lost
+# CL (7 Dec): a repack without -Transients used to drop the transient state: mwx_gameplay lost
 # the engine list (no gun model streamed - placeholder slabs on other players, no view models) and
 # the startup zones got the moved models back. Every repack now reuses the last transient build
 # (list + manifest); -Transients only rebuilds them. Without them there is nothing to reuse.
@@ -655,7 +653,7 @@ if ($UseTransients)
         Say ("transients: {0} startup rows excluded, {1} defs flagged, {2} material set(s)" -f $TransientExclude.Count, $TransientDefs.Count, $TransientMaterials.Count)
     }
     # the list is a rawfile of our earliest zone; its row belongs in that zone's CSV
-    $PARTS['mwx_killstreaks'] = @($PARTS['mwx_killstreaks']) + @(
+    $PARTS['mwx_gameplay'] = @($PARTS['mwx_gameplay']) + @(
         @{ part = 'transient_list'; source = 'hmw_killstreak'; filter = 'all'; include = '^$'
            extra = @('rawfile,transient/common_core_mp.asslist')
            note = 'Z4: the engine transient list (built by tools\zone\transients.py -Transients)' }
@@ -666,7 +664,7 @@ function Install-TransientList
 {
     # the list lives in our earliest zone; copy the generated file into its source tree (after
     # Copy-Source, which -Clean can wipe)
-    $dst = Join-Path (Join-Path $zonetoolRoot 'mwx_killstreaks\transient') 'common_core_mp.asslist'
+    $dst = Join-Path (Join-Path $zonetoolRoot 'mwx_gameplay\transient') 'common_core_mp.asslist'
     if (-not (Test-Path $transientStage)) { throw "transient list $transientStage missing" }
     if ($DryRun) { Say "would copy $transientStage -> $dst"; return }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
@@ -1702,7 +1700,7 @@ function Build-Zone([string]$zoneName)
 # current hmw_weapons zone carries (nightshade/MWR/AW/DLC dumps, staged parts) maps to hmw_weapons.
 $TODAY_ORDER = @('hmw_killstreak', 'hmw_attachments', 'hmw_ar1', 'hmw_smg', 'hmw_shotgun',
     'hmw_rangers', 'hmw_weapons', 'hmw_dlc_factions')
-$NEW_ORDER = @('mwx_attachments', 'mwx_killstreaks', 'mwx_weapons', 'mwx_factions')
+$NEW_ORDER = @('mwx_attachments', 'mwx_gameplay', 'mwx_weapons', 'mwx_factions')
 # asset type -> source tree directory (a dump keeps every type in its own directory)
 $TYPE_DIRS = @{ attachment = 'attachments'; fx = 'effects'; image = 'images'; loaded_sound = 'loaded_sound'
     lpfcurve = 'lpfcurve'; material = 'materials'; phys_collmap = 'physcollmap'; physpreset = 'physpreset'
@@ -1914,7 +1912,7 @@ if ($Place)
         {
             Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
             Edit-PartSource $zoneName $zonePartLists[$zoneName]
-            if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+            if ($UseTransients -and $zoneName -eq 'mwx_gameplay') { Install-TransientList }
         }
         Move-PlacementData $plan
         foreach ($zoneName in $Zone) { Build-Zone $zoneName }
@@ -1945,7 +1943,7 @@ elseif ($DedupLeaves)
         {
             Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
             Edit-PartSource $zoneName $zonePartLists[$zoneName]
-            if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+            if ($UseTransients -and $zoneName -eq 'mwx_gameplay') { Install-TransientList }
             Build-Zone $zoneName
         }
     }
@@ -1967,7 +1965,7 @@ else
         if ($NoBuild) { continue }
         Copy-Source $zoneName $zoneParts | Out-Null
         Edit-PartSource $zoneName $zoneParts
-        if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+        if ($UseTransients -and $zoneName -eq 'mwx_gameplay') { Install-TransientList }
         Build-Zone $zoneName
     }
 }

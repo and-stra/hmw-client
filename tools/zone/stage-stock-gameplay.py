@@ -4,7 +4,7 @@ The remaining missing-asset rows are melee sounds and a few fx that live in the 
 patch_common_mp zone, which HMW's hmw_patch_common_mp replaces. `dumpasset` walks each one's
 closure (an alias -> its sound files, an fx -> its materials/images), so this script dumps the
 list and copies everything into work\\dump\\stock_gameplay in the zonetool build layout plus a
-`stock_gameplay.csv` manifest, which the repack.ps1 part `stock_gameplay` (mwx_killstreaks) builds.
+`stock_gameplay.csv` manifest, which the repack.ps1 part `stock_gameplay` (mwx_gameplay) builds.
 
     python tools\\zone\\stage-stock-gameplay.py            # dry run
     python tools\\zone\\stage-stock-gameplay.py --write    # write work\\dump\\stock_gameplay

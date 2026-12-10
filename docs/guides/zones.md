@@ -10,7 +10,7 @@ built only by script; dumps and built zones never go into a repo):
 |---|---|---|
 | `mwx_weapons` | every weapon outside MWR's stock zones: HMW's DLC weapons (CM901, ACR 6.8, L118A, AS50, D25S, MSR, M320 GLM, KSG, ...), the MWR stock DLC weapons + melee, the AW crossbow (part `aw_crossbow`), the elemental camos, with their CAC icons, names, preview and world/view models | `hmw_nightshade`, `hmw_mwr_weapons`, `hmw_aw_weapons` |
 | `mwx_factions` | factions/team emblems, DLC factions, the arab glove fix, the MWR-style HMW CAC icons (part `hmw_icons`) | `hmw_dlc_factions` |
-| `mwx_killstreaks` | killstreaks and their models | `hmw_dlc_killstreaks`, `hmw_killstreak` |
+| `mwx_gameplay` | in-match leftovers: killstreaks + their models, stock prop-hunt models, stock melee sounds/fx, faction announcer voices, splash images, the missing-asset stand-ins (renamed from `mwx_killstreaks` 10 Dec) | `hmw_dlc_killstreaks`, `hmw_killstreak`, the stock `patch_common_mp` |
 | `mwx_attachments` | attachments + the MWR thermal | `hmw_attachments` |
 | `mwx_mw2_rifles`, `mwx_mw2_smg_lmg_sniper`, `mwx_mw2_secondaries` | the HMW MW2 weapon sets (ar1 / smg+lmg+sniper / shotgun+pistols) | the matching `hmw_*` zones |
 | `mwx_ui` | usermap loadscreens, our mode strings, UI assets | `hmw_patch_ui_mp` |

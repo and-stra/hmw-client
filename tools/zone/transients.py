@@ -15,7 +15,7 @@ the stock MWR transient provides the models) it builds the zones into the game's
 
 It then writes the engine list `transient/common_core_mp.asslist` (one entry per file: the asset hash
 of the xmodel name, XAssetType 7 - see asslist.py) into the zonetool tree of our earliest zone
-(`mwx_killstreaks`), and a manifest for repack.ps1 (`-Transients`): the startup rows to drop and the
+(`mwx_gameplay`), and a manifest for repack.ps1 (`-Transients`): the startup rows to drop and the
 weapon defs that need `hasTransientModels: true`.
 
 The engine reads only transient/{common_mp, common_wet_mp, common_core_mp, <map>}.asslist and the
@@ -153,7 +153,7 @@ def main(argv):
     args = ap.parse_args(argv[1:])
     game = args.game
     out_dir = args.out or os.path.join(game, "mwx", "zone")
-    list_out = args.list_out or os.path.join(game, "zonetool", "mwx_killstreaks", "transient",
+    list_out = args.list_out or os.path.join(game, "zonetool", "mwx_gameplay", "transient",
                                              "common_core_mp.asslist")
     manifest_path = args.manifest or os.path.join(game, "zonetool", "transients.manifest.json")
     log_dir = args.log_dir or os.path.join(os.environ.get("TEMP", "."), "mwx-transients")

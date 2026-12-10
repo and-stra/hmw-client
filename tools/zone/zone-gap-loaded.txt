@@ -24,7 +24,7 @@ hmw_smg
 hmw_weapons
 mwx_attachments
 mwx_factions
-mwx_killstreaks
+mwx_gameplay
 mwx_mw2_rifles
 mwx_mw2_secondaries
 mwx_mw2_smg_lmg_sniper
