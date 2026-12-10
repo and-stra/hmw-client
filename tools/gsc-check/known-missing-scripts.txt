@@ -83,3 +83,8 @@ maps\createart\mp_urban_art   # provided by the mp_urban usermap .ff
 maps\mp\mp_urban_lighting   # provided by the mp_urban usermap .ff
 maps\mp\mp_urban_aud   # provided by the mp_urban usermap .ff
 maps\mp\_dynamic_events   # provided by the mp_urban usermap .ff
+
+# AW ports (round 2, 10 Dec): every map script the loose data\mwx\maps\mp\<map>.gsc calls
+# lives in that map's own .ff (this check only sees data\ and the H1/HMW sources).
+maps\createfx\mp_hillside_ss_fx   # provided by the mp_hillside_ss usermap .ff
+maps\mp\mp_hillside_ss_fx   # provided by the mp_hillside_ss usermap .ff

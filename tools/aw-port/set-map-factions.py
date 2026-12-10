@@ -27,7 +27,7 @@ MAPS = [
     "mp_lost", "mp_laser2", "mp_detroit", "mp_torqued", "mp_fracture", "mp_greenband", "mp_levity",
     "mp_instinct", "mp_kremlin", "mp_lair", "mp_bigben2", "mp_perplex_1", "mp_liberty", "mp_recovery",
     "mp_venus", "mp_prison", "mp_clowntown3", "mp_blackbox", "mp_highrise2", "mp_solar", "mp_seoul2",
-    "mp_terrace", "mp_urban",
+    "mp_terrace", "mp_urban", "mp_hillside_ss",
 ]
 FACTIONS = (
     "\n\t// AW-FIX-1 item B: the engine's in-match arena lookup has no entry for a ported map\n"
@@ -64,6 +64,10 @@ def main():
             print("skip (no _load::main):", map_name)
             continue
         text = re.sub(r"(maps\\mp\\_load::main\(\);[ \t]*\r?\n)", lambda m: m.group(1) + FACTIONS, text, count=1)
+        # AW's utility helpers have no H1 equivalent under the same name: getstruct(name, key) is
+        # H1's getent(name, key), getstructarray is getentarray (spark/terrace/urban call them).
+        text = text.replace("common_scripts\\utility::getstructarray(", "getentarray(")
+        text = text.replace("common_scripts\\utility::getstruct(", "getent(")
         print("factions ->", map_name)
         if not args.write:
             continue
