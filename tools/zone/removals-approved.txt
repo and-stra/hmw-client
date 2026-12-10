@@ -4308,3 +4308,13 @@ m/mtl_ret_h1_099_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks
 m/mtl_ret_h1_239_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_239_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
 m/mtl_ret_h1_246_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_246_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
 m/mtl_ret_h1_248_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_248_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+iw5_combatknife_mp	10 Dec: the AW combat knife is removed by the user's request (no AW knife in mwx); its def, models and material leave the hmw_aw_weapons manifest
+vm_mp_tactical_knife	10 Dec: AW combat knife view model, removed with the def
+npc_mp_tactical_knife	10 Dec: AW combat knife world model, removed with the def
+m/mtl_mp_tactical_knife	10 Dec: AW combat knife material, removed with the def
+mp_tactical_knife_col	10 Dec: AW combat knife image reference, only the removed material used it
+mp_tactical_knife_nml	10 Dec: AW combat knife image reference, only the removed material used it
+~mp_tactical_knife_occ-l	10 Dec: AW combat knife image reference, only the removed material used it
+~mp_tactical_knife_spc-rgb&mp~bf7c86a6	10 Dec: AW combat knife image reference, only the removed material used it
+acog_crossbow	10 Dec: my own wrong-named copy - an attachment name with an underscore breaks HMW's CAC variant parsing (Unknown attachment crossbow); replaced by acogcrossbow, built once in this session, never released
+reflex_crossbow	10 Dec: my own wrong-named copy - an attachment name with an underscore breaks HMW's CAC variant parsing; replaced by reflexcrossbow, built once in this session, never released

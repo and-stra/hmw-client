@@ -93,6 +93,10 @@ namespace stock_weapons
 		// QUEUE-19 part 2: the AW combat knife row (6202, iw5_combatknife) is gone - the CAC no
 		// longer offers it (AW is out of scope; the knife was a pilot). iw5_combatknife stays an
 		// HMW-native enum member, so no enum slot is freed by this.
+		// 10 Dec: the knife is removed from the game completely (user request: no AW knife in
+		// mwx) - the def, both models, the material and the four image references left the
+		// hmw_aw_weapons manifest (tools/zone/removals-approved.txt), and aw_weapons.gsc hands a
+		// saved class "none" (the stock melee) instead of the missing name. The enum stays.
 	};
 	inline constexpr int row_count = static_cast<int>(sizeof(rows) / sizeof(rows[0]));
 }
