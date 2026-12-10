@@ -179,6 +179,10 @@ function Write-MapScript {
         $lines.Add([char]9 + ('mwx_heli_path( {0}, {1}, {2}, {3} );' -f (Format-NodeArray $heli.start), (Format-NodeArray $heli.loop), (Format-NodeArray $heli.leave), (Format-NodeArray $heli.crash)))
     }
     $lines.Add([char]9 + 'maps\mp\_load::main();')
+    # AW-FIX-1 item B: the engine's in-match arena lookup has no entry for a ported map
+    # (getmapcustom("allieschar") is empty), so _gamelogic falls back to these.
+    $lines.Add([char]9 + 'game["allies"] = "delta";')
+    $lines.Add([char]9 + 'game["axis"] = "pmcmw3";')
     $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"compass_map_$Map`" );")
     $lines.Add('')
     $lines.Add([char]9 + 'if ( !isdefined( level.airstrikeoverrides ) )')
@@ -402,8 +406,10 @@ if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s
         "    description `"MPUI_DESC_MAP_$key`"",
         "    mapimage    `"loadscreen_mp_$($Map -replace '^mp_', '')`"",
         '    mapoverlay  "compass_overlay_map_blank"',
-        '    allieschar  "marines"',
-        '    axischar    "opfor"',
+        # AW-FIX-1 item B (user, 8 Dec): Delta vs PMC instead of MWR's Marines/OpFor. HMW's
+        # factiontable has both; their emblems (faction_128_delta/pmc) ship in hmw_dlc_factions.
+        '    allieschar  "delta"',
+        '    axischar    "pmcmw3"',
         '    environment "urban"',
         '    mappack     "0"',
         '}'
