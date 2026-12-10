@@ -27,6 +27,8 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 
 | N39 | **AW maps: every game mode, prop hunt first.** Prop hunt builds its prop list from a per-map table mp\ph_props_<mapname>.csv (_hodgepodge_ph.gsc populateproplist; madprops mode uses a fixed 7-model list). No AW map has that table, so prop hunt on an AW map has no props. The madprops models are also missing from our zones (com_cardboardbox06, com_computer_case, com_propane_tank, com_trashbag, com_trashbag2_white, me_banana_box1, s_h1_mwr_com_tv1_cinematic - they are in the backlot missing-asset log and in the refraction port warning as entity models with no model in the build). Work: write ph_props_<map>.csv per AW map from models the map actually ships (precache them), add the 7 madprop models to a zone, then the full mode list per map (dm war dom conf sd sr sab koth hp twar infect ball gun oic gtnw arena ph): start, objectives, no script errors. | open | guides/aw-maps.md, 	asks/AW-FIX-1.md item D |
 
+| N40 | **The last 46 missing-asset names (round 2, 10 Dec).** 387 -> 46 by adding the stock menu art HMW drops (300 char_h1_camo images + 41 depot/card materials, mwx_ui part `stock_menu`). Left: 26 melee sounds (their wavs are in `dump\patch_common_mp\loaded_sound`, so the zone `.pak` needs them), the 7 madprops models (models+surfaces in `dump\patch_common_mp\xmodel|xsurface`, need the material/image closure), 6 fx, and 12 names in no zone at all (4 `mtl_ret_h1_*_sniper`, `vehicle_apache`, 3 melee sounds, 3 fx). AW maps add their own: seoul2 alone 16 (`vehicle_mp_seoul2_killstreak_osp_rig`, `drone_swarm_*` fx, `base_grapple_rope`). | open | `reports\OVERNIGHT-10DEC.md` |
+
 ## NEXT
 
 | ID | item | state | doc |
