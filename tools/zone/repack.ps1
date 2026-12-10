@@ -319,6 +319,12 @@ $PARTS['mwx_ui'] = @(
     # (h1_game_mode_*) are in ui_mp, which loads. `dz`/`infect` already resolve.
     @{ part = 'gametype_icons'; source = 'mwx_gametype_icons'; filter = 'all'
        note = 'stock MWR gametype icon materials (h1_ui_icon_gamemode_*)' }
+    # PT-FIX round 2 (10 Dec): HMW's rebuilt patch zones drop stock menu art, so the personalisation
+    # screen asked for 300 char_h1_camo_*_col images and the depot cards asked for 41 materials that
+    # no loaded zone had (mwx-logs\missing-assets.log). The stock patch_common_mp/patch_ui_mp still
+    # have them: tools\zone\stage-stock-menu.ps1 dumps the list into work\stage\stock_menu. Adding only.
+    @{ part = 'stock_menu'; source = 'stock_menu'; stage = 'stock_menu'; filter = 'all'
+       note = 'char camo images + depot card materials from the stock patch zones (HMW drops them)' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
