@@ -184,6 +184,16 @@ $PARTS['mwx_attachments'] = @(
     #    note = 'elemental camo materials of the 5 parts gen-elemental-camos.py missed' }
 )
 $PARTS['mwx_killstreaks'] = @(
+    # PT-FIX round 2 (10 Dec): prop hunt's madprops models (maps\mp\gametypes\_hodgepodge_ph.gsc
+    # populateproplist) are in the stock patch_common_mp zone HMW replaced, so no loaded zone had
+    # them. tools\zone\stage-stock-props.py walks each model's closure (xmb -> surfaces -> materials
+    # -> images) into GAME\dump\stock_props. Adding only.
+    @{ part = 'stock_props'; source = 'stock_props'; filter = 'all'
+       note = 'prop-hunt madprops models with their surfaces, materials and images (stock patch_common_mp)' }
+    # PT-FIX round 2 (10 Dec): the stock melee sounds and a few fx HMW drops. tools\zone\stage-stock-gameplay.py
+    # dumps each alias and its audio (loaded_sound) plus the fx, into work\dump\stock_gameplay.
+    @{ part = 'stock_gameplay'; source = 'stock_gameplay'; filter = 'all'
+       note = 'stock melee sounds (alias + loaded_sound) and 3 fx from patch_common_mp' }
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
        note = 'HMW killstreak content (Z3)' }
     # our killstreaks part is already inside the hmw_weapons list below
