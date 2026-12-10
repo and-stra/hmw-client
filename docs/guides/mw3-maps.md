@@ -195,20 +195,56 @@ Rename-Item <GAME>\zonetool\mp_hillside_ss\effects <GAME>\zonetool\mp_hillside_s
 .\x64zt.exe verifyzone mp_hillside_ss
 ```
 
-Result for `mp_hillside_ss` (9 Dec 2026): `zone\mp_hillside_ss.ff` 37 734 153 B, `verifyzone`
-passed, 11 292 asset base. Deployed as `GAME\hmw-usermaps\mp_hillside_ss\mp_hillside_ss.ff`.
+Result for `mp_hillside_ss` (10 Dec 2026): `zone\mp_hillside_ss.ff` 167 330 859 B, `verifyzone`
+passed, 13 488 asset base, deployed as `GAME\hmw-usermaps\mp_hillside_ss\` (`mp_hillside_ss.ff` +
+`mp_hillside_ss.arena`).
 
-Known gap of this build - **fx**:
+### fx (particle effects)
 
-- The DLL dumps effects as `effects\<name>.json`; x64-zt's H1 fx reader expects the binary
-  `effects\<name>.fxe` (that is what `dumpasset fx` writes). Building with the JSON files fails
-  with `[json.exception.invalid_iterator.202] (/elems) iterators first and last must point to
-  arrays`, for every fx of the map and of `mp_dome`, so it is the format, not the map.
-- With the `effects` folder renamed, the fx rows in the CSV become references (`fx X not found,
-  adding it as a reference`) and the zone builds. The map then has no particle effects (water,
-  fire, sparks); `loadfx` calls in the map script return nothing.
-- Fix: convert the fx JSON to the `.fxe` layout x64-zt writes (or teach x64-zt to read the DLL's
-  JSON schema), then remove the rename and rebuild.
+- The DLL dumps effects as `effects\<name>.json`. x64-zt reads them natively: its `fx::json` reader
+  expects exactly that schema (same keys as its own H1 dump: `name`, `flags`, `totalSize`,
+  `msecLoopingLife`, `elemMaxRadius`, the occlusion fields, `occlusionQueryScaleRange`, `elems[]`;
+  each elem has `type` = `looping`/`oneshot`/`emission`, the `spawn.*`/`atlas.*` fields with dotted
+  keys, `elemType`/`elemLitType` as `FX_ELEM_TYPE_*`/`FX_ELEM_LIT_TYPE_*` names, `velSamples`,
+  `visSamples`, `visuals[]`, `collBounds`, `effectOnImpact/Death/Emitted.handle`, `extended`).
+- **x64-zt bug (fixed 10 Dec 2026, `src/games/h1/assets/fxeffectdef.cpp`)**: `sort_and_count_elems`
+  inserted from `std::array<ordered_json, elem_type_count> categorized_data{}` whose unused
+  categories stay *null*, so `data.insert(end, category.begin(), category.end())` threw
+  `[json.exception.invalid_iterator.202] (/elems) iterators first and last must point to arrays` for
+  every fx that has at least one elem (x64-zt's own dump too). Fix: initialise each category as an
+  array. After it, the map builds with 90 real fx assets (94 rows, 4 references).
+- Proof set: `water/bubble_trail01`, `water/body_splash`, `water/player_water_wake` (all real assets
+  in the built zone; `listzone` shows them without the `,,` reference marker).
+
+### Images, compass, preview (streamed textures)
+
+The DLL's `GfxImage::dump` only writes world images (`*light*`, `*refle*`, `$outdoor`); MW3 keeps the
+material textures, the compass and the preview images streamed in `main\iw_*.iwd`. x64-zt's H1 image
+asset falls back to `images\<name>.iwi` (`gfx_image::parse_custom` -> `iwi::parse`), so the textures
+are extracted from the iwds into the staged tree:
+
+```powershell
+python tools\mw3-port\mw3-extract-textures.py --mw3 <MW3> --tree <GAME>\zonetool\<map> `
+    --csv <MW3>\dump\<map>\<map>.csv --list compass_map_mp_hillside_ss preview_mp_hillside_ss `
+    preview_mp_hillside_ss_lobby
+```
+
+- 1 342 of 1 363 image names extracted for Getaway (the 21 missing are the world images the DLL
+  already dumped). `hillside_grout_col` went from a 141-byte stub to a 22 KB image; the zone grew
+  from 40 MB to 167 MB.
+- `compass_map_mp_hillside_ss` comes from `images\compass_map_mp_hillside_ss.iwi`, so the
+  `setupminimap` call in the map script has its material.
+- The preview images are added to the CSV (`image,preview_mp_hillside_ss`,
+  `image,preview_mp_hillside_ss_lobby`) so the arena can use them as `mapimage`.
+
+### Arena / menu registration
+
+The map is registered like the AW maps: a `<map>.arena` next to the zone in the usermap folder
+(`tools\mw3-port\templates\<map>.arena` -> `-Deploy`). `arena.cpp` resets the arena list, parses
+HMW's `mp/basemaps.arena`, then parses `hmw-usermaps/<ui_mapname>/<ui_mapname>.arena`; the client
+caps the list at `MAX_ARENAS` 64 entries. HMW's own list (18 entries in `mp/basemaps.arena`, 24 in
+`hmw_patch_code_post_gfx_mp`) does not contain `mp_hillside_ss`, and it lives inside HMW's zones
+(never edited), which is why the per-map arena file is the route - the same one the AW maps use.
 
 CSV rules that decide whether the map loads at all:
 
@@ -328,18 +364,18 @@ target layout to compare against: `netconststrings` `ncs_*_level` (24), `aipaths
 The map is self-contained (it ships its own images/materials/techsets), so the port does not
 depend on MW3 `common_mp` assets - only the techset mapping does.
 
-State of the first build (9 Dec 2026):
+State of the build (10 Dec 2026):
 
 | item | state |
 |---|---|
-| zone | `zone\mp_hillside_ss.ff` 37 734 153 B, assetbase 11 292, `verifyzone` passed |
+| zone | `zone\mp_hillside_ss.ff` 167 330 859 B, assetbase 13 488, `verifyzone` passed |
 | world | gfx_map, com_map, col_map_mp, map_ents, glass_map, fx_map, phys_worldmap all present |
-| content | 1 044 images, 508 materials, 299 xmodels, 46 phys_collmaps, 54 loaded sounds |
-| deployed | `GAME\hmw-usermaps\mp_hillside_ss\mp_hillside_ss.ff` (shows as "Getaway" in the MW3 ports tab) |
-| fx | parked: 63 fx rows are references, no particle effects (§4) |
-| aipaths | not in the dump -> no native bot pathing; use Bot Warfare waypoints (§10b) as the reference |
+| content | 1 342 real textures (from the iwds), 508 materials, 299 xmodels, 46 phys_collmaps, 54 loaded sounds |
+| fx | 90 real fx assets (94 rows, 4 references) - `bubble_trail01`, `body_splash`, `player_water_wake`, ... |
+| deployed | `GAME\hmw-usermaps\mp_hillside_ss\` = `.ff` + `.arena` (arena name "Getaway", image `preview_mp_hillside_ss`) |
+| compass | `compass_map_mp_hillside_ss` present (from `images\compass_map_mp_hillside_ss.iwi`) |
+| aipaths | **missing**: the dumper writes no `aipaths` -> no native bot pathing; Bot Warfare's `wps_getaway` is the fallback (§10b) |
 | netconststrings | 24 rows as references, the DLL did not generate the `ncs_*_level` tables |
-| compass | `compass_map_mp_hillside_ss` missing, default compass |
 | techsets | 9 remapped by hand (24 materials), provisional |
 
 ## 8. Deploy as an MWX usermap
@@ -392,15 +428,16 @@ Entry fields (same shape as `ui_scripts/aw_maps`):
 ## 10b. Bots
 
 The map must carry its `aipaths` (`PathData`) for native bot pathing; the conversion produces it
-from the IW5 `PathData` of the zone (step 7 of §13). A port without `aipaths` loads, but bots stand
-still.
+from the IW5 `PathData` of the zone. **Finding (10 Dec 2026): the IW5->H1 dumper does not write
+`aipaths` at all** - the Getaway dump has no `aipaths` row in its CSV, and the built zone has no
+`aipaths` asset, so native bot pathing is missing until that is converted.
 
 Reference and fallback: [ineedbots/iw5_bot_warfare](https://github.com/ineedbots/iw5_bot_warfare)
 ships waypoint data per MW3 map, including this one: `scripts/mp/mp_hillside_ss/wps_getaway.gsc`
 (51 KB, the retail name is Getaway). The waypoints are GSC for Plutonium IW5, so they are not
-loaded by HMW; use them as (a) proof that the map is meant to be bot-playable, (b) the expected
-walkable areas, and (c) the source for a waypoint set if the native `aipaths` turn out to be too
-sparse. The folder names there are also the authoritative zone -> retail name list (§7).
+loaded by HMW; keep them as (a) proof that the map is meant to be bot-playable, (b) the expected
+walkable areas, and (c) the source for a waypoint set if the native `aipaths` stay missing. The
+folder names there are also the authoritative zone -> retail name list (§7).
 
 Creating or editing waypoints needs the game running (the mod's in-game editor, `bots_main_debug 2`),
 so this is a task for a session where the client may be started.

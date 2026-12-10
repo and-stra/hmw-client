@@ -86,6 +86,11 @@ if ($Deploy) {
         if (Test-Path $file) { Copy-Item $file $target -Force; $copied++ }
     }
     if ($copied -eq 0) { throw "nothing to deploy: no $Map.ff in $H1\zone" }
+    $arena = Join-Path $PSScriptRoot "templates\$Map.arena"
+    if (Test-Path $arena) {
+        Copy-Item $arena (Join-Path $target "$Map.arena") -Force
+        "arena from templates\$Map.arena"
+    }
     "deployed $copied file(s) to $target"
     Get-ChildItem $target | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.Name }
 }
