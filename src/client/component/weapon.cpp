@@ -261,6 +261,9 @@ namespace weapon
 
 		// Q21B (7 Dec, Claude's option A): one heartbeat sensor on every gun - HMW's MW2 `heartbeat`
 		// (its h2 model shows the radar art), MWR's `heartbeatmwr` retires (cut from MWR: blank screen).
+		// 10 Dec (user): the MW3 `iw5heartbeat` models are slimmer than the h2 one; keep the kit name
+		// `heartbeat` (the class validates the kit by name, so the def must keep pointing at the
+		// `heartbeat` struct) and put the MW3 models into that struct instead.
 		// The stock MWR defs (loaded from patch_common_mp) list `heartbeatmwr` and cannot be replaced
 		// by a zone, so swap the attachment pointer in every def's list instead. The CAC asks
 		// Engine.DoesWeaponSupportAttachment for the `heartbeat` kit (HMW's, id 28), so this must also
@@ -272,6 +275,22 @@ namespace weapon
 			{
 				weapon_log("[weapon] heartbeat: no `heartbeat` attachment loaded\n");
 				return;
+			}
+
+			const auto* mw3_world = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "npc_sensor_heartbeat", 0).model;
+			const auto* mw3_view = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "vm_heartbeat_iw5", 0).model;
+			if (mw3_world && mw3_view)
+			{
+				auto* models_attachment = const_cast<game::WeaponAttachment*>(heartbeat);
+				if (models_attachment->worldModels)
+				{
+					models_attachment->worldModels[0] = const_cast<game::XModel*>(mw3_world);
+				}
+				if (models_attachment->viewModels)
+				{
+					models_attachment->viewModels[0] = const_cast<game::XModel*>(mw3_view);
+				}
+				weapon_log("[weapon] heartbeat: models -> npc_sensor_heartbeat / vm_heartbeat_iw5\n");
 			}
 
 			auto swapped = 0u;
