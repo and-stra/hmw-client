@@ -37,8 +37,8 @@
 // carry one of the ported names. QUEUE-19 (4 Dec, user): no index pinning any
 // more - a class saved with the old extension breaks - and only the refs that are
 // in the CAC get a slot (stock_weapons::in_cac_scope + the AW crossbow), so the
-// 19 h1_* duplicate rows, the 4 out-of-scope MWR rows and the AW M1 Garand/MP40
-// rows no longer waste one.
+// 19 h1_* duplicate rows, the 4 out-of-scope MWR rows no longer waste one (the AW M1 Garand/MP40 rows
+// were removed on 7 Dec, Q20).
 
 namespace ddl_weapon_enum
 {
@@ -265,7 +265,7 @@ namespace ddl_weapon_enum
 		// QUEUE-19 (4 Dec): only the refs that are actually in the CAC get a slot. The old code
 		// gave one to every stock row, which wasted 19 slots on the h1_* duplicates HMW already
 		// offers as h2_*, 4 on the out-of-scope MWR rows (janpst/junsho/feblmg/febsnp) and 2 on
-		// the AW M1 Garand/MP40. The AW crossbow stays (part 9: in scope as a sniper); the AW
+		// the AW M1 Garand/MP40 (removed 7 Dec, Q20 - no rows, no slots). The AW crossbow stays (part 9: in scope as a sniper); the AW
 		// combat knife is an HMW-native member and is not listed any more (its CAC row is gone).
 		std::vector<std::string> wanted;
 		std::unordered_map<std::string, bool> seen;

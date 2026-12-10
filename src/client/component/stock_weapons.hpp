@@ -19,4 +19,8 @@ namespace stock_weapons
 	// (mp/statstable.csv, mp/customweapons.csv) for the weapons whose files are
 	// loaded. Returns the table to use (the original when nothing is added).
 	game::StringTable* patch(game::StringTable* original);
+
+	// PT-FIX-3: gives the camotable rows of the loot camos their statstable GUID (the CAC camo
+	// tabs filter by it). Call after the override replaced the table.
+	game::StringTable* patch_camo_table(game::StringTable* table);
 }

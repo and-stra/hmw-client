@@ -13,7 +13,7 @@ once per client, at the first lobby.
   (fresh installs for the group). The extension now gives a slot only to the refs that are in the
   CAC (`stock_weapons::in_cac_scope` + the AW crossbow), in a fixed deterministic order. The 19
   non-native `h1_*` duplicate rows, the 4 out-of-scope MWR rows (`h1_janpst/junsho/feblmg/febsnp`)
-  and the 2 AW pilot rows (`iw5_dlcgun23/18`) no longer waste a slot; `iw5_exocrossbow` keeps its
+  and the 2 AW pilot rows (`iw5_dlcgun23/18`) no longer waste a slot (both weapons, M1 Garand and MP40, were removed from mwx on 7 Dec 2026); `iw5_exocrossbow` keeps its
   slot (part 9). That is 25 reclaimed slots.
 - Verified 4 Dec 2026 on `q19-weapons` @ c6d13625: **228 members, 51 free slots, 44 added, 0
   skipped, 35 free after** (`[ddl] weapon enum:` log line, `reports\q19-enum-before.json` /
@@ -94,7 +94,8 @@ table - the enum extension alone does not lift this.
 
 Already members before the extension (no slot needed): the 5 melee natives above, `h1_rpg`,
 `iw5_combatknife`, `h2_mp7`, `h2_fmg9`, `h2_pm9`, `h2_mp412`. The AW combat knife row was removed
-from the CAC in QUEUE-19; its enum member stays (it frees no slot).
+from the CAC in QUEUE-19 and its defs/assets are gone from the tree (7 Dec 2026); only the enum
+member and the `infect` loadout still name it.
 
 The mapping is identical on every client of the same build; a class saved with a ported
 weapon is not readable by an older client. Re-check this table in the release-prep content check.

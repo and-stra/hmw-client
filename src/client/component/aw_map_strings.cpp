@@ -71,8 +71,8 @@ namespace aw_map_strings
 			{"MPUI_CLIMATE_3", "Climate"},
 			{"MPUI_CLOWNTOWN3", "Sideshow"},
 			{"MPUI_PERPLEX_1", "Perplex"},
-			{"MPUI_DESC_MAP_CLIMATE_3", "Advanced Warfare DLC map (Ascendance)."},
-			{"MPUI_DESC_MAP_CLOWNTOWN3", "Advanced Warfare DLC map (Havoc)."},
+			{"MPUI_DESC_MAP_CLIMATE_3", "A lush, climate-controlled pod high above the earth's surface. Stalk your opponents as you circle around the open arcs of the perimeter, or duck into the pod's watery interior for some more frantic gun battles."},
+			{"MPUI_DESC_MAP_CLOWNTOWN3", "An abandoned motel in the shadow of Devil's Tower, Wyoming. Blast your way through the clown inn with close-quarters battles or use long-range site-lines from the mining facilities and natural terrain."},
 			{"MPUI_DESC_MAP_PERPLEX_1", "Advanced Warfare DLC map (Ascendance)."},
 		};
 	}

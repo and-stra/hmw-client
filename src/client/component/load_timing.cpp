@@ -1,8 +1,10 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "configstrings.hpp"
 #include "console.hpp"
 #include "exception.hpp"
+#include "fastfiles.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
 #include "test_mode.hpp"
@@ -76,6 +78,9 @@ namespace load_timing
 		constexpr auto hang_timeout_ms = 60000;
 		std::atomic<long long> last_progress_ms{0};
 		std::atomic<bool> load_in_progress{false};
+		// how many zone loads are open (nested loads: a model zone pulled inside a map load);
+		// zone_end closes one, the watchdog is armed while this is not empty
+		std::vector<std::string> open_loads;
 		// QUEUE-19 shots2 A: a zone load can start *inside* a match (a weapon give pulls its
 		// model zones); it never gets a "map loaded" mark, so the watchdog kept counting and
 		// wrote a 319 MB dump every 60 s of match idle. Only count while the client is not in
@@ -100,6 +105,41 @@ namespace load_timing
 				console::info("[load_timing] %s\n", line.data());
 			}
 			utils::io::write_file("mwx-logs/load_times.log", line + "\n", true);
+		}
+
+		// PT-FIX-3 item 4: one line per zone with the pool usage and configstring ranges, so a map
+		// that hangs at a zone (mp_seoul2: hmw_patch_ui_mp) can be compared with one that loads
+		// (mp_lab2) and checked against the engine limits. Test mode only; the walk is O(assets).
+		std::atomic_bool pools_ready{false};
+
+		void write_pool_line(const std::string& zone)
+		{
+			// the DB walk is only safe once the game is up (post_unpack); the startup zones load
+			// before that and are not the ones we compare (a map load is)
+			if (!test_mode::is_test_run() || !pools_ready)
+			{
+				return;
+			}
+
+			const auto count = [](const game::XAssetType type)
+			{
+				auto n = 0;
+				fastfiles::enum_assets(type, [&n](game::XAssetHeader) { n++; }, true);
+				return n;
+			};
+
+			std::string line = utils::string::va("%10.0f ms  pool   %-40s model=%d/%d fx=%d/%d material=%d/%d sound=%d/%d",
+				since_start_ms(clock::now()), zone.data(),
+				count(game::ASSET_TYPE_XMODEL), game::g_poolSize[game::ASSET_TYPE_XMODEL],
+				count(game::ASSET_TYPE_FX), game::g_poolSize[game::ASSET_TYPE_FX],
+				count(game::ASSET_TYPE_MATERIAL), game::g_poolSize[game::ASSET_TYPE_MATERIAL],
+				count(game::ASSET_TYPE_SOUND), game::g_poolSize[game::ASSET_TYPE_SOUND]);
+			const auto cs = configstrings::snapshot();
+			if (!cs.empty())
+			{
+				line += " cs=" + cs;
+			}
+			utils::io::write_file("mwx-logs/zone-pools.log", line + "\n", true);
 		}
 
 		// closes the running zone (if any); mutex must be held
@@ -384,30 +424,63 @@ namespace load_timing
 			}
 		}
 		trace("zone   start %s", last_zone.data());
+		write_pool_line(last_zone);
 
 		last_progress_ms = static_cast<long long>(since_start_ms(now));
-		// Z4: a transient model zone (weapon view/world/lobby, character head/shirt/arm) is loaded
-		// on demand by the model path; it can take seconds and the next zone_start is the only
-		// finish mark, so the watchdog would write a 334 MB false hang dump. Never arm on those.
-		const auto transient_zone = [](const std::string& zone)
+		// PT-FIX-3 item 1: every zone arms the watchdog, transient model zones (mp_vm_*) too - the
+		// M9 stall happens inside one. The false dump the Z4 note feared came from those zones
+		// never getting a finish mark; zone_end() now closes them when the load returns, so the
+		// arm lasts exactly as long as the load.
+		if (open_loads.empty())
 		{
-			static const char* prefixes[] = {"mp_vm_", "mp_wm_", "mp_lm_", "mp_head_", "mp_shirt_",
-				"mp_viewarm_"};
-			for (const auto* prefix : prefixes)
-			{
-				if (zone.rfind(prefix, 0) == 0)
-				{
-					return true;
-				}
-			}
-			return false;
-		}(last_zone);
-		if (!transient_zone && !load_in_progress.exchange(true))
-		{
+			load_in_progress = true;
 			// one line per load batch, so a normal load visibly arms the watchdog again
 			write_line(utils::string::va("%10.0f ms  ---- hang watchdog armed (zone load) ----",
 				since_start_ms(now)));
 		}
+		open_loads.emplace_back(last_zone);
+	}
+
+	void zone_end(const char* name)
+	{
+		const auto now = clock::now();
+		std::lock_guard _(mutex);
+
+		if (open_loads.empty() || !name)
+		{
+			return;
+		}
+
+		const std::string zone = name;
+		if (open_loads.back() == zone)
+		{
+			open_loads.pop_back();
+			if (!last_zone.empty() && last_zone == zone)
+			{
+				finish_last_zone(now, "zone load returned");
+			}
+		}
+		else
+		{
+			// a load that returned out of order (the engine can load a dependency inline)
+			const auto it = std::find(open_loads.rbegin(), open_loads.rend(), zone);
+			if (it == open_loads.rend())
+			{
+				return; // never started here (an already loaded zone)
+			}
+			open_loads.erase(std::next(it).base());
+		}
+
+		last_progress_ms = static_cast<long long>(since_start_ms(now));
+		if (open_loads.empty())
+		{
+			load_in_progress = false;
+		}
+	}
+
+	bool is_loading()
+	{
+		return load_in_progress.load();
 	}
 
 	void begin(const bool dedicated)
@@ -417,6 +490,8 @@ namespace load_timing
 		utils::io::write_file("mwx-logs/load_times.log",
 			utils::string::va("\n==== MWX start (%s pid %u thread %u) ====\n",
 				dedicated ? "dedicated" : "client", GetCurrentProcessId(), GetCurrentThreadId()), true);
+		// PT-FIX-3 item 4: the per-zone pool log starts fresh with every process
+		utils::io::write_file("mwx-logs/zone-pools.log", "", false);
 
 		// QUEUE-19 12 (N20): -boost-startup raises the process to ABOVE_NORMAL for the startup
 		// window (first hook -> main menu) and -boost-startup-thread also the main thread to
@@ -532,6 +607,7 @@ namespace load_timing
 		// DUMP-1: a mark is a milestone outside a load (menu up, in game, server up), so the
 		// watchdog stops counting; the next zone_start arms it again.
 		load_in_progress = false;
+		open_loads.clear();
 	}
 
 	void log_line(const std::string& line)
@@ -588,6 +664,7 @@ namespace load_timing
 		void post_unpack() override
 		{
 			console_ready = true;
+			pools_ready = true;
 			mark("client hooks installed");
 
 			// TOOLS-1/DUMP-1: on by default for automated runs, off for a normal game. The value

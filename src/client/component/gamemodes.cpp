@@ -940,6 +940,33 @@ namespace gamemodes
 			enforcing_ui_gametype = false;
 		}
 
+		// Q20 part 5: the lobby's OPTIONS page follows ui_gametype. A party pick only reaches
+		// mwx_selected_gametype (MatchRules.SetData refuses the party ref), so the page kept the
+		// previous mode's recipe until the match started. Push the pick into ui_gametype right away,
+		// with the same internal source the start path uses (the UI's own SetDvarString is ignored).
+		void on_selected_gametype(game::dvar_value* value)
+		{
+			if (!value || !value->string || *value->string == '\0')
+			{
+				return;
+			}
+
+			const auto* ui = game::Dvar_FindVar("ui_gametype");
+			if (ui != nullptr && ui->current.string != nullptr && std::strcmp(ui->current.string, value->string) == 0)
+			{
+				return;
+			}
+
+			if (debug_enabled())
+			{
+				console::info("[gamemodes] ui_gametype <- %s (mode pick)\n", value->string);
+			}
+
+			enforcing_ui_gametype = true;
+			game::Dvar_SetFromStringByNameFromSource("ui_gametype", value->string, game::DVAR_SOURCE_INTERNAL);
+			enforcing_ui_gametype = false;
+		}
+
 		// M4b: the private match start (xpartygo) reads ui_gametype, but the game setup restore writes
 		// the engine's match-rules gametype ("war") back into it. Re-apply the gametype picked in the
 		// menu right before the start command runs.
@@ -1157,6 +1184,11 @@ namespace gamemodes
 			// listen host/client, so a dedicated server with +set g_gametype slasher works too)
 			dvars::callback::on_new_value("g_gametype", on_g_gametype);
 			dvars::callback::on_new_value("ui_gametype", on_ui_gametype);
+			// Q20 part 5: a party pick only lands in mwx_selected_gametype (MatchRules.SetData
+			// refuses the party ref, so ui_gametype kept the previous mode). The lobby's OPTIONS
+			// page follows ui_gametype, so it showed the previous mode's recipe until the match
+			// started. Push the pick into ui_gametype as soon as it is made, like xpartygo does.
+			dvars::callback::on_new_value("mwx_selected_gametype", on_selected_gametype);
 			scheduler::once([]()
 			{
 				// the command line (+set g_gametype ...) is applied before the callback exists

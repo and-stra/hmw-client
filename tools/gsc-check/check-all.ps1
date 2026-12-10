@@ -64,6 +64,17 @@ $files = Get-ChildItem -Path (Join-Path $Root "data") -Recurse -Filter *.gsc -Fi
 $errors = 0
 $checks = 0
 
+# scripts a usermap's own .ff provides (the check only sees data\, not the map zones). One
+# `script\path  # reason` per line.
+$knownMissing = @{}
+$knownFile = Join-Path $PSScriptRoot "known-missing-scripts.txt"
+if (Test-Path $knownFile) {
+  foreach ($line in Get-Content $knownFile) {
+    $name = ($line -split '#')[0].Trim()
+    if ($name) { $knownMissing[(Normalize $name)] = $true }
+  }
+}
+
 foreach ($file in $files) {
   $text = Get-Content -Raw -LiteralPath $file.FullName
 
@@ -79,6 +90,7 @@ foreach ($file in $files) {
 
     $target = Find-Script $scriptName
     if ($null -eq $target) {
+      if ($knownMissing.ContainsKey((Normalize $scriptName))) { continue }
       $errors++
       "{0}: missing script '{1}' (called {2}::{3})" -f $file.FullName.Replace($Root, '.'), $scriptName, $scriptName, $function
       continue

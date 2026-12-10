@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """zone-check: name collisions between a zone we build and the zones loaded before it.
 
 Rule (docs/guides/zones.md): our zones must not contain an asset whose name already
@@ -1208,6 +1208,12 @@ def cmd_refs(args):
 
 
 def main():
+    argv = sys.argv[1:]
+    # the refs load set is thousands of arguments; refs.ps1 writes them to a file so the Windows
+    # 32K command line limit cannot cut the launch ("filename or extension is too long")
+    if len(argv) >= 2 and argv[0] == "--args-file":
+        with open(argv[1], encoding="utf-8-sig") as f:
+            argv = [line.rstrip("\r\n") for line in f if line.strip()]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -1289,9 +1295,10 @@ def main():
     p_refs.add_argument("--quiet", action="store_true", help="only the summary line")
     p_refs.set_defaults(func=cmd_refs)
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     return args.func(args)
 
 
 if __name__ == "__main__":
     sys.exit(main())
+

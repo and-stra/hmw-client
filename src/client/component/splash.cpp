@@ -5,6 +5,7 @@
 
 #include <utils/nt.hpp>
 #include <utils/hook.hpp>
+#include <utils/flags.hpp>
 
 namespace splash
 {
@@ -24,6 +25,14 @@ namespace splash
 		void post_load() override
 		{
 			if (game::environment::is_dedi())
+			{
+				return;
+			}
+
+			// player 2 starts behind player 1: a splash window would pop up over the
+			// match and could take the foreground away from player 1
+			const auto role = utils::flags::get_flag("ss_role");
+			if (role.has_value() && *role == "guest")
 			{
 				return;
 			}

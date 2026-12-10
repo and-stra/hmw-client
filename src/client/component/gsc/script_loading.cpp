@@ -10,6 +10,7 @@
 #include "component/gamemodes.hpp"
 #include "component/mods.hpp"
 #include "component/ph_props.hpp"
+#include "component/test_mode.hpp"
 
 #include "game/dvars.hpp"
 
@@ -36,6 +37,7 @@ namespace gsc
 	};
 
 	std::unordered_map<std::string, loaded_script_t> loaded_scripts;
+	std::unordered_set<std::string> level_scripts;
 
 	namespace
 	{
@@ -84,6 +86,7 @@ namespace gsc
 			main_handles.clear();
 			init_handles.clear();
 			loaded_scripts.clear();
+			level_scripts.clear();
 			scriptfile_allocator.clear();
 			free_script_memory();
 		}
@@ -300,6 +303,7 @@ namespace gsc
 			{
 				return;
 			}
+			level_scripts.insert(name);
 
 			if (game::VirtualLobby_Loaded() && !game::CL_IsCgameInitialized())
 			{
@@ -483,6 +487,14 @@ namespace gsc
 			{
 				load_script("mwx/tests/" + std::string(test_dvar->current.string));
 			}
+
+			// N15 (7 Dec): the debug RPCs' helper script (players / entities / bots) is loaded with
+			// the level in a -mwx-test run, so those RPCs never need a runtime load; a runtime load
+			// mid-match corrupted the variable table and hung the match exit (splitscreen, 7 Dec).
+			if (test_mode::is_test_run())
+			{
+				load_script("mwx/tests/_debug");
+			}
 		}
 
 		void db_get_raw_buffer_stub(const game::RawFile* rawfile, char* buf, const int size)
@@ -656,6 +668,11 @@ namespace gsc
 			}
 			runtime_arrays[i] = false;
 		}
+	}
+
+	bool is_level_script(const std::string& name)
+	{
+		return level_scripts.contains(name);
 	}
 
 	game::ScriptFile* find_script(game::XAssetType type, const char* name, int allow_create_default)

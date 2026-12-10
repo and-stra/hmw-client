@@ -22,6 +22,7 @@ param(
     [string]$Weapon = "",
     [string]$Kits = (Join-Path $PSScriptRoot "cac-kits.txt"),
     [string]$Out = "F:\hmw-workspace\reports\attach-check.md",
+    [string]$Matrix = "",
     [string]$Json = "",
     [string]$Workbench = "F:\hmw-workbench\build\bin\Release\hmw-workbench.exe"
 )
@@ -62,6 +63,31 @@ foreach ($file in $loadFiles) {
     }
 }
 if ($loaded.Count -eq 0) { throw "no load set found under $game (asset_listing\h1, zone_source)" }
+
+# --- Q20 part 8: same-name assets (a same-name asset never replaces one loaded earlier) -----------
+# Our zones may ship an asset under the same name as an HMW/MWR one; the engine keeps the first
+# loaded copy (guides/zones.md), so such an asset has no effect unless it is *found first* (the
+# resident AK-47 models). Warn, do not fail: the list is for review.
+$sameNameTypes = @('xmodel', 'material', 'image', 'weapon')
+$foreign = New-Object 'System.Collections.Generic.HashSet[string]'
+foreach ($file in @(Get-ChildItem -Path (Join-Path $game "asset_listing\h1") -Filter *.zone -ErrorAction SilentlyContinue)) {
+    foreach ($l in [System.IO.File]::ReadLines($file.FullName)) {
+        $c = $l.IndexOf(',')
+        if ($c -lt 1 -or -not ($sameNameTypes -contains $l.Substring(0, $c))) { continue }
+        [void]$foreign.Add($l.Trim().ToLower())
+    }
+}
+$sameName = New-Object System.Collections.Generic.List[string]
+foreach ($file in @(Get-ChildItem -Path (Join-Path $game "zone_source") -Filter "mwx_*.csv" -ErrorAction SilentlyContinue)) {
+    foreach ($l in [System.IO.File]::ReadLines($file.FullName)) {
+        $t = $l.Trim().ToLower()
+        if ($foreign.Contains($t)) { $sameName.Add("$($file.BaseName): $t") }
+    }
+}
+if ($sameName.Count -gt 0) {
+    $sameNameNote = $sameName
+}
+
 
 # --- workbench MCP --------------------------------------------------------------------------------
 $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -107,15 +133,29 @@ function Add-Finding($sev, $weapon, $attachment, $view, $message) {
 }
 $checked = 0; $mounts = 0; $weapons = 0
 $visual = [ordered]@{}   # weapon -> attachments that draw a model (input for weapon-shots.ps1)
+# Q20 2e: the full offer x mount matrix (reports\Q20-attach-matrix.md). Cell state per
+# weapon + CAC kit reference: 'ok' (model mounts in that view), 'stat' (no model needed),
+# or the failure reason. $kitOrder keeps the columns stable.
+$matrixRows = [ordered]@{}
+$kitOrder = New-Object System.Collections.Generic.List[string]
+function Set-Cell([string]$weapon, [string]$kit, [string]$view, [string]$state) {
+    if (-not $script:matrixRows.Contains($weapon)) { $script:matrixRows[$weapon] = @{} }
+    if (-not $script:matrixRows[$weapon].ContainsKey($kit)) { $script:matrixRows[$weapon][$kit] = @{} }
+    $script:matrixRows[$weapon][$kit][$view] = $state
+    if (-not $script:kitOrder.Contains($kit)) { $script:kitOrder.Add($kit) }
+}
 $lines = Get-Content $Kits | Where-Object { $_.Trim() }
 foreach ($line in $lines) {
     $f = $line.Split("|")
     $name = $f[2]
     if ($Weapon -and $name -ne $Weapon) { continue }
     $atts = @()
+    $kitOf = @{}
     if ($f.Count -gt 3 -and $f[3]) {
         foreach ($kit in $f[3].Split(",")) {
             if ($kit -like "ERR:*") { Add-Finding "error" $name "" "" "CAC kit query failed: $kit"; continue }
+            $ref = $kit.Split("=")[0]
+            foreach ($a in ($kit.Split("=")[1]).Split("+")) { if ($a) { $kitOf[$a] = $ref } }
             $atts += ($kit.Split("=")[1]).Split("+")
         }
     }
@@ -127,9 +167,18 @@ foreach ($line in $lines) {
         $view = if ($world) { "world" } else { "view" }
         $rep = Invoke-Wb "attachment_fit_report" @{ weapon = $def; world = $world; attachments = $atts }
         if ($rep.error) {
-            # no dump of the gun model (stock MWR transient guns) or a model the workbench cannot
-            # read: not checkable here; the game-side check (runtime-tags.ps1) covers it
-            Add-Finding "skip" $name "" $view "not checked: $($rep.error)"; continue
+            # Q20 part 8: a model the workbench cannot read is an ERROR, not a skip - a dump
+            # placeholder or a model without LOD0 surfaces is what the game draws as the red plane /
+            # a missing gun (the AK-47 W8 plane, the AK-74u icon). Only "not found in the dumps"
+            # stays a skip (the stock transient guns: runtime-tags.ps1 covers them in game).
+            $text = [string]$rep.error
+            if ($text -match 'no LOD0 surface|placeholder|trim_char|does not load|not a model|empty') {
+                Add-Finding "error" $name "" $view "workbench cannot load the model: $text"
+            }
+            else {
+                Add-Finding "skip" $name "" $view "not checked: $text"
+            }
+            continue
         }
         $gun = [string]$rep.gun_model
         $tags = @($rep.weapon_tags | ForEach-Object { $_.ToLower() })
@@ -141,29 +190,44 @@ foreach ($line in $lines) {
             $tags = $t
         }
         foreach ($a in $rep.attachments) {
+            # the fit report returns every attachment of the def, not only the requested ones: a kit
+            # the CAC does not offer for this gun must not appear in the matrix
+            if (-not $kitOf.ContainsKey($a.name)) { continue }
             $checked++
+            $kit = if ($kitOf.ContainsKey($a.name)) { $kitOf[$a.name] } else { $a.name }
             if (-not $a.view_model) {
+                Set-Cell $name $kit $view "stat"
                 if ($a.note -and $a.note -notmatch '^no (view|world) model$') { Add-Finding "error" $name $a.name $view $a.note }
                 continue   # stat-only attachment (no model in the attachment asset)
             }
             $mounts++
             if (-not $world) { if (-not $visual.Contains($name)) { $visual[$name] = New-Object System.Collections.Generic.List[string] }; $visual[$name].Add($a.name) }
             if (-not $loaded.Contains($a.view_model.ToLower())) {
+                Set-Cell $name $kit $view "no-model"
                 Add-Finding "error" $name $a.name $view "attachment model $($a.view_model) is in no loaded zone (not drawn)"
                 continue
             }
-            if (-not $a.required_tag) { Add-Finding "warn" $name $a.name $view "no required tag for $($a.view_model)"; continue }
+            if (-not $a.required_tag) { Set-Cell $name $kit $view "no-tag-decl"; Add-Finding "warn" $name $a.name $view "no required tag for $($a.view_model)"; continue }
             if ($a.required_tag -like "trim_char_*") {
                 # x64-zt dump of an asset that was not loaded at dump time: a 2-bone stand-in with
-                # gfx_missing_fx. The game loads the real model from another zone (check it with
-                # runtime-tags.ps1); fix the dump if the stand-in is what the game ends up with.
-                Add-Finding "skip" $name $a.name $view "not checked: $($a.view_model) is a dump placeholder (root bone $($a.required_tag))"
+                # gfx_missing_fx. A view model is what the player sees -> error (the AK-47 W8 plane,
+                # the AK-74u icon). A world model can come from another zone at run time, so it is a
+                # warning here and runtime-tags.ps1 decides in game.
+                $sev = if ($world) { "warn" } else { "error" }
+                Set-Cell $name $kit $view "placeholder"
+                Add-Finding $sev $name $a.name $view "placeholder model $($a.view_model) (root bone $($a.required_tag)): the dump is a stand-in, the game may draw the red default"
                 continue
             }
             if ($tags -notcontains $a.required_tag.ToLower()) {
                 $near = ($a.nearest | Select-Object -First 3) -join ", "
+                Set-Cell $name $kit $view "no-tag"
                 Add-Finding "error" $name $a.name $view ("{0} has no {1} (model {2}){3}" -f $gun, $a.required_tag, $a.view_model,
                     $(if ($near) { "; nearest: $near" } else { "" }))
+            }
+            elseif (-not ($script:matrixRows.Contains($name) -and $script:matrixRows[$name].ContainsKey($kit) -and
+                    $script:matrixRows[$name][$kit].ContainsKey($view) -and
+                    $script:matrixRows[$name][$kit][$view] -notin @("stat", "ok"))) {
+                Set-Cell $name $kit $view "ok"
             }
         }
     }
@@ -171,6 +235,15 @@ foreach ($line in $lines) {
 $wb.StandardInput.Close(); $null = $wb.WaitForExit(10000)
 
 # --- report ---------------------------------------------------------------------------------------
+# Q20 part 8: the same-name assets collected above (a warning each, capped)
+if ($sameNameNote) {
+    foreach ($s in ($sameNameNote | Sort-Object -Unique | Select-Object -First 20)) {
+        Add-Finding "warn" "(zones)" "" "-" "same name as an HMW/MWR asset (does not replace it): $s"
+    }
+    if ($sameNameNote.Count -gt 20) {
+        Add-Finding "warn" "(zones)" "" "-" "($($sameNameNote.Count - 20) more same-name asset(s), see the zone CSVs)"
+    }
+}
 $errors = @($findings | Where-Object { $_.sev -eq "error" })
 $warns = @($findings | Where-Object { $_.sev -eq "warn" })
 $skips = @($findings | Where-Object { $_.sev -eq "skip" })
@@ -188,6 +261,88 @@ if ($findings.Count) {
     }
 }
 [System.IO.File]::WriteAllText($Out, $md.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+
+# --- the matrix (Q20 2e, REPLY-Q20-merge item 3) --------------------------------------------------
+# One row per CAC gun, one column per attachment family the CAC offers; the cell says whether the
+# model mounts in first person (V), third person (W) or both. The family of a kit is its name with
+# the MWR/HMW suffix trimmed, so `silencermwr` and `silencerar` share the column.
+if ($Matrix) {
+    $familyOf = {
+        param([string]$k)
+        $n = $k.ToLower() -replace '^(mwr|h2|iw6|iw5|aw|codol)', ''
+        $n = $n -replace '(mwr|h2|iw6|iw5)$', ''
+        switch -Regex ($n) {
+            '^heartbeat' { return 'heartbeat' }
+            '^silencer' { return 'silencer' }
+            '^(fore)?grip' { return 'grip' }
+            '^reflexvar' { return 'reflexvar' }
+            '^(reflex|reddot|mars)' { return 'reflex' }
+            '^holo' { return 'holo' }
+            '^acog' { return 'acog' }
+            '^thermal' { return 'thermal' }
+            '^(gl|m203|glpre)' { return 'gl' }
+            '^(sho|shotgun|masterkey)' { return 'underbarrel' }
+            '^(longbarrel|varzoom|augscope|f2000scope)' { return 'longbarrel/zoom' }
+            '^tacknife' { return '' }
+            '^(xmag|fmj|fastfire|rof|stock|quickdraw|damage|range|akimbo)' { return 'stat-only' }
+            default { return $n }
+        }
+    }
+    $families = New-Object System.Collections.Generic.List[string]
+    foreach ($k in $kitOrder) { $fam = & $familyOf $k; if ($fam -and -not $families.Contains($fam)) { $families.Add($fam) } }
+    $families = @($families | Where-Object { $_ -ne 'stat-only' } | Sort-Object) + @('stat-only')
+    $slotOf = @{}
+    foreach ($line in $lines) { $f = $line.Split("|"); $slotOf[$f[2]] = $f[0] }
+    $mx = New-Object System.Text.StringBuilder
+    [void]$mx.AppendLine("# Attachment matrix - every CAC gun x the attachment families the CAC offers ($(Get-Date -Format 'yyyy-MM-dd HH:mm'))")
+    [void]$mx.AppendLine("")
+    [void]$mx.AppendLine("Generated by ``tools\weapon-check\attach-check.ps1 -Matrix``: the CAC kit list from ``cac-kits.txt`` x")
+    [void]$mx.AppendLine("``attachment_fit_report`` (the def's models, each attachment's view/world model and required tag) and the")
+    [void]$mx.AppendLine("model's tag list from the workbench. Legend: **V+W** model mounts in first and third person,")
+    [void]$mx.AppendLine("**V**/**W** only there, ``no-tag`` = offered but the model has no tag (the game draws it at the origin),")
+    [void]$mx.AppendLine("``no-model`` = the attachment model is in no loaded zone, ``placeholder`` = the dump is a 2-bone stand-in,")
+    [void]$mx.AppendLine("``stat`` = no model (stats only, nothing to mount), ``.`` = not offered for that gun.")
+    [void]$mx.AppendLine("")
+    [void]$mx.AppendLine("Exempt (no CAC kits, listed for completeness): crossbow/launchers/riot shield/melee - nothing mounts a")
+    [void]$mx.AppendLine("model there; see the bottom list.")
+    [void]$mx.AppendLine("")
+    $head = "| gun | slot | " + (($families | ForEach-Object { $_ }) -join " | ") + " |"
+    [void]$mx.AppendLine($head)
+    [void]$mx.AppendLine("|---" * ($families.Count + 2) + "|")
+    foreach ($w in ($matrixRows.Keys | Sort-Object)) {
+        $cells = @()
+        foreach ($fam in $families) {
+            $kits = @($matrixRows[$w].Keys | Where-Object { (& $familyOf $_) -eq $fam })
+            if ($kits.Count -eq 0) { $cells += "."; continue }
+            $v = "no"; $wd = "no"; $why = "stat"
+            foreach ($k in $kits) {
+                $c = $matrixRows[$w][$k]
+                if ($null -eq $c) { continue }
+                foreach ($view in @('view', 'world')) {
+                    $st = if ($c.ContainsKey($view)) { $c[$view] } else { "not-checked" }
+                    if ($st -eq "ok" -or $st -eq "stat") { if ($view -eq 'view') { $v = "ok" } else { $wd = "ok" } }
+                    else { $why = $st }
+                }
+            }
+            if ($v -eq "ok" -and $wd -eq "ok") { $cells += "V+W" }
+            elseif ($v -eq "ok") { $cells += "V" }
+            elseif ($wd -eq "ok") { $cells += "W" }
+            elseif ($why -eq "stat") { $cells += "stat" }
+            else { $cells += $why }
+        }
+        [void]$mx.AppendLine("| $w | $($slotOf[$w]) | " + ($cells -join " | ") + " |")
+    }
+    [void]$mx.AppendLine("")
+    [void]$mx.AppendLine("## Not checked (no CAC kits)")
+    [void]$mx.AppendLine("")
+    foreach ($line in $lines) {
+        $f = $line.Split("|")
+        if ($f.Count -le 3 -or -not $f[3]) { [void]$mx.AppendLine("- ``$($f[2])`` ($($f[0])): no attachment kit in the CAC (launcher / melee / killstreak / fixed weapon)") }
+    }
+    [System.IO.File]::WriteAllText($Matrix, $mx.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+    "matrix: $($matrixRows.Count) gun(s) x $($families.Count) family(ies) -> $Matrix"
+}
+
 if ($Json) {
     $findings | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $Json
     $visual | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 ([System.IO.Path]::ChangeExtension($Json, ".visual.json"))

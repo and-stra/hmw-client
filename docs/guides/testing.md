@@ -14,9 +14,30 @@ run_all_tests -> a background job; for every entry in mwx\tests\tests.json:
                  -> test_status {job} -> {tests: [...], passed, failed}
 ```
 
-A run takes ~1.5 min per test (most of it is the map load), so the full set is ~20-25 minutes.
+A run takes ~1.5 min per test (most of it is the map load), so today's 37-test manifest is ~15 min at `-Parallel 4` (~38 min serial).
 `run_test` / `run_all_tests` return a job id at once; a single MCP tool call must stay under the
 client's request timeout (~60 s), so the result is polled with `test_status`.
+
+## What proves a change (in game > static)
+
+The dump side of a tool can be stale or a placeholder; only the running game (or the workbench for
+assets the game loads from a zone we cannot dump) proves a visual change. Use the cheapest check
+that actually runs the thing:
+
+| kind of change | what proves it |
+|---|---|
+| weapon / attachment / camo visual | `tools\weapon-check\weapon-shots.ps1 -Weapon <ref>` sheet (in-game capture, one row per kit/camo) **and** `runtime-tags.ps1` for the tags (`getnumparts` on the model the game loaded) |
+| model/tag edit (workbench) | the workbench render + `weapon-shots` after the zone is rebuilt (the game must load the new model: `getweaponmodel` shows the name) |
+| asset override (same name as an HMW/MWR asset) | in-game check of the loaded asset (name + zone); a dump or a zone CSV never proves it - a same-name asset does not replace one loaded earlier (`guides/zones.md`) |
+| CAC / HUD icon | the in-game CAC grid (weapon list + header), not the render file |
+| game mode / party mode | the mode test (`run_test <name>`) and one manual round for the lobby side |
+| startup / load time | `start-rate.ps1` with N starts (a single start proves nothing) |
+| private match options | the lobby's GAME SETUP page (the recipe the lobby shows), then the match itself |
+
+Known infra flakes: ~5% of cold starts die in Arxan (STAB-16) and a parallel start can hang in the
+startup lock; both are retried once by the runners (`start-rate.ps1`, `run-tests.ps1`,
+`menu-smoke.ps1`). A test that fails after the retry is a real failure - rerun it alone before
+calling it a flake.
 
 ## Parallel runs (`-Parallel N`)
 
@@ -43,7 +64,7 @@ flaked). This is fixed in two places:
 
 The parent also waits for a free net port before each start.
 
-Measured full runs (26 tests, commit `1ca2854e` + the parallel runner):
+Measured full runs at the time (26 tests, commit `1ca2854e` + the parallel runner; the manifest is 37 tests since the 7 Dec cleanup, QUEUE-20 part 8):
 
 | N | wall time | green | notes |
 |---|---|---|---|
@@ -142,6 +163,11 @@ usermap loading (`mp_rust`) and an AW map port (`mp_terrace`, factions + helicop
 Objective modes (`sd`, `dom`, `dz`) check that the objective entities spawn; they use `mp_crash`
 because their objectives are map-placed.
 
+The per-gun weapon tests (`mwr_h1_*`, `mwr_h2_*`, `hmw_*`, `z4_*`, 29 entries on the `mwr_weapon`
+script) were removed (Q20 part 8): each started a full client+server only to assert "clip > 0", and
+the three `mwr_variants_*` groups assert the same for every gun of the port in one match. A new gun
+goes into the group list of `data\mwx\tests\mwr_variants.gsc`, not into the manifest.
+
 `listen: true` is used for AW ported maps: `mp_terrace` loads on a client but not on a dedicated
 server (the DS hangs during the map load, see the report).
 
@@ -172,8 +198,13 @@ attacker the gametypes treat the death as a suicide.
 | `list_tests` | – | the names from `tests.json` |
 | `run_test` | `name` | starts a job: `{job, name, state, hint}` |
 | `run_all_tests` | `name` (optional) | starts a job for every test (or one) |
-| `test_status` | `job` (optional) | `{jobs: [{job, name, state, elapsed_s, result}]}`, newest first |
+| `test_status` | `job` (optional) | `{jobs: [{job, name, state, elapsed_ms, result}]}`, newest first |
 | `cancel_test` | `job` | stops the running job's server |
+
+Weapon ports have one more gate than the suite: **full attachment support** - an in-game sheet of
+every attachment of the class plus the runtime tags of the model the game draws (`_wet_camo`
+included). The rule and the two proofs are in
+[weapons.md](weapons.md#6b-porting-rule-full-attachment-support-user-7-dec-2026).
 
 A single test result: `{test, script, map, gametype, mod, passed, failed, failures, steps,
 script_errors, done, kills, kill_weapons, duration_s, total_s}`. `kills` / `kill_weapons` come from
@@ -225,6 +256,11 @@ powershell -File tools\test\menu-smoke.ps1 -Runs 1 -Quick -Modes ph,dom   # quic
 
 It starts a fresh client per run (debug ports 27201+), so it does not use `tests.json` servers.
 
+**After a profile reset the EULA is not accepted**: the main menu draws the license dialog over
+PLAY ONLINE, so every run fails "PLAY ONLINE did not open menu_xboxlive" and no Lua error is logged.
+Click `accept_button` once (debug RPC `ui_click {id: "accept_button"}`) in a client, then re-run.
+9 Dec: this was mistaken for a regression - the pre-change build failed the same way.
+
 ## Startup reliability (`start-rate.ps1`)
 
 `tools\test\start-rate.ps1` starts `mwx.exe` N times (optionally `-Parallel 4`) and classifies each
@@ -247,7 +283,7 @@ as `---- startup boost: ... ----`). They are measurement switches, not defaults.
 The class menu is driven over the debug RPC (`ui_click`, `ui_snapshot`, `lua_eval`), never with
 `sv_cheats` + `give`: in a listen host `sv_cheats` is registered with `DVAR_FLAG_READ` and cannot
 be set, and `give` refuses with "Cheats are not enabled on this server". To give a weapon in a
-test, use the test dvar/script path (`aw_crossbow`, `aw_m1garand`) or pick it in the class menu.
+test, use the test dvar/script path (`aw_crossbow`) or pick it in the class menu.
 
 A saved class can be read back without the UI: `Engine.GetPlayerData(0,
 CoD.GetStatsGroupForGameMode(), "customClasses", <slot>, "weaponSetups", 0, "weapon")` from
@@ -272,6 +308,11 @@ the clock itself is the thing under test, or sets a state field to its last step
 
 | test | script | map | gametype | what it checks |
 |---|---|---|---|---|
+| mwr_variants_primary | mwr_variants | mp_crash | war | every MWR stock DLC + CoD4 gun (19 refs): every attachment singly and the first/last camo build a valid weapon, clip > 0 |
+| mwr_variants_hmwdlc | mwr_variants | mp_crash | war | the HMW DLC guns (18 refs, incl. the M4): same check |
+| mwr_variants_melee | mwr_variants | mp_crash | war | every ported melee weapon (22 refs) |
+| aw_m1garand / aw_mp40 | aw_pilot | mp_crash | war | AW pilot: spawn/fire/reload/switch/kill with the def's class/attachments/camo |
+| aw_crossbow | aw_crossbow | mp_crash | war | the same body for the crossbow (explosive bolt, zoom) |
 | infect | infect | mp_shipment | infect | first infected, both loadouts, infection, team counts, late joiner, scavenger bag, no killstreaks, survivors eliminated -> axis wins |
 | infect_time | infect | mp_shipment | infect | time limit with survivors alive -> allies win |
 | war | war | mp_shipment | war | spawn state, a kill, normal end |

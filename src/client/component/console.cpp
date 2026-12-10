@@ -10,6 +10,7 @@
 
 #include <utils/thread.hpp>
 #include <utils/hook.hpp>
+#include <utils/flags.hpp>
 
 #define OUTPUT_HANDLE GetStdHandle(STD_OUTPUT_HANDLE)
 
@@ -410,6 +411,15 @@ namespace console
 		void post_unpack() override
 		{
 			printf_hook.create(printf, printf_stub);
+
+			// player 2 has its own hidden console (CREATE_NEW_CONSOLE + SW_HIDE in
+			// splitscreen.cpp): never show it, and do not start the input thread on
+			// an invalid stdin handle
+			const auto role = utils::flags::get_flag("ss_role");
+			if (role.has_value() && *role == "guest")
+			{
+				return;
+			}
 
 			ShowWindow(GetConsoleWindow(), SW_SHOW);
 			SetConsoleTitle("HorizonMW: " VERSION);

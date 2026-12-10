@@ -1,4 +1,4 @@
-#include <std_include.hpp>
+﻿#include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
 #include "command.hpp"
@@ -6,6 +6,7 @@
 #include "debug_api.hpp"
 #include "debug_server.hpp"
 #include "dvars.hpp"
+#include "fastfiles.hpp"
 #include "fps.hpp"
 #include "logfile.hpp"
 #include "scheduler.hpp"
@@ -396,6 +397,13 @@ namespace debug_api
 		{
 			if (gsc_scripts.contains(script))
 			{
+				return true;
+			}
+
+			// N15: loaded with the level (the _debug helper in a test run) - no runtime load
+			if (gsc::is_level_script(script) && scripting::script_function_table.contains(script))
+			{
+				gsc_scripts[script] = 1;
 				return true;
 			}
 
@@ -807,6 +815,66 @@ namespace debug_api
 	}
 
 	// item 12: does an asset exist and is it not the empty default? (manifest runtime checks)
+	json asset_pool(const json& params)
+	{
+		const auto type = static_cast<game::XAssetType>(params.value("type",
+			static_cast<int>(game::ASSET_TYPE_MATERIAL)));
+		auto count = 0;
+		fastfiles::enum_assets(type, [&count](game::XAssetHeader) { count++; }, true);
+		return json{{"type", static_cast<int>(type)}, {"count", count}, {"size", game::g_poolSize[type]},
+			{"pool", reinterpret_cast<uint64_t>(game::g_assetPool[type])},
+			{"elem_size", game::DB_GetXAssetTypeSize(type)}};
+	}
+
+	// PT-FIX-3 follow-up: read raw memory (the engine's per-asset-type records) for the pool
+	// reallocation work. Read-only, capped at 4 KB, and the caller is the local debug server.
+	json read_memory(const json& params)
+	{
+		const auto address = params.value("address", static_cast<uint64_t>(0));
+		const auto size = std::clamp(params.value("size", 256), 1, 4096);
+		auto* p = reinterpret_cast<const uint8_t*>(address);
+		MEMORY_BASIC_INFORMATION mbi{};
+		if (VirtualQuery(p, &mbi, sizeof(mbi)) == 0 || mbi.State != MEM_COMMIT ||
+			(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0)
+		{
+			return json{{"address", address}, {"base", game::base_address}, {"error", "not readable"}};
+		}
+		json bytes = json::array();
+		for (auto i = 0; i < size; ++i) { bytes.emplace_back(p[i]); }
+		return json{{"address", address}, {"base", game::base_address}, {"size", size}, {"bytes", bytes}};
+	}
+
+	// PT-FIX-3 follow-up: scan committed memory in [start, end) for 8-byte values == value. Used to
+	// find every place the engine caches the material pool pointer (the per-asset-type records).
+	json find_qword(const json& params)
+	{
+		const auto start = params.value("start", static_cast<uint64_t>(0x140000000));
+		const auto end = params.value("end", static_cast<uint64_t>(0x160000000));
+		const auto value = params.value("value", static_cast<uint64_t>(0));
+		json hits = json::array();
+		auto address = start;
+		while (address < end && hits.size() < 200)
+		{
+			MEMORY_BASIC_INFORMATION mbi{};
+			if (VirtualQuery(reinterpret_cast<const void*>(address), &mbi, sizeof(mbi)) == 0)
+			{
+				break;
+			}
+			const auto region_end = reinterpret_cast<uint64_t>(mbi.BaseAddress) + mbi.RegionSize;
+			if (mbi.State == MEM_COMMIT && (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) == 0)
+			{
+				auto* p = reinterpret_cast<const uint64_t*>(address);
+				const auto n = (std::min<uint64_t>(region_end, end) - address) / 8;
+				for (uint64_t i = 0; i < n; ++i)
+				{
+					if (p[i] == value) { hits.emplace_back(address + i * 8); if (hits.size() >= 200) break; }
+				}
+			}
+			address = region_end;
+		}
+		return json{{"start", start}, {"end", end}, {"value", value}, {"hits", hits}};
+	}
+
 	json asset_exists(const json& params)
 	{
 		const auto name = params.value("name", "");
@@ -1543,3 +1611,4 @@ namespace debug_api
 }
 
 REGISTER_COMPONENT(debug_api::component)
+

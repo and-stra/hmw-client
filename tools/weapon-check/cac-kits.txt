@@ -8,7 +8,7 @@ Primary|1|h1_m16|reflexmwr=reflexmwr,acogmwr=acogmwr,silencermwr=silencermwr,glm
 Primary|1|h1_m4|reflexmwr=reflexmwr,acogmwr=acogmwr,silencermwr=silencermwr,glmwr=glmwr+glpremwr,holosightmwr=holosightmwr,reflexvarmwr=reflexvarmwr,thermalmwr=thermalmwr,xmagmwr=xmagmwr,heartbeatmwr=heartbeatmwr,masterkeymwr=masterkeymwr+masterkeypremwr,longbarrelmwr=longbarrelmwr
 Primary|1|h1_mp44|
 Primary|1|h1_xmlar|reflexmwr=reflexmwr,acogmwr=acogmwr,silencermwr=silencermwr,glmwr=glmwr+glpremwr,holosightmwr=holosightmwr,reflexvarmwr=reflexvarmwr,thermalmwr=thermalmwr,xmagmwr=xmagmwr,heartbeatmwr=heartbeatmwr,masterkeymwr=masterkeymwr+masterkeypremwr,longbarrelmwr=longbarrelmwr
-Primary|1|h2_aac|reflex=reflex,acogh2=acog,holo=holo,thermal=thermal,xmag=xmag
+Primary|1|h2_aac|reflex=reflex,acogh2=acogiw6,holo=holo,thermal=thermal,xmag=xmag
 Primary|1|h2_ak47|glak47=glak47+glpre,reflex=reflex,silencerar=silencerar,acogh2=acog,fmj=fmj,holo=holo,thermal=thermal,xmag=xmag,sho=sho+shopre,heartbeat=heartbeat
 Primary|1|h2_cm901|reflex=reflex,iw5silencerar=iw5silencerar,acogh2=acog,fmj=fmj,holo=holo,xmag=xmag,heartbeat=heartbeat
 Primary|1|h2_fal|reflex=reflex,silencerar=silencerar,acogh2=acog,fmj=fmj,holo=holo,thermal=thermal,xmag=xmag,sho=sho+shopre,heartbeat=heartbeat

@@ -7,7 +7,7 @@
 // QUEUE-19 part 9; the old hmw_aw_weapons.ff is archived and no longer loaded); the statstable
 // rows are in stock_weapons_data.hpp and the CAC glue is data/mwx/ui_scripts/aw_weapons +
 // data/mwx/scripts/mp/aw_weapons.gsc.
-// The AW weapon definitions carry localization keys such as MDLC6_DLCGUN23; the rows use
+// The AW weapon definitions carry localization keys (the crossbow's WEAPON_EXPLOSIVE_EXO_CROSSBOW);
 // WEAPON_AW_* keys so the real-world name shows in Create-a-Class and the kill feed.
 
 namespace aw_weapons
@@ -17,13 +17,9 @@ namespace aw_weapons
 		constexpr std::pair<const char*, const char*> names[] =
 		{
 			{"WEAPON_EXPLOSIVE_EXO_CROSSBOW", "Crossbow"},
-			{"WEAPON_AW_M1GARAND", "M1 Garand"},
-			{"WEAPON_AW_MP40", "MP40"},
 			{"WEAPON_AW_COMBATKNIFE", "Combat Knife"},
 			// the AW weapon defs carry their own display-name keys; the in-game HUD and kill feed
 			// read those, not the statstable row's WEAPON_AW_* key
-			{"MDLC6_DLCGUN23", "M1 Garand"},
-			{"MDLC5_DLCGUN18", "MP40"},
 			{"WEAPON_COMBAT_KNIFE", "Combat Knife"},
 		};
 
@@ -31,10 +27,6 @@ namespace aw_weapons
 		{
 			{"WEAPON_EXPLOSIVE_EXO_CROSSBOW_DESC",
 				"Bolt-action crossbow. Fires explosive bolts that stick and detonate."},
-			{"WEAPON_AW_M1GARAND_DESC",
-				"Semi-automatic rifle. The classic M1 Garand."},
-			{"WEAPON_AW_MP40_DESC",
-				"Fully automatic submachine gun. The classic MP40."},
 			{"WEAPON_AW_COMBATKNIFE_DESC",
 				"Combat knife."},
 		};

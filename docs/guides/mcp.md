@@ -203,7 +203,7 @@ MCP clients give a tool call a limited time. opencode closes the server after ab
 removes the tools until it restarts it), so **no tool may block for a minute**. That is why
 
 - `run_test` / `run_all_tests` return a job id immediately and the client polls `test_status`
-  (a full run takes ~20-25 minutes),
+  (the 37-test manifest takes ~15 minutes at -Parallel 4),
 - `wait_for` stops waiting after 45 s and returns
   `{reached: false, still_waiting: true, ...}` - call it again (with the same `timeout_s`) until it
   returns `reached: true`. This is what `start_server -> wait_for in_game` looks like when a map
@@ -250,7 +250,7 @@ Claude desktop app: `%APPDATA%\Claude\claude_desktop_config.json`, then restart 
 {
   "mcpServers": {
     "mwx": {
-      "command": "C:\\Games\\cod-hwm\\Call of Duty Horizon Modern Warfare\\Call of Duty Modern Warfare Remastered\\mwx.exe",
+      "command": "F:\\games\\Call of Duty Modern Warfare Remastered\\mwx.exe",
       "args": ["-mcp"]
     }
   }
@@ -265,7 +265,7 @@ Claude desktop app: `%APPDATA%\Claude\claude_desktop_config.json`, then restart 
   connection (opencode reconnects after the config file is touched). Stop game instances with
   `stop_instance`, or by their PID.
 - A rebuild copies `mwx.exe` into the game folder. A running `mwx.exe` cannot be overwritten, but
-  it can be renamed, so `build-branch.bat` / `tools\build\build-mwx.bat` rename the old file to
+  it can be renamed, so `tools\build\build-mwx.bat` renames the old file to
   `mwx-prev-<n>.exe` and copy the new one; a running bridge or game keeps working with the old
   image and the next start uses the new build. Stale `mwx-prev-*.exe` files are deleted by the next
   build when they are no longer in use.

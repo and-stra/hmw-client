@@ -1,4 +1,4 @@
-#include <std_include.hpp>
+﻿#include <std_include.hpp>
 #include <condition_variable>
 #include "loader/component_loader.hpp"
 
@@ -8,10 +8,12 @@
 #include "ddl_weapon_enum.hpp"
 #include "debug_api.hpp"
 #include "debug_server.hpp"
+#include "missing_assets.hpp"
 #include "exception.hpp"
 #include "party.hpp"
 #include "scheduler.hpp"
 #include "screenshot.hpp"
+#include "script_strings.hpp"
 #include "test_mode.hpp"
 #include "ui_debug.hpp"
 
@@ -319,6 +321,7 @@ namespace debug_server
 			const auto db_ready = game::Sys_IsDatabaseReady2();
 			const auto in_game = !game::environment::is_dedi() && game::CL_IsCgameInitialized() && !vlobby;
 			result["virtual_lobby"] = vlobby;
+			result["script_strings"] = script_strings::used();
 			result["frontend"] = frontend;
 			result["lui"] = lui;
 			result["db_ready"] = db_ready;
@@ -365,6 +368,9 @@ namespace debug_server
 			}
 
 			result["players"] = std::move(players);
+			// PT-FIX-3 item 7: default-asset fallbacks counted in test mode (0 = no missing asset)
+			result["missing_assets"] = missing_assets::count();
+			result["last_missing_asset"] = missing_assets::last();
 			return result;
 		}
 
@@ -754,6 +760,21 @@ namespace debug_server
 				return on_main_thread([params] { return json{{"result", debug_api::asset_exists(params)}}; }, 10000ms);
 			}
 
+			if (method == "read_memory")
+			{
+				return json{{"result", debug_api::read_memory(params)}};
+			}
+
+			if (method == "find_qword")
+			{
+				return json{{"result", debug_api::find_qword(params)}};
+			}
+
+			if (method == "asset_pool")
+			{
+				return on_main_thread([params] { return json{{"result", debug_api::asset_pool(params)}}; }, 10000ms);
+			}
+
 			if (method == "ddl_dump")
 			{
 				return on_main_thread([params] { return json{{"result", debug_api::ddl_dump(params)}}; }, 30000ms);
@@ -911,5 +932,6 @@ namespace debug_server
 }
 
 REGISTER_COMPONENT(debug_server::component)
+
 
 

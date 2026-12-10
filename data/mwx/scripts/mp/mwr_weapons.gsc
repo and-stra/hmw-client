@@ -207,6 +207,16 @@ mwx_buildweaponnamecamo(weapon, camo)
         return weapon;
     }
 
+    // PT-FIX-3 follow-up 4 (user decision 9 Dec): the elemental camos are removed. A class saved
+    // with one must build the base weapon (no camo) instead of the removed element materials; the
+    // camo table indices are camo052=35, camo049=36, camo053=37, camo050=38, camo051=39,
+    // camo048=40, camo057=41, toxicwaste=44.
+    if (int(camo) == 35 || int(camo) == 36 || int(camo) == 37 || int(camo) == 38 ||
+        int(camo) == 39 || int(camo) == 40 || int(camo) == 41 || int(camo) == 44)
+    {
+        return weapon;
+    }
+
     if (int(camo) < 10)
     {
         return weapon + "_camo00" + int(camo);
@@ -314,9 +324,6 @@ mwx_isvalidprimary(weapon, flag)
         case "iw5_exocrossbow":
         // F1 (6 Dec): the CAC/class path passes the built name in some flows; accept it too
         case "iw5_exocrossbow_mp":
-        // AW pilot (D): M1 Garand (iw5_dlcgun23) and MP40 (iw5_dlcgun18)
-        case "iw5_dlcgun23":
-        case "iw5_dlcgun18":
         // MWR DLC (11, duplicates excluded)
         case "h1_xmlar":
         case "h1_aprast":

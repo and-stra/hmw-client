@@ -1,0 +1,8 @@
+# Scripts a usermap's own .ff provides; this check only sees data\ (and the H1/HMW source roots),
+# not the map zones. One `script\path  # reason` per line. Keep this list short: a script that our
+# own content should provide belongs in data\mwx instead.
+
+# AW usermap mp_bigben2 (hmw-usermaps\mp_bigben2) ships its createfx script inside the map zone;
+# its GSC copy in data\mwx\maps\mp\mp_bigben2.gsc is HMW's own (AWFIX area).
+maps\createfx\mp_bigben2_fx   # provided by the mp_bigben2 usermap .ff
+maps\mp\mp_bigben2_fx         # provided by the mp_bigben2 usermap .ff
