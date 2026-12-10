@@ -248,6 +248,15 @@ $PARTS['mwx_weapons'] = @($PARTS['hmw_weapons'])
 $PARTS['mwx_weapons'] += @{ part = 'nightshade_rest'; source = 'hmw_nightshade'; filter = 'all'; include = '^$'
     extraFile = 'zone_source\mwx_weapons\nightshade_rest.txt'
     note = 'PT-FIX: the nightshade assets no loaded zone had (viewmodel anims, DLC gun textures/materials, DLC NPC models)' }
+#
+# PT-FIX round 2 (10 Dec): the four sniper reticle variants HMW never shipped.
+# mtl_ret_h1_{099,239,246,248}_sniper are asked for by the MWR snipers (missing-asset log), and HMW
+# ships the _reflex variant of each: same techset and reticle image, only the background image differs
+# (ret_h1_reddot_background_col -> _solid_col). Generated from the _reflex JSONs (no hand edits).
+$PARTS['mwx_weapons'] += @{ part = 'reticle_sniper'; source = 'mwx_fixes'; filter = 'all'; include = '^$'
+    extra = @('material,mtl_ret_h1_099_sniper', 'material,mtl_ret_h1_239_sniper',
+              'material,mtl_ret_h1_246_sniper', 'material,mtl_ret_h1_248_sniper')
+    note = 'the 4 sniper reticle variants HMW never shipped (from their _reflex material)' }
 # 7 Dec: elemental camos (Ice ... Toxic Waste) for the MWR guns: one flow-camo material per MWR camo material
 # and element (X_camo -> X_<element>, the camo table's suffix); HMW made them only for its MW2 guns.
 # PT-FIX-3 follow-up 4 (user decision 9 Dec): the elemental camos are removed, so their materials

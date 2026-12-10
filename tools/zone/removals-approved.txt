@@ -4304,3 +4304,7 @@ wpn_h1_sni_r700_stock_base_wet_col	element material image reference that left th
 wpn_h1_sni_r700_stock_base_wet_nml	element material image reference that left the build list (the image stays in the stock zone; user decision 9 Dec)
 wpn_h1_sni_r700_stock_mask_01	element material image reference that left the build list (the image stays in the stock zone; user decision 9 Dec)
 ~wpn_h1_camo_exclusion_spc-rg~60428e6f	element material image reference that left the build list (the image stays in the stock zone; user decision 9 Dec)
+m/mtl_ret_h1_099_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_099_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+m/mtl_ret_h1_239_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_239_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+m/mtl_ret_h1_246_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_246_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+m/mtl_ret_h1_248_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_248_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
