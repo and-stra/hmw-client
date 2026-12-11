@@ -552,6 +552,27 @@ folder names there are also the authoritative zone -> retail name list (§7).
 Creating or editing waypoints needs the game running (the mod's in-game editor, `bots_main_debug 2`),
 so this is a task for a session where the client may be started.
 
+### Measured: HMW's bots do not move on a ported map (11 Dec 2026)
+
+`spawnBot 4` works (the bots join, pick classes, count as players, and shoot), but they **stand
+still**: on `mp_six_ss` four bots had byte-identical origins after 15 s, while the same test on
+stock `mp_shipment` moved them hundreds of units (e.g. (16, 160) -> (-220, -261)). The stock map
+and the port differ in exactly one thing - path data:
+
+| where | `aipaths` / path asset |
+|---|---|
+| our built zones (Getaway, Aground, U-Turn, Vortex, Intersection, Gulch) | 0 built, 0 referenced |
+| the MW3 source zone (`mp_six_ss`, read with x64zt `-game iw5`): 6 313 assets | **none** (no `aipaths`, `pathdata` or navmesh row) |
+| a stock HMW map (`mp_shipment`: 4 678 assets) | no `aipaths` row either, but 2 unnamed `scriptfile`s |
+
+So MW3 MP never shipped engine path data - there is nothing for the dumper to convert. HMW's bots
+(`maps/mp/bots/_bots*`, 51 stripped `.gscbin` files in `patch_common_bots_mp.ff`) must get their
+walkable graph from something the stock maps carry (the per-map scriptfiles are the prime suspect).
+Until that is understood, a port has stationary bots. Two ways forward: decompile `_bots_util` /
+`_bots_strategy` (the client repo's `deps/gsc-tool` has an H1 parser) and convert
+[Bot Warfare](https://github.com/ineedbots/iw5_bot_warfare)'s `wps_*.gsc` per map into that format,
+or generate equivalent data from the map's spawn list and geometry.
+
 ## 11. Checklist for the next MW3 map
 
 - [ ] a 32-bit MW3 install (then §3) **or** the `iw5_h1` converter (§13)
