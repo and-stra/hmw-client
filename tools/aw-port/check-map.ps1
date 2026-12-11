@@ -11,6 +11,8 @@
       zone       x64zt verifyzone passes and listzone lists assets
       arena      longname/description/mapimage/factions/gametypes set, longname is not the load name
       loadscreen the mapimage material+image are in mwx_ui
+      load       the _load zone carries $levelbriefing/$levelbriefingcrossfade + its loadscreen
+                 image (the in-match loading screen, L9)
       script     the map GSC exists, calls setupminimap and sets level.mapsize
       strings    MPUI_<NAME> and MPUI_DESC_MAP_<NAME> exist in aw_map_strings.cpp
       modes      the map entities carry what H1's gametypes look up (N39): dom flag_primary,
@@ -125,6 +127,22 @@ function Test-Map([string]$map) {
         $hasMaterial = $rows -contains "material,$image"
         Check $map 'loadscreen' ($hasImage -and $hasMaterial) "image=$(if ($hasImage) { 'yes' } else { 'no' }) material=$(if ($hasMaterial) { 'yes' } else { 'no' }) ($image)"
     }
+
+    # 4b. the in-match loading screen (L9): the _load zone's $levelbriefing materials + its image
+    $loadFf = Join-Path $dir "${map}_load.ff"
+    if (Test-Path $loadFf) {
+        $loadList = Join-Path $listing "${map}_load.zone"
+        $staleLoad = (-not (Test-Path $loadList)) -or ((Get-Item $loadFf).LastWriteTime -gt (Get-Item $loadList).LastWriteTime)
+        if ($staleLoad) { Invoke-ZoneTool "listzone `"$loadFf`"" "listload-$map" | Out-Null }
+        if (Test-Path $loadList) {
+            $loadRows = @(Get-Content $loadList)
+            $brief = ($loadRows -contains 'material,$levelbriefing') -and ($loadRows -contains 'material,$levelbriefingcrossfade')
+            $loadImg = @($loadRows | Where-Object { $_ -match '^image,.*loadscreen' }).Count
+            Check $map 'load' ($brief -and $loadImg -ge 1) "levelbriefing=$brief image=$(if ($loadImg -ge 1) { 'yes' } else { 'no' })"
+        }
+        else { Check $map 'load' $false 'no _load zone listing' }
+    }
+    else { Check $map 'load' $false 'no _load.ff' }
 
     # 5. map script: loose copy first (it wins), then the port source
     $script = @(
