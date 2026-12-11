@@ -428,7 +428,7 @@ State of the build (10 Dec 2026):
 | `mp_hillside_ss` | Getaway | 167 340 262 B | 4 148 | villa/pool map; the two godray light materials needed `techset-forced.txt` (additive), the rest was covered by `techset-overrides.txt`; **first map with engine bot paths** (172 nodes, §10c) |
 | `mp_aground_ss` | Aground | 206 165 339 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above); engine bot paths: 189 nodes (§10c) |
 | `mp_burn_ss` | U-Turn | 219 044 480 B | - | desert scrap yard; no techset work, ported in one `port-map.ps1 -All` run after the dump. Its two missing effects (`fx/misc/fluorescent_glow`, `fx/misc/tower_light_red_steady`) live in MW3's shared zones, like Getaway's flies; engine bot paths: 170 nodes (§10c) |
-| `mp_six_ss` | Vortex | 199 606 520 B | - | farm map with a tornado in the sky; the dumper's `mc/` table dropped the feature names (`mc_effect_zf_add_nofog_ndw`, the tornado's `m_unlit_blend_lin_ndw_ua_cltrans`), new rows in `techset-overrides.txt`; the only port with a completely empty missing-asset log |
+| `mp_six_ss` | Vortex | 199 614 185 B | - | farm map with a tornado in the sky; the dumper's `mc/` table dropped the feature names (`mc_effect_zf_add_nofog_ndw`, the tornado's `m_unlit_blend_lin_ndw_ua_cltrans`), new rows in `techset-overrides.txt`; the only port with a completely empty missing-asset log; engine bot paths: 120 nodes (§10c, tested on a dedicated server: client `devmap` stalls, L16) |
 | `mp_crosswalk_ss` | Intersection | 259 037 169 B | - | city alley map; building its marquee/track-light materials crashes the client at `0x1406ADAF4` (deterministic, before the first frame), the build that leaves them as references plays fine with an empty missing-asset log |
 
 All five load on a dedicated server with `spawnBot 4`, run `dm`/`war`/`dom`/`hp` with bots alive on
@@ -625,6 +625,7 @@ one match per map; samples are 30 s apart, "moved" = origin changed between samp
 | `mp_hillside_ss` Getaway | 172 | 172 (131) | 177 | 172 | 20/20 samples (MW3-BOTS-2) |
 | `mp_aground_ss` Aground | 189 | 189 (149) | 190 | 189 | 17/17 samples |
 | `mp_burn_ss` U-Turn | 170 | 170 (141) | 171 | 170 | 21/21 samples |
+| `mp_six_ss` Vortex | 120 | 120 (103) | 121 | 120 | 21/21 samples (DS, L16) |
 
 **Trap 1: CSV row order.** `map_ents::add_entity_string` appends the node entities while the
 `map_ents` asset is parsed. An `aipaths` row below `map_ents` in `zone_source\<map>.csv` drops all
