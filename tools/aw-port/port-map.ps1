@@ -107,6 +107,31 @@ function Invoke-ZoneTool([string]$argumentLine, [string]$logName) {
     return $text
 }
 
+# PT-FIX-3 follow-up item 3: every output of the port is checked before it is deployed. A 0-byte
+# .pak (mp_liberty, 9 Dec: the build wrote an empty pak and the client died with `Disc read error`)
+# or a zone that does not verify is a hard stop, not a deploy.
+function Assert-ZoneOutput([string]$zoneName, [string]$label, [switch]$NoPak) {
+    $ff = Join-Path $GameDir "zone\$zoneName.ff"
+    if (-not (Test-Path $ff)) { throw "$label`: build wrote no $zoneName.ff" }
+    $ffLen = (Get-Item $ff).Length
+    if ($ffLen -le 0) { throw "$label`: $zoneName.ff is empty" }
+    if (-not $NoPak) {
+        $pak = Join-Path $GameDir "zone\$zoneName.pak"
+        if (-not (Test-Path $pak)) { throw "$label`: build wrote no $zoneName.pak (streamed images would fail at load)" }
+        $pakLen = (Get-Item $pak).Length
+        if ($pakLen -le 0) { throw "$label`: $zoneName.pak is empty (Disc read error at load)" }
+        Say "checked: $zoneName.ff $([Math]::Round($ffLen/1MB,1)) MB + pak $([Math]::Round($pakLen/1MB,1)) MB"
+    }
+    else { Say "checked: $zoneName.ff $([Math]::Round($ffLen/1MB,1)) MB" }
+    $verify = Invoke-ZoneTool "verifyzone $zoneName" "verify-$zoneName"
+    if ($verify -notmatch 'passed') { throw "$label`: verifyzone $zoneName failed: $(($verify -replace '\s+', ' ').Trim())" }
+    $listing = Join-Path $GameDir "asset_listing\h1\$zoneName.zone"
+    if (Test-Path $listing) { Remove-Item $listing -Force }
+    Invoke-ZoneTool "listzone $zoneName" "list-$zoneName" | Out-Null
+    if (-not (Test-Path $listing) -or (Get-Item $listing).Length -le 0) { throw "$label`: listzone $zoneName wrote no asset list" }
+    Say "verified: $zoneName (verifyzone passed, $((Get-Content $listing | Measure-Object).Count) listed assets)"
+}
+
 # --- 4. the H1 map script (written before the build; the AW original is kept aside) -------------
 # InvariantCulture: on a German Windows "-f" writes 27883,6 - a GSC syntax error that kept the whole map
 # script from loading (no minimap, heli nodes, FX; 8 Dec)
@@ -207,6 +232,27 @@ function Write-MapScript {
         $lines.Add('')
         foreach ($line in (Get-Content $path)) { $lines.Add($line) }
     }
+    # AW fx/art scripts call helpers in the map script (mp_lab2_fx: maps\mp\mp_lab2::RotateMeshes).
+    # The port's main() is minimal, so an unresolved call is a link error - and a script error during
+    # the map load pulls the UI zones in and deadlocks the load (mp_lab2, 9 Dec). Emit an empty stub
+    # for every helper the AW scripts reference.
+    $defined = @('main', 'mwx_patchclips', 'mwx_heli_path', 'mwx_heli_nodes', 'mwx_mode_tags')
+    $refs = @{}
+    Get-ChildItem (Join-Path $source 'maps') -Recurse -Filter '*.gsc' -ErrorAction SilentlyContinue | ForEach-Object {
+        $body = Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue
+        if (-not $body) { return }
+        foreach ($m in [regex]::Matches($body, ('maps\\mp\\' + [regex]::Escape($Map) + '::([A-Za-z_][A-Za-z0-9_]*)'))) {
+            $refs[$m.Groups[1].Value] = $true
+        }
+    }
+    foreach ($name in ($refs.Keys | Sort-Object)) {
+        if ($defined -contains $name) { continue }
+        $lines.Add('')
+        $lines.Add("// MWX: stub for the AW fx/art scripts (maps\mp\${Map}::$name)")
+        $lines.Add("$name()")
+        $lines.Add('{')
+        $lines.Add('}')
+    }
     # no BOM: the GSC compiler rejects a UTF-8 BOM ("bad token" at 1:1)
     [System.IO.File]::WriteAllText($gsc, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
     # a syntax error does not stop the match, it silently drops the whole map script (8 Dec: decimal
@@ -223,6 +269,12 @@ function Write-LoadZone {
     $reference = Join-Path $GameDir 'dump\mp_spark_load'      # a dumped community _load zone (templates)
     if (-not (Test-Path $reference)) { Write-Warning "no $reference - skipping the loadscreen zone"; return }
     $images = Get-ChildItem (Join-Path $source 'images') -Filter "*loadscreen*$Map*.h1Image" -ErrorAction SilentlyContinue
+    if (-not $images) {
+        # AW names a few loadscreens differently (mp_lab2 ships s1_loadscreen_mp_lab): fall back to
+        # the only loadscreen image the dump carries
+        $images = @(Get-ChildItem (Join-Path $source 'images') -Filter '*loadscreen*.h1Image' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch 'compass' })
+    }
     if (-not $images) { Write-Warning "no loadscreen image in the dump - skipping the loadscreen zone"; return }
     New-Item -ItemType Directory -Force -Path "$load\images", "$load\materials", "$load\techsets" | Out-Null
     $imageName = "loadscreen_mp_$($Map -replace '^mp_', '')"
@@ -245,6 +297,7 @@ function Write-LoadZone {
         'material,$levelbriefing', 'material,$levelbriefingcrossfade') |
         Set-Content -Path (Join-Path $GameDir "zone_source\$($Map)_load.csv") -Encoding UTF8
     Invoke-ZoneTool "buildzone $($Map)_load" "build-$($Map)_load" | Out-Null
+    Assert-ZoneOutput "$($Map)_load" 'loadscreen' -NoPak
     if ($NoDeploy) { return }
     Copy-Item (Join-Path $GameDir "zone\$($Map)_load.ff") $usermap -Force
     Remove-Item (Join-Path $GameDir "zone\$($Map)_load.ff") -Force
@@ -322,6 +375,31 @@ if (Test-Path $entsFile) {
     $missing = @([regex]::Matches($fixed, '"model" "([A-Za-z][^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique |
         Where-Object { -not $known.ContainsKey($_) -and $_ -ne 'com_plasticcase_friendly' })
     if ($missing.Count) { Write-Warning "entity models with no model in the build: $($missing -join ', ')" }
+
+    # An AW entity model we do not have (9 Dec, user): use a stock equivalent when there is one,
+    # otherwise remove the entity - the port's minimal H1 script references no props by targetname,
+    # so a removed prop costs nothing, while a missing model breaks the map's model precache.
+    $replaceModel = @{
+        'vehicle_drop_pod'               = 'com_plasticcase_friendly' # HMW's _airdrop crate
+        'orbital_carepackage_pod_01_ai'  = 'com_plasticcase_friendly'
+    }
+    $changed = $false
+    foreach ($m in $missing) {
+        if ($replaceModel.ContainsKey($m)) {
+            $to = $replaceModel[$m]
+            $fixed = [regex]::Replace($fixed, ('\{[^{}]*"model" "' + [regex]::Escape($m) + '"[^{}]*\}'), { param($b) $b.Value -replace ('"model" "' + [regex]::Escape($m) + '"'), ('"model" "' + $to + '"') })
+            $changed = $true
+            Say "entity model $m -> $to"
+        }
+        else {
+            $fixed = [regex]::Replace($fixed, ('\{[^{}]*"model" "' + [regex]::Escape($m) + '"[^{}]*\}'), '')
+            $changed = $true
+            Say "entity model ${m}: no equivalent, entity removed"
+        }
+    }
+    if ($changed) {
+        [IO.File]::WriteAllText($entsFile, $fixed)
+    }
 }
 
 # AW misc_turret weapons (mp_dam: turret_minigun_mp, mp_refraction: refraction_turret_mp) are not H1
@@ -380,6 +458,7 @@ if (-not $SkipBuild) {
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
     Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff"
+    Assert-ZoneOutput $Map 'map'
 }
 
 if ($NoDeploy) { return }

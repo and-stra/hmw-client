@@ -123,6 +123,15 @@ $awVote = [ordered]@{
     mp_instinct = "loadscreen_mp_instinct"; mp_torqued = "loadscreen_mp_torqued"
     mp_spark = "s1_loadscreen_mp_spark"; mp_terrace = "s1_loadscreen_mp_terrace"
     mp_urban = "s1_loadscreen_mp_urban"
+    # PT-FIX-3 (9 Dec): the 14 maps ported after the first 12
+    mp_prison = "loadscreen_mp_prison"; mp_kremlin = "loadscreen_mp_kremlin"
+    mp_lab2 = "loadscreen_mp_lab2"; mp_lair = "loadscreen_mp_lair"
+    mp_laser2 = "loadscreen_mp_laser2"; mp_levity = "loadscreen_mp_levity"
+    mp_liberty = "loadscreen_mp_liberty"; mp_lost = "loadscreen_mp_lost"
+    mp_perplex_1 = "loadscreen_mp_perplex_1"; mp_recovery = "loadscreen_mp_recovery"
+    mp_sector17 = "loadscreen_mp_sector17"; mp_solar = "loadscreen_mp_solar"
+    mp_venus = "loadscreen_mp_venus"; mp_seoul2 = "loadscreen_mp_seoul2"
+    mp_refraction = "loadscreen_mp_refraction"
 }
 $voteMade = 0
 foreach ($map in $awVote.Keys) {
