@@ -615,8 +615,20 @@ the generated `PathData` is still incomplete. What is almost certainly missing (
 `version`. The engine sizes those from `nodeCount` (CoD convention: a `nodeCount x nodeCount` bit
 matrix, `nodeCount * ((nodeCount + 7) / 8)` bytes per vis array). Next step is to allocate them in
 `src/games/h1/assets/aipaths.cpp`, rebuild x64-zt and retest `getallnodes()` - once that returns the
-CSV's node count, bots walk on MW3 maps and every other port (AW, MW2) can use the same route,
-because Bot Warfare ships a `wps_*.gsc` for every IW5 map.
+CSV's node count, bots walk on MW3 maps.
+
+**This is MW3-only.** Measured on 11 Dec 2026, same method (`getallnodes()` after `spawnBot 4`, bot
+origins 12-20 s apart):
+
+| maps | path nodes | bots move |
+|---|---|---|
+| HMW's own maps (MW2 remakes, e.g. `mp_shipment`) | 459 | yes |
+| AW ports (`mp_dam`) | 2 924 | yes - all four bots crossed the map in 12 s |
+| MW3 ports | **0** | **no** |
+
+The AW ports carry an `aipaths` asset (`mp_bigben2`, `mp_dam`, `mp_laser2`: 1 built row each), i.e.
+the AW pipeline already converts S1 path data; MW2/HMW maps bring their own. Only the MW3 source
+zones have none, which is why the waypoint conversion is needed there alone.
 
 ## 11. Checklist for the next MW3 map
 
