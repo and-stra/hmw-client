@@ -52,7 +52,7 @@ if ($Csv) {
     Copy-Item $csvPath "$csvPath.bak" -Force
     $rows = Get-Content $csvPath
     $added = @()
-    foreach ($name in @("maps/mp/$Map.gsc", "maps/mp/${Map}_fx.gsc", "maps/createfx/${Map}_fx.gsc",
+    foreach ($name in @("maps/mp/$Map.gsc", "maps/mp/${Map}_bots.gsc", "maps/mp/${Map}_fx.gsc", "maps/createfx/${Map}_fx.gsc",
                         "maps/mp/${Map}_precache.gsc", "maps/createart/${Map}_art.gsc",
                         "maps/createart/${Map}_fog.gsc", "maps/createart/${Map}_fog_hdr.gsc")) {
         $file = Join-Path $tree ($name -replace '/', '\')
@@ -94,3 +94,4 @@ if ($Deploy) {
     "deployed $copied file(s) to $target"
     Get-ChildItem $target | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.Name }
 }
+
