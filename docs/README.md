@@ -55,6 +55,7 @@ Index of the project documentation. One line per document; the backlog is the on
 | [investigations/menu-load-times.md](investigations/menu-load-times.md) | menu/lobby load times and the F4 LUI list limit |
 | [investigations/menu-load-crash.md](investigations/menu-load-crash.md) | the `0x1400BCB13` LUI-load crash regression and F2 |
 | [investigations/hmw-diff.md](investigations/hmw-diff.md) | HMW binary/menu differences |
+| [investigations/usermap-size.md](investigations/usermap-size.md) | usermap disk size: the 62 GB breakdown, image duplication, and the 1024 px cap estimate (L14) |
 
 ## Archive (kept for history, not maintained)
 
