@@ -6,3 +6,85 @@
 # its GSC copy in data\mwx\maps\mp\mp_bigben2.gsc is HMW's own (AWFIX area).
 maps\createfx\mp_bigben2_fx   # provided by the mp_bigben2 usermap .ff
 maps\mp\mp_bigben2_fx         # provided by the mp_bigben2 usermap .ff
+
+# AW ports (round 2, 10 Dec): the loose data\mwx\maps\mp\<map>.gsc shadows the map zone
+# script so the factions can be set; its _fx scripts stay in the map zone.
+maps\createfx\mp_refraction_fx   # provided by the mp_refraction usermap .ff
+maps\mp\mp_refraction_fx   # provided by the mp_refraction usermap .ff
+maps\createfx\mp_dam_fx   # provided by the mp_dam usermap .ff
+maps\mp\mp_dam_fx   # provided by the mp_dam usermap .ff
+maps\createfx\mp_lab2_fx   # provided by the mp_lab2 usermap .ff
+maps\mp\mp_lab2_fx   # provided by the mp_lab2 usermap .ff
+maps\createfx\mp_spark_fx   # provided by the mp_spark usermap .ff
+maps\mp\mp_spark_fx   # provided by the mp_spark usermap .ff
+maps\createfx\mp_climate_3_fx   # provided by the mp_climate_3 usermap .ff
+maps\mp\mp_climate_3_fx   # provided by the mp_climate_3 usermap .ff
+maps\createfx\mp_comeback_fx   # provided by the mp_comeback usermap .ff
+maps\mp\mp_comeback_fx   # provided by the mp_comeback usermap .ff
+maps\createfx\mp_sector17_fx   # provided by the mp_sector17 usermap .ff
+maps\mp\mp_sector17_fx   # provided by the mp_sector17 usermap .ff
+maps\createfx\mp_lost_fx   # provided by the mp_lost usermap .ff
+maps\mp\mp_lost_fx   # provided by the mp_lost usermap .ff
+maps\createfx\mp_laser2_fx   # provided by the mp_laser2 usermap .ff
+maps\mp\mp_laser2_fx   # provided by the mp_laser2 usermap .ff
+maps\createfx\mp_detroit_fx   # provided by the mp_detroit usermap .ff
+maps\mp\mp_detroit_fx   # provided by the mp_detroit usermap .ff
+maps\createfx\mp_torqued_fx   # provided by the mp_torqued usermap .ff
+maps\mp\mp_torqued_fx   # provided by the mp_torqued usermap .ff
+maps\createfx\mp_fracture_fx   # provided by the mp_fracture usermap .ff
+maps\mp\mp_fracture_fx   # provided by the mp_fracture usermap .ff
+maps\createfx\mp_greenband_fx   # provided by the mp_greenband usermap .ff
+maps\mp\mp_greenband_fx   # provided by the mp_greenband usermap .ff
+maps\createfx\mp_levity_fx   # provided by the mp_levity usermap .ff
+maps\mp\mp_levity_fx   # provided by the mp_levity usermap .ff
+maps\createfx\mp_instinct_fx   # provided by the mp_instinct usermap .ff
+maps\mp\mp_instinct_fx   # provided by the mp_instinct usermap .ff
+maps\createfx\mp_kremlin_fx   # provided by the mp_kremlin usermap .ff
+maps\mp\mp_kremlin_fx   # provided by the mp_kremlin usermap .ff
+maps\createfx\mp_lair_fx   # provided by the mp_lair usermap .ff
+maps\mp\mp_lair_fx   # provided by the mp_lair usermap .ff
+maps\createfx\mp_perplex_1_fx   # provided by the mp_perplex_1 usermap .ff
+maps\mp\mp_perplex_1_fx   # provided by the mp_perplex_1 usermap .ff
+maps\createfx\mp_liberty_fx   # provided by the mp_liberty usermap .ff
+maps\mp\mp_liberty_fx   # provided by the mp_liberty usermap .ff
+maps\createfx\mp_recovery_fx   # provided by the mp_recovery usermap .ff
+maps\mp\mp_recovery_fx   # provided by the mp_recovery usermap .ff
+maps\createfx\mp_venus_fx   # provided by the mp_venus usermap .ff
+maps\mp\mp_venus_fx   # provided by the mp_venus usermap .ff
+maps\createfx\mp_prison_fx   # provided by the mp_prison usermap .ff
+maps\mp\mp_prison_fx   # provided by the mp_prison usermap .ff
+maps\createfx\mp_clowntown3_fx   # provided by the mp_clowntown3 usermap .ff
+maps\mp\mp_clowntown3_fx   # provided by the mp_clowntown3 usermap .ff
+maps\createfx\mp_blackbox_fx   # provided by the mp_blackbox usermap .ff
+maps\mp\mp_blackbox_fx   # provided by the mp_blackbox usermap .ff
+maps\createfx\mp_highrise2_fx   # provided by the mp_highrise2 usermap .ff
+maps\mp\mp_highrise2_fx   # provided by the mp_highrise2 usermap .ff
+maps\createfx\mp_solar_fx   # provided by the mp_solar usermap .ff
+maps\mp\mp_solar_fx   # provided by the mp_solar usermap .ff
+maps\createfx\mp_seoul2_fx   # provided by the mp_seoul2 usermap .ff
+maps\mp\mp_seoul2_fx   # provided by the mp_seoul2 usermap .ff
+maps\createfx\mp_terrace_fx   # provided by the mp_terrace usermap .ff
+maps\mp\mp_terrace_fx   # provided by the mp_terrace usermap .ff
+maps\createfx\mp_urban_fx   # provided by the mp_urban usermap .ff
+maps\mp\mp_urban_fx   # provided by the mp_urban usermap .ff
+
+# AW ports (round 2, 10 Dec): every map script the loose data\mwx\maps\mp\<map>.gsc calls
+# lives in that map's own .ff (this check only sees data\ and the H1/HMW sources).
+maps\mp\mp_spark_precache   # provided by the mp_spark usermap .ff
+maps\createart\mp_spark_art   # provided by the mp_spark usermap .ff
+maps\mp\mp_spark_lighting   # provided by the mp_spark usermap .ff
+maps\mp\mp_spark_aud   # provided by the mp_spark usermap .ff
+maps\mp\mp_terrace_precache   # provided by the mp_terrace usermap .ff
+maps\createart\mp_terrace_art   # provided by the mp_terrace usermap .ff
+maps\mp\mp_terrace_lighting   # provided by the mp_terrace usermap .ff
+maps\mp\mp_terrace_aud   # provided by the mp_terrace usermap .ff
+maps\mp\mp_urban_precache   # provided by the mp_urban usermap .ff
+maps\createart\mp_urban_art   # provided by the mp_urban usermap .ff
+maps\mp\mp_urban_lighting   # provided by the mp_urban usermap .ff
+maps\mp\mp_urban_aud   # provided by the mp_urban usermap .ff
+maps\mp\_dynamic_events   # provided by the mp_urban usermap .ff
+
+# AW ports (round 2, 10 Dec): every map script the loose data\mwx\maps\mp\<map>.gsc calls
+# lives in that map's own .ff (this check only sees data\ and the H1/HMW sources).
+maps\createfx\mp_hillside_ss_fx   # provided by the mp_hillside_ss usermap .ff
+maps\mp\mp_hillside_ss_fx   # provided by the mp_hillside_ss usermap .ff

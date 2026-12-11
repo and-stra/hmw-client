@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $z = 'F:\games\Call of Duty Modern Warfare Remastered\mwx\zone'
 $stamp = '20261209-mwxbefore'
 $swaps = @(
-    @{ name = 'mwx_killstreaks';          ff = 'mwx_killstreaks.ff.bak-20261208-170844'; pak = 'mwx_killstreaks.pak.bak-20261208-170844' },
+    @{ name = 'mwx_gameplay';          ff = 'mwx_gameplay.ff.bak-20261208-170844'; pak = 'mwx_gameplay.pak.bak-20261208-170844' },
     @{ name = 'mwx_weapons';              ff = 'mwx_weapons.ff.bak-20261208-170947';     pak = 'mwx_weapons.pak.bak-20261208-170947' },
     @{ name = 'mwx_attachments';          ff = 'mwx_attachments.ff.bak-20261209-041727'; pak = '' },
     @{ name = 'mwx_factions';             ff = 'mwx_factions.ff.bak-20261209-041749';    pak = '' },

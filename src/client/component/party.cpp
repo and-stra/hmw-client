@@ -575,6 +575,96 @@ namespace party
 		return false;
 	}
 
+	// X3 (10 Dec): LAN player cards. The lobby card is drawn from the online party service in the
+	// retail client; MWX has no service, so every card is the white default. Each client announces
+	// its three ids (mwx_card_patch/backing/background) to the server, the server keeps the last
+	// entry per player name and answers with the whole table, and the answer is published in the
+	// `mwx_cards` string dvar for data\mwx\ui_scripts\lobby_card. An entry is
+	// "name\x1fpatch\x1fbacking\x1fbackground"; the table joins the entries with \x1e.
+	constexpr auto cards_entry_separator = '\x1e';
+	constexpr auto cards_field_separator = '\x1f';
+
+	std::mutex cards_mutex;
+	std::unordered_map<std::string, std::string> cards_entries;
+
+	int card_int(const char* name)
+	{
+		const auto* dvar = game::Dvar_FindVar(name);
+		return dvar ? dvar->current.integer : 0;
+	}
+
+	std::string cards_local_entry()
+	{
+		const auto name = get_dvar_string("name");
+		if (name.empty() || name.find(cards_field_separator) != std::string::npos)
+		{
+			return {};
+		}
+
+		// the xuid is the stable key (two LAN players can pick the same name); the LUI side gets the
+		// same hex form from Lobby.GetMemberXuid and falls back to the name when it does not match
+		const auto xuid = utils::string::va("%llX", steam::SteamUser()->GetSteamID().bits);
+
+		std::string entry = xuid;
+		entry.push_back(cards_field_separator);
+		entry.append(name);
+		entry.push_back(cards_field_separator);
+		entry.append(std::to_string(card_int("mwx_card_patch")));
+		entry.push_back(cards_field_separator);
+		entry.append(std::to_string(card_int("mwx_card_backing")));
+		entry.push_back(cards_field_separator);
+		entry.append(std::to_string(card_int("mwx_card_background")));
+		return entry;
+	}
+
+	std::string cards_name_of(const std::string& entry)
+	{
+		// the entry is "xuid\x1fname\x1fpatch\x1fbacking\x1fbackground": key by the xuid, else the name
+		const auto first = entry.find(cards_field_separator);
+		if (first == std::string::npos)
+		{
+			return {};
+		}
+
+		const auto key = entry.substr(0, first);
+		if (key != "0" && !key.empty())
+		{
+			return key;
+		}
+
+		const auto second = entry.find(cards_field_separator, first + 1);
+		return entry.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+	}
+
+	void cards_store(const std::string& entry)
+	{
+		const auto name = cards_name_of(entry);
+		if (name.empty())
+		{
+			return;
+		}
+
+		std::lock_guard lock(cards_mutex);
+		cards_entries[name] = entry;
+	}
+
+	std::string cards_table()
+	{
+		std::lock_guard lock(cards_mutex);
+		std::string table;
+
+		for (const auto& [name, entry] : cards_entries)
+		{
+			if (!table.empty())
+			{
+				table.push_back(cards_entry_separator);
+			}
+			table.append(entry);
+		}
+
+		return table;
+	}
+
 	void connect(const game::netadr_s& target)
 	{
 
@@ -690,6 +780,9 @@ namespace party
 					"Player card patch backing id");
 				dvars::register_int("mwx_card_background", 0, 0, 1000000, game::DVAR_FLAG_NONE,
 					"Player card background id");
+				// X3 (10 Dec): the LAN card table the lobby wrapper reads (see cards_table()).
+				dvars::register_string("mwx_cards", "", game::DVAR_FLAG_NONE,
+					"LAN player cards: name\\x1fpatch\\x1fbacking\\x1fbackground per player, \\x1e separated");
 			}, scheduler::pipeline::main);
 
 			// clear motd & usermap
@@ -953,6 +1046,53 @@ namespace party
 				const auto hash = party::get_file_hash(params.get(1));
 				console::info("hash output: %s\n", hash.data());
 			});
+
+			// X3 (10 Dec): a client announces its card; the server remembers it and answers with the
+			// whole table, which the client publishes in `mwx_cards` for the lobby wrapper.
+			network::on("mwxCards", [](const game::netadr_s& target, const std::string& data)
+			{
+				cards_store(data);
+				cards_store(cards_local_entry());
+				const auto table = cards_table();
+
+				// the host's own lobby reads the same dvar, so publish the table here too
+				scheduler::once([table]()
+				{
+					game::Dvar_SetFromStringByNameFromSource("mwx_cards", table.data(),
+						game::DVAR_SOURCE_INTERNAL);
+				}, scheduler::pipeline::main);
+
+				network::send(target, "cardsResponse", table, '\n');
+			});
+
+			network::on("cardsResponse", [](const game::netadr_s&, const std::string& data)
+			{
+				scheduler::once([data]()
+				{
+					game::Dvar_SetFromStringByNameFromSource("mwx_cards", data.data(),
+						game::DVAR_SOURCE_INTERNAL);
+				}, scheduler::pipeline::main);
+			});
+
+			// the client side of the same exchange: one announce every few seconds while connected
+			// (the host has no target address, its own card comes from the dvars directly)
+			if (!game::environment::is_dedi())
+			{
+				scheduler::loop([]()
+				{
+					const auto& target = get_target();
+					if (!target.port)
+					{
+						return;
+					}
+
+					const auto entry = cards_local_entry();
+					if (!entry.empty())
+					{
+						network::send(target, "mwxCards", entry, '\n');
+					}
+				}, scheduler::pipeline::main, 3s);
+			}
 
 			network::on("getInfo", [](const game::netadr_s& target, const std::string& data)
 				{

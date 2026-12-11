@@ -19,6 +19,46 @@ namespace weapon
 	{
 		utils::hook::detour g_setup_level_weapon_def_hook;
 
+		void weapon_log(const char* fmt, ...);
+
+		// N27 (10 Dec): a class saved with a removed elemental camo, a retired kit (`heartbeatmwr`)
+		// or an unknown attachment builds a weapon name whose def does not exist, and the player
+		// spawns with no weapon at all. G_GetWeaponForName (0x461180) is the name -> weapon index
+		// lookup; when it misses, retry the base name (<ref>_mp) so the class still gets its gun.
+		utils::hook::detour g_get_weapon_for_name_hook;
+
+		unsigned int g_get_weapon_for_name_stub(const char* name)
+		{
+			const auto weapon = g_get_weapon_for_name_hook.invoke<unsigned int>(name);
+			if (weapon != 0 || !name || !*name)
+			{
+				return weapon;
+			}
+
+			std::string candidate = name;
+			for (auto attempt = 0; attempt < 3; attempt++)
+			{
+				const auto pos = candidate.rfind('_');
+				if (pos == std::string::npos)
+				{
+					break;
+				}
+				candidate.resize(pos);
+				if (candidate.size() < 4 || candidate.compare(candidate.size() - 3, 3, "_mp") != 0)
+				{
+					continue; // a camo and a kit can both be there
+				}
+				const auto fallback = g_get_weapon_for_name_hook.invoke<unsigned int>(candidate.c_str());
+				if (fallback != 0)
+				{
+					weapon_log("[weapon] %s has no def, using %s\n", name, candidate.c_str());
+					return fallback;
+				}
+				break;
+			}
+			return weapon;
+		}
+
 		bool weapon_debug_enabled()
 		{
 			const auto* dvar = game::Dvar_FindVar("mwx_debug_weapons");
@@ -261,6 +301,9 @@ namespace weapon
 
 		// Q21B (7 Dec, Claude's option A): one heartbeat sensor on every gun - HMW's MW2 `heartbeat`
 		// (its h2 model shows the radar art), MWR's `heartbeatmwr` retires (cut from MWR: blank screen).
+		// 10 Dec (user): the MW3 `iw5heartbeat` models are slimmer than the h2 one; keep the kit name
+		// `heartbeat` (the class validates the kit by name, so the def must keep pointing at the
+		// `heartbeat` struct) and put the MW3 models into that struct instead.
 		// The stock MWR defs (loaded from patch_common_mp) list `heartbeatmwr` and cannot be replaced
 		// by a zone, so swap the attachment pointer in every def's list instead. The CAC asks
 		// Engine.DoesWeaponSupportAttachment for the `heartbeat` kit (HMW's, id 28), so this must also
@@ -272,6 +315,22 @@ namespace weapon
 			{
 				weapon_log("[weapon] heartbeat: no `heartbeat` attachment loaded\n");
 				return;
+			}
+
+			const auto* mw3_world = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "npc_sensor_heartbeat", 0).model;
+			const auto* mw3_view = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "vm_heartbeat_iw5", 0).model;
+			if (mw3_world && mw3_view)
+			{
+				auto* models_attachment = const_cast<game::WeaponAttachment*>(heartbeat);
+				if (models_attachment->worldModels)
+				{
+					models_attachment->worldModels[0] = const_cast<game::XModel*>(mw3_world);
+				}
+				if (models_attachment->viewModels)
+				{
+					models_attachment->viewModels[0] = const_cast<game::XModel*>(mw3_view);
+				}
+				weapon_log("[weapon] heartbeat: models -> npc_sensor_heartbeat / vm_heartbeat_iw5\n");
 			}
 
 			auto swapped = 0u;
@@ -711,6 +770,9 @@ namespace weapon
 		{
 			// precache all weapons that are loaded in zones
 			g_setup_level_weapon_def_hook.create(0x462630_b, g_setup_level_weapon_def_stub);
+
+			// N27: a class whose variant name has no def falls back to the base weapon
+			g_get_weapon_for_name_hook.create(0x461180_b, g_get_weapon_for_name_stub);
 
 			// use tag_weapon if tag_weapon_right or tag_knife_attach are not found on model
 			xmodel_get_bone_index_hook.create(0x5C82B0_b, xmodel_get_bone_index_stub);

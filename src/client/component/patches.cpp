@@ -491,7 +491,7 @@ namespace patches
 			std::vector<std::string> zones
 			{
 				"mwx_ui",
-				"mwx_killstreaks",
+				"mwx_gameplay",
 				"mwx_attachments",
 				"mwx_mw2_rifles",
 				"mwx_mw2_smg_lmg_sniper",

@@ -16,7 +16,7 @@ import re
 GAME = r"F:\games\Call of Duty Modern Warfare Remastered"
 WORK = r"F:\hmw-workspace\work\dump"
 CLIENT = r"F:\hmw-client-pt"
-ZONES = ["mwx_ui", "mwx_killstreaks", "mwx_attachments", "mwx_mw2_rifles",
+ZONES = ["mwx_ui", "mwx_gameplay", "mwx_attachments", "mwx_mw2_rifles",
          "mwx_mw2_smg_lmg_sniper", "mwx_mw2_secondaries", "mwx_weapons", "mwx_factions"]
 CORPUS_ROOTS = [
     os.path.join(WORK, "hmw_ar1"), os.path.join(WORK, "hmw_attachments"),

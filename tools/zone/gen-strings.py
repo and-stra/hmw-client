@@ -42,9 +42,12 @@ def unescape(text):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--client", default=CLIENT,
+                    help="client source tree to scan (a worktree while a task runs there)")
     args = ap.parse_args()
 
-    source = io.open(GAMEMODES, "r", encoding="utf-8", errors="replace").read()
+    gamemodes = os.path.join(args.client, "src", "client", "component", "gamemodes.cpp")
+    source = io.open(gamemodes, "r", encoding="utf-8", errors="replace").read()
     keys = {}
 
     # objectives[]: {ref, text} -> OBJECTIVES_<REF>, _SCORE, _HINT (the client registers all three)
@@ -58,7 +61,7 @@ def main():
         keys["OBJECTIVES_%s_HINT" % ref.upper()] = unescape(hint)
 
     # every literal override in the client source
-    for dirpath, _dirnames, filenames in os.walk(SRC_ROOT):
+    for dirpath, _dirnames, filenames in os.walk(os.path.join(args.client, "src", "client")):
         for fn in filenames:
             if not fn.endswith((".cpp", ".hpp")):
                 continue
@@ -69,7 +72,7 @@ def main():
     # F1/F3 (6 Dec): weapon display-name keys our defs use that no localize asset has (the HUD then
     # shows garbage, e.g. UI_MP/SCRIPTMENUS/.MENU). One `KEY=text` per line in the extra file.
     extra_keys = {}
-    extra = os.path.join(CLIENT, "tools", "zone", "strings-extra.txt")
+    extra = os.path.join(args.client, "tools", "zone", "strings-extra.txt")
     if os.path.exists(extra):
         for line in io.open(extra, "r", encoding="utf-8", errors="replace"):
             line = line.split("#", 1)[0].strip()

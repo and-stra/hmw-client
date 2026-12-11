@@ -4304,3 +4304,65 @@ wpn_h1_sni_r700_stock_base_wet_col	element material image reference that left th
 wpn_h1_sni_r700_stock_base_wet_nml	element material image reference that left the build list (the image stays in the stock zone; user decision 9 Dec)
 wpn_h1_sni_r700_stock_mask_01	element material image reference that left the build list (the image stays in the stock zone; user decision 9 Dec)
 ~wpn_h1_camo_exclusion_spc-rg~60428e6f	element material image reference that left the build list (the image stays in the stock zone; user decision 9 Dec)
+m/mtl_ret_h1_099_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_099_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+m/mtl_ret_h1_239_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_239_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+m/mtl_ret_h1_246_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_246_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+m/mtl_ret_h1_248_sniper	round 2 10 Dec: my own wrong-named copy (the engine asks for mtl_ret_h1_248_sniper without the m/ prefix); built once in this session's mwx_weapons, never released; replaced by the unprefixed material
+iw5_combatknife_mp	10 Dec: the AW combat knife is removed by the user's request (no AW knife in mwx); its def, models and material leave the hmw_aw_weapons manifest
+vm_mp_tactical_knife	10 Dec: AW combat knife view model, removed with the def
+npc_mp_tactical_knife	10 Dec: AW combat knife world model, removed with the def
+m/mtl_mp_tactical_knife	10 Dec: AW combat knife material, removed with the def
+mp_tactical_knife_col	10 Dec: AW combat knife image reference, only the removed material used it
+mp_tactical_knife_nml	10 Dec: AW combat knife image reference, only the removed material used it
+~mp_tactical_knife_occ-l	10 Dec: AW combat knife image reference, only the removed material used it
+~mp_tactical_knife_spc-rgb&mp~bf7c86a6	10 Dec: AW combat knife image reference, only the removed material used it
+acog_crossbow	10 Dec: my own wrong-named copy - an attachment name with an underscore breaks HMW's CAC variant parsing (Unknown attachment crossbow); replaced by acogcrossbow, built once in this session, never released
+reflex_crossbow	10 Dec: my own wrong-named copy - an attachment name with an underscore breaks HMW's CAC variant parsing; replaced by reflexcrossbow, built once in this session, never released
+~$white-r32g32b32&arm_male_a_l_cos-l	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~$white-r32g32b32&exo_sentine~8cd2ca09	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~$white-r32g32b32&gloves_sent~ecc38110	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~$white-r32g32b32&shirts_pmc_~930080dc	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~$white-r32g32b32&sleeve_sent~ecc38110	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~exo_pmc_a_upperbody_occ-l	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~exo_pmc_a_upperbody_spc-rgb&~bdb646ff	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~exo_sentinel_occ-l	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~exo_sentinel_spc-rgb&exo_sen~c456534a	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~glove_pmc_burke_occ-l02	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~glove_pmc_burke_spc-rgb&glov~eef98bd5	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~shirts_pmc_burke_occ-l	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~vm_sentinel_occ-l	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~vm_sentinel_spc-rgb&vm_senti~10938f73	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~vm_watch_occ-l	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+~vm_watch_spc-rgb&vm_watch_cos-l-67	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+arm_male_a_l_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+arm_male_a_l_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+code_white	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+exo_pmc_a_upperbody_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+exo_pmc_a_upperbody_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+exo_sentinel_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+exo_sentinel_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+glove_pmc_burke_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+glove_pmc_burke_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+gloves_sentinel_vm_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+gloves_sentinel_vm_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+mp_view_top_03a_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+mp_view_top_03l_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+shirts_pmc_burke_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+shirts_pmc_burke_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+vm_sentinel_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+vm_sentinel_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+vm_watch_col	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+vm_watch_nml	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+m/mtl_arm_male_a_l	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+m/mtl_glove_pmc_burke	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+m/mtl_pmc_exo_upperbody	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+m/mtl_sentinel_exo	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+m/mtl_shirt_pmc_burke	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+m/mtl_vm_watch	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+m/mtl_vm_watch_alpha	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+ms/mtl_glove_sentinel_vm	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+ms/mtl_sentinel_exo	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+ms/mtl_sleeve_sentinel_vm	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+ms/mtl_vm_sentinel	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+viewhands_s1_pmc	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
+viewhands_sentinel	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released

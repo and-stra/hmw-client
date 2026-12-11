@@ -2829,10 +2829,6 @@ me/mtl_crossbow_bolt_glow
 me/mtl_vfx_bullet_glow
 me/mtl_wep_shared_cartridge_railgun
 motiontracker3d_sweep
-mwx_weapon_cm901
-mwx_weapon_m320
-mwx_weapon_mp412
-mwx_weapon_p226
 scope_iw3_ogscope
 scope_usr_ogscope
 spark_fountain_spark_flare_atlas_sort

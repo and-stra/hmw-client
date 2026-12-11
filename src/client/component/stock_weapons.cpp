@@ -272,7 +272,7 @@ namespace stock_weapons
 			{
 				return true;
 			}
-			static constexpr const char* extra[] = {"weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226"};
+			static constexpr const char* extra[] = {"weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226", "weapon_l118a"};
 			for (const auto* entry : extra)
 			{
 				if (std::strcmp(name, entry) == 0)
@@ -566,6 +566,100 @@ namespace stock_weapons
 	hash_fn find_hash(const game::StringTable* table)
 	{
 		return find_hash_internal(table);
+	}
+
+	bool is_primary_weapon(const std::string& name)
+	{
+		static const std::unordered_set<std::string> primaries = []()
+		{
+			std::unordered_set<std::string> result;
+			for (const auto& row : rows)
+			{
+				const std::string weapon_class = row[2];
+				if (weapon_class == "weapon_assault" || weapon_class == "weapon_smg" ||
+					weapon_class == "weapon_sniper" || weapon_class == "weapon_heavy" ||
+					weapon_class == "weapon_shotgun")
+				{
+					result.insert(std::string(row[4]) + "_mp");
+				}
+			}
+			return result;
+		}();
+		return primaries.contains(name);
+	}
+
+	bool patch_primary_attachments()
+	{
+		static const auto names = []()
+		{
+			std::vector<std::string> result;
+			for (const auto& row : rows)
+			{
+				if (is_primary_weapon(std::string(row[4]) + "_mp"))
+				{
+					result.emplace_back(std::string(row[4]) + "_mp");
+				}
+			}
+			return result;
+		}();
+
+		auto remaining = 0;
+		auto patched = 0;
+		for (const auto& name : names)
+		{
+			// the three MWR DLC guns HMW never shipped have no def: do not ask for them (the
+			// missing-asset logger would record them)
+			if (!game::DB_XAssetExists(game::ASSET_TYPE_WEAPON, name.c_str()) ||
+				game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.c_str()))
+			{
+				continue;
+			}
+
+			if (!game::DB_FindXAssetHeader(game::ASSET_TYPE_WEAPON, name.c_str(), 0).weapon)
+			{
+				remaining++;
+			}
+			else
+			{
+				patched++;
+			}
+		}
+
+		if (remaining == 0)
+		{
+			console::info("stock weapons: heartbeat kit on %i primary def(s)\n", patched);
+		}
+		return remaining == 0;
+	}
+
+	game::WeaponDef* add_attachment(game::WeaponDef* def, game::WeaponAttachment* attachment)
+	{
+		if (!def || !attachment || def->numWeaponAttachments == 0)
+		{
+			return def;
+		}
+
+		for (auto i = 0; i < def->numWeaponAttachments; i++)
+		{
+			if (def->attachments[i] == attachment)
+			{
+				return def;
+			}
+		}
+
+		if (def->numWeaponAttachments >= 32)
+		{
+			return def;
+		}
+
+		auto* attachments = utils::memory::get_allocator()->allocate_array<game::WeaponAttachment*>(
+			static_cast<size_t>(def->numWeaponAttachments) + 1);
+		std::memcpy(attachments, def->attachments,
+			sizeof(game::WeaponAttachment*) * def->numWeaponAttachments);
+		attachments[def->numWeaponAttachments] = attachment;
+		def->attachments = attachments;
+		def->numWeaponAttachments++;
+		return def;
 	}
 
 	// PT-FIX-3 item 5: after the override replaces mp/camotable.csv, give the rows of the camos

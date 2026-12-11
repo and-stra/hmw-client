@@ -23,4 +23,12 @@ namespace stock_weapons
 	// PT-FIX-3: gives the camotable rows of the loot camos their statstable GUID (the CAC camo
 	// tabs filter by it). Call after the override replaced the table.
 	game::StringTable* patch_camo_table(game::StringTable* table);
+
+	// X20: the MW3 heartbeat kit on every primary. The statstable row only lists the kit; the CAC
+	// and the engine also read the weapon def's attachment list, so the def gets the attachment too.
+	bool is_primary_weapon(const std::string& name);
+	game::WeaponDef* add_attachment(game::WeaponDef* def, game::WeaponAttachment* attachment);
+	// Asks the DB for every primary def once (the lookup detour appends the kit); true when all
+	// of them are loaded.
+	bool patch_primary_attachments();
 }

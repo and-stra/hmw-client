@@ -82,7 +82,7 @@ before `streamed_images\` (`repack.ps1:547-551`), so a bare header left in `imag
 pixels -> flat red or a D3D crash. After adding streamed images, delete the zonetool pak cache
 (`%LOCALAPPDATA%\zonetool\h1\mwx_weapons.pak.streams`), otherwise the new pixels are not packed.
 
-**Load order** (menu): `mwx_ui, mwx_killstreaks, mwx_attachments, mwx_mw2_rifles,
+**Load order** (menu): `mwx_ui, mwx_gameplay, mwx_attachments, mwx_mw2_rifles,
 mwx_mw2_smg_lmg_sniper, mwx_mw2_secondaries, mwx_weapons, mwx_factions` (`patches.cpp`), then the
 lobby. An asset in `mwx_weapons` may *reference* anything loaded before it, never the other way round.
 Budget: 8 `mwx_*` zones + the loaded mod = 9 fastfiles; a 10th stalls the next `imagefile48` map
@@ -175,7 +175,7 @@ with a partial kit.
   HMW's zones (`$PARTS` table: one part per content group; `source` = HMW zone, `filter`, `include`/`exclude`).
   `hmw_nightshade` and `hmw_mwr_weapons` are NOT loaded by the game; their content is repacked into mwx_weapons
   (since Z3, 6 Dec: 8 `mwx_*` zones, see `guides/zones.md`).
-- Load order (menu): mwx_ui, mwx_killstreaks, mwx_attachments, mwx_mw2_rifles, mwx_mw2_smg_lmg_sniper,
+- Load order (menu): mwx_ui, mwx_gameplay, mwx_attachments, mwx_mw2_rifles, mwx_mw2_smg_lmg_sniper,
   mwx_mw2_secondaries, mwx_weapons, mwx_factions, then vlobby. An asset of mwx_weapons may reference
   (not contain) anything loaded before it.
 - Image kinds in a dump: (1) full images, (2) STREAMED images (pixels in an imagefile/pak; x64zt

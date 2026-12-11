@@ -331,7 +331,12 @@ zone itself does not crash the map load.
   `LUI.MPLobbyMap.SetMapImage` wrapper was removed 9 Dec). The material still has to be in `mwx_ui`
   (`tools/zone/loadscreens.txt`).
 - **`mwx.exe -mcp`** (child of opencode-cli, ~20 MB, no window) is not a running game.
-- **Factions**: the ports use Marines vs OpFor (arena `allieschar`/`axischar`), no AW factions/icons.
+- **Factions**: the ports use Delta Force vs PMC (arena `allieschar "delta"` / `axischar "pmcmw3"`;
+  no AW factions/icons). The arena is the single source - the engine's in-match `getmapcustom()`
+  reads the client's 128-slot arena list, so a map script must **not** set `game["allies"]` /
+  `game["axis"]` (the 10 Dec hybrid was removed after `getmapcustom("allieschar")` returned "delta"
+  on mp_dam both with `+map` and with `map mp_dam` from the menu). The MW2/MW3 maps keep HMW's
+  `mp/basemaps.arena` factions (mp_dome delta vs ic, mp_bootleg pmcmw3 vs africa).
 
 ## New map checklist (run before a map counts as ported)
 

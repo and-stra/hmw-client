@@ -25,15 +25,14 @@ image,wep_shared_gray_swatch_col
 image,weapon_red_cross_background
 image,emblem_temp_col
 
-// D pilot: M1 Garand, MP40 and the combat knife (models from their AW tr zones; anims use the
-// closest MWR weapon: M14, MP44, bayonet)
+// D pilot: M1 Garand, MP40 (models from their AW tr zones; anims use the closest MWR weapon:
+// M14, MP44)
 weapon,iw5_dlcgun23_mp
 weapon,iw5_dlcgun18_mp
 xmodel,vm_m1garand_base
 xmodel,npc_m1garand_base
 xmodel,vm_ger_mp40_dlc_base
 xmodel,npc_ger_mp40_dlc_base
-// combat knife (AW base-game knife): models + their single LOD surfaces from AW's common_mp
-weapon,iw5_combatknife_mp
-xmodel,vm_mp_tactical_knife
-xmodel,npc_mp_tactical_knife
+// 10 Dec: the AW combat knife (iw5_combatknife_mp, vm/npc_mp_tactical_knife) is REMOVED by the
+// user's request - no AW knife in mwx. Its def, material and image references are gone; the
+// wpn_combatknife_* sound aliases stay (other AW defs use them as overrideSound for melee).

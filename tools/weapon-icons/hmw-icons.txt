@@ -57,7 +57,10 @@ h2_m320=weapon_m320=launcher
 # h2_pkm=pkp_pecheneg=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)lmg
 h2_mp412=weapon_mp412=sidearm
 # h2_mp5=smg_mp5   (skipped: the stock MWR smg_mp5 icon is the real MWR art, nothing to re-render)
-# h2_l118a=weapon_l118a=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)sniper
+# N30 (10 Dec): the L118A cell is HMW's `weapon_l118a` (bottom-lit MW2 art, shared with a stock MWR
+# cell, so QUEUE-21 part 4 kept it). Re-rendered here and shipped as `mwx_weapon_l118a` (the client's
+# use_mwx_icons points the cell at it when the material is loaded; the stock cell keeps its art).
+h2_l118a=weapon_l118a=sniper
 # h2_iw5acr=weapon_iw5acr=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)rifle
 # h2_usr=weapon_usr=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)rifle
 # h2_aac=weapon_aac1=  (shared with a stock MWR CAC cell: stock art stays, QUEUE-21 part 4)rifle
