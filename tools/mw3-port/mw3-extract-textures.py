@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Extract MW3 (IW5) map textures from the game's .iwd archives into a zonetool map tree.
 
 x64-zt's H1 image asset reads `images/<name>.h1Image` first and falls back to `images/<name>.iwi`
@@ -16,6 +16,7 @@ converts. Names with `~...~hash` (composite/streamed variants) usually do not ex
 are reported as missing.
 """
 import argparse
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -43,6 +44,25 @@ def csv_image_names(csv: Path) -> list[str]:
             if len(parts) > 1 and parts[1]:
                 names.append(parts[1].strip())
     return sorted(set(names))
+
+
+def material_image_names(tree: Path) -> list[str]:
+    """Every image a material in the tree samples - the real list, the CSV only names a few."""
+    names = set()
+    for folder in ("materials", "material"):
+        path = tree / folder
+        if not path.is_dir():
+            continue
+        for file in path.rglob("*.json"):
+            try:
+                data = json.loads(file.read_text(encoding="utf-8", errors="replace"))
+            except Exception:  # noqa: BLE001 - a broken material is reported by the build
+                continue
+            for texture in data.get("textureTable") or []:
+                name = texture.get("image")
+                if name:
+                    names.add(name)
+    return sorted(names)
 
 
 def extract(entry: str, iwd: Path, out_dir: Path) -> bool:
@@ -74,6 +94,7 @@ def main() -> int:
     names = list(args.list)
     if args.csv:
         names += csv_image_names(args.csv)
+    names += material_image_names(args.tree)
     names = sorted(set(names))
     print(f"image names to look up: {len(names)}")
 
@@ -100,3 +121,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

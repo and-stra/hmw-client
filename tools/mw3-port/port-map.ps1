@@ -1,0 +1,105 @@
+﻿# Port one Modern Warfare 3 (IW5) map to H1/MWX in one run: stage the dump, generate and fix the
+# CSV, pull the streamed textures out of the iwds, apply the techset tables, build, verify, deploy.
+# See docs/guides/mw3-maps.md (sections 3-8) for what each step does and why.
+#
+#   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -All
+#   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -Stage -Csv     # first part
+#   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -Build -Deploy  # after a fix
+#
+# The dump itself (MW3 + zonetool DLL) is NOT part of this script: run
+#   F:\hmw-workspace\work\mwx3-hillside\zt-run.ps1 -Map <map> -Target H1
+# first (mw3-dump.ps1 writes to stdin, which the tool's console does not read).
+param(
+    [Parameter(Mandatory = $true)][string]$Map,
+    [string]$Mw3 = 'F:\games\Call of Duty Modern Warfare 3',
+    [string]$H1 = 'F:\games\Call of Duty Modern Warfare Remastered',
+    [string]$X64ZT = 'F:\games\Call of Duty Modern Warfare Remastered\x64zt.exe',
+    [string]$Python = 'F:\hmw-workspace\tools\python\python.exe',
+    [string]$Work = 'F:\hmw-workspace\work\mw3-port',
+    [switch]$Stage,
+    [switch]$Csv,
+    [switch]$Textures,
+    [switch]$Materials,
+    [switch]$Build,
+    [switch]$Deploy,
+    [switch]$All
+)
+$ErrorActionPreference = 'Stop'
+if ($All) { $Stage = $true; $Csv = $true; $Textures = $true; $Materials = $true; $Build = $true; $Deploy = $true }
+if (-not ($Stage -or $Csv -or $Textures -or $Materials -or $Build -or $Deploy)) {
+    throw 'nothing to do: pass -Stage -Csv -Textures -Materials -Build -Deploy (or -All)'
+}
+
+$buildScript = Join-Path $PSScriptRoot 'mw3-build.ps1'
+$source = Join-Path $Mw3 "dump\$Map"
+$tree = Join-Path $H1 "zonetool\$Map"
+$csvPath = Join-Path $H1 "zone_source\$Map.csv"
+New-Item -ItemType Directory -Force $Work | Out-Null
+$report = Join-Path $Work "$Map-techsets.txt"
+
+function Step([string]$text) { "== $text" }
+function Invoke-Python([string[]]$arguments) {
+    & $Python @arguments 2>&1 | ForEach-Object { "   $_" }
+    if ($LASTEXITCODE -ne 0) { throw "python failed: $($arguments -join ' ')" }
+}
+function Has-CsvRow([string]$row) { (Get-Content $csvPath) -contains $row }
+function Invoke-Build([hashtable]$Switches) {
+    $arguments = @{ Map = $Map; Mw3 = $Mw3; H1 = $H1; X64ZT = $X64ZT }
+    foreach ($key in $Switches.Keys) { $arguments[$key] = $true }
+    & $buildScript @arguments
+}
+
+if ($Stage) {
+    Step "stage $source -> $tree"
+    if (-not (Test-Path (Join-Path $source "$Map.csv"))) { throw "no dump at $source (run zt-run.ps1 -Map $Map)" }
+    Invoke-Build -Switches @{ Stage = $true }
+}
+
+if ($Csv) {
+    Step 'csv (map script, generatecsv, rawfile rows)'
+    Invoke-Build -Switches @{ Csv = $true }
+}
+
+if ($Textures) {
+    Step 'textures from the iwds'
+    if (-not (Test-Path $csvPath)) { throw "no CSV at $csvPath (pass -Csv)" }
+    # compass + both preview images are streamed like every other map texture: add them to the CSV
+    # so the extractor and the zone carry them.
+    foreach ($name in @("compass_map_$Map", "preview_$Map", "preview_${Map}_lobby")) {
+        $iwd = & $Python (Join-Path $PSScriptRoot 'mw3-extract-textures.py') --mw3 $Mw3 --tree $tree --csv $csvPath --list $name 2>&1
+        if (($iwd -join "`n") -match 'missing' -or -not (Test-Path (Join-Path $tree "images\$name.iwi"))) {
+            "   ${name}: not in the iwds (skip)"
+            continue
+        }
+        if (-not (Has-CsvRow "image,$name")) { Add-Content $csvPath "image,$name"; "   ${name}: CSV row added" }
+    }
+    Invoke-Python @((Join-Path $PSScriptRoot 'mw3-extract-textures.py'), '--mw3', $Mw3, '--tree', $tree, '--csv', $csvPath)
+}
+
+if ($Materials) {
+    Step 'techsets: report'
+    Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
+        '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree, '--report', '--out', $report)
+    Get-Content $report | Select-Object -First 12 | ForEach-Object { "   $_" }
+    Step 'techsets: apply techset-overrides.txt (unmapped) + techset-forced.txt (--force)'
+    Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
+        '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree,
+        '--apply', (Join-Path $PSScriptRoot 'techset-overrides.txt'), '--write')
+    Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
+        '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree,
+        '--apply', (Join-Path $PSScriptRoot 'techset-forced.txt'), '--force', '--write')
+}
+
+if ($Build -or $Deploy) {
+    Step 'build/deploy'
+    $sw = @{}
+    if ($Build) { $sw['Build'] = $true }
+    if ($Deploy) { $sw['Deploy'] = $true }
+    Invoke-Build -Switches $sw
+}
+
+Step 'next'
+"   python tools\aw-port\check-map.ps1 -Map $Map   (after the .arena exists)"
+"   catalogue: $report"
+
+

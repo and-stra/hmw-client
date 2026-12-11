@@ -2,7 +2,7 @@
 
 Worked example: `mp_hillside_ss`. Written 9 Dec 2026. State: the zone is read and analysed, the
 build/deploy/menu steps are scripted and documented; the IW5 -> H1 asset conversion is the open
-part (see Â§1). Everything else is in [`tools/mw3-port/`](../../tools/mw3-port/).
+part (see §1). Everything else is in [`tools/mw3-port/`](../../tools/mw3-port/).
 
 Paths used below:
 
@@ -35,7 +35,7 @@ install**. Both parts are 32-bit:
 - Joelrau's `zonetool.dll` is x86 (`0x14c`); it cannot be loaded into the x64 client.
 
 So the only route on this install is a **64-bit converter**: extend x64-zt (`src/convert/iw5_h1`)
-so that the assets it already reads (Â§2) are converted to the H1 layout. That is a code project,
+so that the assets it already reads (§2) are converted to the H1 layout. That is a code project,
 not a tool run; `src/convert/iw5_iw7` (same source game, v2 structure) and `src/convert/s1_h1`
 (same target game) are the two references, and the legacy 32-bit IW5->H1 logic in
 Joelrau/zonetool (`src/IW5/Dumper/H1/`) is the conversion reference.
@@ -107,7 +107,7 @@ x64-zt 2 (`develop`) reads IW5 fastfiles directly - no game exe. Build it with t
 ```powershell
 cd F:\x64-zt
 tools\build.bat h1+iw5            # cmd splits a "," list, use "+"
-# result: build\bin\x64\Release\zonetool.exe   (this set is required for every step in Â§3)
+# result: build\bin\x64\Release\zonetool.exe   (this set is required for every step in §3)
 ```
 
 | command | result on `mp_hillside_ss` |
@@ -121,12 +121,12 @@ tools\build.bat h1+iw5            # cmd splits a "," list, use "+"
 So the reader is complete for this map, and the **writers are not**: IW5 is a read-only game in
 x64-zt (images, models, materials, worlds are not dumped) and there is no `iw5_h1` converter.
 `tools/mw3-port/mw3-analyze.ps1` runs exactly these commands and writes the analysis artifacts
-used in Â§7.
+used in §7.
 
-## 3. Dump the map for H1 (only on a 32-bit install, see Â§1)
+## 3. Dump the map for H1 (only on a 32-bit install, see §1)
 
 This section is the documented community route. It needs a **32-bit** MW3 (`iw5mp.exe` `PE32`,
-2011 depot); on the 64-bit Steam build of this PC `zonetool_iw5.exe` crashes at startup (Â§1).
+2011 depot); on the 64-bit Steam build of this PC `zonetool_iw5.exe` crashes at startup (§1).
 It is kept because it is the fastest route when an old install exists, and because its output is
 the input that `mw3-build.ps1` expects - a `dump/<map>/` tree in H1 layout plus the CSV.
 
@@ -161,7 +161,7 @@ dumpzone mp_hillside_ss H1
   dropped; `menu` (3) and `impactfx` (1) exist in this zone and will be missing after the port.
   Harmless for a map, but note it in the map report.
 - Warnings such as `Could not find mapped X techset for Y techset` / `sortkey` are the normal
-  first-pass output; see Â§6.
+  first-pass output; see §6.
 
 ## 4. Stage, generate the CSV, build
 
@@ -226,18 +226,25 @@ asset falls back to `images\<name>.iwi` (`gfx_image::parse_custom` -> `iwi::pars
 are extracted from the iwds into the staged tree:
 
 ```powershell
-python tools\mw3-port\mw3-extract-textures.py --mw3 <MW3> --tree <GAME>\zonetool\<map> `
-    --csv <MW3>\dump\<map>\<map>.csv --list compass_map_mp_hillside_ss preview_mp_hillside_ss `
-    preview_mp_hillside_ss_lobby
+python tools\mw3-port\mw3-extract-textures.py --mw3 <MW3> --tree <GAME>\zonetool\<map> `    --csv <MW3>\dump\<map>\<map>.csv
 ```
 
-- 1 342 of 1 363 image names extracted for Getaway (the 21 missing are the world images the DLL
-  already dumped). `hillside_grout_col` went from a 141-byte stub to a 22 KB image; the zone grew
-  from 40 MB to 167 MB.
-- `compass_map_mp_hillside_ss` comes from `images\compass_map_mp_hillside_ss.iwi`, so the
-  `setupminimap` call in the map script has its material.
-- The preview images are added to the CSV (`image,preview_mp_hillside_ss`,
-  `image,preview_mp_hillside_ss_lobby`) so the arena can use them as `mapimage`.
+The extractor takes the names from the dump's CSV **and from every material in the tree**
+(`textureTable[*].image`) - the authored `zone_source\<map>.csv` only names a handful of images, so
+without the material scan a map builds with 141-byte stubs for every texture (Aground: 3 images
+found instead of 1 037).
+
+- Getaway: 1 342 of 1 363 names extracted (the 21 missing are the world images the DLL already
+  dumped); `hillside_grout_col` went from a 141-byte stub to a 22 KB image, the zone from 40 MB to
+  167 MB. Aground: 1 037 of 1 038 (`~envbrdflut_ggx_16-rg` is H1-only), zone 206 MB.
+- `compass_map_<map>` comes from `images\compass_map_<map>.iwi`, so the `setupminimap` call in the
+  map script has its material.
+- The preview images are added to the CSV (`image,preview_<map>`, `image,preview_<map>_lobby`) so
+  the arena can use them as `mapimage`.
+- **Run the extraction before the first build**, and **stop the game before every build**: a
+  running `mwx.exe` keeps `<map>.ff` mapped, the build prints "Fastfile written" but the file stays
+  the old one - the map keeps rendering with the stub textures (this cost an hour on Aground: three
+  builds in a row produced the identical 57 788 660-byte zone).
 
 ### Arena / menu registration
 
@@ -522,37 +529,47 @@ so this is a task for a session where the client may be started.
 
 ## 11. Checklist for the next MW3 map
 
-- [ ] a 32-bit MW3 install (then Â§3) **or** the `iw5_h1` converter (Â§13)
+- [ ] a 32-bit MW3 install (then §3) **or** the `iw5_h1` converter (§13)
 - [ ] `tools/mw3-port/mw3-analyze.ps1 -Map <map>` (offline sanity: verifyzone + CSV + scripts)
-- [ ] the dump (Â§3) or `zonetool.exe -game iw5 dumpzone <map> --target h1` (Â§13)
-- [ ] `tools/mw3-port/mw3-build.ps1 -Map <map> -Stage -Csv -Build -Deploy`
-- [ ] `fix-materials.py --report` and the override table (Â§6)
-- [ ] map GSC (Â§5), CSV script block, `rename` rows
-- [ ] test list (Â§10) on the DS with bots, every mode
-- [ ] menu entry in `mw3_maps/__init__.lua` + card image
+- [ ] the dump: `F:\hmw-workspace\work\mwx3-hillside\zt-run.ps1 -Map <map> -Target H1` (§3;
+      `mw3-dump.ps1` writes to stdin, which the tool's console does not read)
+- [ ] `tools/mw3-port/port-map.ps1 -Map <map> -Stage -Csv -Textures -Materials -Build -Deploy`
+      (one run, stops on the first error; never build with the game running)
+- [ ] `fix-materials.py --report` - the catalogue lands in `work\mw3-port\<map>-techsets.txt`; new
+      families go into `techset-overrides.txt`, wrong dumper mappings into `techset-forced.txt` (§6)
+- [ ] map GSC + `.arena` templates in `tools\mw3-port\templates\` (§5, §8)
+- [ ] test list (§10) on the DS with bots, every mode
+- [ ] menu entry in `mw3_maps/__init__.lua` (all 20 zones are already listed) + card image
 - [ ] one paragraph in this file: map name, zone size, asset count, what was special
 
 ## 11b. Tools in `tools/mw3-port/`
 
 | file | job |
 |---|---|
+| `port-map.ps1` | the whole port of one map: stage, CSV, textures, techsets, build, deploy |
 | `mw3-analyze.ps1` | offline read of the MW3 zone with x64-zt: verifyzone, asset list, rawfiles, numbers |
-| `mw3-dump.ps1` | drives `zonetool_iw5.exe` + `zonetool.dll` and waits for the H1 dump |
+| `mw3-dump.ps1` | drives `zonetool_iw5.exe` + `zonetool.dll` and waits for the H1 dump (stdin path; prefer `zt-run.ps1`) |
 | `mw3-build.ps1` | stage, `generatecsv`, script-block fix, `buildzone`, `verifyzone`, deploy to usermaps |
-| `fix-materials.py` | report/apply the unmapped techsets of a dump (Â§6) |
+| `mw3-extract-textures.py` | `.iwi` from `main\iw_*.iwd` for every image the materials and the CSV name |
+| `fix-materials.py` | report/apply the unmapped techsets of a dump (§6) |
 | `techset-overrides.txt` | the hand-written `iw5_name,h1_name` table that `fix-materials.py` applies |
+| `techset-forced.txt` | remaps the dumper got *wrong* (applied with `--force`), e.g. additive godray lights |
+
+Ports measured so far: `mp_hillside_ss` (Getaway, 167 334 093 B, 4 148 assets) and `mp_aground_ss`
+(Aground, 206 151 754 B, 3 058 assets). Neither needed manual techset work beyond the two tables,
+and both were in game with bots on the first build.
 
 ## 13. The 64-bit route: `src/convert/iw5_h1` in x64-zt
 
-On the 64-bit Steam build (Â§1) the dump has to come from a converter inside x64-zt. The reader is
-already there (Â§2), so the work is the conversion only. Order it by "smallest type that the next
+On the 64-bit Steam build (§1) the dump has to come from a converter inside x64-zt. The reader is
+already there (§2), so the work is the conversion only. Order it by "smallest type that the next
 one needs", and prove each step with `dumpzone mp_hillside_ss --target h1` + `buildzone` +
 `verifyzone`:
 
 | step | asset | IW5 source side | H1 target side |
 |---|---|---|---|
 | 1 | `image` | `src/games/iw5/assets/gfximage.cpp`, `src/convert/iw5_iw7/assets/gfx_image.cpp` | `src/games/h1/assets/gfximage.cpp`, `src/convert/s1_h1/assets/gfximage.cpp` |
-| 2 | `material`, `techset` | `src/convert/iw5_iw7/assets/material.cpp` (1292 lines) | `s1_h1/material.cpp` + `s1_h1/techset.cpp` (685), the mapping rules in Â§6 |
+| 2 | `material`, `techset` | `src/convert/iw5_iw7/assets/material.cpp` (1292 lines) | `s1_h1/material.cpp` + `s1_h1/techset.cpp` (685), the mapping rules in §6 |
 | 3 | `xmodel`, `xmodelsurfs`, `xanim` | `iw5_iw7/xmodel.cpp`, `xsurface.cpp`, `xanim_parts.cpp` | `s1_h1` copies these structs unchanged |
 | 4 | `com_map`, `glass_map`, `fx_map`, `map_ents` | `iw5_iw7/comworld.cpp`, `glass_world.cpp`, `mapents.cpp` | `s1_h1` copies them; the entity string needs the token conversion |
 | 5 | `col_map_mp` | `iw5_iw7/clipmap.cpp` (1292) + `clipmap_collision.cpp` (1708) | `s1_h1` copies it |
@@ -570,7 +587,7 @@ Rules:
 - `netconststrings` (`ncs_*_level`) does not exist in IW5; generate it like `iw5_iw7/level.cpp`
   does, and check it against a stock H1 map zone (`mp_courtyard_ss` has 24 of them).
 - Register the converter in premake (`ZONETOOL_CONVERTERS`) and build with `--games=h1,iw5`.
-- Keep the techset/sortkey table in one place (Â§6) so every MW3 map benefits.
+- Keep the techset/sortkey table in one place (§6) so every MW3 map benefits.
 
 ## 14. Known issues to watch for
 
