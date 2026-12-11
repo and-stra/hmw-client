@@ -1,4 +1,4 @@
-﻿# Porting a Modern Warfare 3 (IW5) map to MWR (H1)
+# Porting a Modern Warfare 3 (IW5) map to MWR (H1)
 
 Worked example: `mp_hillside_ss`. Written 9 Dec 2026. State: the zone is read and analysed, the
 build/deploy/menu steps are scripted and documented; the IW5 -> H1 asset conversion is the open
@@ -566,56 +566,65 @@ and the port differ in exactly one thing - path data:
 | a stock HMW map (`mp_shipment`: 4 678 assets) | no `aipaths` row either, but 2 unnamed `scriptfile`s |
 
 So MW3 MP never shipped engine path data - there is nothing for the dumper to convert. HMW's bots
-(`maps/mp/bots/_bots*`, 51 stripped `.gscbin` files in `patch_common_bots_mp.ff`) must get their
-walkable graph from something the stock maps carry (the per-map scriptfiles are the prime suspect).
-Until that is understood, a port has stationary bots. Two ways forward: decompile `_bots_util` /
-`_bots_strategy` (the client repo's `deps/gsc-tool` has an H1 parser) and convert
-[Bot Warfare](https://github.com/ineedbots/iw5_bot_warfare)'s `wps_*.gsc` per map into that format,
-or generate equivalent data from the map's spawn list and geometry.
+(`maps/mp/bots/_bots*`, 51 stripped `.gscbin` files in `patch_common_bots_mp.ff`) get their
+walkable graph from the engine's `PathData`, which HMW builds for its own MW3 port from Bot
+Warfare waypoints. **Solved in §10c**: `bw-waypoints.py` writes the aipaths CSV, x64-zt builds the
+`PathData`, and the map ents carry the `node_pathnode` entities. Getaway: 172 nodes, bots walk.
 
-## 10c. Bot paths from Bot Warfare (investigation, 11 Dec 2026)
+## 10c. Bot paths from Bot Warfare (working, 11 Dec 2026)
 
 MW3 MP zones carry **no path data** (6 313 assets in `mp_six_ss`, read with `x64zt -game iw5`:
 no `aipaths`, no `pathdata`), so a port starts with an empty node graph. HMW's bots are GSC
 (`maps/mp/bots/_bots*` in `patch_common_bots_mp.ff`) and navigate through the engine's path nodes:
-`getallnodes()` / `getnodesinradius()` / `botsetscriptgoalnode()` (seen in the decompiled
-`_bots_strategy`; decompile with the client's `deps/gsc-tool`:
-`build\bin\x64\release\gsc-tool.exe decomp h1 pc <file>.gscbin`). Measured:
+`getallnodes()` / `botsetscriptgoalnode()` (seen in the decompiled `_bots_strategy`; decompile with
+the client's `deps/gsc-tool`: `build\bin\x64\release\gsc-tool.exe decomp h1 pc <file>.gscbin`).
 
-| map | `getallnodes()` after `spawnBot 4` |
+**The reference is HMW's own MW3 port, Erosion** (`hmw-usermaps\mp_courtyard_ss`). It works: with 4
+bots, `getallnodes()` returns 196 and the bots walk. Its two halves:
+
+| asset | content |
 |---|---|
-| stock `mp_shipment` | **459** (and the bots walk hundreds of units in 15 s) |
-| a port (`mp_six_ss`) | **0** (bots stand still, byte-identical origins after 15 s) |
+| `aipaths` (`maps/mp/mp_courtyard_ss.d3dbsp`) | `nodeCount=196 version=0 visBytes=0 tree=147`, every derived array empty (`exposure`, `noPeek`, `zones`, `dynStates` all 0) |
+| `map_ents` | 196 `node_pathnode` entities (one per path node, same order as the asset) |
 
-**The build side already exists.** x64-zt's `path_data::init` tries `parse_from_botwarfare()`
-before any binary asset: the zone CSV row `aipaths,<path>` names a **waypoint CSV** which it turns
-into engine `PathData` (pathnodes, links with distances, the node tree, and `node_pathnode`
-entities for the map ents). Format (`csv::parser`, `,` delimiter, spaces inside a field):
+The engine spawns the path nodes from the **`node_pathnode` entities**; the `aipaths` asset adds
+the links and the node tree, matched to the entities by index. Both halves are required:
+`getallnodes()` returns the entity count, not `nodeCount`.
 
-```
-<node count>
-x y z,<link indices separated by spaces>,<type>,<pitch yaw roll>
-```
-
-`type` is `stand`/`crouch`/`prone` (13/14/15 = the concealment node types); anything else becomes
-1 (`NODE_PATHNODE`). `tools\mw3-port\bw-waypoints.py` converts a Bot Warfare `wps_*.gsc` into that
-CSV (Getaway: 172 nodes, Vortex: 120):
+The recipe for a port:
 
 ```powershell
-python tools\mw3-port\bw-waypoints.py --gsc wps_vortex.gsc --out <GAME>\zonetool\<map>\aipaths\<map>.csv
-# then add the row once:  aipaths,aipaths/<map>.csv   to <GAME>\zone_source\<map>.csv
+# 1. Bot Warfare waypoints -> x64-zt aipaths CSV (node count, then x y z,links,type,pitch yaw roll)
+python tools\mw3-port\bw-waypoints.py --gsc wps_getaway.gsc --map mp_hillside_ss `
+    --csv-out <GAME>\zonetool\mp_hillside_ss\aipaths\mp_hillside_ss.csv
+# 2. zone row: aipaths,aipaths/<map>.csv  -- it must be ABOVE the map_ents row (see the trap)
 ```
 
-The build picks it up - `[ zonetool::h1::parse_from_botwarfare ]: Parsing botwarfare waypoints
-"aipaths/mp_six_ss.csv"` and the zone grows by ~4.6 KB - **but the game then crashes on map load**:
-the dedicated server dies with `0xC0000005` at `h1_mp64_ship+0x3F6870` before `server running`, so
-the generated `PathData` is still incomplete. What is almost certainly missing (all null in
-`parse_from_botwarfare`): `pathVis`/`visBytes`, `pathExposure`/`exposureBytes`,
-`pathNoPeekVis`/`noPeekVisBytes`, `pathZones`/`zonesBytes`, `pathDynStates`/`dynStatesBytes`, and
-`version`. The engine sizes those from `nodeCount` (CoD convention: a `nodeCount x nodeCount` bit
-matrix, `nodeCount * ((nodeCount + 7) / 8)` bytes per vis array). Next step is to allocate them in
-`src/games/h1/assets/aipaths.cpp`, rebuild x64-zt and retest `getallnodes()` - once that returns the
-CSV's node count, bots walk on MW3 maps.
+x64-zt builds the asset from the CSV (`parse_from_botwarfare`, branch `mw3-aipaths`). The generated
+asset copies Erosion's shape: `version 0`, every derived array empty, all nodes `NODE_PATHNODE`
+(1). Bot Warfare waypoint types are navigation stances and tactical spots, not H1 cover types.
+
+Measured on `mp_hillside_ss` (Getaway, 172 waypoints): `getallnodes()` **172**, all four bots walk
+across the map, 10-minute soak clean.
+
+**Trap 1: CSV row order.** `map_ents::add_entity_string` appends the node entities while the
+`map_ents` asset is parsed. An `aipaths` row below `map_ents` in `zone_source\<map>.csv` drops all
+of them: the built zone then holds only the map's own 21 node entities (`node_cover_*` and
+`node_pathnode` from the MW3 source), `getallnodes()` returns 21 nodes without links, and the bot
+think loop spins at 100 % CPU (the MCP then reports "main thread busy"). Check the build: dump
+`map_ents` and count `node_pathnode` (Getaway: 5 source + 172 = 177).
+
+**Trap 2: the asset shape.** With `version 26` plus `zoneCount`/`zonesBytes` arrays the client
+crashes with `0xC0000005` at `h1_mp64_ship+0x3F6870`. In the 1.15 dump that address is
+`pathnode_t::GetPos+0`, called from `AI_AddNodeToEntranceResults` <- `Bot_UpdateSearchLook` <-
+`Bot_UpdateIdleLook` <- `Bot_UpdateViewAngles` <- `SV_BotThink`: the bot walk got a bad node
+pointer, i.e. the path data the engine kept was not the path data we wrote. HMW's own asset uses
+`version 0` with no derived arrays; write that shape.
+
+**The GSC fallback** (`bw-waypoints.py --gsc-out`, `level.teleportgetactivenodesfunc` and
+`level.bot_random_path_function`) is not usable in a usermap: HMW does not run the map script of a
+usermap zone (markers `level.mwx_src_zone` and `level.mwx_src_mod` stay undefined), so the module
+never loads. Keep it only for maps that are loaded as a `-mod` folder.
 
 **This is MW3-only.** Measured on 11 Dec 2026, same method (`getallnodes()` after `spawnBot 4`, bot
 origins 12-20 s apart):
@@ -623,8 +632,9 @@ origins 12-20 s apart):
 | maps | path nodes | bots move |
 |---|---|---|
 | HMW's own maps (MW2 remakes, e.g. `mp_shipment`) | 459 | yes |
+| HMW's MW3 port (`mp_courtyard_ss`, Erosion) | 196 | yes |
 | AW ports (`mp_dam`) | 2 924 | yes - all four bots crossed the map in 12 s |
-| MW3 ports | **0** | **no** |
+| MW3 ports before this work | **0** | **no** |
 
 The AW ports carry an `aipaths` asset (`mp_bigben2`, `mp_dam`, `mp_laser2`: 1 built row each), i.e.
 the AW pipeline already converts S1 path data; MW2/HMW maps bring their own. Only the MW3 source
@@ -641,6 +651,8 @@ zones have none, which is why the waypoint conversion is needed there alone.
 - [ ] `fix-materials.py --report` - the catalogue lands in `work\mw3-port\<map>-techsets.txt`; new
       families go into `techset-overrides.txt`, wrong dumper mappings into `techset-forced.txt` (§6)
 - [ ] map GSC + `.arena` templates in `tools\mw3-port\templates\` (§5, §8)
+- [ ] bot paths: `bw-waypoints.py --csv-out` + the `aipaths,aipaths/<map>.csv` row **above**
+      `map_ents` (§10c); check the built `map_ents` has `<n>` `node_pathnode` entities
 - [ ] test list (§10) on the DS with bots, every mode
 - [ ] menu entry in `mw3_maps/__init__.lua` (all 20 zones are already listed) + card image
 - [ ] one paragraph in this file: map name, zone size, asset count, what was special
