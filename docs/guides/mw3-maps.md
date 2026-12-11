@@ -425,16 +425,18 @@ State of the build (10 Dec 2026):
 
 | map | retail name | zone (deployed) | assets | notes |
 |---|---|---|---|---|
-| `mp_hillside_ss` | Getaway | 167 334 093 B | 4 148 | villa/pool map; the two godray light materials needed `techset-forced.txt` (additive), the rest was covered by `techset-overrides.txt` |
+| `mp_hillside_ss` | Getaway | 167 340 262 B | 4 148 | villa/pool map; the two godray light materials needed `techset-forced.txt` (additive), the rest was covered by `techset-overrides.txt`; **first map with engine bot paths** (172 nodes, §10c) |
 | `mp_aground_ss` | Aground | 206 151 754 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above) |
 | `mp_burn_ss` | U-Turn | 219 033 445 B | - | desert scrap yard; no techset work, ported in one `port-map.ps1 -All` run after the dump. Its two missing effects (`fx/misc/fluorescent_glow`, `fx/misc/tower_light_red_steady`) live in MW3's shared zones, like Getaway's flies |
 | `mp_six_ss` | Vortex | 199 606 520 B | - | farm map with a tornado in the sky; the dumper's `mc/` table dropped the feature names (`mc_effect_zf_add_nofog_ndw`, the tornado's `m_unlit_blend_lin_ndw_ua_cltrans`), new rows in `techset-overrides.txt`; the only port with a completely empty missing-asset log |
 | `mp_crosswalk_ss` | Intersection | 259 037 169 B | - | city alley map; building its marquee/track-light materials crashes the client at `0x1406ADAF4` (deterministic, before the first frame), the build that leaves them as references plays fine with an empty missing-asset log |
 
 All five load on a dedicated server with `spawnBot 4`, run `dm`/`war`/`dom`/`hp` with bots alive on
-both teams, and pass `verifyzone`. `check-map.ps1` reports the same three AW-parity gaps for all of
-them (no `.pak`, no `_load.ff`, card material not in `mwx_ui`, no `MPUI_*` strings).
-`mp_restrepo_ss` (Lookout) is blocked on a dumper crash (see the dump section).
+both teams, and pass `verifyzone`. Bots **walk** on `mp_hillside_ss` (engine path data, §10c); the
+other four still need the `-Bots` step (waypoint files exist for all MW3 maps, §7). `check-map.ps1`
+reports the same three AW-parity gaps for all of them (no `.pak`, no `_load.ff`, card material not
+in `mwx_ui`, no `MPUI_*` strings). `mp_restrepo_ss` (Lookout) is blocked on a dumper crash (see the
+dump section).
 
 ## 8. Deploy as an MWX usermap
 
@@ -587,9 +589,15 @@ bots, `getallnodes()` returns 196 and the bots walk. Its two halves:
 | `aipaths` (`maps/mp/mp_courtyard_ss.d3dbsp`) | `nodeCount=196 version=0 visBytes=0 tree=147`, every derived array empty (`exposure`, `noPeek`, `zones`, `dynStates` all 0) |
 | `map_ents` | 196 `node_pathnode` entities (one per path node, same order as the asset) |
 
-The engine spawns the path nodes from the **`node_pathnode` entities**; the `aipaths` asset adds
-the links and the node tree, matched to the entities by index. Both halves are required:
-`getallnodes()` returns the entity count, not `nodeCount`.
+Erosion's node count does not match Bot Warfare's file for that map (135 waypoints), so HMW used
+another node source. Copy the **shape** from Erosion, not its source: `version 0`, empty derived
+arrays, one entity per node. The tree ratio matches ours (Erosion 147/196 = 0.75 trees per node,
+Getaway 131/172 = 0.76), which is why x64-zt's node tree builder needs no change.
+
+The engine spawns the path nodes from the **`node_pathnode` entities** and pairs them with the
+asset's nodes by index: the origin and links come from the asset, the count is
+`min(entities, nodeCount)`. Both halves are required - with 21 entities the engine builds 21 nodes
+(Getaway, trap 1 below), with 177 entities and 172 asset nodes it builds 172.
 
 The recipe for a port:
 
@@ -606,15 +614,16 @@ x64-zt builds the asset from the CSV (`parse_from_botwarfare`, branch `mw3-aipat
 asset copies Erosion's shape: `version 0`, every derived array empty, all nodes `NODE_PATHNODE`
 (1). Bot Warfare waypoint types are navigation stances and tactical spots, not H1 cover types.
 
-Measured on `mp_hillside_ss` (Getaway, 172 waypoints): `getallnodes()` **172**, all four bots walk
-across the map, 10-minute soak clean.
+Measured on `mp_hillside_ss` (Getaway, 172 waypoints): `getallnodes()` **172**, and all four bots
+move in every 30-second sample of a full 10-minute match.
 
 **Trap 1: CSV row order.** `map_ents::add_entity_string` appends the node entities while the
 `map_ents` asset is parsed. An `aipaths` row below `map_ents` in `zone_source\<map>.csv` drops all
 of them: the built zone then holds only the map's own 21 node entities (`node_cover_*` and
-`node_pathnode` from the MW3 source), `getallnodes()` returns 21 nodes without links, and the bot
-think loop spins at 100 % CPU (the MCP then reports "main thread busy"). Check the build: dump
-`map_ents` and count `node_pathnode` (Getaway: 5 source + 172 = 177).
+`node_pathnode` from the MW3 source), the engine spawns 21 of the 172 nodes, their links point at
+nodes that were never spawned, and the bot think loop spins at 100 % CPU (the MCP reports "main
+thread busy"). Check the build: dump `map_ents` and count `node_pathnode` (Getaway: 5 source + 172
+= 177).
 
 **Trap 2: the asset shape.** With `version 26` plus `zoneCount`/`zonesBytes` arrays the client
 crashes with `0xC0000005` at `h1_mp64_ship+0x3F6870`. In the 1.15 dump that address is
@@ -673,9 +682,9 @@ zones have none, which is why the waypoint conversion is needed there alone.
 | `techset-overrides.txt` | the hand-written `iw5_name,h1_name` table that `fix-materials.py` applies |
 | `techset-forced.txt` | remaps the dumper got *wrong* (applied with `--force`), e.g. additive godray lights |
 
-Ports measured so far: `mp_hillside_ss` (Getaway, 167 334 093 B, 4 148 assets) and `mp_aground_ss`
-(Aground, 206 151 754 B, 3 058 assets). Neither needed manual techset work beyond the two tables,
-and both were in game with bots on the first build.
+Ports measured so far: `mp_hillside_ss` (Getaway, 167 340 262 B, 4 148 assets, bot paths) and
+`mp_aground_ss` (Aground, 206 151 754 B, 3 058 assets). Neither needed manual techset work beyond
+the two tables, and both were in game with bots on the first build.
 
 ## 13. The 64-bit route: `src/convert/iw5_h1` in x64-zt
 
