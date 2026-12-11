@@ -163,6 +163,16 @@ dumpzone mp_hillside_ss H1
 - Warnings such as `Could not find mapped X techset for Y techset` / `sortkey` are the normal
   first-pass output; see §6.
 
+### A dump that crashes (known case: `mp_restrepo_ss`)
+
+Joelrau's Debug DLL can die inside the H1 physcollmap conversion. `mp_restrepo_ss` (Lookout) exits
+with `0xC0000005` twice at the same place, right after
+`PhysCollmap geom 0 (type 0) for com_cellphone_on generated` (7 067 788 B / 138 files), so the
+zone is unusable - the dump must be restarted, there is no resume. What to try, in this order:
+the Release DLL (`tools\release\ZoneTool.dll`, same tool, better optimised, crashes elsewhere),
+another zone first (`common_mp`) so the shared asset is already converted, or skip the map until
+the converter handles `type 0` physcollmap geometry. Do **not** build a zone from a truncated dump.
+
 ## 4. Stage, generate the CSV, build
 
 ```powershell
