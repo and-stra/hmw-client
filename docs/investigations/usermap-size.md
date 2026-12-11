@@ -57,7 +57,7 @@ AW shared set by threshold:
 mp_terminal 290, mostly H1 character skins and FX atlases). Those could be stripped without any new zone,
 but it is outside the user's scope (HMW and MW3 stay unchanged).
 
-## Image quality (measured on the dumped images of 4 maps)
+## Image quality (measured on the dumped images of 5 maps)
 
 | map | image assets | streamed bytes | 2048x2048 | > 1024 px longest side |
 |---|---|---|---|---|
@@ -68,7 +68,8 @@ but it is outside the user's scope (HMW and MW3 stay unchanged).
 | mp_crash (stock MWR) | 5,626 (all resident) | 739 MB | present (e.g. `ch46e_body_damaged_col` 2,048x2,048 BC1) | not measured |
 
 Formats: BC3 (colour+alpha), BC5_SNORM (normal), BC1 (colour), BC4, BC2, BC6H (HDR), all at full mip
-chains. Normal + specular + parallax are 67 % of greenband's bytes and 71 % of mp_quarry's.
+chains. Normal + specular + sem16 (an AW semantic that H1 does not name) are 66 % of greenband's bytes,
+68 % of mp_lab2's and 71 % of mp_quarry's.
 
 ## The 1024 cap estimate
 
@@ -111,8 +112,8 @@ the 2 GB build limit and load time; it only reduces stream blocks. Do not use it
 - Whether a level zone counts against the 9-fastfile budget (needs the E1 experiment: add a 180 B zone
   at map load, 3x `mp_crash`).
 - Whether `dumpzone` of a built usermap `.ff` round-trips cleanly (needed for the pilot route).
-- The per-map saving of the other 29 AW maps; only greenband was measured, the 30-map figure is an
-  extrapolation from its ratio.
+- The per-map saving of the other 28 AW maps; only mp_greenband and mp_lab2 were measured, the 30-map
+  figure extrapolates from them.
 - The stock MWR resolution histogram: the parser is reliable for streamed images only; for mp_crash only
   the total and spot checks are used.
 
