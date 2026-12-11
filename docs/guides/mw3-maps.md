@@ -573,6 +573,51 @@ Until that is understood, a port has stationary bots. Two ways forward: decompil
 [Bot Warfare](https://github.com/ineedbots/iw5_bot_warfare)'s `wps_*.gsc` per map into that format,
 or generate equivalent data from the map's spawn list and geometry.
 
+## 10c. Bot paths from Bot Warfare (investigation, 11 Dec 2026)
+
+MW3 MP zones carry **no path data** (6 313 assets in `mp_six_ss`, read with `x64zt -game iw5`:
+no `aipaths`, no `pathdata`), so a port starts with an empty node graph. HMW's bots are GSC
+(`maps/mp/bots/_bots*` in `patch_common_bots_mp.ff`) and navigate through the engine's path nodes:
+`getallnodes()` / `getnodesinradius()` / `botsetscriptgoalnode()` (seen in the decompiled
+`_bots_strategy`; decompile with the client's `deps/gsc-tool`:
+`build\bin\x64\release\gsc-tool.exe decomp h1 pc <file>.gscbin`). Measured:
+
+| map | `getallnodes()` after `spawnBot 4` |
+|---|---|
+| stock `mp_shipment` | **459** (and the bots walk hundreds of units in 15 s) |
+| a port (`mp_six_ss`) | **0** (bots stand still, byte-identical origins after 15 s) |
+
+**The build side already exists.** x64-zt's `path_data::init` tries `parse_from_botwarfare()`
+before any binary asset: the zone CSV row `aipaths,<path>` names a **waypoint CSV** which it turns
+into engine `PathData` (pathnodes, links with distances, the node tree, and `node_pathnode`
+entities for the map ents). Format (`csv::parser`, `,` delimiter, spaces inside a field):
+
+```
+<node count>
+x y z,<link indices separated by spaces>,<type>,<pitch yaw roll>
+```
+
+`type` is `stand`/`crouch`/`prone` (13/14/15 = the concealment node types); anything else becomes
+1 (`NODE_PATHNODE`). `tools\mw3-port\bw-waypoints.py` converts a Bot Warfare `wps_*.gsc` into that
+CSV (Getaway: 172 nodes, Vortex: 120):
+
+```powershell
+python tools\mw3-port\bw-waypoints.py --gsc wps_vortex.gsc --out <GAME>\zonetool\<map>\aipaths\<map>.csv
+# then add the row once:  aipaths,aipaths/<map>.csv   to <GAME>\zone_source\<map>.csv
+```
+
+The build picks it up - `[ zonetool::h1::parse_from_botwarfare ]: Parsing botwarfare waypoints
+"aipaths/mp_six_ss.csv"` and the zone grows by ~4.6 KB - **but the game then crashes on map load**:
+the dedicated server dies with `0xC0000005` at `h1_mp64_ship+0x3F6870` before `server running`, so
+the generated `PathData` is still incomplete. What is almost certainly missing (all null in
+`parse_from_botwarfare`): `pathVis`/`visBytes`, `pathExposure`/`exposureBytes`,
+`pathNoPeekVis`/`noPeekVisBytes`, `pathZones`/`zonesBytes`, `pathDynStates`/`dynStatesBytes`, and
+`version`. The engine sizes those from `nodeCount` (CoD convention: a `nodeCount x nodeCount` bit
+matrix, `nodeCount * ((nodeCount + 7) / 8)` bytes per vis array). Next step is to allocate them in
+`src/games/h1/assets/aipaths.cpp`, rebuild x64-zt and retest `getallnodes()` - once that returns the
+CSV's node count, bots walk on MW3 maps and every other port (AW, MW2) can use the same route,
+because Bot Warfare ships a `wps_*.gsc` for every IW5 map.
+
 ## 11. Checklist for the next MW3 map
 
 - [ ] a 32-bit MW3 install (then §3) **or** the `iw5_h1` converter (§13)
