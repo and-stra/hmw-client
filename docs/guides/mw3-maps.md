@@ -734,13 +734,15 @@ Rules:
 - Dedicated-server abort `0xC0000409` after a converted map loads: seen once on the AW port
   (`docs/guides/aw-maps.md`); the same fail-fast would need a cdb run with
   `sxe -c "kv; ~*k; .dump /ma ...; q" 0xC0000409`.
-- Dedicated-server `0xC0000005` at `0x1405090D9` (`AddRefToObject` <- `Scr_CancelNotifyList` <-
-  `Scr_FreeEntityList` <- `Scr_ShutdownSystem` <- `G_ShutdownGame`) when a match ends and the map
-  restarts with an empty `sv_map_rotation`. Seen on Getaway builds with and without aipaths (11 Dec
-  06:59, 10 Dec 22:27), so it is not the path data. `map_restart` and a one-minute match survive it;
-  a match that ran to the score limit after ~9 minutes crashed, and an 8-bot match ended with the
-  process gone and no dump. One `mp_shipment` match with 8 bots ended cleanly. Candidate: the
-  missing `_load.ff`/loadscreen of the ports (section 9) at the restart. Open.
+- Match-end `0xC0000005` in `AddRefToObject` <- `Scr_CancelNotifyList` <- `Scr_FreeEntityList` <-
+  `Scr_ShutdownSystem` <- `G_ShutdownGame` when a match ends and the map restarts with an empty
+  `sv_map_rotation`. Getaway DS `0x1405090D9` (1 of 3 full matches, MW3-BOTS-3; also on the 11 Dec
+  06:59 and 10 Dec 22:27 builds, with and without aipaths) and Intersection DS `0x140509F09` (1 of 1);
+  Vortex and Gulch DS and the Aground/U-Turn listen servers ended their matches cleanly. **Not the
+  missing `_load.ff`**: a dedicated server does load `<map>_load.ff` (Getaway: `mp_hillside_ss_load`
+  9 ms in its load_times) and a stub `_load` zone (image + `2d` + the `$` references, 410 981 B) left
+  all 3 matches clean, while the map without it crashed 1 of 3. Intermittent, so a script
+  object/notify-list lifetime bug at shutdown; `map_restart` and a one-minute match survive it. Open.
 - "waiting for more players": add a `script_model` entity at `0 0 0` to the `.ents`
   (<https://docs.auroramod.dev/zonetool-extra>).
 - MW3 `Menu`/`ImpactFx`/`Vehicle` assets are dropped by the DLL; do not add them to the CSV.
