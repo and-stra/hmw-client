@@ -187,6 +187,18 @@ namespace attach_kits
 
 			console::info("attach_kits: added %i MWR attachment kits to %s (ids %i-%i)\n",
 				static_cast<int>(rows.size()), table_name, first_id, first_id + static_cast<int>(rows.size()) - 1);
+
+			// X20: HMW's heartbeat kit lists only the classes MW2 used, and the CAC reads this
+			// column, so the SMGs, shotguns and pistols never saw the kit.
+			const auto heartbeat_row = row_of("heartbeat");
+			if (heartbeat_row >= 0)
+			{
+				auto& classes = result->values[static_cast<size_t>(heartbeat_row) * cols + 6];
+				classes.string = allocator.duplicate_string("ast smg lmg snp sht pst");
+				classes.hash = static_cast<int>(hash(classes.string));
+				console::info("attach_kits: heartbeat kit offered for every gun class\n");
+			}
+
 			return result;
 		}
 	}

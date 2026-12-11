@@ -341,6 +341,11 @@ $PARTS['mwx_factions'] = @(
     # names as HMW's, so this last zone's copy replaces them (gen-mwx-fixes.py, render-hmw-icons.ps1).
     @{ part = 'hmw_icons'; source = 'mwx_fixes'; filter = 'all'; include = '^(mwx_)?h2m_weapon_'
        note = 'MWR-style CAC icons for the HMW MW2 guns' }
+    # X19 tail (11 Dec): the engine asks for com_plasticcase_<faction> as the carepackage of a
+    # faction; HMW ships the MWR/MW2 cases but not the AW ones. Renamed copies of HMW's own
+    # (delta -> atlas, same length; africa -> sentinel, the name inside is ignored by the build).
+    @{ part = 'aw_faction_boxes'; source = 'aw_faction_boxes'; filter = 'all'
+       note = 'the AW factions carepackage cases (renamed copies of com_plasticcase_delta/africa)' }
 )
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's

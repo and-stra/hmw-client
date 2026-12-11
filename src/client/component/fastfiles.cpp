@@ -194,6 +194,23 @@ namespace fastfiles
 					}
 				}
 
+				// X20: the MW3 heartbeat kit on every primary. The statstable row lists the kit and
+				// the def must carry the attachment, or the CAC hides it (SMGs, shotguns, pistols).
+				if (type == game::XAssetType::ASSET_TYPE_WEAPON && result.weapon && name &&
+					stock_weapons::is_primary_weapon(name))
+				{
+					static game::WeaponAttachment* heartbeat = nullptr;
+					if (!heartbeat)
+					{
+						heartbeat = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
+							game::XAssetType::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
+					}
+					if (heartbeat)
+					{
+						result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat);
+					}
+				}
+
 				if (type == game::XAssetType::ASSET_TYPE_STRINGTABLE)
 				{
 					if (result.stringTable)
@@ -1488,6 +1505,19 @@ namespace fastfiles
 			db_try_load_x_file_internal_hook.create(0x39A620_b, db_try_load_x_file_internal);
 			db_init_load_x_file_hook.create(0x3681E0_b, db_init_load_x_file_stub);
 			db_find_xasset_header_hook.create(game::DB_FindXAssetHeader, db_find_xasset_header_stub);
+
+			// X20: weapon defs load with their zone, not through a lookup, so ask for each primary
+			// def until the weapon zone is loaded; the lookup detour appends the heartbeat kit.
+			scheduler::loop([]()
+			{
+				static auto attempts = 0;
+				static auto done = false;
+				if (done || ++attempts > 120)
+				{
+					return;
+				}
+				done = stock_weapons::patch_primary_attachments();
+			}, scheduler::pipeline::main, 1s);
 
 			db_unload_x_zones_hook.create(0x39B3C0_b, db_unload_x_zones_stub);
 
