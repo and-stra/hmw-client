@@ -354,9 +354,11 @@ $PARTS['mwx_factions'] = @(
        note = 'the AW maps fx no loaded zone has (item E, fx only)' }
     # AW-FIX-2 (11 Dec): the AW maps' 2d UI materials no loaded zone has - the per-map
     # `dpad_killstreak_<map>` killstreak icons (+ _inactive/_static), the railgun HUD pieces
-    # (mp_dam's killstreak) and `charged_shot_reticle`. All of them are `2d_s1` (a 2d techset), so
-    # unlike the AW *model* materials they carry no renderer risk; the images come from the same AW
-    # map dumps. `dpad_killstreak_dam_static` exists in no AW zone: a copy of dpad_killstreak_dam.
+    # (mp_dam's killstreak) and `charged_shot_reticle`. They come from the AW zones on `2d_s1`; the
+    # staged JSONs are rewritten to H1's `2d` and no 2d_s1 is staged (AW-FIX-2-2: our 2d_s1 copy won
+    # over the maps' own and had a null technique - the match-start crash, see $MATERIAL_FIXES).
+    # The images come from the same AW map dumps. `dpad_killstreak_dam_static` exists in no AW zone:
+    # a copy of dpad_killstreak_dam.
     # Staged by tools\zone\stage-aw-map-assets.py + the row list zone_source\mwx_gameplay\aw_map_ui.txt.
     $PARTS['mwx_gameplay'] += @{ part = 'aw_map_ui'; source = 'aw_map_assets'; filter = 'all'; include = '^$'
        extraFile = 'zone_source\mwx_gameplay\aw_map_ui.txt'
@@ -423,6 +425,28 @@ $MATERIAL_FIXES = @{
                 techset = 'm_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf'
                 drop_constants = @('reflectionRa')
             }
+        }
+    }
+    # AW-FIX-2-2 (11 Dec): the AW maps' 2d UI materials (part aw_map_ui) came from the maps' zones on
+    # `2d_s1`, which is H1's `2d` under another name and a techset the AW usermaps ship themselves -
+    # mwx_gameplay loads first, so our copy won, and its `unlit_2d_s1` technique was never staged: the
+    # built zone had a 2d_s1 with a null technique and every AW map crashed at match start
+    # (0x1406DC397, handoff\BLOCKED-AW-FIX-2-2.md). stage-aw-map-assets.py writes the staged material
+    # JSONs with `2d` and stages no 2d_s1, but Copy-Source keeps an existing material JSON (Q20 2g),
+    # so a rebuilt zone would keep the old name; this redoes the swap on every rebuild.
+    mwx_gameplay = @{
+        aw_map_ui = @{
+            'charged_shot_reticle' = @{ techset = '2d' }
+            'dpad_killstreak_blackbox' = @{ techset = '2d' }
+            'dpad_killstreak_blackbox_inactive' = @{ techset = '2d' }
+            'dpad_killstreak_blackbox_static' = @{ techset = '2d' }
+            'dpad_killstreak_dam' = @{ techset = '2d' }
+            'dpad_killstreak_dam_inactive' = @{ techset = '2d' }
+            'dpad_killstreak_dam_static' = @{ techset = '2d' }
+            's1_railgun_hud_inner_frame_edge' = @{ techset = '2d' }
+            's1_railgun_hud_inner_frame_edge_right' = @{ techset = '2d' }
+            's1_railgun_hud_reticle_center' = @{ techset = '2d' }
+            's1_railgun_hud_reticle_meter_circ' = @{ techset = '2d' }
         }
     }
 }
