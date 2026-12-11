@@ -723,9 +723,11 @@ Rules:
   `sxe -c "kv; ~*k; .dump /ma ...; q" 0xC0000409`.
 - Dedicated-server `0xC0000005` at `0x1405090D9` (`AddRefToObject` <- `Scr_CancelNotifyList` <-
   `Scr_FreeEntityList` <- `Scr_ShutdownSystem` <- `G_ShutdownGame`) when a match ends and the map
-  restarts with an empty `sv_map_rotation`. Pre-existing (10 Dec and 11 Dec 06:59, before any
-  aipaths build). Not reproduced by `map_restart`, by a one-minute match, or by one match on
-  `mp_shipment`; it hit a Getaway match that ran to the score limit after ~9 minutes.
+  restarts with an empty `sv_map_rotation`. Seen on Getaway builds with and without aipaths (11 Dec
+  06:59, 10 Dec 22:27), so it is not the path data. `map_restart` and a one-minute match survive it;
+  a match that ran to the score limit after ~9 minutes crashed, and an 8-bot match ended with the
+  process gone and no dump. One `mp_shipment` match with 8 bots ended cleanly. Candidate: the
+  missing `_load.ff`/loadscreen of the ports (section 9) at the restart. Open.
 - "waiting for more players": add a `script_model` entity at `0 0 0` to the `.ents`
   (<https://docs.auroramod.dev/zonetool-extra>).
 - MW3 `Menu`/`ImpactFx`/`Vehicle` assets are dropped by the DLL; do not add them to the CSV.
