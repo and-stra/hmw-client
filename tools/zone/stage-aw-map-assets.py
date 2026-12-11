@@ -206,7 +206,7 @@ def main():
     manifest = os.path.join(OUT, "aw_map_assets.csv")
     existing = set()
     if os.path.isfile(manifest):
-        existing = {l.strip() for l in io.open(manifest, encoding="utf-8") if l.strip().startswith(("xmodel,", "xmodelsurfs,", "material,", "image,", "fx,", "sound,", "loaded_sound,"))}
+        existing = {l.strip() for l in io.open(manifest, encoding="utf-8") if l.strip().startswith(("xmodel,", "xmodelsurfs,", "material,", "image,", "fx,", "sound,", "loaded_sound,", "techset,"))}
     rows = existing | stager.rows
     with io.open(manifest, "w", encoding="utf-8", newline="") as f:
         f.write("// AW map assets no loaded zone has (PT-FIX item E) - tools\\zone\\stage-aw-map-assets.py\r\n")

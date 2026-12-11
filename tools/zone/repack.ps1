@@ -352,6 +352,15 @@ $PARTS['mwx_factions'] = @(
     # the H1 renderer crashes on them (reports\OVERNIGHT-10DEC.md).
     $PARTS['mwx_gameplay'] += @{ part = 'aw_map_fx'; source = 'aw_map_fx'; filter = 'all'
        note = 'the AW maps fx no loaded zone has (item E, fx only)' }
+    # AW-FIX-2 (11 Dec): the AW maps' 2d UI materials no loaded zone has - the per-map
+    # `dpad_killstreak_<map>` killstreak icons (+ _inactive/_static), the railgun HUD pieces
+    # (mp_dam's killstreak) and `charged_shot_reticle`. All of them are `2d_s1` (a 2d techset), so
+    # unlike the AW *model* materials they carry no renderer risk; the images come from the same AW
+    # map dumps. `dpad_killstreak_dam_static` exists in no AW zone: a copy of dpad_killstreak_dam.
+    # Staged by tools\zone\stage-aw-map-assets.py + the row list zone_source\mwx_gameplay\aw_map_ui.txt.
+    $PARTS['mwx_gameplay'] += @{ part = 'aw_map_ui'; source = 'aw_map_assets'; filter = 'all'; include = '^$'
+       extraFile = 'zone_source\mwx_gameplay\aw_map_ui.txt'
+       note = 'the AW maps 2d UI materials (dpad killstreak icons, railgun HUD, reticles) + their images' }
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
 # <map>_load.ff, which is not a startup zone, so every usermap tab showed a checkerboard once
