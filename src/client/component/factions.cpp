@@ -40,6 +40,13 @@ namespace factions
 		{
 			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT"},
 			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT"},
+			// X19 (11 Dec): the 30 AW arenas name Atlas vs Sentinel. HMW's mp/factionTable.csv
+			// (hmw_pre_gfx, the only zone that ships it) has no rows for them, so the engine's
+			// material lookup came back empty and asked for `material,_soft` (mwx-logs\
+			// missing-assets.log, mp_dam). The rows copy HMW's own soldier factions: Atlas = delta
+			// (Delta Force, gign stings), Sentinel = gign (the last stock row, its sounds/icons).
+			{"atlas", "delta", "MP_ATLAS", "MP_ATLAS_SHORT_NAME"},
+			{"sentinel", "gign", "MP_SENTINEL", "MP_SENTINEL_SHORT_NAME"},
 		};
 
 		bool equals_ignore_case(const char* a, const char* b)
