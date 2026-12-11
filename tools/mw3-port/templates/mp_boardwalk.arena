@@ -1,0 +1,12 @@
+{
+    map         "mp_boardwalk"
+    longname    "Boardwalk"
+    gametype    "dm war dom conf sd hp sr twar infect ball"
+    description "Modern Warfare 3 DLC"
+    mapimage    "preview_mp_boardwalk"
+    mapoverlay  "compass_overlay_map_blank"
+    allieschar  "marines"
+    axischar    "opfor"
+    environment "urban"
+    mappack     "0"
+}
