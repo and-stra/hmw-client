@@ -198,13 +198,21 @@ function Test-Map([string]$map) {
             $sdBomb = (& $count 'targetname' 'sd_bomb') -gt 0 -and (& $count 'targetname' 'sd_bomb_pickup_trig') -gt 0 -and (& $count 'targetname' 'bombzone') -ge 2
             $sab = (& $count 'targetname' 'sab_bomb_allies') -gt 0 -and (& $count 'targetname' 'sab_bomb_axis') -gt 0
             $kothRadios = & $count 'targetname' 'hq_hardpoint'
+            # D0: only the modes mwx implements (data\mwx\ui_scripts\gamemodes\__init__.lua
+            # Standard + Party). ball/gtnw/sr/twar are not implemented and left the lists.
+            # hp: H1 maps use hp_zone_trigger; HMW's hp.gsc uses radiotrigger on non-H1 maps (MW3).
+            $hpTriggers = (& $count 'targetname' 'hp_zone_trigger') + (& $count 'targetname' 'hp_zone_trigger_augmented')
+            $radioTriggers = & $count 'targetname' 'radiotrigger'
             $modes = [ordered]@{
-                dm = $true; war = $true; twar = $true; gun = $true; conf = $true; infect = $true; ball = $true
+                dm = $true; war = $true; dz = $true; conf = $true
+                infect = $true; gun = $true; slasher = $true; rpg = $true; oic = $true; aon = $true
+                cranked = $true; sharpshooter = $true; reinforce = $true; srescue = $true
+                mugger = $true; arena = $true; mprops = $true; sas = $true
                 dom = (& $count 'targetname' 'flag_primary') -ge 2
-                sd = $sdBomb; sr = $sdBomb
+                sd = $sdBomb
                 sab = ($sab -or $sdBomb)
-                hp = (& $count 'targetname' 'hp_zone_trigger') -ge 2
-                koth = ($kothRadios -ge 2) -and ((& $count 'targetname' 'radiotrigger') -ge 1)
+                hp = (($hpTriggers -ge 2) -or ($radioTriggers -ge 2))
+                koth = ($kothRadios -ge 2) -and ($radioTriggers -ge 1)
                 ph = Test-Path (Join-Path $repo "data\mwx\ph_props\ph_props_$map.csv")
             }
             $listed = @()
