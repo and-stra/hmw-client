@@ -1,0 +1,17 @@
+# Forced techset remaps for the IW5 -> H1 map dump (applied with --force, see
+# docs/guides/mw3-maps.md section 6).
+#
+# techset-overrides.txt only fixes techsets that no zone in GAME\zonetool_paths provides. The
+# entries here replace a mapping the dumper did make, because that mapping renders wrong. The key
+# is the IW5 name (written to "techniqueSet->og_name" by the dumper), so only the materials whose
+# original techset matches are rewritten.
+#
+# The IW5 "mc/" (material copy) family loses its suffix in the dumper's table: the godray lights
+# came out as effect_blend_ndw (alpha blend), and since both godray textures are opaque (DXT1 /
+# BITMAP_RGB, no alpha) the light planes drew as black squares. H1's additive falloff techset with
+# eye offset is the same effect.
+
+# 1 material (pool/flood light beam plane)
+mc_effect_zfeather_falloff_add_lin_nofog_eyeoffset,effect_zf_falloff_add_eo_ndw
+# 1 material (lens flare plane of the same light model)
+mc_effect_zfeather_falloff_add_nofog_eyeoffset,effect_zf_falloff_add_eo_ndw

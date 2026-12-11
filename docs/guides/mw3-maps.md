@@ -335,6 +335,30 @@ python tools\mw3-port\fix-materials.py --tree <GAME>\zonetool\<map> `
 `_hsm_` is the biggest group for this map. Map it to the `_sm_` family of the same feature set and
 check the speculars in game (`_lmpb_`-style over-bright speculars are a known symptom).
 
+### The dumper can map *to* the wrong H1 techset (`techset-forced.txt`)
+
+`techset-overrides.txt` only sees techsets that no H1 zone provides. The dumper's own table can also
+pick an H1 techset that *exists* but blends wrong, and nothing reports that - you only see it in
+game. The `mc/` (material copy) family loses its suffix: MW3's additive
+`mc_effect_zfeather_falloff_{add_lin_,add_}nofog_eyeoffset` (the pool/flood-light beam and lens-flare
+planes of `hillside_light_exposed_can_on`) came out as `effect_blend_ndw` (**alpha** blend). Both
+godray textures are opaque (DXT1 / `BITMAP_RGB`, no alpha), so the planes drew as **black squares
+with the glow in the middle** - the "pool lights are broken" bug.
+
+Forced remaps live in `tools/mw3-port/techset-forced.txt`, keyed by the IW5 name (the dumper writes
+it to `techniqueSet->og_name`), applied with `--force` so the override also replaces a mapping that
+"resolved":
+
+```powershell
+python tools\mw3-port\fix-materials.py --tree <GAME>\zonetool\<map> --listing <GAME>\asset_listing\h1 `
+    --apply tools\mw3-port\techset-forced.txt --force --write
+```
+
+Audit every port for the same trap: a material whose IW5 techset has `_add`/`screen` but whose H1
+techset has no `add` is suspect (one line of Python over the JSONs; for `mp_hillside_ss` this was
+the only remaining mismatch after the fix). Also check the reverse: a blend/screen effect mapped to
+`add` blows out to white.
+
 Other first-pass fixes:
 
 - Reference rows (`type,,name`) are not usable as build sources; use a zone dump instead.
@@ -416,6 +440,27 @@ Entry fields (same shape as `ui_scripts/aw_maps`):
 - Text is shown with `Engine.Localize(name)`, so a plain string works; the `MPUI_<map>` keys are
   only needed for stock HMW maps.
 
+### The gametype string in the arena is MW3's, not HMW's
+
+`gametype "dm war dom conf sd hp sr twar infect ball"` is copied from MW3's arena and is **the same
+string HMW ships in its own `mp/basemaps.arena`** (dumped from
+`hmw-mod\zone\hmw_patch_code_post_gfx_mp.ff`), so every stock map carries it too. `sr`, `twar` and
+`ball` are not gametypes this client implements: a dedicated server started with
+`+set g_gametype "ball"` resolves `g_gametype` to `dm` (the dvars such as `scr_ball_scorelimit`
+exist, the gametype does not). Nothing is missing on the map side - keep the string identical to
+HMW's for parity, and test the modes that exist: `dm war dom conf sd hp koth sab ctf dd gun infect
+oic` (+ the derived ones in `gamemodes.cpp`).
+
+### What the end-of-match vote screen needs
+
+The vote card (and the scoreboard) does not read the arena's `longname`: with a plain "Getaway" it
+shows a checkerboard image and the literal text `MPUI_ - MPUI_`. The AW maps get their card from
+`loadscreen_<map>` / `loadscreen_<map>_vote` (`mwx_ui`) plus the `MPUI_<NAME>` /
+`MPUI_DESC_MAP_<NAME>` strings (`src\client\component\aw_map_strings.cpp`). For the next ports:
+name the card material `loadscreen_<map>` (the `2d` material + image staged by
+`tools\zone\stage-loadscreens.ps1`), and either add the `MPUI_*` rows there or put the two keys in
+a `stringtable` inside the map zone (no client change needed).
+
 AW-parity items `tools/aw-port/check-map.ps1` checks (state for Getaway, 10 Dec 2026):
 
 | check | Getaway |
@@ -443,6 +488,20 @@ back to HMW's default. Building it is the remaining parity item.
 4. Collision: ladders, mantle, water, glass.
 5. Look: no fullbright models, no red/white materials, fog and sun match the MW3 map.
 6. Menu: the map appears in the MW3 tab, card image, name and description, vote/preview.
+
+Measured on Getaway (11 Dec 2026, DS + `spawnBot 4`): `dm`, `war`, `dom`, `hp`, `infect` run with
+bots alive and split across `allies`/`axis`; `sd`, `conf` load the map. `spawnBot` needs a settle
+(~10 s after `---- server running ----`) before it takes effect, otherwise the command is dropped.
+
+**Do not restart the map in a running DS**: `map <name>` (and a gametype switch followed by it)
+leaves the server with "main thread busy", `uptime_ms` frozen and `sv_running 1` - restart the
+process instead. That is the same path the end-of-match vote takes, so it needs a look before a
+map can be played twice in one server session.
+
+Client-side missing assets for Getaway: `fx,misc/insects_carcass_flies` (lives in MW3 `common_mp`;
+x64-zt dumps it only as a native `.fxe`, the H1 JSON needs the DLL), `sound,cgo_glass_bottle_break`
+(an MW3 soundalias of the bottle physpreset), plus `sound,spawn_music` and `material,_soft`, which
+appear on other maps too (HMW side, not map specific).
 
 ## 10b. Bots
 
