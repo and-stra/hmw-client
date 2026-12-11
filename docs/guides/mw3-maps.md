@@ -427,6 +427,7 @@ State of the build (10 Dec 2026):
 |---|---|---|---|---|
 | mp_hillside_ss | Getaway | 167 334 093 B | 4 148 | villa/pool map; the two godray light materials needed 	echset-forced.txt (additive), the rest was covered by 	echset-overrides.txt |
 | mp_aground_ss | Aground | 206 151 754 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above) |
+| mp_six_ss | Vortex | 199 606 520 B | - | farm map with a tornado in the sky; the dumper's mc/ table dropped the feature names again (mc_effect_zf_add_nofog_ndw, the tornado's m_unlit_blend_lin_ndw_ua_cltrans), 4 new rows in 	echset-overrides.txt; the only port so far with a completely empty missing-asset log |
 | mp_burn_ss | U-Turn | 219 033 445 B | - | desert scrap yard; no techset work, ported in one port-map.ps1 -All run after the dump. Its two missing effects (x/misc/fluorescent_glow, x/misc/tower_light_red_steady) live in MW3's shared zones, like Getaway's flies |
 
 Both load on a dedicated server with spawnBot 4, run dm/war/dom/hp with bots alive on

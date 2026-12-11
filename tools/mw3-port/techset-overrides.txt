@@ -32,3 +32,17 @@ mc_unlit_replace_lin_nfwpf_nocast,m_unlit_replace_lin_nfwpf_nocast
 mc_unlit_screen_lin_ndw_ua_cltrans,m_unlit_screen_lin_ndw_cltrans
 # 3 materials (water/glass distortion)
 wc_distortion_scale_legacydst,distortion_scale_legacydst_dat
+
+# --- mp_six_ss (Vortex), 11 Dec 2026 -------------------------------------------------------
+# The dumper's mc/ table drops the feature names: MW3's
+# mc_effect_zfeather_falloff_add_lin_nofog[ _eyeoffset] comes out as mc_/effect_zf_* variants
+# that no H1 zone provides. H1 has the same effect as effect_zf_falloff_add_nofog_ndw (beam) and
+# effect_zf_falloff_add_eo_ndw (with eye offset).
+# 1 material (floodlight beam without eye offset)
+mc_effect_zf_add_nofog_ndw,effect_zf_falloff_add_nofog_ndw
+# 2 materials (floodlight beams with eye offset)
+mc_effect_zf_falloff_add_nofog_eo_ndw,effect_zf_falloff_add_eo_ndw
+# 21 materials (tornado funnel/ribbon): H1 has no _ua variant of the blend techset
+m_unlit_blend_lin_ndw_ua_cltrans,m_unlit_blend_lin_ndw_cltrans
+# 1 material (tornado lightning): keep it additive, H1 has no add+nfwpf
+m_unlit_add_lin_ndw_ua_nfwpf,m_unlit_add_lin_ndw_cltrans
