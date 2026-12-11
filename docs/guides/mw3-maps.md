@@ -425,14 +425,16 @@ State of the build (10 Dec 2026):
 
 | map | retail name | zone (deployed) | assets | notes |
 |---|---|---|---|---|
-| mp_hillside_ss | Getaway | 167 334 093 B | 4 148 | villa/pool map; the two godray light materials needed 	echset-forced.txt (additive), the rest was covered by 	echset-overrides.txt |
-| mp_aground_ss | Aground | 206 151 754 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above) |
-| mp_six_ss | Vortex | 199 606 520 B | - | farm map with a tornado in the sky; the dumper's mc/ table dropped the feature names again (mc_effect_zf_add_nofog_ndw, the tornado's m_unlit_blend_lin_ndw_ua_cltrans), 4 new rows in 	echset-overrides.txt; the only port so far with a completely empty missing-asset log |
-| mp_burn_ss | U-Turn | 219 033 445 B | - | desert scrap yard; no techset work, ported in one port-map.ps1 -All run after the dump. Its two missing effects (x/misc/fluorescent_glow, x/misc/tower_light_red_steady) live in MW3's shared zones, like Getaway's flies |
+| `mp_hillside_ss` | Getaway | 167 334 093 B | 4 148 | villa/pool map; the two godray light materials needed `techset-forced.txt` (additive), the rest was covered by `techset-overrides.txt` |
+| `mp_aground_ss` | Aground | 206 151 754 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above) |
+| `mp_burn_ss` | U-Turn | 219 033 445 B | - | desert scrap yard; no techset work, ported in one `port-map.ps1 -All` run after the dump. Its two missing effects (`fx/misc/fluorescent_glow`, `fx/misc/tower_light_red_steady`) live in MW3's shared zones, like Getaway's flies |
+| `mp_six_ss` | Vortex | 199 606 520 B | - | farm map with a tornado in the sky; the dumper's `mc/` table dropped the feature names (`mc_effect_zf_add_nofog_ndw`, the tornado's `m_unlit_blend_lin_ndw_ua_cltrans`), new rows in `techset-overrides.txt`; the only port with a completely empty missing-asset log |
+| `mp_crosswalk_ss` | Intersection | 259 037 169 B | - | city alley map; building its marquee/track-light materials crashes the client at `0x1406ADAF4` (deterministic, before the first frame), the build that leaves them as references plays fine with an empty missing-asset log |
 
-Both load on a dedicated server with spawnBot 4, run dm/war/dom/hp with bots alive on
-both teams, and pass erifyzone. check-map.ps1 reports the three known AW-parity gaps for both
-(no .pak, no _load.ff, card material not in mwx_ui, no MPUI_* strings).
+All five load on a dedicated server with `spawnBot 4`, run `dm`/`war`/`dom`/`hp` with bots alive on
+both teams, and pass `verifyzone`. `check-map.ps1` reports the same three AW-parity gaps for all of
+them (no `.pak`, no `_load.ff`, card material not in `mwx_ui`, no `MPUI_*` strings).
+`mp_restrepo_ss` (Lookout) is blocked on a dumper crash (see the dump section).
 
 ## 8. Deploy as an MWX usermap
 
