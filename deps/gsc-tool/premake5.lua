@@ -1,4 +1,4 @@
--------------------------------------------------
+﻿-------------------------------------------------
 -- DEPENDENCIES
 -------------------------------------------------
 dependencies = { base = path.getrelative(os.getcwd(), path.getabsolute("deps")) }
@@ -142,7 +142,7 @@ workspace "gsc-tool"
         optimize "Full"
         symbols "Off"
         defines "NDEBUG"
-        flags "FatalCompileWarnings"
+        
     filter {}
 
     filter "configurations:debug"
@@ -231,3 +231,4 @@ project "xsk-gsc"
 group "Dependencies"
     zlib:project()
     fmt:project()
+

@@ -22,6 +22,7 @@ Index of the project documentation. One line per document; the backlog is the on
 | [guides/lint.md](guides/lint.md) | the reference lint: strings, assets, transients, MAP SELECT |
 | [weapons/porting.md](weapons/porting.md) | how to port a weapon: recipe + every pitfall (F1) |
 | [guides/aw-maps.md](guides/aw-maps.md) | AW map porting (paused, later) |
+| [guides/mw3-maps.md](guides/mw3-maps.md) | MW3 (IW5) map porting: toolchain, dump, CSV, techsets, usermap, menu, checklist |
 | [guides/weapons.md](guides/weapons.md) | how to add a weapon end to end (row, name, whitelist, zone, CAC, camos, tests) and its pitfalls |
 | [guides/memory.md](guides/memory.md) | memory on a 16 GB PC: commit numbers, page file, texture quality (N24) |
 | [guides/weapon-icons.md](guides/weapon-icons.md) | the MWR-style weapon icon renderer and its blockers |
@@ -54,6 +55,7 @@ Index of the project documentation. One line per document; the backlog is the on
 | [investigations/menu-load-times.md](investigations/menu-load-times.md) | menu/lobby load times and the F4 LUI list limit |
 | [investigations/menu-load-crash.md](investigations/menu-load-crash.md) | the `0x1400BCB13` LUI-load crash regression and F2 |
 | [investigations/hmw-diff.md](investigations/hmw-diff.md) | HMW binary/menu differences |
+| [investigations/usermap-size.md](investigations/usermap-size.md) | usermap disk size: the 62 GB breakdown, image duplication, and the 1024 px cap estimate (L14) |
 
 ## Archive (kept for history, not maintained)
 

@@ -1,0 +1,60 @@
+﻿# Techset overrides for the IW5 -> H1 map dump. One pair per line: iw5_name,h1_name
+# Applied by fix-materials.py --apply: it rewrites every material whose techset is not provided by
+# a zone in GAME\zonetool_paths (the build fails with "statebits for techset X are missing").
+# Pick the H1 name from the .techset files that exist in GAME\zonetool_paths, and compare with a
+# stock H1 material of the same kind (docs/guides/mw3-maps.md section 6).
+#
+# Notes from the IW5 dumper's own table (Joelrau/zonetool x64, src/IW5/Dumper/H1/Assets/Material.cpp):
+# - "_sat" and ".5x" suffixes are stripped before the lookup; "iw3/" prefix too.
+# - IW5 feature names change shape in H1: s0 -> sd0, o0 -> om0, and the variant suffix
+#   (_nfwpf opaque, _nfwpf_frt_aat decal, _cltrans blend) follows the material sort key.
+# - "_hsm_" (IW5) has no H1 counterpart: H1 has no techset with "_hsm_" (checked against the
+#   H1 asset listing). Map it to the "_sm_" family and check the speculars.
+#
+# The 9 entries below are the techsets of mp_hillside_ss that no zone of this MWR install provides
+# (counts are materials of that map). They are provisional: check those surfaces in game.
+
+# 1 material (gfx_fxt_fire_anim_flicker_1_add_z20, fire flicker sprite)
+effect_zf_screen_ndw,effect_blend_ndw
+# 7 materials (chemwar outfits, eyeglasses): drop the normal map, keep heat + blend
+m_l_sm_heat_ndw_b0c0n0sd0p0_cltrans,m_l_sm_heat_ndw_b0c0sd0p0_cltrans
+# 4 materials (eyes): same family, replace instead of blend
+m_l_sm_heat_r0c0sd0p0_cltrans,m_l_sm_heat_ndw_b0c0sd0p0_cltrans
+# 1 material (ghillie urban): same feature set without the heat map
+m_l_sm_heat_t0c0n0sd0p0_nfwpf,m_l_sm_t0c0n0sd0p0_nfwpf
+# 2 materials (godray spotlights)
+mc_effect_zf_falloff_add_nofog_eo_ndw,effect_blend_ndw
+# 5 materials (coral, fridge, unlit props): model-prefix replace
+mc_unlit_replace_lin_nfwpf,m_unlit_replace_lin_nfwpf
+# 1 material (ceiling light, no cast)
+mc_unlit_replace_lin_nfwpf_nocast,m_unlit_replace_lin_nfwpf_nocast
+# 1 material (cig smoke): model-prefix screen blend
+mc_unlit_screen_lin_ndw_ua_cltrans,m_unlit_screen_lin_ndw_cltrans
+# 3 materials (water/glass distortion)
+wc_distortion_scale_legacydst,distortion_scale_legacydst_dat
+
+# --- mp_six_ss (Vortex), 11 Dec 2026 -------------------------------------------------------
+# The dumper's mc/ table drops the feature names: MW3's
+# mc_effect_zfeather_falloff_add_lin_nofog[ _eyeoffset] comes out as mc_/effect_zf_* variants
+# that no H1 zone provides. H1 has the same effect as effect_zf_falloff_add_nofog_ndw (beam) and
+# effect_zf_falloff_add_eo_ndw (with eye offset).
+# 1 material (floodlight beam without eye offset)
+mc_effect_zf_add_nofog_ndw,effect_zf_falloff_add_nofog_ndw
+# 2 materials (floodlight beams with eye offset)
+mc_effect_zf_falloff_add_nofog_eo_ndw,effect_zf_falloff_add_eo_ndw
+# 21 materials (tornado funnel/ribbon): H1 has no _ua variant of the blend techset
+m_unlit_blend_lin_ndw_ua_cltrans,m_unlit_blend_lin_ndw_cltrans
+# 1 material (tornado lightning): keep it additive, H1 has no add+nfwpf
+m_unlit_add_lin_ndw_ua_nfwpf,m_unlit_add_lin_ndw_cltrans
+# --- mp_crosswalk_ss (Intersection), 11 Dec 2026 -------------------------------------------
+# 1 material (track light): mc_ prefix of an H1 name
+mc_unlit_add_lin_ndw_cltrans,m_unlit_blend_lin_ndw_cltrans
+# 1 material (marquee/LED sign, iw5 mc_l_sm_scroll_ua_b0c0s0p0): H1 has one scrolling techset;
+# provisional - the sign is opaque now, check it in game
+mc_l_sm_ndw_ua_b0c0_cltrans,m_unlit_blend_lin_ndw_cltrans
+
+
+# --- mp_moab (Gulch), 11 Dec 2026 ----------------------------------------------------------
+# 1 material (spotlight lens flare, iw5 mc_effect_zfeather_falloff_screen_nofog_eyeoffset):
+# H1's screen+falloff techset is the same effect
+mc_effect_zf_screen_nofog_spot_sm_ndw,effect_zf_falloff_screen_nofog_ndw
