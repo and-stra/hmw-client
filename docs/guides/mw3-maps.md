@@ -598,6 +598,8 @@ The recipe for a port:
 python tools\mw3-port\bw-waypoints.py --gsc wps_getaway.gsc --map mp_hillside_ss `
     --csv-out <GAME>\zonetool\mp_hillside_ss\aipaths\mp_hillside_ss.csv
 # 2. zone row: aipaths,aipaths/<map>.csv  -- it must be ABOVE the map_ents row (see the trap)
+# both steps in one run (then -Build -Deploy):
+port-map.ps1 -Map <map> -Waypoints <wps_<name>.gsc> -Bots
 ```
 
 x64-zt builds the asset from the CSV (`parse_from_botwarfare`, branch `mw3-aipaths`). The generated
@@ -653,6 +655,7 @@ zones have none, which is why the waypoint conversion is needed there alone.
 - [ ] map GSC + `.arena` templates in `tools\mw3-port\templates\` (§5, §8)
 - [ ] bot paths: `bw-waypoints.py --csv-out` + the `aipaths,aipaths/<map>.csv` row **above**
       `map_ents` (§10c); check the built `map_ents` has `<n>` `node_pathnode` entities
+      (one run: `port-map.ps1 -Map <map> -Waypoints <wps_<name>.gsc> -Bots -Build -Deploy`)
 - [ ] test list (§10) on the DS with bots, every mode
 - [ ] menu entry in `mw3_maps/__init__.lua` (all 20 zones are already listed) + card image
 - [ ] one paragraph in this file: map name, zone size, asset count, what was special
@@ -661,7 +664,7 @@ zones have none, which is why the waypoint conversion is needed there alone.
 
 | file | job |
 |---|---|
-| `port-map.ps1` | the whole port of one map: stage, CSV, textures, techsets, build, deploy |
+| `port-map.ps1` | the whole port of one map: stage, CSV, textures, techsets, bot paths, build, deploy |
 | `mw3-analyze.ps1` | offline read of the MW3 zone with x64-zt: verifyzone, asset list, rawfiles, numbers |
 | `mw3-dump.ps1` | drives `zonetool_iw5.exe` + `zonetool.dll` and waits for the H1 dump (stdin path; prefer `zt-run.ps1`) |
 | `mw3-build.ps1` | stage, `generatecsv`, script-block fix, `buildzone`, `verifyzone`, deploy to usermaps |

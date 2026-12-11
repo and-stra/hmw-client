@@ -5,6 +5,8 @@
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -All
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -Stage -Csv     # first part
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -Build -Deploy  # after a fix
+#   powershell -File tools\mw3-port\port-map.ps1 -Map mp_hillside_ss -Bots -Build -Deploy `
+#       -Waypoints F:\hmw-workspace\work\mwx3-hillside\bw\wps_getaway.gsc
 #
 # The dump itself (MW3 + zonetool DLL) is NOT part of this script: run
 #   F:\hmw-workspace\work\mwx3-hillside\zt-run.ps1 -Map <map> -Target H1
@@ -16,18 +18,20 @@ param(
     [string]$X64ZT = 'F:\games\Call of Duty Modern Warfare Remastered\x64zt.exe',
     [string]$Python = 'F:\hmw-workspace\tools\python\python.exe',
     [string]$Work = 'F:\hmw-workspace\work\mw3-port',
+    [string]$Waypoints = '',
     [switch]$Stage,
     [switch]$Csv,
     [switch]$Textures,
     [switch]$Materials,
+    [switch]$Bots,
     [switch]$Build,
     [switch]$Deploy,
     [switch]$All
 )
 $ErrorActionPreference = 'Stop'
 if ($All) { $Stage = $true; $Csv = $true; $Textures = $true; $Materials = $true; $Build = $true; $Deploy = $true }
-if (-not ($Stage -or $Csv -or $Textures -or $Materials -or $Build -or $Deploy)) {
-    throw 'nothing to do: pass -Stage -Csv -Textures -Materials -Build -Deploy (or -All)'
+if (-not ($Stage -or $Csv -or $Textures -or $Materials -or $Bots -or $Build -or $Deploy)) {
+    throw 'nothing to do: pass -Stage -Csv -Textures -Materials -Bots -Build -Deploy (or -All)'
 }
 
 $buildScript = Join-Path $PSScriptRoot 'mw3-build.ps1'
@@ -88,6 +92,29 @@ if ($Materials) {
     Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
         '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree,
         '--apply', (Join-Path $PSScriptRoot 'techset-forced.txt'), '--force', '--write')
+}
+
+if ($Bots) {
+    Step 'bot paths: Bot Warfare waypoints -> aipaths CSV + zone row'
+    if (-not $Waypoints) { throw 'no waypoint file: pass -Waypoints <wps_<name>.gsc> (retail names in guide 7)' }
+    if (-not (Test-Path $Waypoints)) { throw "waypoint file not found: $Waypoints" }
+    $aipathsDir = Join-Path $tree 'aipaths'
+    New-Item -ItemType Directory -Force $aipathsDir | Out-Null
+    Invoke-Python @((Join-Path $PSScriptRoot 'bw-waypoints.py'), '--gsc', $Waypoints, '--map', $Map,
+        '--csv-out', (Join-Path $aipathsDir "$Map.csv"))
+    # the row must sit above map_ents: map_ents::add_entity_string() appends the node_pathnode
+    # entities while the map_ents asset is parsed (guide 10c, trap 1).
+    $row = "aipaths,aipaths/$Map.csv"
+    $rows = @(Get-Content $csvPath | Where-Object { $_ -notmatch '^aipaths,' })
+    $out = @()
+    $placed = $false
+    foreach ($line in $rows) {
+        if (-not $placed -and $line -match '^map_ents,') { $out += $row; $placed = $true }
+        $out += $line
+    }
+    if (-not $placed) { $out += $row }
+    [System.IO.File]::WriteAllLines($csvPath, $out, (New-Object System.Text.UTF8Encoding($false)))
+    "   $row (above map_ents)"
 }
 
 if ($Build -or $Deploy) {
