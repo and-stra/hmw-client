@@ -426,10 +426,11 @@ State of the build (10 Dec 2026):
 | map | retail name | zone (deployed) | assets | notes |
 |---|---|---|---|---|
 | `mp_hillside_ss` | Getaway | 167 340 262 B | 4 148 | villa/pool map; the two godray light materials needed `techset-forced.txt` (additive), the rest was covered by `techset-overrides.txt`; **first map with engine bot paths** (172 nodes, §10c) |
-| `mp_aground_ss` | Aground | 206 151 754 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above) |
-| `mp_burn_ss` | U-Turn | 219 033 445 B | - | desert scrap yard; no techset work, ported in one `port-map.ps1 -All` run after the dump. Its two missing effects (`fx/misc/fluorescent_glow`, `fx/misc/tower_light_red_steady`) live in MW3's shared zones, like Getaway's flies |
-| `mp_six_ss` | Vortex | 199 606 520 B | - | farm map with a tornado in the sky; the dumper's `mc/` table dropped the feature names (`mc_effect_zf_add_nofog_ndw`, the tornado's `m_unlit_blend_lin_ndw_ua_cltrans`), new rows in `techset-overrides.txt`; the only port with a completely empty missing-asset log |
-| `mp_crosswalk_ss` | Intersection | 259 037 169 B | - | city alley map; building its marquee/track-light materials crashes the client at `0x1406ADAF4` (deterministic, before the first frame), the build that leaves them as references plays fine with an empty missing-asset log |
+| `mp_aground_ss` | Aground | 206 165 339 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above); engine bot paths: 189 nodes (§10c) |
+| `mp_burn_ss` | U-Turn | 219 044 480 B | - | desert scrap yard; no techset work, ported in one `port-map.ps1 -All` run after the dump. Its two missing effects (`fx/misc/fluorescent_glow`, `fx/misc/tower_light_red_steady`) live in MW3's shared zones, like Getaway's flies; engine bot paths: 170 nodes (§10c) |
+| `mp_six_ss` | Vortex | 199 614 185 B | - | farm map with a tornado in the sky; the dumper's `mc/` table dropped the feature names (`mc_effect_zf_add_nofog_ndw`, the tornado's `m_unlit_blend_lin_ndw_ua_cltrans`), new rows in `techset-overrides.txt`; the only port with a completely empty missing-asset log; engine bot paths: 120 nodes (§10c, tested on a dedicated server: client `devmap` stalls, L16) |
+| `mp_crosswalk_ss` | Intersection | 259 083 974 B | - | city alley map; building its marquee/track-light materials crashes the client at `0x1406ADAF4` (deterministic, before the first frame), the build that leaves them as references plays fine with an empty missing-asset log; engine bot paths: 161 nodes (§10c); client `devmap` loops in the frontend (DS loads in 5.6 s, L16 class); the DS **crashed at match end** (`0xC0000005` `0x140509F09`, same `G_ShutdownGame` stack as L17) |
+| `mp_moab` | Gulch | 305 768 554 B | - | desert village and oil field; ported before MW3-BOTS-3 (no row until now); engine bot paths: 173 nodes (§10c); client `devmap` freezes the bots after ~4 min (same frontend loop as Intersection), the DS runs a full match cleanly |
 
 All five load on a dedicated server with `spawnBot 4`, run `dm`/`war`/`dom`/`hp` with bots alive on
 both teams, and pass `verifyzone`. Bots **walk** on `mp_hillside_ss` (engine path data, §10c); the
@@ -617,6 +618,18 @@ asset copies Erosion's shape: `version 0`, every derived array empty, all nodes 
 Measured on `mp_hillside_ss` (Getaway, 172 waypoints): `getallnodes()` **172**, and all four bots
 move in every 30-second sample of a full 10-minute match.
 
+Every MW3 port now carries engine paths (`port-map.ps1 -Bots -Build -Deploy`, 11 Dec 2026, 4 bots,
+one match per map; samples are 30 s apart, "moved" = origin changed between samples):
+
+| map | BW waypoints | `nodeCount` (tree) | `node_pathnode` entities | `getallnodes()` | bots move |
+|---|---|---|---|---|---|
+| `mp_hillside_ss` Getaway | 172 | 172 (131) | 177 | 172 | 20 samples (MW3-BOTS-2) |
+| `mp_aground_ss` Aground | 189 | 189 (149) | 190 | 189 | 15 samples, 14/14 moved |
+| `mp_burn_ss` U-Turn | 170 | 170 (141) | 171 | 170 | 21 samples, 20/20 moved |
+| `mp_six_ss` Vortex | 120 | 120 (103) | 121 | 120 | 21 samples, 20/20 moved (DS) |
+| `mp_crosswalk_ss` Intersection | 161 | 161 (127) | 170 | 161 | 22 samples, 21/21 moved (DS, L16 class; DS match end crashed, L17) |
+| `mp_moab` Gulch | 173 | 173 (147) | 537 | 173 | 22 samples, 21/21 moved (DS, client devmap freezes) |
+
 **Trap 1: CSV row order.** `map_ents::add_entity_string` appends the node entities while the
 `map_ents` asset is parsed. An `aipaths` row below `map_ents` in `zone_source\<map>.csv` drops all
 of them: the built zone then holds only the map's own 21 node entities (`node_cover_*` and
@@ -721,13 +734,15 @@ Rules:
 - Dedicated-server abort `0xC0000409` after a converted map loads: seen once on the AW port
   (`docs/guides/aw-maps.md`); the same fail-fast would need a cdb run with
   `sxe -c "kv; ~*k; .dump /ma ...; q" 0xC0000409`.
-- Dedicated-server `0xC0000005` at `0x1405090D9` (`AddRefToObject` <- `Scr_CancelNotifyList` <-
-  `Scr_FreeEntityList` <- `Scr_ShutdownSystem` <- `G_ShutdownGame`) when a match ends and the map
-  restarts with an empty `sv_map_rotation`. Seen on Getaway builds with and without aipaths (11 Dec
-  06:59, 10 Dec 22:27), so it is not the path data. `map_restart` and a one-minute match survive it;
-  a match that ran to the score limit after ~9 minutes crashed, and an 8-bot match ended with the
-  process gone and no dump. One `mp_shipment` match with 8 bots ended cleanly. Candidate: the
-  missing `_load.ff`/loadscreen of the ports (section 9) at the restart. Open.
+- Match-end `0xC0000005` in `AddRefToObject` <- `Scr_CancelNotifyList` <- `Scr_FreeEntityList` <-
+  `Scr_ShutdownSystem` <- `G_ShutdownGame` when a match ends and the map restarts with an empty
+  `sv_map_rotation`. Getaway DS `0x1405090D9` (1 of 3 full matches, MW3-BOTS-3; also on the 11 Dec
+  06:59 and 10 Dec 22:27 builds, with and without aipaths) and Intersection DS `0x140509F09` (1 of 1);
+  Vortex and Gulch DS and the Aground/U-Turn listen servers ended their matches cleanly. **Not the
+  missing `_load.ff`**: a dedicated server does load `<map>_load.ff` (Getaway: `mp_hillside_ss_load`
+  9 ms in its load_times) and a stub `_load` zone (image + `2d` + the `$` references, 410 981 B) left
+  all 3 matches clean, while the map without it crashed 1 of 3. Intermittent, so a script
+  object/notify-list lifetime bug at shutdown; `map_restart` and a one-minute match survive it. Open.
 - "waiting for more players": add a `script_model` entity at `0 0 0` to the `.ents`
   (<https://docs.auroramod.dev/zonetool-extra>).
 - MW3 `Menu`/`ImpactFx`/`Vehicle` assets are dropped by the DLL; do not add them to the CSV.
