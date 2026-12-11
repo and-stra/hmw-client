@@ -345,8 +345,13 @@ $PARTS['mwx_factions'] = @(
     # faction; HMW ships the MWR/MW2 cases but not the AW ones. Renamed copies of HMW's own
     # (delta -> atlas, same length; africa -> sentinel, the name inside is ignored by the build).
     @{ part = 'aw_faction_boxes'; source = 'aw_faction_boxes'; filter = 'all'
-       note = 'the AW factions carepackage cases (renamed copies of com_plasticcase_delta/africa)' }
-)
+       note = 'the AW factions carepackage cases (renamed copies of com_plasticcase_delta/africa)' })
+    # PT-FIX item E (11 Dec): the AW maps' own fx (explosions, sparks, trails) were in no loaded
+    # zone. The fx-only part: the .fxe binaries reference materials that the map zone already
+    # carries. The models/materials of item E stay parked - the AW materials need AW techsets and
+    # the H1 renderer crashes on them (reports\OVERNIGHT-10DEC.md).
+    $PARTS['mwx_gameplay'] += @{ part = 'aw_map_fx'; source = 'aw_map_fx'; filter = 'all'
+       note = 'the AW maps fx no loaded zone has (item E, fx only)' }
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
 # <map>_load.ff, which is not a startup zone, so every usermap tab showed a checkerboard once
