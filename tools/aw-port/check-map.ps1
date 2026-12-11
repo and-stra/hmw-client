@@ -53,6 +53,11 @@ $listing = Join-Path $GameDir 'asset_listing\h1'
 $cacheDir = Join-Path $env:TEMP 'mwx-check-map-ents'
 
 $results = New-Object System.Collections.Generic.List[object]
+# MW3-MAPS: the MW3 ports (tools\mw3-port\templates) ship no .pak/_load.ff and no MPUI_* strings,
+# and their mode entities already use H1's names (6/6 dumps: 3 flag_primary, 2 bombzone, sd_bomb,
+# sab_bomb(_allies/_axis), 5 hq_hardpoint + 5 radiotrigger).
+$mw3Maps = @(Get-ChildItem (Join-Path $repo 'tools\mw3-port\templates') -Filter '*.gsc' -ErrorAction SilentlyContinue |
+    ForEach-Object { $_.BaseName })
 function Check([string]$map, [string]$name, [bool]$ok, [string]$detail) {
     $results.Add([pscustomobject]@{ map = $map; check = $name; ok = $ok; detail = $detail })
 }
@@ -78,12 +83,13 @@ function Get-ZoneListing([string]$zone) {
 
 function Test-Map([string]$map) {
     $dir = Join-Path $usermaps $map
+    $isMw3 = $mw3Maps -contains $map
 
-    # 1. files
-    $files = @("$map.ff", "$map.pak", "${map}_load.ff", "$map.arena")
+    # 1. files (MW3 ports ship the .ff only; no .pak, no _load.ff)
+    $files = if ($isMw3) { @("$map.ff", "$map.arena") } else { @("$map.ff", "$map.pak", "${map}_load.ff", "$map.arena") }
     $missing = @($files | Where-Object { -not (Test-Path (Join-Path $dir $_)) })
     $empty = @($files | Where-Object { (Test-Path (Join-Path $dir $_)) -and (Get-Item (Join-Path $dir $_)).Length -eq 0 })
-    Check $map 'files' ($missing.Count -eq 0 -and $empty.Count -eq 0) $(if ($missing) { "missing $($missing -join ', ')" } elseif ($empty) { "empty $($empty -join ', ')" } else { 'ff/pak/load/arena present' })
+    Check $map 'files' ($missing.Count -eq 0 -and $empty.Count -eq 0) $(if ($missing) { "missing $($missing -join ', ')" } elseif ($empty) { "empty $($empty -join ', ')" } elseif ($isMw3) { 'ff/arena present (MW3 flow)' } else { 'ff/pak/load/arena present' })
 
     # 2. zone
     $ff = Join-Path $dir "$map.ff"
@@ -142,7 +148,7 @@ function Test-Map([string]$map) {
         }
         else { Check $map 'load' $false 'no _load zone listing' }
     }
-    else { Check $map 'load' $false 'no _load.ff' }
+    else { if (-not $isMw3) { Check $map 'load' $false 'no _load.ff' } }
 
     # 5. map script: loose copy first (it wins), then the port source
     $script = @(
@@ -167,13 +173,15 @@ function Test-Map([string]$map) {
         Check $map 'script' $inZone $(if ($inZone) { 'in the zone only (content not checked offline)' } else { 'no loose/source map script and none listed in the zone' })
     }
 
-    # 6. localized strings
-    $strings = [IO.File]::ReadAllText((Join-Path $repo 'src\client\component\aw_map_strings.cpp'))
-    $name = $map -replace '^mp_', ''
-    $key = "MPUI_$($name.ToUpper())"
-    $dkey = "MPUI_DESC_MAP_$($name.ToUpper())"
-    $ok = ($strings -match [regex]::Escape("`"$key`"")) -and ($strings -match [regex]::Escape("`"$dkey`""))
-    Check $map 'strings' $ok "$key/$dkey"
+    # 6. localized strings (MW3 ports use their own arena longname, no MPUI_* rows)
+    if (-not $isMw3) {
+        $strings = [IO.File]::ReadAllText((Join-Path $repo 'src\client\component\aw_map_strings.cpp'))
+        $name = $map -replace '^mp_', ''
+        $key = "MPUI_$($name.ToUpper())"
+        $dkey = "MPUI_DESC_MAP_$($name.ToUpper())"
+        $ok = ($strings -match [regex]::Escape("`"$key`"")) -and ($strings -match [regex]::Escape("`"$dkey`""))
+        Check $map 'strings' $ok "$key/$dkey"
+    }
 
     # 6b. modes (N39): the entities H1's gametypes look up, and the arena's mode list
     if (Test-Path $ff) {
