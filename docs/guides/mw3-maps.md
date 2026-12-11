@@ -411,6 +411,18 @@ State of the build (10 Dec 2026):
 | netconststrings | 24 rows as references, the DLL did not generate the `ncs_*_level` tables |
 | techsets | 9 remapped by hand (24 materials), provisional |
 
+## 7b. Ports so far
+
+| map | retail name | zone (deployed) | assets | notes |
+|---|---|---|---|---|
+| mp_hillside_ss | Getaway | 167 334 093 B | 4 148 | villa/pool map; the two godray light materials needed 	echset-forced.txt (additive), the rest was covered by 	echset-overrides.txt |
+| mp_aground_ss | Aground | 206 151 754 B | 3 058 | ship graveyard at night; no new techset work, but the first builds rendered red until the textures were extracted (see the traps above) |
+| mp_burn_ss | U-Turn | 219 033 445 B | - | desert scrap yard; no techset work, ported in one port-map.ps1 -All run after the dump. Its two missing effects (x/misc/fluorescent_glow, x/misc/tower_light_red_steady) live in MW3's shared zones, like Getaway's flies |
+
+Both load on a dedicated server with spawnBot 4, run dm/war/dom/hp with bots alive on
+both teams, and pass erifyzone. check-map.ps1 reports the three known AW-parity gaps for both
+(no .pak, no _load.ff, card material not in mwx_ui, no MPUI_* strings).
+
 ## 8. Deploy as an MWX usermap
 
 HMW usermap layout: `GAME\hmw-usermaps\<map>\<map>.ff` (+ `<map>.pak`; HMW's stock usermaps
