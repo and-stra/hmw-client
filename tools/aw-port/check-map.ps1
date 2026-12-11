@@ -13,6 +13,10 @@
       loadscreen the mapimage material+image are in mwx_ui
       script     the map GSC exists, calls setupminimap and sets level.mapsize
       strings    MPUI_<NAME> and MPUI_DESC_MAP_<NAME> exist in aw_map_strings.cpp
+      modes      the map entities carry what H1's gametypes look up (N39): dom flag_primary,
+                 sd/sr sd_bomb + pickup + 2 bombzone, sab the AW set or the SD retag set,
+                 hp hp_zone_trigger, koth 2 hq_hardpoint + radiotrigger; every arena mode has
+                 a prop list (ph) / needs no map entity (dm war twar gun conf infect ball)
 
     Live checks (-Port, a client started with -mwx-test -debugport <port> in a match):
       live       the loadscreen material resolves and level.mapsize is defined
@@ -43,6 +47,8 @@ if (-not $GameDir) { throw 'no game dir (paths.json games.mwr_hmw or -GameDir)' 
 $tool = Join-Path $GameDir 'x64zt.exe'
 $usermaps = Join-Path $GameDir 'hmw-usermaps'
 $listing = Join-Path $GameDir 'asset_listing\h1'
+# N39: the map_ents dump is cached here so -All does not dump 30 maps on every run
+$cacheDir = Join-Path $env:TEMP 'mwx-check-map-ents'
 
 $results = New-Object System.Collections.Generic.List[object]
 function Check([string]$map, [string]$name, [bool]$ok, [string]$detail) {
@@ -150,6 +156,50 @@ function Test-Map([string]$map) {
     $dkey = "MPUI_DESC_MAP_$($name.ToUpper())"
     $ok = ($strings -match [regex]::Escape("`"$key`"")) -and ($strings -match [regex]::Escape("`"$dkey`""))
     Check $map 'strings' $ok "$key/$dkey"
+
+    # 6b. modes (N39): the entities H1's gametypes look up, and the arena's mode list
+    if (Test-Path $ff) {
+        $entsCache = Join-Path $cacheDir "$map.ents"
+        if (-not (Test-Path $entsCache) -or (Get-Item $ff).LastWriteTime -gt (Get-Item $entsCache).LastWriteTime) {
+            Invoke-ZoneTool "dumpasset map_ents maps/mp/$map.d3dbsp `"$ff`"" "ents-$map" | Out-Null
+            $dumped = Join-Path $GameDir "dump\assets\maps\mp\$map.d3dbsp.ents"
+            if (Test-Path $dumped) {
+                New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+                Copy-Item $dumped $entsCache -Force
+            }
+        }
+        if (Test-Path $entsCache) {
+            $ents = @()
+            $text = [IO.File]::ReadAllText($entsCache)
+            foreach ($block in [regex]::Matches($text, '\{([^{}]*)\}')) {
+                $kv = @{}
+                foreach ($m in [regex]::Matches($block.Groups[1].Value, '"([^"]+)"\s+"([^"]*)"')) { $kv[$m.Groups[1].Value] = $m.Groups[2].Value }
+                if ($kv.Count) { $ents += $kv }
+            }
+            $count = { param($field, $value) @($ents | Where-Object { $_.ContainsKey($field) -and $_[$field] -eq $value }).Count }
+            $sdBomb = (& $count 'targetname' 'sd_bomb') -gt 0 -and (& $count 'targetname' 'sd_bomb_pickup_trig') -gt 0 -and (& $count 'targetname' 'bombzone') -ge 2
+            $sab = (& $count 'targetname' 'sab_bomb_allies') -gt 0 -and (& $count 'targetname' 'sab_bomb_axis') -gt 0
+            $kothRadios = & $count 'targetname' 'hq_hardpoint'
+            $modes = [ordered]@{
+                dm = $true; war = $true; twar = $true; gun = $true; conf = $true; infect = $true; ball = $true
+                dom = (& $count 'targetname' 'flag_primary') -ge 2
+                sd = $sdBomb; sr = $sdBomb
+                sab = ($sab -or $sdBomb)
+                hp = (& $count 'targetname' 'hp_zone_trigger') -ge 2
+                koth = ($kothRadios -ge 2) -and ((& $count 'targetname' 'radiotrigger') -ge 1)
+                ph = Test-Path (Join-Path $repo "data\mwx\ph_props\ph_props_$map.csv")
+            }
+            $listed = @()
+            if ($gametype) { $listed = @($gametype -split '\s+' | Where-Object { $_ }) }
+            $missing = @($listed | Where-Object { -not $modes.Contains($_) -or -not $modes[$_] })
+            $detail = ($modes.Keys | ForEach-Object { "$_=$(if ($modes[$_]) { 'ok' } else { 'NO' })" }) -join ' '
+            if ($missing.Count) { $detail += "; not supported by the map but listed: $($missing -join ',')" }
+            Check $map 'modes' ($missing.Count -eq 0 -and $modes['ph'] -and $modes['sab']) $detail
+        }
+        else {
+            Check $map 'modes' $false 'no map ents dump'
+        }
+    }
 
     # 7. live
     if ($Port -gt 0) {
