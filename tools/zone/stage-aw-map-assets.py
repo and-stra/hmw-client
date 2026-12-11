@@ -14,6 +14,12 @@ repack.ps1 part `aw_map_assets` (mwx_gameplay) builds.
 The closure walk is the same one stage-stock-props.py uses: the .xmb names its surfaces
 (`*_lod*`) and materials (`m/`, `me/`, `mc/`, `ms/`, `wc/`), each material JSON names its
 images (textureTable). Images are looked up in images\\ first, then streamed_images\\.
+
+Two rules since AW-FIX-2-2 (a staged techset crashed every AW map at match start, 0x1406DC397):
+- a material on a techset the usermaps also ship (`TECHSET_OVERRIDES`, today `2d_s1` -> H1's `2d`)
+  is written with the replacement name and the AW techset is not staged (no row, no files);
+- every technique a staged .techset.txt names must exist in the staged tree or in
+  zonetool\\<zone>\\techsets, else the run fails with the techset and technique names.
 """
 import argparse
 import glob
@@ -26,8 +32,17 @@ import shutil
 AW = r"F:\games\Call of Duty Advanced Warfare"
 WORK = r"F:\hmw-workspace\work"
 OUT = os.path.join(WORK, "dump", "aw_map_assets")
+GAME = r"F:\games\Call of Duty Modern Warfare Remastered"
+ZONE = "mwx_gameplay"
 MATERIAL_DIRS = ("m", "me", "mc", "ms", "wc")
 STRING = re.compile(rb"[ -~]{4,}")
+# A techset the usermaps ship must never be built into our zone: mwx_gameplay loads before them, so
+# our copy wins. AW-FIX-2-2 (11 Dec): the AW maps' 2d UI materials came in on `2d_s1`; the staged
+# .techset named `unlit_2d_s1`, but the staging script copies no techniques, so the built zone had a
+# 2d_s1 with a null technique and every AW map crashed at match start (0x1406DC397). 2d_s1 and H1's
+# `2d` (already in mwx_gameplay, technique present) are the same apart from the name, so the material
+# is written with `2d` and the techset is not staged at all (no row, no files).
+TECHSET_OVERRIDES = {"2d_s1": "2d"}
 
 
 def strings(path):
@@ -43,6 +58,8 @@ class Stager:
         self.rows = set()
         self.missing = []
         self.techsets_done = set()
+        self.rewrites = {}  # material rel path -> (source path, old techset, new techset)
+        self.bad_techsets = []  # "techset/name: technique X" - a staged techset with no technique
 
     def find(self, rel):
         for root in self.roots:
@@ -95,15 +112,27 @@ class Stager:
             image = tex.get("image")
             if image:
                 self.image(image)
-        self.techset(data.get("techniqueSet->name"))
+        techset = data.get("techniqueSet->name")
+        if techset in TECHSET_OVERRIDES:
+            # write the material JSON with the replacement techset (TECHSET_OVERRIDES); the AW
+            # techset itself is not staged
+            self.rewrites[rel] = (self.find(rel), techset, TECHSET_OVERRIDES[techset])
+        else:
+            self.techset(techset)
         return True
 
     def techset(self, name):
         """The AW material's techset (2d_s1, m_l_sm_..._s1): the H1 build needs the techset asset and
-        its state/constantbuffer files next to the material, or it fails with "stateinfo ... missing"."""
+        its state/constantbuffer files next to the material, or it fails with "stateinfo ... missing".
+
+        Every technique the .techset.txt names must exist where the build resolves it (the staged
+        tree and the target zone's techsets): a techset built with a null technique crashes the
+        renderer when a material uses it (AW-FIX-2-2, 0x1406DC397)."""
         if not name or name in self.techsets_done:
             return
         self.techsets_done.add(name)
+        if name in TECHSET_OVERRIDES:
+            return  # never staged (see TECHSET_OVERRIDES); the material is rewritten instead
         root = None
         for candidate in self.roots:
             if os.path.isfile(os.path.join(candidate, "techsets", name + ".techset")):
@@ -112,6 +141,14 @@ class Stager:
         if root is None:
             self.missing.append("techset/" + name)
             return
+        txt = os.path.join(root, "techsets", name + ".techset.txt")
+        bad = []
+        if os.path.isfile(txt):
+            bad = [t for t in self.techniques(txt) if not self.find_technique(t)]
+            for technique in bad:
+                self.bad_techsets.append("%s: %s" % (name, technique))
+        if bad:
+            return  # do not stage a techset the build cannot complete
         for rel in (os.path.join("techsets", name + ".techset"),
                     os.path.join("techsets", name + ".techset.txt")):
             if os.path.isfile(os.path.join(root, rel)):
@@ -123,6 +160,26 @@ class Stager:
                 if os.path.isfile(path):
                     rel = os.path.relpath(path, root)
                     self.files[rel] = path
+
+    @staticmethod
+    def techniques(txt):
+        """The technique names a dumped .techset.txt lists ("<slot>: <name>", `nullptr` = empty)."""
+        names = set()
+        for line in io.open(txt, encoding="utf-8", errors="replace"):
+            slot, _, name = line.partition(":")
+            name = name.strip()
+            if name and name != "nullptr":
+                names.add(name)
+        return sorted(names)
+
+    @staticmethod
+    def find_technique(name):
+        """A technique the build resolves: the staged tree first, then the zone's own techsets
+        (techniques are not rows, so the build takes them from the source folder)."""
+        for folder in (os.path.join(OUT, "techsets"), os.path.join(GAME, "zonetool", ZONE, "techsets")):
+            if os.path.isfile(os.path.join(folder, name + ".technique")):
+                return True
+        return False
 
     def xmodel(self, name):
         if not self.add(os.path.join("xmodel", name + ".xmb"), "xmodel," + name):
@@ -194,6 +251,13 @@ def main():
         print("  missing", m)
     for u in unknown:
         print("  unknown", u)
+    if stager.bad_techsets:
+        # a techset whose technique no loaded source has: the build would store a null technique
+        # and the renderer crashes on the first material that uses it (AW-FIX-2-2)
+        for b in stager.bad_techsets:
+            print("  FAIL techset with a missing technique:", b)
+        raise SystemExit("%d techset(s) name a technique that is neither staged nor in %s"
+                         % (len(stager.bad_techsets), os.path.join("zonetool", ZONE, "techsets")))
 
     if not args.write:
         return
@@ -201,12 +265,20 @@ def main():
     for rel, path in stager.files.items():
         dst = os.path.join(OUT, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if not os.path.isfile(dst):
+        if rel in stager.rewrites:
+            # always written: an older staged copy still carries the AW techset name
+            source, old, new = stager.rewrites[rel]
+            text = io.open(source, encoding="utf-8-sig").read()
+            text = text.replace('"techniqueSet->name": "%s"' % old, '"techniqueSet->name": "%s"' % new)
+            io.open(dst, "w", encoding="utf-8-sig", newline="").write(text)
+        elif not os.path.isfile(dst):
             shutil.copyfile(path, dst)
     manifest = os.path.join(OUT, "aw_map_assets.csv")
     existing = set()
     if os.path.isfile(manifest):
-        existing = {l.strip() for l in io.open(manifest, encoding="utf-8") if l.strip().startswith(("xmodel,", "xmodelsurfs,", "material,", "image,", "fx,", "sound,", "loaded_sound,"))}
+        existing = {l.strip() for l in io.open(manifest, encoding="utf-8") if l.strip().startswith(("xmodel,", "xmodelsurfs,", "material,", "image,", "fx,", "sound,", "loaded_sound,", "techset,"))}
+    # a techset that is never staged (TECHSET_OVERRIDES) must not linger as a row of an earlier run
+    existing -= {"techset," + name for name in TECHSET_OVERRIDES}
     rows = existing | stager.rows
     with io.open(manifest, "w", encoding="utf-8", newline="") as f:
         f.write("// AW map assets no loaded zone has (PT-FIX item E) - tools\\zone\\stage-aw-map-assets.py\r\n")

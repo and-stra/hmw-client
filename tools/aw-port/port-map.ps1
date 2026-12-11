@@ -479,14 +479,17 @@ if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s
         '{',
         "    map         `"$Map`"",
         "    longname    `"MPUI_$key`"",
-        '    gametype    "dm war dom conf sd hp sr twar infect ball"',
+        # N39 (11 Dec): sab is on every map (17 ship AW's own sab set, the other 13 get the SD bomb
+        # set retagged by mwx_mode_tags); gun needs no map entities. koth stays out: H1 wants >= 2
+        # hq_hardpoint radios each inside its own radiotrigger and AW ships one.
+        '    gametype    "dm war dom conf sd sab gun hp sr twar infect ball"',
         "    description `"MPUI_DESC_MAP_$key`"",
         "    mapimage    `"loadscreen_mp_$($Map -replace '^mp_', '')`"",
         '    mapoverlay  "compass_overlay_map_blank"',
-        # AW-FIX-1 item B (user, 8 Dec): Delta vs PMC instead of MWR's Marines/OpFor. HMW's
-        # factiontable has both; their emblems (faction_128_delta/pmc) ship in hmw_dlc_factions.
-        '    allieschar  "delta"',
-        '    axischar    "pmcmw3"',
+        # X19 (10 Dec): the AW factions; the client adds their mp/factiontable.csv rows (atlas =
+        # delta, sentinel = gign) so the emblem/head icon/materials resolve.
+        '    allieschar  "atlas"',
+        '    axischar    "sentinel"',
         '    environment "urban"',
         '    mappack     "0"',
         '}'
