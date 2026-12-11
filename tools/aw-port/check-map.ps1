@@ -23,6 +23,9 @@
 param(
     [string]$Map = '',
     [switch]$All,
+    # -All means "every installed AW port" (the 30 names in aw_map_strings.cpp); the H1 usermaps in
+    # the same folder (mp_moab, mp_*_ss) are not ports and never had a .pak/_load.ff/strings
+    [switch]$AllMaps,
     [string]$GameDir = '',
     [int]$Port = 0,
     [switch]$Json,
@@ -174,9 +177,15 @@ function Test-Map([string]$map) {
 
 # --- which maps ---------------------------------------------------------------------------
 $maps = @()
-if ($All) {
+if ($All -or $AllMaps) {
     $maps = @(Get-ChildItem $usermaps -Directory | Where-Object { Test-Path (Join-Path $_.FullName "$($_.Name).arena") } |
         ForEach-Object { $_.Name } | Sort-Object)
+    if (-not $AllMaps) {
+        # the AW ports are exactly the maps with an MPUI_<NAME> string (aw_map_strings.cpp)
+        $stringsSrc = [IO.File]::ReadAllText((Join-Path $repo 'src\client\component\aw_map_strings.cpp'))
+        $ports = @([regex]::Matches($stringsSrc, '"MPUI_([A-Z0-9_]+)"') | ForEach-Object { 'mp_' + $_.Groups[1].Value.ToLower() })
+        $maps = @($maps | Where-Object { $ports -contains $_ })
+    }
 }
 elseif ($Map) {
     $maps = @($Map)
