@@ -623,12 +623,12 @@ one match per map; samples are 30 s apart, "moved" = origin changed between samp
 
 | map | BW waypoints | `nodeCount` (tree) | `node_pathnode` entities | `getallnodes()` | bots move |
 |---|---|---|---|---|---|
-| `mp_hillside_ss` Getaway | 172 | 172 (131) | 177 | 172 | 20/20 samples (MW3-BOTS-2) |
-| `mp_aground_ss` Aground | 189 | 189 (149) | 190 | 189 | 17/17 samples |
-| `mp_burn_ss` U-Turn | 170 | 170 (141) | 171 | 170 | 21/21 samples |
-| `mp_six_ss` Vortex | 120 | 120 (103) | 121 | 120 | 21/21 samples (DS, L16) |
-| `mp_crosswalk_ss` Intersection | 161 | 161 (127) | 170 | 161 | 22/22 samples (DS, L16 class; DS match end crashed, L17) |
-| `mp_moab` Gulch | 173 | 173 (147) | 537 | 173 | 22/22 samples (DS, client devmap freezes) |
+| `mp_hillside_ss` Getaway | 172 | 172 (131) | 177 | 172 | 20 samples (MW3-BOTS-2) |
+| `mp_aground_ss` Aground | 189 | 189 (149) | 190 | 189 | 15 samples, 14/14 moved |
+| `mp_burn_ss` U-Turn | 170 | 170 (141) | 171 | 170 | 21 samples, 20/20 moved |
+| `mp_six_ss` Vortex | 120 | 120 (103) | 121 | 120 | 21 samples, 20/20 moved (DS) |
+| `mp_crosswalk_ss` Intersection | 161 | 161 (127) | 170 | 161 | 22 samples, 21/21 moved (DS, L16 class; DS match end crashed, L17) |
+| `mp_moab` Gulch | 173 | 173 (147) | 537 | 173 | 22 samples, 21/21 moved (DS, client devmap freezes) |
 
 **Trap 1: CSV row order.** `map_ents::add_entity_string` appends the node entities while the
 `map_ents` asset is parsed. An `aipaths` row below `map_ents` in `zone_source\<map>.csv` drops all
