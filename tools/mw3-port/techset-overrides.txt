@@ -46,3 +46,11 @@ mc_effect_zf_falloff_add_nofog_eo_ndw,effect_zf_falloff_add_eo_ndw
 m_unlit_blend_lin_ndw_ua_cltrans,m_unlit_blend_lin_ndw_cltrans
 # 1 material (tornado lightning): keep it additive, H1 has no add+nfwpf
 m_unlit_add_lin_ndw_ua_nfwpf,m_unlit_add_lin_ndw_cltrans
+# --- mp_crosswalk_ss (Intersection), 11 Dec 2026 -------------------------------------------
+# 1 material (track light): mc_ prefix of an H1 name
+mc_unlit_add_lin_ndw_cltrans,m_unlit_blend_lin_ndw_cltrans
+# 1 material (marquee/LED sign, iw5 mc_l_sm_scroll_ua_b0c0s0p0): H1 has one scrolling techset;
+# provisional - the sign is opaque now, check it in game
+mc_l_sm_ndw_ua_b0c0_cltrans,m_unlit_blend_lin_ndw_cltrans
+
+
