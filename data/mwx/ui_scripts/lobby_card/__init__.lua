@@ -16,9 +16,9 @@ local function hide(element)
 end
 
 -- R7: the local card comes from the MWX profile dvars (the retail party member data is empty on
--- LAN). The lobby wrappers below answer for member 0 (the local player) only; remote members still
--- use the engine's data. Host -> client is carried in the getInfo answer (next step: a per-player
--- wire format, see docs/todo-callsigns.md).
+-- LAN). The lobby wrappers below answer for member 0 (the local player) from those dvars and for
+-- every member from the LAN table (X3: mwx_cards, filled by party.cpp from the client's answer).
+-- Host -> client and client -> host both travel through that exchange.
 local function dvar_int(name)
     -- the card ids are INT dvars (party.cpp): GetDvarString on an int dvar reads the int bits as a
     -- string pointer and crashes in the engine (strlen(NULL), Z3-3: 0xC0000005 at 0x1400BCB13)
@@ -35,6 +35,49 @@ local function local_card(name)
     return nil
 end
 
+-- X3 (10 Dec): the LAN card table published by the client (party.cpp -> the mwx_cards dvar).
+-- One entry per player: "name\x1fpatch\x1fbacking\x1fbackground", entries joined by \x1e.
+local CARD_ENTRY_SEP = string.char(30)
+local CARD_FIELD_SEP = string.char(31)
+local CARD_ENTRY_PATTERN = "[^" .. CARD_ENTRY_SEP .. "]+"
+local CARD_ENTRY_MATCH = "^([^" .. CARD_FIELD_SEP .. "]*)" .. CARD_FIELD_SEP .. "([^" .. CARD_FIELD_SEP ..
+    "]*)" .. CARD_FIELD_SEP .. "([^" .. CARD_FIELD_SEP .. "]*)" .. CARD_FIELD_SEP .. "([^" .. CARD_FIELD_SEP ..
+    "]*)" .. CARD_FIELD_SEP .. "([^" .. CARD_FIELD_SEP .. "]*)$"
+
+local function cards_table()
+    local ok, raw = pcall(function() return Engine.GetDvarString("mwx_cards") end)
+    if not ok or type(raw) ~= "string" or raw == "" then return {} end
+
+    -- keyed by xuid and by name: party.cpp sends "xuid\x1fname\x1fpatch\x1fbacking\x1fbackground"
+    local cards = {}
+    for entry in string.gmatch(raw, CARD_ENTRY_PATTERN) do
+        local xuid, name, patch, backing, background = string.match(entry, CARD_ENTRY_MATCH)
+        if name ~= nil and name ~= "" then
+            local card = { patch = tonumber(patch), backing = tonumber(backing), background = tonumber(background) }
+            cards[name] = card
+            if xuid ~= nil and xuid ~= "" and xuid ~= "0" then cards[xuid] = card end
+        end
+    end
+    return cards
+end
+
+local function member_card(member, name)
+    local ok, member_name = pcall(function() return Lobby.GetMemberName(member) end)
+    if not ok or type(member_name) ~= "string" or member_name == "" then return nil end
+
+    local cards = cards_table()
+    local card = cards[member_name]
+    if card == nil then
+        local ok_xuid, xuid = pcall(function() return Lobby.GetMemberXuid(member) end)
+        if ok_xuid and type(xuid) == "string" and xuid ~= "" then card = cards[xuid] end
+    end
+    if card == nil then return nil end
+
+    local value = card[name]
+    if value ~= nil and value ~= 0 then return value end
+    return nil
+end
+
 local function wrap_card(name, api)
     local original = Lobby[api]
     if type(original) ~= "function" then return end
@@ -44,6 +87,11 @@ local function wrap_card(name, api)
             local card = local_card(name)
             if card ~= nil then return card end
         end
+
+        -- another LAN player's card (or our own when the server echoed it back)
+        local card = member_card(member, name)
+        if card ~= nil then return card end
+
         return original(member, ...)
     end
 end

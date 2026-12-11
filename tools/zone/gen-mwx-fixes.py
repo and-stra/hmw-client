@@ -61,7 +61,7 @@ ICON_TEMPLATE = os.path.join(DUMP, "hmw_nightshade")
 ICON_TEMPLATE_NAME = "weapon_mp7"
 # HMW's own icon image names (not h2m_weapon_*): the CM901, the M320 launcher and the two
 # pistols. The client's use_mwx_icons rewrites these statstable cells as well.
-HMW_ICON_EXTRA = ("weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226")
+HMW_ICON_EXTRA = ("weapon_cm901", "weapon_m320", "weapon_mp412", "weapon_p226", "weapon_l118a")
 
 
 def hmw_icons():

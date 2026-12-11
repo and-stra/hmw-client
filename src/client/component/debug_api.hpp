@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 // MWX: the RPC methods of the local debug interface (see docs/guides/mcp.md and docs/guides/testing.md).
 // debug_server.cpp routes the HTTP requests here; mcp.cpp exposes it as MCP tools.
@@ -18,6 +18,9 @@ namespace debug_api
 	// --- game state ---------------------------------------------------------
 	nlohmann::json players();
 	nlohmann::json asset_exists(const nlohmann::json& params);
+	nlohmann::json asset_pool(const nlohmann::json& params);
+	nlohmann::json read_memory(const nlohmann::json& params);
+	nlohmann::json find_qword(const nlohmann::json& params);
 	// playerdata DDL: structs, members (type/array size) and enum members - the CAC
 	// can only store weapon names that are members of its weapon enum.
 	nlohmann::json ddl_dump(const nlohmann::json& params);
@@ -31,3 +34,4 @@ namespace debug_api
 	// --- input --------------------------------------------------------------
 	nlohmann::json input(const nlohmann::json& params);
 }
+

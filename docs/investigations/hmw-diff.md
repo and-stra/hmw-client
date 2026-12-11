@@ -64,8 +64,12 @@ feeder-based LUI browser (gamemodes phase 2e). Candidates for later: direct conn
   `maps/mp/gametypes/<ref>.txt` per gametype with its name keys (e.g. dz.txt -> MPUI_DZ,
   gtnw.txt -> MPUI_GTNW; also infect, sr, ball, twar, mugger, zombies, goliath from AW). These .txt
   files are what the engine's display name uses (no slasher.txt -> raw "slasher").
-- **GTNW is not implemented**: whitelisted and named, but no `gtnw.gsc` exists in any HMW zone ->
-  error when selected. Port candidate: `COD-GSC-Source/IW4-GSC/maps/mp/gametypes/gtnw.gsc` (MW2).
+- **GTNW was not implemented** (fixed 10 Dec): whitelisted and named, but no `gtnw.gsc` existed in
+  any HMW zone -> error when selected. `data/mwx/maps/mp/gametypes/gtnw.gsc` is the MW2 gametype
+  (`COD-GSC-Source/IW4-GSC/maps/mp/gametypes/gtnw.gsc`) ported to H1: team deathmatch plus a central
+  nuke site (middle `flag_primary`, or a `gtnw_zone` prefab when a map ships one) that charges
+  `scr_gtnw_charge` (100) at `scr_gtnw_rate` (1/s) while one team holds it; at 100 that team's nuke
+  (`maps/mp/h2_killstreaks/_nuke`, which already checks `level.gtnw`) ends the match.
 - ADS sensitivity (exe): every frame while `CL_IsCgameInitialized` (0x33C640): remember the normal
   `sensitivity` once, set `sensitivity = base * lerp(1, m_ads_sensitivity_scale, adsFrac)` with
   adsFrac = float at `getCGArray() + 0x39C`, only when it differs by > 0.001; when cgame is not

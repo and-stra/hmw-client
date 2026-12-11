@@ -4,6 +4,7 @@
 #include "command.hpp"
 #include "console.hpp"
 #include "fastfiles.hpp"
+#include "scheduler.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -17,6 +18,46 @@ namespace weapon
 	namespace
 	{
 		utils::hook::detour g_setup_level_weapon_def_hook;
+
+		void weapon_log(const char* fmt, ...);
+
+		// N27 (10 Dec): a class saved with a removed elemental camo, a retired kit (`heartbeatmwr`)
+		// or an unknown attachment builds a weapon name whose def does not exist, and the player
+		// spawns with no weapon at all. G_GetWeaponForName (0x461180) is the name -> weapon index
+		// lookup; when it misses, retry the base name (<ref>_mp) so the class still gets its gun.
+		utils::hook::detour g_get_weapon_for_name_hook;
+
+		unsigned int g_get_weapon_for_name_stub(const char* name)
+		{
+			const auto weapon = g_get_weapon_for_name_hook.invoke<unsigned int>(name);
+			if (weapon != 0 || !name || !*name)
+			{
+				return weapon;
+			}
+
+			std::string candidate = name;
+			for (auto attempt = 0; attempt < 3; attempt++)
+			{
+				const auto pos = candidate.rfind('_');
+				if (pos == std::string::npos)
+				{
+					break;
+				}
+				candidate.resize(pos);
+				if (candidate.size() < 4 || candidate.compare(candidate.size() - 3, 3, "_mp") != 0)
+				{
+					continue; // a camo and a kit can both be there
+				}
+				const auto fallback = g_get_weapon_for_name_hook.invoke<unsigned int>(candidate.c_str());
+				if (fallback != 0)
+				{
+					weapon_log("[weapon] %s has no def, using %s\n", name, candidate.c_str());
+					return fallback;
+				}
+				break;
+			}
+			return weapon;
+		}
 
 		bool weapon_debug_enabled()
 		{
@@ -258,6 +299,68 @@ namespace weapon
 			}
 		}
 
+		// Q21B (7 Dec, Claude's option A): one heartbeat sensor on every gun - HMW's MW2 `heartbeat`
+		// (its h2 model shows the radar art), MWR's `heartbeatmwr` retires (cut from MWR: blank screen).
+		// 10 Dec (user): the MW3 `iw5heartbeat` models are slimmer than the h2 one; keep the kit name
+		// `heartbeat` (the class validates the kit by name, so the def must keep pointing at the
+		// `heartbeat` struct) and put the MW3 models into that struct instead.
+		// The stock MWR defs (loaded from patch_common_mp) list `heartbeatmwr` and cannot be replaced
+		// by a zone, so swap the attachment pointer in every def's list instead. The CAC asks
+		// Engine.DoesWeaponSupportAttachment for the `heartbeat` kit (HMW's, id 28), so this must also
+		// run at the frontend (on_game_initialized) before the class menu opens.
+		void use_heartbeat_attachment()
+		{
+			const auto* heartbeat = game::DB_FindXAssetHeader(game::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
+			if (!heartbeat)
+			{
+				weapon_log("[weapon] heartbeat: no `heartbeat` attachment loaded\n");
+				return;
+			}
+
+			const auto* mw3_world = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "npc_sensor_heartbeat", 0).model;
+			const auto* mw3_view = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "vm_heartbeat_iw5", 0).model;
+			if (mw3_world && mw3_view)
+			{
+				auto* models_attachment = const_cast<game::WeaponAttachment*>(heartbeat);
+				if (models_attachment->worldModels)
+				{
+					models_attachment->worldModels[0] = const_cast<game::XModel*>(mw3_world);
+				}
+				if (models_attachment->viewModels)
+				{
+					models_attachment->viewModels[0] = const_cast<game::XModel*>(mw3_view);
+				}
+				weapon_log("[weapon] heartbeat: models -> npc_sensor_heartbeat / vm_heartbeat_iw5\n");
+			}
+
+			auto swapped = 0u;
+			fastfiles::enum_assets(game::ASSET_TYPE_WEAPON, [&](game::XAssetHeader header)
+			{
+				// the attachments array is NOT null-terminated: the count lives at WeaponDef_liam+0x534
+				// (weap_check uses the same struct; a null-terminated walk crashed at 15:56).
+				auto* weapon = reinterpret_cast<game::WeaponDef_liam*>(header.weapon);
+				if (!weapon || !weapon->attachments)
+				{
+					return;
+				}
+
+				for (auto i = 0; i < weapon->numOfAttachments; i++)
+				{
+					auto* attachment = weapon->attachments[i];
+					if (attachment && attachment->name && !std::strcmp(attachment->name, "heartbeatmwr"))
+					{
+						weapon->attachments[i] = const_cast<game::WeaponAttachment*>(heartbeat);
+						swapped++;
+					}
+				}
+			}, true);
+
+			if (swapped)
+			{
+				weapon_log("[weapon] heartbeat: %u def(s) heartbeatmwr -> heartbeat\n", swapped);
+			}
+		}
+
 		void g_setup_level_weapon_def_stub()
 		{
 			// precache level weapons first
@@ -265,6 +368,7 @@ namespace weapon
 
 			use_mw2_thermal_model();
 			use_mwx_models();
+			use_heartbeat_attachment();
 
 			const auto level_count = *game::g_weaponNameCount;
 
@@ -667,6 +771,9 @@ namespace weapon
 			// precache all weapons that are loaded in zones
 			g_setup_level_weapon_def_hook.create(0x462630_b, g_setup_level_weapon_def_stub);
 
+			// N27: a class whose variant name has no def falls back to the base weapon
+			g_get_weapon_for_name_hook.create(0x461180_b, g_get_weapon_for_name_stub);
+
 			// use tag_weapon if tag_weapon_right or tag_knife_attach are not found on model
 			xmodel_get_bone_index_hook.create(0x5C82B0_b, xmodel_get_bone_index_stub);
 			// make custom weapon index mismatch not drop in CG_SetupCustomWeapon
@@ -688,6 +795,26 @@ namespace weapon
 				"Log every weapon name the precache registers and the weapon assets per zone");
 			dvars::register_int("mwx_weapon_precache_limit", 230, 0, 4096, game::DVAR_FLAG_NONE,
 				"Weapon name table budget: the precache stops registering new names at this count (0 = no budget, precache every weapon)");
+
+			// Q21B: swap heartbeatmwr -> heartbeat in the defs at the frontend as well, so the CAC
+			// offers HMW's `heartbeat` kit (id 28) for the MWR guns before a level is loaded.
+			// on_game_initialized never fires in -mwx-test (Live_SyncOnlineDataFlags stays != 0), so
+			// poll the main pipeline until both the attachment and a stock MWR def are loaded.
+			auto frontend_attempts = std::make_shared<int>(0);
+			scheduler::schedule([frontend_attempts]
+			{
+				if (++*frontend_attempts > 180)
+				{
+					return scheduler::cond_end;
+				}
+				if (game::DB_XAssetExists(game::ASSET_TYPE_ATTACHMENT, "heartbeat") == 0
+					|| game::DB_XAssetExists(game::ASSET_TYPE_WEAPON, "h1_m14_mp") == 0)
+				{
+					return scheduler::cond_continue;
+				}
+				use_heartbeat_attachment();
+				return scheduler::cond_end;
+			}, scheduler::pipeline::main, 1s);
 
 			// WCAP-2: prove what a name that the budget skipped does - a miss registers it in the
 			// 256-entry table (RP-B, 0x2E31B0), it does not fail.

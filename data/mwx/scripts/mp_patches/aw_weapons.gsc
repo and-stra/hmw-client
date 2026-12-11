@@ -38,6 +38,15 @@ aw_buildweaponname(ref, attachment1, attachment2, camo, perks, unused)
 	if (!isdefined(ref) || ref == "" || ref == "none")
 		return ref;
 
+	// 10 Dec: the AW combat knife is removed (user request: no AW knife in mwx). A class saved
+	// with it would build "iw5_combatknife_mp", which has no def any more and would leave the
+	// melee slot empty; hand the engine "none" - the stock melee (statstable row 3377) - instead.
+	if (ref == "iw5_combatknife" || ref == "iw5_combatknife_mp")
+	{
+		logprint("mwx aw: " + ref + " is removed, using the stock knife");
+		return "none";
+	}
+
 
 	if (!issubstr(ref, "iw5_"))
 		return scripts\mp_patches\custom_weapons::buildweaponname(ref, attachment1, attachment2, camo, perks);
@@ -63,6 +72,16 @@ aw_buildweaponname(ref, attachment1, attachment2, camo, perks, unused)
 			attach = tablelookup("mp/attachkits.csv", 1, attachment1, 2);
 			if (!isdefined(attach) || attach == "")
 				attach = attachment1;
+			// N36c (10 Dec): AW's own acog/reflex attachments carry no model, so the crossbow
+			// gets its own copies of the MWR optics (acogcrossbow/reflexcrossbow in the
+			// hmw_aw_weapons dump) and the composed variant name has to carry that name.
+			if (ref == "iw5_exocrossbow")
+			{
+				if (attach == "acog")
+					attach = "acogcrossbow";
+				else if (attach == "reflex")
+					attach = "reflexcrossbow";
+			}
 			if (aw_has_variant(ref, attach))
 				name = name + "_" + attach;
 		}
@@ -85,10 +104,14 @@ aw_has_variant(ref, attach)
 
 	// 6 Dec (late): the engine composes these from the def's attachments list (["acog","reflex"]);
 	// the cloned variant defs are gone, so holo/thermal are no longer offered.
+	// N36c (10 Dec): the def now lists acogcrossbow/reflexcrossbow (the MWR optics); the plain
+	// names stay accepted so an older saved class keeps its sight.
 	switch (ref + "_" + attach)
 	{
 		case "iw5_exocrossbow_acog":
 		case "iw5_exocrossbow_reflex":
+		case "iw5_exocrossbow_acogcrossbow":
+		case "iw5_exocrossbow_reflexcrossbow":
 			return 1;
 	}
 

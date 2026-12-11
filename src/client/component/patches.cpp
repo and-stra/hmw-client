@@ -491,7 +491,7 @@ namespace patches
 			std::vector<std::string> zones
 			{
 				"mwx_ui",
-				"mwx_killstreaks",
+				"mwx_gameplay",
 				"mwx_attachments",
 				"mwx_mw2_rifles",
 				"mwx_mw2_smg_lmg_sniper",
@@ -545,6 +545,22 @@ namespace patches
 			return utils::hook::invoke<void*>(0x2A5540_b);
 		}
 
+		// PT-FIX-3 item 1: mp_seoul2 dropped at map load with "G_FindConfigstringIndex: overflow
+		// (4273, max is 15): 'reaper_friendly_mp'" - a modal error box, so the load never
+		// returned. 4273 is the engine's minimap-icon configstring block (its error message is
+		// "minimap icon") and it holds 15 names; the AW maps precache more objective icons than
+		// the stock maps, so the 16th overflows. The block is the last small one before the
+		// 255-slot block at 4302, so 29 slots (4273..4301) fit without moving anything.
+		utils::hook::detour minimap_icon_hook;
+
+		int minimap_icon_stub(const char* name)
+		{
+			static int count = 0;
+			// load_times.log, so the per-map icon count is visible after the run
+			load_timing::log_line(utils::string::va("[minimap] icon %d: %s", ++count, name ? name : "?"));
+			return minimap_icon_hook.invoke<int>(name);
+		}
+
 	}
 
 	class component final : public component_interface
@@ -563,6 +579,13 @@ namespace patches
 		{
 			// Register dvars
 			com_register_dvars_hook.create(0x15BB60_b, &com_register_dvars_stub);
+
+			// PT-FIX-3 item 1: the minimap-icon configstring block holds 15 names and the AW
+			// maps need more (mp_seoul2: 'reaper_friendly_mp' overflow -> the load dropped).
+			// Raise it to the 29 slots the layout has before the next block at 4302 and log
+			// every icon so the count per map is visible.
+			utils::hook::set<std::uint32_t>(0x90D3E_b, 29);
+			minimap_icon_hook.create(0x90D20_b, minimap_icon_stub);
 
 			// Unlock fps in main menu
 			utils::hook::set<BYTE>(0x34396B_b, 0xEB);

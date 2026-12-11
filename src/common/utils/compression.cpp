@@ -4,6 +4,9 @@
 #include <zlib.h>
 #include <zip.h>
 
+#include <filesystem>
+#include <system_error>
+
 #include <gsl/gsl>
 
 #include "io.hpp"
@@ -140,8 +143,13 @@ namespace utils::compression
 
 		bool archive::write(const std::string& filename, const std::string& comment)
 		{
-			// Hack to create the directory :3
-			io::write_file(filename, {});
+			// the target folder must exist before zipOpen (it does not create it) - a crash or
+			// hang dump written into a missing folder used to leave a 0-byte file behind
+			const auto pos = filename.find_last_of("/\\");
+			if (pos != std::string::npos)
+			{
+				io::create_directory(filename.substr(0, pos));
+			}
 			io::remove_file(filename);
 
 			auto* zip_file = zipOpen64(filename.data(), 0);
@@ -150,17 +158,29 @@ namespace utils::compression
 				return false;
 			}
 
-			const auto _ = gsl::finally([&zip_file, &comment]()
-			{
-				zipClose(zip_file, comment.empty() ? nullptr : comment.data());
-			});
-
+			auto ok = true;
 			for (const auto& file : this->files_)
 			{
 				if (!add_file(zip_file, file.first, file.second))
 				{
-					return false;
+					ok = false;
+					break;
 				}
+			}
+
+			if (ZIP_OK != zipClose(zip_file, comment.empty() ? nullptr : comment.data()))
+			{
+				ok = false;
+			}
+
+			// a dump that failed half way must not stay as a 0-byte file (a reader cannot tell
+			// it from a real one)
+			std::error_code error;
+			const auto size = std::filesystem::file_size(filename, error);
+			if (!ok || error || size == 0)
+			{
+				io::remove_file(filename);
+				return false;
 			}
 
 			return true;

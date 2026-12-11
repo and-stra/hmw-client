@@ -1,0 +1,9 @@
+hmw_ar1
+hmw_attachments
+hmw_dlc_factions
+hmw_dlc_killstreaks
+hmw_killstreak
+hmw_nightshade
+hmw_rangers
+hmw_shotgun
+hmw_smg

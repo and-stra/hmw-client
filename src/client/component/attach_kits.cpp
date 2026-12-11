@@ -56,7 +56,10 @@ namespace attach_kits
 			{"reflexvarmwr", "reflexvarmwr", "", "ast smg lmg sht", "reflex", "MPUI_RED_DOT_SIGHT_VAR", nullptr, nullptr},
 			{"thermalmwr", "thermalmwr", "", "ast smg lmg snp", "thermal", nullptr, nullptr, nullptr},
 			{"xmagmwr", "xmagmwr", "", "ast smg lmg snp sht pst", "xmag", nullptr, nullptr, nullptr},
-			{"heartbeatmwr", "heartbeatmwr", "", "ast snp", "heartbeat", nullptr, nullptr, nullptr},
+			// Q21B (7 Dec, option A): the MWR sensor retired - MWR cut the heartbeat sensor, its screen
+			// is a blank plate (reports\Q21B-hb\CHECKPOINT-Q21B-hb1). Every heartbeat gun now uses HMW's
+			// MW2 `heartbeat` kit (id 28), so this row keeps its id but is offered for no weapon class.
+			{"heartbeatmwr", "heartbeatmwr", "", "", "heartbeat", nullptr, nullptr, nullptr},
 			{"masterkeymwr", "masterkeymwr", "masterkeypremwr", "ast", "sho", nullptr, nullptr, nullptr},
 			{"longbarrelmwr", "longbarrelmwr", "", "ast smg lmg snp sht pst", "fmj", "MPUI_MWX_LONGBARREL", "PERKS_DESC_MWX_LONGBARREL", nullptr},
 		};
@@ -184,6 +187,18 @@ namespace attach_kits
 
 			console::info("attach_kits: added %i MWR attachment kits to %s (ids %i-%i)\n",
 				static_cast<int>(rows.size()), table_name, first_id, first_id + static_cast<int>(rows.size()) - 1);
+
+			// X20: HMW's heartbeat kit lists only the classes MW2 used, and the CAC reads this
+			// column, so the SMGs, shotguns and pistols never saw the kit.
+			const auto heartbeat_row = row_of("heartbeat");
+			if (heartbeat_row >= 0)
+			{
+				auto& classes = result->values[static_cast<size_t>(heartbeat_row) * cols + 6];
+				classes.string = allocator.duplicate_string("ast smg lmg snp sht pst");
+				classes.hash = static_cast<int>(hash(classes.string));
+				console::info("attach_kits: heartbeat kit offered for every gun class\n");
+			}
+
 			return result;
 		}
 	}
@@ -218,6 +233,18 @@ namespace attach_kits
 			// MWR has no CAC text for the long barrel (it was a loot-variant part there)
 			localized_strings::override("MPUI_MWX_LONGBARREL", "Long Barrel");
 			localized_strings::override("PERKS_DESC_MWX_LONGBARREL", "Increased range.");
+
+			// PT-FIX-2: HMW's mp/attachkits.csv names the stock MWR attachment strings, but
+			// HMW's patch_ui_mp replaced the zone that carried them, so the CAC showed the raw
+			// tokens (bin\hmw-parity.ps1: the only 8 untranslated display names). Stock MWR text.
+			localized_strings::override("MPUI_GRENADELAUNCHER", "Grenade Launcher");
+			localized_strings::override("MPUI_FOREGRIP", "Foregrip");
+			localized_strings::override("MPUI_RED_DOT_SIGHT", "Red Dot Sight");
+			localized_strings::override("MPUI_SILENCER", "Silencer");
+			localized_strings::override("MPUI_ACOG_SCOPE", "ACOG Scope");
+			localized_strings::override("MPUI_FMJ", "FMJ");
+			localized_strings::override("MPUI_THERMAL", "Thermal");
+			localized_strings::override("MPUI_HEARTBEAT", "Heartbeat Sensor");
 		}
 	};
 }

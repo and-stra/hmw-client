@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     repack.ps1 - build our two content zones from dumps of HMW's zones.
 
@@ -23,7 +23,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_ui', 'mwx_killstreaks', 'mwx_attachments', 'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')]
+    [ValidateSet('hmw_weapons', 'hmw_gameplay', 'mwx_ui', 'mwx_gameplay', 'mwx_attachments', 'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')]
     [string[]]$Zone = @('hmw_weapons', 'hmw_gameplay'),
     [string]$GameDir = '',
     [switch]$NoDump,
@@ -176,8 +176,52 @@ $PARTS['mwx_attachments'] = @(
     # MWR's own is untextured as shipped. This zone loads after the stock patch zones, so its copy wins.
     @{ part = 'thermal_mwr'; source = 'mwx_fixes'; filter = 'all'; include = '^thermalmwr'
        note = 'W4: MWR thermal attachments use attach_h2_thermal_vm (gen-mwx-fixes.py)' }
+    # PT-FIX-3 follow-up item 2: the 5 weapon parts whose *_camo has no _<element> variant
+    # (h2_m1014 stock/handguard/ironsight, h2_bolo_knife, weapon_honeybadger_360), 40 materials
+    # made by tools\zone\gen-missing-elements.py. Built here (small zone) instead of mwx_weapons.
+    # PT-FIX-3 follow-up 4: the elemental camos are removed; this part is off (REMOVALS-2.md).
+    # @{ part = 'missing_elemental_camos'; source = 'mwx_camos2'; filter = 'all'
+    #    note = 'elemental camo materials of the 5 parts gen-elemental-camos.py missed' }
 )
-$PARTS['mwx_killstreaks'] = @(
+$PARTS['mwx_gameplay'] = @(
+    # PT-FIX round 2 (10 Dec): prop hunt's madprops models (maps\mp\gametypes\_hodgepodge_ph.gsc
+    # populateproplist) are in the stock patch_common_mp zone HMW replaced, so no loaded zone had
+    # them. tools\zone\stage-stock-props.py walks each model's closure (xmb -> surfaces -> materials
+    # -> images) into GAME\dump\stock_props. Adding only.
+    @{ part = 'stock_props'; source = 'stock_props'; filter = 'all'
+       note = 'prop-hunt madprops models with their surfaces, materials and images (stock patch_common_mp)' }
+    # PT-FIX round 2 (10 Dec): the stock melee sounds and a few fx HMW drops. tools\zone\stage-stock-gameplay.py
+    # dumps each alias and its audio (loaded_sound) plus the fx, into work\dump\stock_gameplay.
+    @{ part = 'stock_gameplay'; source = 'stock_gameplay'; filter = 'all'
+       note = 'stock melee sounds (alias + loaded_sound) and 3 fx from patch_common_mp' }
+    # PT-FIX round 2 (10 Dec): the missing-asset names that exist in no zone of this install (the
+    # referencing content is HMW's or the engine's). Stand-ins staged by
+    # tools\zone\stage-baseline-assets.py into work\dump\baseline_assets (adding only): two are the
+    # real asset under the name the engine asks for (the smoke trail with the fx/ prefix dropped,
+    # the melee alias), the rest reuse the closest shipped asset (vehicle explosion / black smoke
+    # trail / white square glow / the AW map zones' water fx / the stock metal + emitter sounds),
+    # and vehicle_apache is HMW's pavelow model. The manifest carries every row.
+    @{ part = 'baseline_assets'; source = 'baseline_assets'; filter = 'all'
+       note = 'stand-ins for the missing-asset names no zone ships (adding only)' }
+    # 10 Dec: HMW's mp/factiontable.csv names mp_spawn_<faction>/mp_victory_<faction> for every
+    # faction but HMW never shipped those aliases (only the stock MWR ones exist). MW3 has them in
+    # localized_common_mp as <prefix>_spawn_music/<prefix>_victory_music; stage-faction-stings.py
+    # (IW5 zonetool dump) extracts the mp3s, converts them to flac and writes the H1 aliases.
+    @{ part = 'faction_stings'; source = 'faction_stings'; filter = 'all'
+       note = 'HMW faction spawn/victory stings from MW3 localized_common_mp' }
+    # PT-FIX item E (10 Dec): PARKED - the AW maps' own models/materials need the AW techsets
+    # (m_l_sm_..._s1), which the H1 renderer crashes on (mp_dam 0xC0000005 at 0x1406DC397, the
+    # first build that shipped them). tools\zone\stage-aw-map-assets.py + the dumps stay for a
+    # future task; the fx-only variant was not verified either (its fx pull the same materials).
+    # @{ part = 'aw_map_assets'; source = 'aw_map_assets'; filter = 'all'
+    #    note = 'AW map assets no loaded zone has (item E): models/surfaces/materials/images/fx per AW map' }
+    # N28 (10 Dec): the MWR-style CAC icons of HMW's four guns whose icon images are HMW's own
+    # (weapon_cm901/m320/mp412/p226; re-rendered by render-hmw-icons.ps1, gen-mwx-fixes.py writes
+    # the image + 2d material as mwx_weapon_*). mwx_factions (their old home) cannot be rebuilt
+    # (N41), so they ship here; the client's use_mwx_icons points the statstable icon column at
+    # them when the material is loaded.
+    @{ part = 'hmw_icon_extra'; source = 'mwx_fixes'; filter = 'all'; include = '^mwx_weapon_(cm901|m320|mp412|p226|l118a)$'
+       note = 'MWR-style CAC icons of the CM901/M320/MP412/P226 (N28) and the L118A (N30): image + 2d material' }
     @{ part = 'killstreaks_base'; source = 'hmw_killstreak'; filter = 'all'
        note = 'HMW killstreak content (Z3)' }
     # our killstreaks part is already inside the hmw_weapons list below
@@ -187,6 +231,24 @@ $PARTS['mwx_killstreaks'] = @(
     # which was over the 900 MB cap with it. It is the "Rangers" soldier content, not sniper rifles.
     @{ part = 'rangers'; source = 'hmw_rangers'; filter = 'all'
        note = 'HMW Rangers character content (Z4 step 3: moved out of mwx_weapons for the size cap)' }
+    # PT-FIX item 0/2 (8 Dec): the whole HMW DLC killstreak zone. The killstreaks part above is
+    # weapon+attachment only, so every non-weapon asset of hmw_dlc_killstreaks was left out: the
+    # announcer voice sets of the five HMW factions (battlechatter/<af|dl|fr|ic|pc>/... loaded_sound +
+    # their sound aliases - the reason there was no announcer in a match), the medal splash images
+    # (medal_*_earned), the compass/dpad icons, the remote turret / little bird / airdrop trap models
+    # and the attack_lb_mp vehicle. The source zone is 263 MB (sound data in the .pak), so `all` is
+    # the whole zone and its closure; nothing of it is in a stock zone (bin\zone-gap.ps1).
+    @{ part = 'killstreaks_media'; source = 'hmw_dlc_killstreaks'; filter = 'all'
+       note = 'PT-FIX: everything else of HMW DLC killstreaks - faction announcer voices, medal images, killstreak models, vehicles' }
+    # PT-FIX item 3 (8 Dec): the killstreak-earned splashes of `mp/splashtable.csv` (kind
+    # `killstreak_splash`, e.g. "Advanced UAV", "Sentry Gun", "AH6 Overwatch") name an IMAGE
+    # `dpad_killstreak_<x>`; HMW ships only the same-named MATERIAL, so the popup drew the broken
+    # default art instead of the icon. gen-splash-icons.py copies each material's colour map into an
+    # image of that name (staged dump `splash_icons`, 16 rows). The 10 splash images with no
+    # same-named material (compass_objpoint_*, the stock medal_*_earned rows, 4 dpad) are HMW's own
+    # stock art and are not in this install; the LUI draws its own art for those `splash` rows.
+    @{ part = 'splash_icons'; source = 'splash_icons'; filter = 'all'
+       note = 'PT-FIX: the dpad killstreak splash icons (images named dpad_killstreak_*, art from the same-named materials)' }
 )
 $PARTS['mwx_mw2_rifles'] = @(
     @{ part = 'ar1'; source = 'hmw_ar1'; filter = 'all'
@@ -201,10 +263,40 @@ $PARTS['mwx_mw2_secondaries'] = @(
        note = 'HMW shotguns, pistols, machine pistols (Z3)' }
 )
 $PARTS['mwx_weapons'] = @($PARTS['hmw_weapons'])
+# PT-FIX item 0 (8 Dec): the rest of hmw_nightshade that the hmw_dlc / hmw_dlc_ui parts left out:
+# 513 viewmodel xanims (the ADS anims of the HMW DLC gun optics), 353 materials, 259 images (the DLC
+# gun textures, streamed), 240 loaded_sound + 210 sound aliases, 76 xmodelsurfs / 42 xmodels (AS50,
+# MSR, D25S scope + DLC NPC models), one fx and one physcollmap. A `filter = 'all'` part is not
+# possible: with all 4,525 nightshade rows the buildzone link phase did not finish in 52 min (WCAP-3,
+# docs\guides\zones.md). The row list is the zone-gap output with the material/sound dependency
+# closure, generated by script (never by hand):
+#   python tools\zone\gen-gap-part.py --gap <zone-gap.tsv> --dump <dump> --source hmw_nightshade
+#       --types xanim,material,image,loaded_sound,sound,xmodelsurfs,xmodel,fx,phys_collmap
+#       --out <GAME>\zone_source\mwx_weapons\nightshade_rest.txt
+$PARTS['mwx_weapons'] += @{ part = 'nightshade_rest'; source = 'hmw_nightshade'; filter = 'all'; include = '^$'
+    extraFile = 'zone_source\mwx_weapons\nightshade_rest.txt'
+    note = 'PT-FIX: the nightshade assets no loaded zone had (viewmodel anims, DLC gun textures/materials, DLC NPC models)' }
+#
+# PT-FIX round 2 (10 Dec): the four sniper reticle variants HMW never shipped.
+# mtl_ret_h1_{099,239,246,248}_sniper are asked for by the MWR snipers (missing-asset log), and HMW
+# ships the _reflex variant of each: same techset and reticle image, only the background image differs
+# (ret_h1_reddot_background_col -> _solid_col). Generated from the _reflex JSONs (no hand edits).
+$PARTS['mwx_weapons'] += @{ part = 'reticle_sniper'; source = 'mwx_fixes'; filter = 'all'; include = '^$'
+    extra = @('material,mtl_ret_h1_099_sniper', 'material,mtl_ret_h1_239_sniper',
+              'material,mtl_ret_h1_246_sniper', 'material,mtl_ret_h1_248_sniper')
+    note = 'the 4 sniper reticle variants HMW never shipped (from their _reflex material)' }
 # 7 Dec: elemental camos (Ice ... Toxic Waste) for the MWR guns: one flow-camo material per MWR camo material
 # and element (X_camo -> X_<element>, the camo table's suffix); HMW made them only for its MW2 guns.
-$PARTS['mwx_weapons'] += @{ part = 'elemental_camos'; source = 'mwx_camos'; filter = 'all'
-    note = 'elemental camo materials of the MWR guns (gen-elemental-camos.py)' }
+# PT-FIX-3 follow-up 4 (user decision 9 Dec): the elemental camos are removed, so their materials
+# and images leave the zones (reports\REMOVALS-2.md, removals-approved.txt). Undo: uncomment.
+# $PARTS['mwx_weapons'] += @{ part = 'elemental_camos'; source = 'mwx_camos'; filter = 'all'
+#     note = 'elemental camo materials of the MWR guns (gen-elemental-camos.py)' }
+# PT-FIX-2 (8 Dec): the AW exo crossbow's camo material is m/mtl_crossbow_camo, which
+# gen-elemental-camos.py does not cover (it walks mtl_wpn_h1_* only), so every elemental camo asked
+# the engine for a material no zone had -> the default (checkerboard). Same recipe as the MWR guns.
+# PT-FIX-3 follow-up 4: the elemental camos are removed, so the crossbow's element materials go too.
+# $PARTS['mwx_weapons'] += @{ part = 'crossbow_camos'; source = 'mwx_crossbow_camos'; filter = 'all'
+#     note = 'elemental camo materials of the AW exo crossbow (gen-crossbow-camos.py)' }
 # W8 (7 Dec): the MWR AK-47 view model was the giant dark-red plane. The stock def (h1_ak47_mp, in the
 # loaded patch_common_mp) names wpn_h1_asl_ak47_vm_camo / _npc_camo, but the engine loads the PATCH
 # transients (mp_vm/wm/lm_ak47_base_p_tr: the zone loader prefers the _p_tr file of the same name), and
@@ -249,7 +341,17 @@ $PARTS['mwx_factions'] = @(
     # names as HMW's, so this last zone's copy replaces them (gen-mwx-fixes.py, render-hmw-icons.ps1).
     @{ part = 'hmw_icons'; source = 'mwx_fixes'; filter = 'all'; include = '^(mwx_)?h2m_weapon_'
        note = 'MWR-style CAC icons for the HMW MW2 guns' }
-)
+    # X19 tail (11 Dec): the engine asks for com_plasticcase_<faction> as the carepackage of a
+    # faction; HMW ships the MWR/MW2 cases but not the AW ones. Renamed copies of HMW's own
+    # (delta -> atlas, same length; africa -> sentinel, the name inside is ignored by the build).
+    @{ part = 'aw_faction_boxes'; source = 'aw_faction_boxes'; filter = 'all'
+       note = 'the AW factions carepackage cases (renamed copies of com_plasticcase_delta/africa)' })
+    # PT-FIX item E (11 Dec): the AW maps' own fx (explosions, sparks, trails) were in no loaded
+    # zone. The fx-only part: the .fxe binaries reference materials that the map zone already
+    # carries. The models/materials of item E stay parked - the AW materials need AW techsets and
+    # the H1 renderer crashes on them (reports\OVERNIGHT-10DEC.md).
+    $PARTS['mwx_gameplay'] += @{ part = 'aw_map_fx'; source = 'aw_map_fx'; filter = 'all'
+       note = 'the AW maps fx no loaded zone has (item E, fx only)' }
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
 # <map>_load.ff, which is not a startup zone, so every usermap tab showed a checkerboard once
@@ -263,6 +365,23 @@ $PARTS['mwx_ui'] = @(
        # localize asset named KEY in a loaded zone; mwx_ui is a startup zone, so no extra
        # fastfile is needed (the 9-zone limit, ZL-4). Keys: zone_source\mwx_ui\strings.txt.
        extraFile = 'zone_source\mwx_ui\strings.txt,zone_source\mwx_ui\vote.txt' }
+    # PT-FIX-2 (8 Dec): the four AAR award materials mp/awardtable.csv names but no zone ships
+    # (award_skull/hero/trophy/triumph); copies of the closest stock medal materials, listed as
+    # substitutions in reports\PTFIX2.md (gen-award-icons.py).
+    @{ part = 'award_icons'; source = 'mwx_award_icons'; filter = 'all'
+       note = 'AAR award art HMW names but does not ship (stock medal substitutes)' }
+    # PT-FIX-2 (8 Dec): HMW's patch_ui_mp replaced the zone that carried the stock MWR gametype
+    # icons, so mp/gametypestable.csv's image column pointed at materials no loaded zone had (the
+    # private-match mode rows drew the default). Dumped from techsets_ui_mp; the images they name
+    # (h1_game_mode_*) are in ui_mp, which loads. `dz`/`infect` already resolve.
+    @{ part = 'gametype_icons'; source = 'mwx_gametype_icons'; filter = 'all'
+       note = 'stock MWR gametype icon materials (h1_ui_icon_gamemode_*)' }
+    # PT-FIX round 2 (10 Dec): HMW's rebuilt patch zones drop stock menu art, so the personalisation
+    # screen asked for 300 char_h1_camo_*_col images and the depot cards asked for 41 materials that
+    # no loaded zone had (mwx-logs\missing-assets.log). The stock patch_common_mp/patch_ui_mp still
+    # have them: tools\zone\stage-stock-menu.ps1 dumps the list into work\stage\stock_menu. Adding only.
+    @{ part = 'stock_menu'; source = 'stock_menu'; stage = 'stock_menu'; filter = 'all'
+       note = 'char camo images + depot card materials from the stock patch zones (HMW drops them)' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
@@ -533,7 +652,7 @@ if ($Transients)
     & $python[0] @($python | Select-Object -Skip 1) @pyArgs
     if ($LASTEXITCODE -ne 0) { throw "transients.py failed ($LASTEXITCODE)" }
 }
-# CL (7 Dec): a repack without -Transients used to drop the transient state: mwx_killstreaks lost
+# CL (7 Dec): a repack without -Transients used to drop the transient state: mwx_gameplay lost
 # the engine list (no gun model streamed - placeholder slabs on other players, no view models) and
 # the startup zones got the moved models back. Every repack now reuses the last transient build
 # (list + manifest); -Transients only rebuilds them. Without them there is nothing to reuse.
@@ -563,7 +682,7 @@ if ($UseTransients)
         Say ("transients: {0} startup rows excluded, {1} defs flagged, {2} material set(s)" -f $TransientExclude.Count, $TransientDefs.Count, $TransientMaterials.Count)
     }
     # the list is a rawfile of our earliest zone; its row belongs in that zone's CSV
-    $PARTS['mwx_killstreaks'] = @($PARTS['mwx_killstreaks']) + @(
+    $PARTS['mwx_gameplay'] = @($PARTS['mwx_gameplay']) + @(
         @{ part = 'transient_list'; source = 'hmw_killstreak'; filter = 'all'; include = '^$'
            extra = @('rawfile,transient/common_core_mp.asslist')
            note = 'Z4: the engine transient list (built by tools\zone\transients.py -Transients)' }
@@ -574,7 +693,7 @@ function Install-TransientList
 {
     # the list lives in our earliest zone; copy the generated file into its source tree (after
     # Copy-Source, which -Clean can wipe)
-    $dst = Join-Path (Join-Path $zonetoolRoot 'mwx_killstreaks\transient') 'common_core_mp.asslist'
+    $dst = Join-Path (Join-Path $zonetoolRoot 'mwx_gameplay\transient') 'common_core_mp.asslist'
     if (-not (Test-Path $transientStage)) { throw "transient list $transientStage missing" }
     if ($DryRun) { Say "would copy $transientStage -> $dst"; return }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
@@ -996,7 +1115,7 @@ function Write-Part([string]$zoneName, [hashtable]$part, [string]$csv)
             if (-not (Test-Path $listFile)) { continue }
             $extra = @(Get-Content $listFile | Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('//') } | ForEach-Object {
                 $line = $_.Trim()
-                if ($line -match '^(?<type>[a-z]+),(?<name>.+)$') {
+                if ($line -match '^(?<type>[a-z_]+),(?<name>.+)$') {
                     [pscustomobject]@{ type = $Matches.type; name = $Matches.name }
                 } else {
                     [pscustomobject]@{ type = 'localize'; name = $line }
@@ -1484,6 +1603,72 @@ function Edit-PartSource([string]$zoneName, $parts)
 
 function Build-Zone([string]$zoneName)
 {
+    # PT-FIX-3: drop the materials nothing references (tools\zone\unreferenced-materials.txt, made by
+    # tools\parity\material-closure.py). The material asset pool (17,536) is nearly full with the full
+    # content set; these rows are the proven-unused part of it. Delete the file and rebuild to undo.
+    $dropFile = Join-Path $PSScriptRoot 'unreferenced-materials.txt'
+    $dropCsv = Join-Path $sourceRoot "$zoneName.csv"
+    if ((Test-Path $dropFile) -and (Test-Path $dropCsv) -and -not $DryRun)
+    {
+        $drop = @{}
+        foreach ($l in [IO.File]::ReadAllLines($dropFile))
+        {
+            $l = $l.Trim()
+            if ($l -and -not $l.StartsWith('//')) { $drop[$l.ToLower()] = $true }
+        }
+        if ($drop.Count -gt 0)
+        {
+            $kept = New-Object System.Collections.Generic.List[string]
+            $removed = 0
+            foreach ($line in [IO.File]::ReadAllLines($dropCsv))
+            {
+                if ($line -and -not $line.StartsWith('//'))
+                {
+                    $p2 = $line.Split(',')
+                    if ($p2[0] -eq 'material' -and $drop.ContainsKey($p2[-1].Trim().ToLower())) { $removed++; continue }
+                }
+                $kept.Add($line)
+            }
+            if ($removed -gt 0)
+            {
+                Copy-Item $dropCsv "$dropCsv.bak-$stamp" -Force
+                [IO.File]::WriteAllLines($dropCsv, $kept)
+                Say ("drop: {0} unreferenced material row(s) removed from {1}" -f $removed, $zoneName)
+            }
+        }
+    }
+
+    # Hard rule (user, 9 Dec): an asset may leave a zone only when it is on the approved removal
+    # list (tools\zone\removals-approved.txt, name<TAB>reason, Claude reviews it). Compare the final
+    # build list with the previous build and stop on any name that vanished without approval.
+    $snapshot = Join-Path $sourceRoot "$zoneName.assets.txt"
+    $approvedRemovals = @{}
+    $removedFile = Join-Path $PSScriptRoot 'removals-approved.txt'
+    if (Test-Path $removedFile)
+    {
+        foreach ($l in [IO.File]::ReadAllLines($removedFile))
+        {
+            if ($l -and -not $l.StartsWith('//')) { $approvedRemovals[(($l -split "`t")[0]).Trim()] = $true }
+        }
+    }
+    if ((Test-Path $dropCsv) -and -not $DryRun)
+    {
+        $newNames = @([IO.File]::ReadAllLines($dropCsv) | Where-Object { $_ -and -not $_.StartsWith('//') } |
+            ForEach-Object { ($_ -split ',')[-1].Trim() } | Where-Object { $_ })
+        if (Test-Path $snapshot)
+        {
+            $gone = @([IO.File]::ReadAllLines($snapshot) | Where-Object { $_ -and $newNames -notcontains $_ })
+            $unapproved = @($gone | Where-Object { -not $approvedRemovals.ContainsKey($_) })
+            if ($unapproved.Count -gt 0)
+            {
+                throw ("zone {0}: {1} asset(s) vanished without an approved removal (tools\zone\removals-approved.txt): {2}" -f
+                    $zoneName, $unapproved.Count, ($unapproved[0..([Math]::Min(7, $unapproved.Count - 1))] -join ', '))
+            }
+            if ($gone.Count -gt 0) { Say ("asset removals approved: {0} name(s) of {1}" -f $gone.Count, $zoneName) }
+        }
+        $newNames | Set-Content $snapshot -Encoding UTF8
+    }
+
     # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
     # (or a killed process) used to leave it there and the old Test-Path check called that a
     # success with the old size. Keep the timestamp and require the build to rewrite the file.
@@ -1544,7 +1729,7 @@ function Build-Zone([string]$zoneName)
 # current hmw_weapons zone carries (nightshade/MWR/AW/DLC dumps, staged parts) maps to hmw_weapons.
 $TODAY_ORDER = @('hmw_killstreak', 'hmw_attachments', 'hmw_ar1', 'hmw_smg', 'hmw_shotgun',
     'hmw_rangers', 'hmw_weapons', 'hmw_dlc_factions')
-$NEW_ORDER = @('mwx_attachments', 'mwx_killstreaks', 'mwx_weapons', 'mwx_factions')
+$NEW_ORDER = @('mwx_attachments', 'mwx_gameplay', 'mwx_weapons', 'mwx_factions')
 # asset type -> source tree directory (a dump keeps every type in its own directory)
 $TYPE_DIRS = @{ attachment = 'attachments'; fx = 'effects'; image = 'images'; loaded_sound = 'loaded_sound'
     lpfcurve = 'lpfcurve'; material = 'materials'; phys_collmap = 'physcollmap'; physpreset = 'physpreset'
@@ -1756,7 +1941,7 @@ if ($Place)
         {
             Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
             Edit-PartSource $zoneName $zonePartLists[$zoneName]
-            if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+            if ($UseTransients -and $zoneName -eq 'mwx_gameplay') { Install-TransientList }
         }
         Move-PlacementData $plan
         foreach ($zoneName in $Zone) { Build-Zone $zoneName }
@@ -1787,7 +1972,7 @@ elseif ($DedupLeaves)
         {
             Copy-Source $zoneName $zonePartLists[$zoneName] | Out-Null
             Edit-PartSource $zoneName $zonePartLists[$zoneName]
-            if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+            if ($UseTransients -and $zoneName -eq 'mwx_gameplay') { Install-TransientList }
             Build-Zone $zoneName
         }
     }
@@ -1809,7 +1994,7 @@ else
         if ($NoBuild) { continue }
         Copy-Source $zoneName $zoneParts | Out-Null
         Edit-PartSource $zoneName $zoneParts
-        if ($UseTransients -and $zoneName -eq 'mwx_killstreaks') { Install-TransientList }
+        if ($UseTransients -and $zoneName -eq 'mwx_gameplay') { Install-TransientList }
         Build-Zone $zoneName
     }
 }

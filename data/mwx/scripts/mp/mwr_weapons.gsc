@@ -207,6 +207,16 @@ mwx_buildweaponnamecamo(weapon, camo)
         return weapon;
     }
 
+    // PT-FIX-3 follow-up 4 (user decision 9 Dec): the elemental camos are removed. A class saved
+    // with one must build the base weapon (no camo) instead of the removed element materials; the
+    // camo table indices are camo052=35, camo049=36, camo053=37, camo050=38, camo051=39,
+    // camo048=40, camo057=41, toxicwaste=44.
+    if (int(camo) == 35 || int(camo) == 36 || int(camo) == 37 || int(camo) == 38 ||
+        int(camo) == 39 || int(camo) == 40 || int(camo) == 41 || int(camo) == 44)
+    {
+        return weapon;
+    }
+
     if (int(camo) < 10)
     {
         return weapon + "_camo00" + int(camo);

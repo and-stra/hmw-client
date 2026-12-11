@@ -1,0 +1,54 @@
+# The zones a match loads (mwx-logs\load_times.log, 8 Dec 2026 run; eng_* variants dropped: they are
+# the same fastfile with English localization, only `localize` rows differ and that type is skipped).
+# Our own zones and the transient gun-model zones are read from GAME\zone_source\<zone>.csv, not from
+# a listing (x64zt listzone only looks in GAME\zone, ours live in GAME\mwx\zone).
+code_post_gfx_mp
+code_pre_gfx_mp
+common_bots_mp
+common_core_mp
+common_mp
+common_wet_mp
+hmw_ar1
+hmw_attachments
+hmw_dlc_factions
+hmw_files
+hmw_killstreak
+hmw_patch_code_post_gfx_mp
+hmw_patch_common_mp
+hmw_patch_ui_mp
+hmw_post_gfx
+hmw_pre_gfx
+hmw_rangers
+hmw_shotgun
+hmw_smg
+hmw_weapons
+mwx_attachments
+mwx_factions
+mwx_gameplay
+mwx_mw2_rifles
+mwx_mw2_secondaries
+mwx_mw2_smg_lmg_sniper
+mwx_ui
+mwx_weapons
+patch_code_pre_gfx_mp
+patch_common_bots_mp
+patch_common_core_mp
+patch_common_wet_mp
+patch_mp_backlot
+patch_mp_crash
+patch_mp_shipment
+patch_mp_strike
+patch_mp_vacant
+patch_mp_vlobby_room
+techsets_common_core_mp
+techsets_common_mp
+techsets_common_wet_mp
+techsets_mp_backlot
+techsets_mp_crash
+techsets_mp_shipment
+techsets_mp_strike
+techsets_mp_vacant
+techsets_mp_vlobby_room
+techsets_ui_mp
+ui_mp
+zz_ak47_def

@@ -1,0 +1,24 @@
+# Root causes for red parity rows that cannot be fixed in mwx (one `kind/id` per line, reason after
+# the id). bin\hmw-parity.ps1 prints these next to the red rows in reports\PARITY.md.
+
+faction/tf141      HMW's factiontable names MW3 spawn/victory sounds (mp_spawn_tf141, mp_victory_tf141) and two MW3 deploy models (com_plasticcase_tf141, com_deploy_tf141); no zone of this install ships them (checked every listing). The faction spawns and the match ends normally; only the audio and the deploy prop are missing. Needs the MW3 audio/props.
+faction/seals      HMW's factiontable names MW3 sounds mp_spawn_seals/mp_victory_seals; no zone of this install ships them (checked every listing). The faction spawns and ends normally; only the audio is missing. Needs the MW3 audio.
+faction/militia    HMW's factiontable names MW3 sounds mp_spawn_militia/mp_victory_militia; no zone ships them. Audio only; needs the MW3 audio.
+faction/africa     HMW's factiontable names MW3 sounds mp_spawn_rumw3/mp_victory_rumw3; no zone ships them. Audio only; needs the MW3 audio.
+faction/pmcmw3     HMW's factiontable names MW3 sounds mp_spawn_pmcmw3/mp_victory_pmcmw3; no zone ships them. Audio only; needs the MW3 audio.
+faction/ic         HMW's factiontable names MW3 sounds mp_spawn_ic/mp_victory_ic; no zone ships them. Audio only; needs the MW3 audio.
+faction/delta      HMW's factiontable names MW3 sounds mp_spawn_delta/mp_victory_delta; no zone ships them. Audio only; needs the MW3 audio.
+faction/gign       HMW's factiontable names MW3 sounds mp_spawn_gign/mp_victory_gign; no zone ships them. Audio only; needs the MW3 audio.
+
+gametype/sr        AW mode: its icon icon_pl_exo_search_and_rescue is AW art and no zone of this install ships it; AW is out of scope (user, 30 Nov). The mode list mwx ships is the merged MWR/HMW set.
+gametype/horde     AW survival mode: icon_pl_sur_survival is AW art, not in this install; AW out of scope.
+gametype/zombies   AW survival mode: icon_pl_sur_survival is AW art, not in this install; AW out of scope.
+gametype/goliath   AW survival mode: icon_pl_sur_survival is AW art, not in this install; AW out of scope.
+gametype/ball      AW Uplink: icon_pl_exo_uplink is AW art, not in this install; AW out of scope.
+gametype/twar      AW momentum: icon_pl_exo_momentum is AW art, not in this install; AW out of scope.
+
+attachment/tacknifecolt45  HMW's attachkits.csv lists this tactical-knife kit, but no CAC gun's def lists it (the pistols offer `tacknifemwr`), so the CAC never offers it; nothing to give. Not a defect.
+
+map/mp_backlot      The stock engine material pool (17,536) is almost full with the full HMW content set (PT-FIX item 0); mp_backlot's techset zone is the largest (4,998 material entries) and tips it over: "Sys_Error: Exceeded limit of 17536 'material' assets" (minidumps\hang-2026-12-09-*.txt). The other 17 maps load in a fresh client. Growing the pool (2x/1.25x via reallocate_asset_pool) crashes the client at startup (0xC0000005), so the stock pool stays. Next step: unload a map's techsets on a map change / load the heavy media per match.
+
+gametype/gtnw       HMW's gametypestable lists gtnw (MW3 Gun Game Team) and its zone ships only `maps/mp/gametypes/gtnw.txt`; no gametype script exists in any zone, so neither HMW nor mwx can start it and the lobby never offers it. Not a defect in mwx.

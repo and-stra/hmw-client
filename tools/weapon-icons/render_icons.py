@@ -1,7 +1,7 @@
 ﻿#!/usr/bin/env python3
 """Render MWX weapon icons in the MWR CAC style with hmw-workbench.
 
-    py -3 tools/weapon-icons/render_icons.py --refs iw5_exocrossbow,iw5_dlcgun23,iw5_dlcgun18,iw5_combatknife
+    py -3 tools/weapon-icons/render_icons.py --refs iw5_exocrossbow,iw5_dlcgun23,iw5_dlcgun18
 
 For each ref it loads the *world* model (orbit, no hands) and renders:
   out/<ref>-list.png    512x256  (CAC list cell, 2x for downscaling)
@@ -76,7 +76,7 @@ def render(ref, style, mcp):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--refs", default="iw5_exocrossbow,iw5_dlcgun23,iw5_dlcgun18,iw5_combatknife")
+    ap.add_argument("--refs", default="iw5_exocrossbow,iw5_dlcgun23,iw5_dlcgun18")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)

@@ -12,3 +12,5 @@ string/MWX_SS_JOINING  # registered at runtime by ui_scripts/splitscreen/__init_
 string/MWX_SS_LEAVE_DESC  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
 string/MWX_SS_MENU_DESC  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
 string/MWX_SS_WAITING  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_CONNECT_PAD  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
+string/MWX_SS_PAD  # registered at runtime by ui_scripts/splitscreen/__init__.lua (its key/text table); the lint only reads zone and C++ strings
