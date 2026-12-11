@@ -54,3 +54,7 @@ mc_unlit_add_lin_ndw_cltrans,m_unlit_blend_lin_ndw_cltrans
 mc_l_sm_ndw_ua_b0c0_cltrans,m_unlit_blend_lin_ndw_cltrans
 
 
+# --- mp_moab (Gulch), 11 Dec 2026 ----------------------------------------------------------
+# 1 material (spotlight lens flare, iw5 mc_effect_zfeather_falloff_screen_nofog_eyeoffset):
+# H1's screen+falloff techset is the same effect
+mc_effect_zf_screen_nofog_spot_sm_ndw,effect_zf_falloff_screen_nofog_ndw
