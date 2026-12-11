@@ -10,6 +10,7 @@ main()
 	maps\createfx\mp_levity_fx::main();
 	maps\mp\mp_levity_fx::main();
 	mwx_heli_path( [( -3427.1, -3788.7, 3128 ), ( -2240, 1056, 3792 ), ( 4140.9, -1452.7, 3128 ), ( 3340.9, -5276.7, 3128 )], [( -1235.1, -3340.7, 2808 ), ( -1219.1, -828.7, 2808 ), ( 940.9, -892.7, 2808 ), ( 1020.9, -3420.7, 2808 )], [( 3757.7, -697.5, 3128 )], [( 165.3, -2243.1, 2808 )] );
+	mwx_mode_tags();
 	maps\mp\_load::main();
 
 	maps\mp\_compass::setupminimap( "compass_map_mp_levity" );
@@ -65,8 +66,9 @@ mwx_heli_nodes(targetname, origins)
 //   sd_bomb / sd_bomb_pickup_trig / bombzone                        (H1 sd)
 //   twar_zone                                                       (H1 war)
 // Two modes need help, and only for their own gametype (the same entities feed SD on this map):
-//   dom  - H1's dom.gsc does getEntArray("flag_primary", "targetname") (>= 2, unique script_label),
-//          so the AW `dom onslaught` points are renamed.
+//   dom  - H1's dom.gsc does getEntArray("flag_primary", "targetname") (>= 2, unique script_label).
+//          Every AW map already ships 3 flag_primary (some also a flag_primary_augmented twin for
+//          onslaught), so rename only when the map has no usable flag set of its own.
 //   sab  - H1's sab.gsc wants `sab_bomb` (a script_model for the carry visuals),
 //          `sab_bomb_pickup_trig`, the two `sab_bomb_allies`/`sab_bomb_axis` plant zones and the
 //          `sab_bomb_defuse_*` spots. The 13 AW maps without `sab` entities ship the SD set instead
@@ -83,12 +85,16 @@ mwx_mode_tags()
 
 	if ( gametype == "dom" )
 	{
-		points = getentarray( "dom onslaught", "script_gameobjectname" );
-		if ( isdefined( points ) )
+		flags = getentarray( "flag_primary", "targetname" );
+		if ( !isdefined( flags ) || flags.size < 2 )
 		{
-			foreach ( point in points )
+			points = getentarray( "dom onslaught", "script_gameobjectname" );
+			if ( isdefined( points ) )
 			{
-				point.targetname = "flag_primary";
+				foreach ( point in points )
+				{
+					point.targetname = "flag_primary";
+				}
 			}
 		}
 	}
@@ -125,9 +131,25 @@ mwx_mode_tags()
 			pickup.targetname = "sab_bomb_pickup_trig";
 		}
 
-		// sab.gsc main() runs before the map script and its sabotage() looks the entities up at
-		// once, so on these maps it found nothing (level.sabbomb undefined). Run it again now.
-		if ( !isdefined( level.sabbomb ) && isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
+		// _gameobjects::main() deletes every entity whose script_gameobjectname is not one of the
+		// gametype's names (sab, airdrop_pallet, boost_*), and it runs after sabotage() made the
+		// objects: the AW SD set vanished (no trigger, no bomb model, no bombzone targets). Re-tag
+		// the set so the cleanup keeps it. getentarray() does not index script_gameobjectname, so
+		// walk every entity (the same way _gameobjects::main does).
+		foreach ( e in getentarray() )
+		{
+			if ( isdefined( e.script_gameobjectname ) )
+			{
+				if ( e.script_gameobjectname == "sd" || e.script_gameobjectname == "bombzone" )
+				{
+					e.script_gameobjectname = "sab";
+				}
+			}
+		}
+
+		// the gametype's own onstartgametype runs sabotage() once the match starts; this re-run
+		// only covers a start that already ran it (level.objidstart is set then).
+		if ( !isdefined( level.sabbomb ) && isdefined( level.objidstart ) && isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
 		{
 			level thread maps\mp\gametypes\sab::sabotage();
 		}
