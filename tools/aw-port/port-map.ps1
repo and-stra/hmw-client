@@ -137,17 +137,24 @@ function Assert-ZoneOutput([string]$zoneName, [string]$label, [switch]$NoPak) {
 
     # AW-REBUILD: a CSV row the build cannot resolve is dropped SILENTLY (no error in the log, the
     # zone simply lacks the asset; mp_sector17 12 Dec: 62 appended closure rows never reached the
-    # zone). Every closure-type row of the CSV must be in the built zone - otherwise fail here.
+    # zone). Every closure-type row of the CSV must be in the built zone, either with data or as the
+    # reference stub the build writes for an asset the source does not carry ("type,,name") -
+    # otherwise fail here. The stubs are listed so the caller can see what could not be shipped.
     $csvFile = Join-Path $GameDir "zone_source\$zoneName.csv"
     if (Test-Path $csvFile) {
         $listed = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($line in [IO.File]::ReadLines($listing)) { if ($line) { [void]$listed.Add($line.Trim()) } }
         $dropped = New-Object System.Collections.Generic.List[string]
+        $stubs = New-Object System.Collections.Generic.List[string]
         foreach ($line in [IO.File]::ReadLines($csvFile)) {
             $row = $line.Trim()
             if ($row -notmatch '^(xmodel|fx|material|image|sound|rawfile),') { continue }
-            if (-not $listed.Contains($row)) { $dropped.Add($row) }
+            if ($listed.Contains($row)) { continue }
+            $parts = $row -split ',', 2
+            if ($listed.Contains("$($parts[0]),,$($parts[1])")) { $stubs.Add($row); continue }
+            $dropped.Add($row)
         }
+        if ($stubs.Count) { Say "reference-only rows (no data in the source, shipped as a name reference): $($stubs.Count): $(($stubs | Select-Object -First 6) -join ', ')" }
         if ($dropped.Count) {
             $head = ($dropped | Select-Object -First 8) -join ', '
             throw "$label`: the build dropped $($dropped.Count) CSV row(s) that are not in $zoneName.zone: $head$(if ($dropped.Count -gt 8) { ', ...' })"
