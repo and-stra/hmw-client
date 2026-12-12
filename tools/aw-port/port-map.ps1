@@ -518,6 +518,8 @@ if ((Test-Path $entsFile) -and ([IO.File]::ReadAllText($entsFile) -match '"weapo
 if (-not $SkipBuild) {
     # AW-REBUILD: the 1024 px image cap (x64-zt -max_image_size on the h1 build path, 854d17ff)
     $imageCap = if ($MaxImageSize -gt 0) { " -max_image_size $MaxImageSize" } else { '' }
+    $toolInfo = Get-Item $tool
+    Say "x64zt: $($toolInfo.LastWriteTime.ToString('yyyy-MM-dd HH:mm')) $($toolInfo.Length) bytes"
     Write-MapScript
     # HMW's hmw_patch_common_mp ships rawfile maps/mp/mp_bigben2.gsc as an EMPTY stub. It loads before
     # the map zone and wins, the client compiles nothing and the engine runs an empty default script
@@ -536,6 +538,42 @@ if (-not $SkipBuild) {
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
     Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff$(if ($MaxImageSize) { " (images capped at $MaxImageSize)" })"
+    # AW-REBUILD: prove the cap ran. The build logs one "Limited image" line per capped image; with
+    # 0 lines the map must not carry an image over the cap, so the largest streamed image of the
+    # source is compared with the same image in the built zone (a capped image is much smaller).
+    if ($MaxImageSize -gt 0) {
+        $buildLog = Join-Path $logDir "aw-build-$Map.log"
+        $limited = 0
+        if (Test-Path $buildLog) { $limited = @(Select-String -Path $buildLog -Pattern 'Limited image' -SimpleMatch).Count }
+        Say "image cap $MaxImageSize`: $limited image(s) limited"
+        if ($limited -eq 0) {
+            $streams = Join-Path $source 'streamed_images'
+            $biggest = $null; $biggestBytes = 0
+            if (Test-Path $streams) {
+                $groups = @{}
+                foreach ($f in Get-ChildItem $streams -File -Filter '*.pixels') {
+                    $n = $f.BaseName -replace '_stream\d+$', ''
+                    $groups[$n] = [int64]$groups[$n] + $f.Length
+                }
+                foreach ($k in $groups.Keys) { if ($groups[$k] -gt $biggestBytes) { $biggestBytes = $groups[$k]; $biggest = $k } }
+            }
+            if (-not $biggest) { Say 'image cap: no streamed image in the source - nothing to prove' }
+            else {
+                $probe = Join-Path $tempRoot "aw-cap-probe-$Map"
+                if (Test-Path $probe) { Remove-Item -Recurse -Force $probe }
+                New-Item -ItemType Directory -Force -Path $probe | Out-Null
+                Push-Location $probe
+                try { Invoke-ZoneTool "dumpasset image $biggest `"$ff`"" "capprobe-$Map" | Out-Null } finally { Pop-Location }
+                $dumped = @(Get-ChildItem $probe -Recurse -File -Filter ($biggest + '_stream*.pixels') -ErrorAction SilentlyContinue) | ForEach-Object { $_.Length } | Measure-Object -Sum
+                $builtBytes = [int64]$dumped.Sum
+                Remove-Item -Recurse -Force $probe -ErrorAction SilentlyContinue
+                if ($builtBytes -ge $biggestBytes) {
+                    throw "image cap $MaxImageSize did not apply: 0 images limited and the largest image $biggest is $builtBytes bytes in the zone (source $biggestBytes)"
+                }
+                Say "image cap proven: $biggest $biggestBytes -> $builtBytes bytes (largest source image, now within the cap)"
+            }
+        }
+    }
     Assert-ZoneOutput $Map 'map'
 }
 
