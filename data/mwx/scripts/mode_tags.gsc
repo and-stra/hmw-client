@@ -8,8 +8,9 @@
 //   sd_bomb / sd_bomb_pickup_trig / bombzone                        (H1 sd)
 //   twar_zone                                                       (H1 war)
 // Two modes need help, and only for their own gametype (the same entities feed SD on this map):
-//   dom  - H1's dom.gsc does getEntArray("flag_primary", "targetname") (>= 2, unique script_label),
-//          so the AW `dom onslaught` points are renamed.
+//   dom  - H1's dom.gsc does getEntArray("flag_primary", "targetname") (>= 2, unique script_label).
+//          Every AW map already ships 3 flag_primary (some also a flag_primary_augmented twin for
+//          onslaught), so rename only when the map has no usable flag set of its own.
 //   sab  - H1's sab.gsc wants `sab_bomb` (a script_model for the carry visuals),
 //          `sab_bomb_pickup_trig`, the two `sab_bomb_allies`/`sab_bomb_axis` plant zones and the
 //          `sab_bomb_defuse_*` spots. The 13 AW maps without `sab` entities ship the SD set instead
@@ -24,18 +25,51 @@ mwx_mode_tags()
 {
 	gametype = getdvar( "g_gametype" );
 
+	// H1 seeds level.globalvariable before a gametype starts; on the ported maps it is undefined and
+	// hp's onstartgametype writes level.globalvariable[0] first (L8/L19 crash at Scr_EvalVariableField).
+	if ( !isdefined( level.globalvariable ) )
+	{
+		level.globalvariable = [];
+	}
+
 	if ( gametype == "dom" )
 	{
-		points = getentarray( "dom onslaught", "script_gameobjectname" );
-		if ( isdefined( points ) )
+		flags = getentarray( "flag_primary", "targetname" );
+		if ( !isdefined( flags ) || flags.size < 2 )
 		{
-			foreach ( point in points )
+			points = getentarray( "dom onslaught", "script_gameobjectname" );
+			if ( isdefined( points ) )
 			{
-				point.targetname = "flag_primary";
+				foreach ( point in points )
+				{
+					point.targetname = "flag_primary";
+				}
 			}
 		}
 	}
 
+	// H1's _gameobjects::main() keeps only the entities whose script_gameobjectname lists the
+	// gametype; MW3 ships the hq_hardpoint radios with "hq" only, so hp/koth read deleted entities
+	// (L19). Add the running gametype to the radios before the gametype starts.
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		if ( isdefined( radios ) )
+		{
+			foreach ( radio in radios )
+			{
+				name = radio.script_gameobjectname;
+				if ( !isdefined( name ) )
+				{
+					name = "";
+				}
+				if ( !issubstr( name, gametype ) )
+				{
+					radio.script_gameobjectname = name + " " + gametype;
+				}
+			}
+		}
+	}
 	if ( gametype == "sab" && !isdefined( getent( "sab_bomb_allies", "targetname" ) ) )
 	{
 		bomb = getent( "sd_bomb", "targetname" );
@@ -68,9 +102,25 @@ mwx_mode_tags()
 			pickup.targetname = "sab_bomb_pickup_trig";
 		}
 
-		// sab.gsc main() runs before the map script and its sabotage() looks the entities up at
-		// once, so on these maps it found nothing (level.sabbomb undefined). Run it again now.
-		if ( !isdefined( level.sabbomb ) && isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
+		// _gameobjects::main() deletes every entity whose script_gameobjectname is not one of the
+		// gametype's names (sab, airdrop_pallet, boost_*), and it runs after sabotage() made the
+		// objects: the AW SD set vanished (no trigger, no bomb model, no bombzone targets). Re-tag
+		// the set so the cleanup keeps it. getentarray() does not index script_gameobjectname, so
+		// walk every entity (the same way _gameobjects::main does).
+		foreach ( e in getentarray() )
+		{
+			if ( isdefined( e.script_gameobjectname ) )
+			{
+				if ( e.script_gameobjectname == "sd" || e.script_gameobjectname == "bombzone" )
+				{
+					e.script_gameobjectname = "sab";
+				}
+			}
+		}
+
+		// the gametype's own onstartgametype runs sabotage() once the match starts; this re-run
+		// only covers a start that already ran it (level.objidstart is set then).
+		if ( !isdefined( level.sabbomb ) && isdefined( level.objidstart ) && isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
 		{
 			level thread maps\mp\gametypes\sab::sabotage();
 		}

@@ -203,6 +203,7 @@ function Write-MapScript {
     if ($heli) {
         $lines.Add([char]9 + ('mwx_heli_path( {0}, {1}, {2}, {3} );' -f (Format-NodeArray $heli.start), (Format-NodeArray $heli.loop), (Format-NodeArray $heli.leave), (Format-NodeArray $heli.crash)))
     }
+    $lines.Add([char]9 + 'mwx_mode_tags();')
     $lines.Add([char]9 + 'maps\mp\_load::main();')
     # the factions come from the arena (allieschar/axischar below): the engine's in-match
     # getmapcustom() reads the 128-slot list, so no game["allies"] lines here (10 Dec).
@@ -474,15 +475,23 @@ foreach ($ext in @('ff', 'pak')) {
 # so the menus and the loading screen show "Atlas Gorge", not "mp_dam". A new map needs its two strings there.
 $key = ($Map -replace '^mp_', '').ToUpperInvariant()
 $arena = Join-Path $usermap "$Map.arena"
+# D0: the arena lists only the modes mwx implements (data\mwx\ui_scripts\gamemodes\__init__.lua
+# Standard + Party). koth only when the map ships >= 2 hq_hardpoint radios (H1 koth needs them);
+# hp/sd/sab/dom/ph need entities, everything else needs none.
+$modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'hp', 'dz',
+    'infect', 'gun', 'slasher', 'rpg', 'oic', 'aon', 'cranked', 'sharpshooter', 'reinforce',
+    'srescue', 'mugger', 'arena', 'ph', 'mprops', 'sas')
+$entsFile = Join-Path $source "maps\mp\$Map.d3dbsp.ents"
+if ((Test-Path $entsFile) -and ([regex]::Matches([IO.File]::ReadAllText($entsFile), '"targetname"\s+"hq_hardpoint"')).Count -ge 2) {
+    $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'koth', 'hp', 'dz') + $modes[8..($modes.Count - 1)]
+}
+$modeLine = '    gametype    "' + ($modes -join ' ') + '"'
 if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s+`"$Map`"" -Quiet)) {
     @(
         '{',
         "    map         `"$Map`"",
         "    longname    `"MPUI_$key`"",
-        # N39 (11 Dec): sab is on every map (17 ship AW's own sab set, the other 13 get the SD bomb
-        # set retagged by mwx_mode_tags); gun needs no map entities. koth stays out: H1 wants >= 2
-        # hq_hardpoint radios each inside its own radiotrigger and AW ships one.
-        '    gametype    "dm war dom conf sd sab gun hp sr twar infect ball"',
+        $modeLine,
         "    description `"MPUI_DESC_MAP_$key`"",
         "    mapimage    `"loadscreen_mp_$($Map -replace '^mp_', '')`"",
         '    mapoverlay  "compass_overlay_map_blank"',

@@ -72,9 +72,12 @@ def candidates(map_name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true")
+    # MW3-MAPS: the MW3 ports use the same table format; pass their zone names with --maps
+    ap.add_argument("--maps", default="", help="space separated map names (default: the 30 AW ports)")
     args = ap.parse_args()
+    maps = args.maps.split() if args.maps else MAPS
     total = 0
-    for map_name in MAPS:
+    for map_name in maps:
         chosen = candidates(map_name)
         if len(chosen) < 6:
             print("%-16s only %d usable model(s): %s" % (map_name, len(chosen), ", ".join(chosen)))

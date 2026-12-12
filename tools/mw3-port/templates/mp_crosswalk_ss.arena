@@ -1,7 +1,7 @@
 {
     map         "mp_crosswalk_ss"
     longname    "Intersection"
-    gametype    "dm war dom conf sd hp sr twar infect ball"
+    gametype    "dm war sd dom conf sab koth hp dz infect gun slasher rpg oic aon cranked sharpshooter reinforce srescue mugger arena ph mprops sas"
     description "Modern Warfare 3 DLC"
     mapimage    "preview_mp_crosswalk_ss"
     mapoverlay  "compass_overlay_map_blank"

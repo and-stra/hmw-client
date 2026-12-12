@@ -10,6 +10,7 @@ main()
 	maps\createfx\mp_dam_fx::main();
 	maps\mp\mp_dam_fx::main();
 	mwx_heli_path( [( 638.9, 7085.3, 840 ), ( -3219.1, 2423.3, 4852 ), ( 1480.9, 5671.3, 1672 ), ( 5724.9, 41.3, 3194 ), ( 3312.9, -5870.7, 2382 )], [( 330.9, 357.3, 1000 ), ( -313.1, -600.7, 872 ), ( 928.9, 2781.3, 930 ), ( 1680.9, -380.7, 998 ), ( 1724.9, 201.3, 846 ), ( 1868.9, 1989.3, 968 ), ( 1460.9, 3619.3, 990 ), ( -1195.1, -30.7, 952 ), ( -1285.1, 2469.3, 1336 ), ( 1340.9, 2619.3, 948 ), ( 550.9, 2981.3, 918 ), ( 246.9, 2407.3, 862 ), ( -881.1, 2461.3, 1072 ), ( 854.9, 751.3, 1000 ), ( 318.9, 1709.3, 902 ), ( -389.1, -34.7, 952 ), ( 820.9, 1549.3, 940 ), ( 1368.9, 1597.3, 1000 ), ( 1278.9, 353.3, 878 ), ( 940.9, -98.7, 804 ), ( 344.9, -278.7, 874 ), ( -683.1, -1358.7, 896 ), ( -495.1, -2142.7, 1220 ), ( -849.1, 2793.3, 1054 ), ( -249.1, 3735.3, 976 ), ( -379.1, -2746.7, 1224 ), ( 1052.9, -3290.7, 1204 ), ( 1164.9, -1498.7, 1116 )], [( 542.9, -5190.5, 840 )], [( 590.9, 947.4, 1000 )] );
+	mwx_mode_tags();
 	maps\mp\_load::main();
 
 	maps\mp\_compass::setupminimap( "compass_map_mp_dam" );
@@ -65,8 +66,9 @@ mwx_heli_nodes(targetname, origins)
 //   sd_bomb / sd_bomb_pickup_trig / bombzone                        (H1 sd)
 //   twar_zone                                                       (H1 war)
 // Two modes need help, and only for their own gametype (the same entities feed SD on this map):
-//   dom  - H1's dom.gsc does getEntArray("flag_primary", "targetname") (>= 2, unique script_label),
-//          so the AW `dom onslaught` points are renamed.
+//   dom  - H1's dom.gsc does getEntArray("flag_primary", "targetname") (>= 2, unique script_label).
+//          Every AW map already ships 3 flag_primary (some also a flag_primary_augmented twin for
+//          onslaught), so rename only when the map has no usable flag set of its own.
 //   sab  - H1's sab.gsc wants `sab_bomb` (a script_model for the carry visuals),
 //          `sab_bomb_pickup_trig`, the two `sab_bomb_allies`/`sab_bomb_axis` plant zones and the
 //          `sab_bomb_defuse_*` spots. The 13 AW maps without `sab` entities ship the SD set instead
@@ -83,12 +85,16 @@ mwx_mode_tags()
 
 	if ( gametype == "dom" )
 	{
-		points = getentarray( "dom onslaught", "script_gameobjectname" );
-		if ( isdefined( points ) )
+		flags = getentarray( "flag_primary", "targetname" );
+		if ( !isdefined( flags ) || flags.size < 2 )
 		{
-			foreach ( point in points )
+			points = getentarray( "dom onslaught", "script_gameobjectname" );
+			if ( isdefined( points ) )
 			{
-				point.targetname = "flag_primary";
+				foreach ( point in points )
+				{
+					point.targetname = "flag_primary";
+				}
 			}
 		}
 	}
@@ -125,9 +131,25 @@ mwx_mode_tags()
 			pickup.targetname = "sab_bomb_pickup_trig";
 		}
 
-		// sab.gsc main() runs before the map script and its sabotage() looks the entities up at
-		// once, so on these maps it found nothing (level.sabbomb undefined). Run it again now.
-		if ( !isdefined( level.sabbomb ) && isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
+		// _gameobjects::main() deletes every entity whose script_gameobjectname is not one of the
+		// gametype's names (sab, airdrop_pallet, boost_*), and it runs after sabotage() made the
+		// objects: the AW SD set vanished (no trigger, no bomb model, no bombzone targets). Re-tag
+		// the set so the cleanup keeps it. getentarray() does not index script_gameobjectname, so
+		// walk every entity (the same way _gameobjects::main does).
+		foreach ( e in getentarray() )
+		{
+			if ( isdefined( e.script_gameobjectname ) )
+			{
+				if ( e.script_gameobjectname == "sd" || e.script_gameobjectname == "bombzone" )
+				{
+					e.script_gameobjectname = "sab";
+				}
+			}
+		}
+
+		// the gametype's own onstartgametype runs sabotage() once the match starts; this re-run
+		// only covers a start that already ran it (level.objidstart is set then).
+		if ( !isdefined( level.sabbomb ) && isdefined( level.objidstart ) && isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
 		{
 			level thread maps\mp\gametypes\sab::sabotage();
 		}
