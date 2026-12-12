@@ -134,6 +134,25 @@ function Assert-ZoneOutput([string]$zoneName, [string]$label, [switch]$NoPak) {
     Invoke-ZoneTool "listzone $zoneName" "list-$zoneName" | Out-Null
     if (-not (Test-Path $listing) -or (Get-Item $listing).Length -le 0) { throw "$label`: listzone $zoneName wrote no asset list" }
     Say "verified: $zoneName (verifyzone passed, $((Get-Content $listing | Measure-Object).Count) listed assets)"
+
+    # AW-REBUILD: a CSV row the build cannot resolve is dropped SILENTLY (no error in the log, the
+    # zone simply lacks the asset; mp_sector17 12 Dec: 62 appended closure rows never reached the
+    # zone). Every closure-type row of the CSV must be in the built zone - otherwise fail here.
+    $csvFile = Join-Path $GameDir "zone_source\$zoneName.csv"
+    if (Test-Path $csvFile) {
+        $listed = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($line in [IO.File]::ReadLines($listing)) { if ($line) { [void]$listed.Add($line.Trim()) } }
+        $dropped = New-Object System.Collections.Generic.List[string]
+        foreach ($line in [IO.File]::ReadLines($csvFile)) {
+            $row = $line.Trim()
+            if ($row -notmatch '^(xmodel|fx|material|image|sound|rawfile),') { continue }
+            if (-not $listed.Contains($row)) { $dropped.Add($row) }
+        }
+        if ($dropped.Count) {
+            $head = ($dropped | Select-Object -First 8) -join ', '
+            throw "$label`: the build dropped $($dropped.Count) CSV row(s) that are not in $zoneName.zone: $head$(if ($dropped.Count -gt 8) { ', ...' })"
+        }
+    }
 }
 
 # --- 4. the H1 map script (written before the build; the AW original is kept aside) -------------
