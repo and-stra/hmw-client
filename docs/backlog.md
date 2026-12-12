@@ -83,6 +83,28 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | L19 | **hp crashes on every MW3 port** (12 Dec, MW3-MAPS): 0xC0000005 at `0x14050D195` ~10 s after the match starts, before the bots spawn; hillside 3/3 (01:42/01:43/01:44) plus nola, terminal_cls and aground 1/1 each. Faulting read `movzx edx, byte ptr [r8+9800Ah]`, r8 = 0x4B7412500 (unmapped). Symbols (x64-zt h1 1.15 dump): `Scr_EvalVariableField+0x25` <- `VM_Execute_0+0x206b` <- `VM_Resume+0x9a` <- `G_RunFrame+0x1ed` - a GSC field access on a bad entity pointer, not a renderer bug. hp passes on H1 maps (T2 `hp`); hp.gsc takes the `is_not_h1_map()` path on MW3 (`level.globalvariable[0] = "hq"`, `setmodelvisibility(0)` on the hq gameobject). Dumps: `GAME\minidumps\hmw-mod-crash-2-2026-12-12-01-4*-*.zip`. | open | `reports\MW3-MAPS.md` |
 | L20 | **MW3-MAPS: 4 new ports (12 Dec)** - Parish `mp_nola` 282,086,414 B, Terminal `mp_terminal_cls` 227,148,585 B, Oasis `mp_qadeem` 227,148,585 B, Offshore `mp_roughneck` 243,822,765 B; each `-Bots` with its Bot Warfare file, `verifyzone` pass, check-map zone/arena/script/modes pass (loadscreen `preview_<map>` not staged in `mwx_ui`). Mode sweep on a DS (24 modes, 4 bots): 23/24 green on nola/terminal/aground, hp crashes (L19). Techset fixes: `m_l_sm_ndw_b0c0q0n0sd0p0_cltrans -> m_l_sm_ndw_b0c0n0sd0_cltrans`, `mc_unlit_blend_lin_ndw_nfwpf -> m_unlit_blend_lin_ndw_ua_nfwpf`. `mp_park` (Liberation) is blocked: the dumper crashes (0xC0000005) in the physcollmap conversion of `com_cellphone_on`, no mapents/CSV. | in progress | `reports\MW3-MAPS.md` |
 
+MW3 ports, 12 Dec 2026 (mode sweep on a DS: 24 modes, 4 bots; hp = L19 on every map, every other
+mode loads, bots move, objectives exist, 0 script errors):
+
+| map | retail | zone | nodes | check-map | modes |
+|---|---|---|---|---|---|
+| mp_hillside_ss | Getaway | 167,340,262 B | 172 | 6/6 | 23/24 |
+| mp_aground_ss | Aground | 206,165,339 B | 189 | 6/6 | 23/24 |
+| mp_burn_ss | U-Turn | 219,044,480 B | 170 | 6/6 | 23/24 |
+| mp_six_ss | Vortex | 199,614,185 B | 120 | 6/6 | 23/24 |
+| mp_crosswalk_ss | Intersection | 259,083,974 B | 161 | 6/6 | 23/24 |
+| mp_moab | Gulch | 305,763,640 B | 173 | 6/6 | 22/24 (node fix, re-sweep pending) |
+| mp_nola | Parish | 282,086,414 B | 173 | 6/6 | 23/24 |
+| mp_terminal_cls | Terminal | 227,148,585 B | ? | 6/6 | 23/24 |
+| mp_qadeem | Oasis | 227,148,585 B | ? | 6/6 | 23/24 |
+| mp_roughneck | Offshore | 243,822,765 B | ? | 6/6 | 23/24 |
+| mp_cement | Foundation | 294,918,537 B | ? | 6/6 | 23/24 |
+| mp_italy | Piazza | ? | ? | 6/6 | 23/24 |
+| mp_meteora | Sanctuary | 215,076,428 B | ? | 6/6 | running |
+| mp_morningwood | Blackbox | ? | ? | 5/6 (card) | queued |
+| mp_overwatch | Overwatch | 290,449,673 B | ? | 5/6 (card) | running |
+| mp_shipbreaker | Decommission | ? | ? | 5/6 (card) | queued |
+| mp_village | Village | 321,123,570 B | ? | 5/6 (card) | queued |
 ## DONE (recent)
 
 | item | commit / doc |
