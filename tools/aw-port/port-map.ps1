@@ -24,6 +24,7 @@ param(
     [switch]$NoDeploy,
     [string]$GameDir = '',
     [string]$AwDir = '',
+    [string]$ClosureList = '',
     [int]$DumpTimeoutMinutes = 60
 )
 
@@ -334,6 +335,31 @@ foreach ($dir in @('rumble', 'rumble_graph')) {
     }
 }
 Say "csv: $((Get-Content $csv).Count) rows"
+
+# AW-CLOSURE-1: generatecsv only lists what the level itself references, so the models/fx/sounds
+# the map's scripts spawn (turrets, destructible _dest models, vehicles, killstreak props, water/
+# bubble fx) and everything they reference never reach the zone. check-map.ps1's closure check
+# writes them to work\aw-closure\<map>.txt (A = the AW zone + its dump, B = our zone, C = the
+# startup/H1 common zones, minus tools\aw-port\closure-exclusions.txt); append them after
+# generatecsv like the rumble rows. The runtime-fallback section of that file is evidence only.
+$closureFile = if ($ClosureList) { $ClosureList } else { Join-Path (Split-Path -Parent $repo) "hmw-workspace\work\aw-closure\$Map.txt" }
+if (Test-Path $closureFile) {
+    $rows = @(Get-Content $csv)
+    $added = 0
+    foreach ($line in [IO.File]::ReadLines($closureFile)) {
+        $row = $line.Trim()
+        if ($row -like '# runtime*') { break }
+        if (-not $row -or $row.StartsWith('#')) { continue }
+        if ($row -notmatch '^(xmodel|fx|material|image|sound|rawfile),') { continue }
+        if ($rows -notcontains $row) {
+            Add-Content -Path $csv -Value $row
+            $rows += $row
+            $added++
+        }
+    }
+    Say "csv += $added closure rows ($closureFile)"
+}
+else { Write-Warning "no closure list at $closureFile - run check-map.ps1 -Map $Map first (the port then ships only what generatecsv found)" }
 
 # AW copies of models that H1/HMW already load (viewmodel_base_viewhands, viewmodel_knife,
 # weapon_parabolic_knife, tag_origin, fx shards): the map zone loads last, so its copy replaced the

@@ -1,0 +1,85 @@
+# AW-CLOSURE-1 exclusion list for the closure check (tools\aw-port\check-map.ps1, "closure").
+#
+# Format: <type>,<name>,<reason>   (# lines and blank lines are ignored)
+# A name ending in * is a prefix pattern ("image,~vm_atlas*"). Everything the AW zone (or its
+# dump, i.e. the map's loaded set) carries that is not in our zone and not in the startup/H1
+# common zones, and not listed here, is a closure miss that the port has to ship.
+#
+# The rule for an entry: an AW-ONLY system H1 has no counterpart for (exo suit, AW viewmodels,
+# AW weapons, the arm-band HUD, the loadscreen HUD pieces, the location-callout announcer tables,
+# AW's own water/utility scripts, the per-gametype baseline tables), or a name the port
+# deliberately replaces with an H1/HMW asset (stand-in). Everything else is shipped.
+#
+# ---- AW player body: exo suit, gloves, prosthetic arm, arm-band HUD (AW-only) ----
+material,m/mtl_arm_band_ui_atlas,AW arm-band HUD panel (exo UI; H1 HUD has its own materials)
+material,m/mtl_arm_band_ui_display_atlas,AW arm-band HUD display (exo UI)
+material,m/mtl_exo_glove_atlas,AW exo-suit glove (AW player model; H1 has its own viewhands)
+material,ms/mtl_exo_glove_atlas,AW exo-suit glove specular variant
+material,m/mtl_gloves_tactical_atlas,AW tactical gloves (AW player model)
+material,m/mtl_prosthetic_arm,AW prosthetic arm (AW player model)
+material,m/mtl_vm_atlas_top,AW viewmodel atlas (AW viewmodels are not ported)
+material,m/mtl_vm_exo_atlas,AW viewmodel/exo atlas
+image,arm_band_ui_atlas_col,AW arm-band HUD atlas
+image,arm_band_ui_atlas_ems,AW arm-band HUD atlas
+image,arm_band_ui_display_atlas_col,AW arm-band HUD display atlas
+image,arm_band_ui_display_atlas_ems,AW arm-band HUD display atlas
+image,arm_band_ui_nml,AW arm-band HUD normal map
+image,exo_glove_atlas_col,AW exo glove
+image,exo_glove_atlas_nml,AW exo glove
+image,gloves_tactical_atlas_col,AW tactical gloves
+image,prosthetic_arm_col,AW prosthetic arm
+image,prosthetic_arm_ems,AW prosthetic arm
+image,prosthetic_arm_nml,AW prosthetic arm
+image,vm_atlas_top_col,AW viewmodel atlas
+image,vm_atlas_top_nml,AW viewmodel atlas
+image,vm_exo_atlas_col,AW viewmodel/exo atlas
+image,vm_exo_atlas_nml,AW viewmodel/exo atlas
+image,~arm_band_ui*,AW arm-band HUD virtual textures
+image,~exo_glove_atlas*,AW exo glove virtual textures
+image,~mp_view_gloves_03_vm*,AW player viewmodel gloves virtual textures
+image,~prosthetic_arm*,AW prosthetic arm virtual textures
+image,~vm_atlas_top*,AW viewmodel atlas virtual textures
+image,~vm_exo_atlas*,AW viewmodel/exo atlas virtual textures
+image,~$white-r32g32b32&mitchell_ma~8120cda5,AW campaign protagonist glove virtual texture
+# ---- AW weapons (H1/HMW ships the weapons; these belong to AW weapon/viewmodel models) ----
+material,m/mtl_weapon_m82_iw5,M82 weapon material (AW/MW3 weapon; H1 has no M82)
+material,m/mtl_weapon_m82_tip_iw5,M82 weapon tip material
+material,mc/mtl_weapon_m82_iw5,M82 weapon decal material
+image,weapon_m82_iw5_col,M82 weapon
+image,weapon_m82_iw5_nml,M82 weapon
+image,~weapon_m82_iw5*,M82 weapon virtual textures
+xmodel,viewmodel_m82_iw5,AW/MW3 M82 viewmodel (H1 ships its own viewmodels)
+xmodel,weapon_m82_iw5,AW/MW3 M82 world model (no H1 weapon uses it)
+# ---- AW HUD / loadscreen pieces (AW menus and HUD are not used) ----
+material,hud_icon_bal27,AW BAL-27 HUD icon
+material,hud_icon_minigun,AW minigun HUD icon
+material,img_load_bar_bg,AW loadscreen progress bar
+material,img_load_enemy_spawn,AW loadscreen spawn icon
+material,img_load_faction_bg,AW loadscreen faction background
+material,img_load_friendly_spawn,AW loadscreen spawn icon
+material,img_load_map_bg,AW loadscreen map background
+material,img_load_noteam_spawn,AW loadscreen spawn icon
+material,img_load_objective,AW loadscreen objective icon
+image,img_load_bar_bg,AW loadscreen piece
+image,img_load_enemy_spawn,AW loadscreen piece
+image,img_load_faction_bg,AW loadscreen piece
+image,img_load_friendly_spawn,AW loadscreen piece
+image,img_load_map_bg,AW loadscreen piece
+image,img_load_noteam_spawn,AW loadscreen piece
+image,img_load_objective,AW loadscreen piece
+image,ar_bal27,AW BAL-27 HUD icon image
+image,s1_loadscreen_mp_dam,AW's own loadscreen (the port ships loadscreen_mp_dam)
+image,s1_loadscreen_mp_greenband,AW's own loadscreen (the port ships loadscreen_mp_greenband)
+material,mce/mtl_warbird_turret_overheat,AW warbird (aerial vehicle) turret overheat fx material
+# ---- AW announcer: the per-location callout tables (H1's announcer is its own) ----
+sound,at_*,AW location callout announcer table (H1 has its own announcer)
+sound,se_*,AW location callout sound-emitter variants of the same table
+# ---- AW scripts and data with no H1 counterpart ----
+rawfile,mp/constbaselines/*,AW per-gametype baseline tables (AW's script baseline system)
+rawfile,maps/_utility.gsc,AW's own utility script (the port calls H1's maps/mp/_utility)
+rawfile,maps/mp/_water.gsc,AW's water system script (H1 water is engine-side; unused by the port)
+rawfile,maps/createart/default_water.csv,AW water system data
+rawfile,maps/mp/killstreaks/streak_mp_dam.gsc,AW map killstreak script (the port uses HMW's killstreaks)
+# ---- stand-ins: the port replaces these with an H1/HMW asset (AW-FINAL item 2) ----
+xmodel,prop_suitcase_bomb,stand-in: the port removes the suitcase-bomb prop (no H1 equivalent)
+xmodel,npc_sentry_energy_turret_base,stand-in: HMW's sentry model is used instead

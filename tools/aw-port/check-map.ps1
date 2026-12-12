@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     check-map.ps1 - the automatic checks every ported AW map must pass (AW-FIX-1 item F).
 
@@ -19,6 +19,14 @@
                  sd/sr sd_bomb + pickup + 2 bombzone, sab the AW set or the SD retag set,
                  hp hp_zone_trigger, koth 2 hq_hardpoint + radiotrigger; every arena mode has
                  a prop list (ph) / needs no map entity (dm war twar gun conf infect ball)
+      closure    (AW-CLOSURE-1) every xmodel/fx/material/image/sound/rawfile of the AW source
+                 zone that our built zone does not ship: A = the AW dump of the map (the AW
+                 install's dump\<map>, everything the map's zone carries), B = our <map>.zone +
+                 <map>_load.zone listings, C = the startup zones (patches.cpp) + the H1/HMW
+                 common zones. Missing = A - B - C - tools\aw-port\closure-exclusions.txt (AW-only
+                 systems, one reason per name). The full list goes to work\aw-closure\<map>.txt
+                 (append it to the CSV with port-map -ClosureCsv). Runtime default-asset
+                 fallbacks (mwx-logs\missing-assets.log) are added as a separate section.
 
     Live checks (-Port, a client started with -mwx-test -debugport <port> in a match):
       live       the loadscreen material resolves and level.mapsize is defined
@@ -33,8 +41,11 @@ param(
     # the same folder (mp_moab, mp_*_ss) are not ports and never had a .pak/_load.ff/strings
     [switch]$AllMaps,
     [string]$GameDir = '',
+    [string]$AwDir = '',
     [int]$Port = 0,
     [switch]$Json,
+    [switch]$NoClosure,
+    [string]$ClosureOut = '',
     [string]$Out = ''
 )
 
@@ -42,8 +53,10 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $pathsFile = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'
-if (-not $GameDir -and (Test-Path $pathsFile)) {
-    $GameDir = (Get-Content $pathsFile -Raw | ConvertFrom-Json).games.mwr_hmw
+if (Test-Path $pathsFile) {
+    $paths = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if (-not $GameDir -and $paths.games.mwr_hmw) { $GameDir = $paths.games.mwr_hmw }
+    if (-not $AwDir -and $paths.games.aw) { $AwDir = $paths.games.aw }
 }
 if (-not $GameDir) { throw 'no game dir (paths.json games.mwr_hmw or -GameDir)' }
 $tool = Join-Path $GameDir 'x64zt.exe'
@@ -64,6 +77,237 @@ $mw3Maps = @(Get-ChildItem (Join-Path $repo 'tools\mw3-port\templates') -Filter 
 $mw3Maps += @('mp_carbon', 'mp_exchange', 'mp_interchange', 'mp_radar', 'mp_village')
 function Check([string]$map, [string]$name, [bool]$ok, [string]$detail) {
     $results.Add([pscustomobject]@{ map = $map; check = $name; ok = $ok; detail = $detail })
+}
+
+# --- closure (AW-CLOSURE-1): the AW source zone vs our built zone -------------------------------
+# generatecsv builds the CSV from what the level itself references (entities, d3dbsp, map script),
+# so models/fx/sounds the scripts spawn (turrets, destructible _dest models, vehicles, killstreak
+# props, water/bubble fx) never reach the zone. A is the AW dump of the map (everything the AW
+# zone carries), B our zone, C what the client loads around every map anyway.
+$workspace = Join-Path (Split-Path -Parent $repo) 'hmw-workspace'
+$closureDir = Join-Path $workspace 'work\aw-closure'
+$closureTypes = @('xmodel', 'fx', 'material', 'image', 'sound', 'rawfile')
+$exclusionFile = Join-Path $PSScriptRoot 'closure-exclusions.txt'
+$closureExclusions = @{}
+$closurePatterns = New-Object System.Collections.Generic.List[string]
+if (Test-Path $exclusionFile) {
+    $exLine = 0
+    foreach ($line in [IO.File]::ReadLines($exclusionFile)) {
+        $exLine++
+        $t = $line.Trim()
+        if (-not $t -or $t.StartsWith('#')) { continue }
+        $parts = $t -split ',', 3
+        if ($parts.Count -lt 3 -or -not $parts[2].Trim()) { throw "closure-exclusions.txt line ${exLine}: '$t' is not type,name,reason" }
+        $key = "$($parts[0].Trim()),$($parts[1].Trim())"
+        if ($parts[1].Trim().EndsWith('*')) { $closurePatterns.Add($key) } else { $closureExclusions[$key] = $parts[2].Trim() }
+    }
+}
+
+# one exact entry or a "type,name*" pattern
+function Test-ClosureExcluded([string]$row) {
+    if ($script:closureExclusions.ContainsKey($row)) { return $true }
+    foreach ($p in $script:closurePatterns) { if ($row -like $p) { return $true } }
+    return $false
+}
+
+function New-RowSet { New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase) }
+
+# "type,name" from a listing row. The listings write some assets as "type,,name" (the same
+# asset appears both ways in different zones: "image,,falloff_linear" vs "image,falloff_linear"),
+# so a leading comma is dropped.
+function ConvertTo-Row([string]$line) {
+    $comma = $line.IndexOf(',')
+    if ($comma -lt 1) { return $null }
+    $t = $line.Substring(0, $comma)
+    $n = $line.Substring($comma + 1)
+    if ($n.StartsWith(',')) { $n = $n.Substring(1) }
+    if (-not $n) { return $null }
+    return "$t,$n"
+}
+
+# the rows of the six closure types from zone listing files (asset_listing\h1\<zone>.zone)
+function Get-ZoneRowSet([string[]]$zones) {
+    $set = New-RowSet
+    foreach ($z in $zones) {
+        $file = Join-Path $listing "$z.zone"
+        if (-not (Test-Path $file)) { continue }
+        foreach ($line in [IO.File]::ReadLines($file)) {
+            if ($line -notmatch '^(xmodel|fx|material|image|sound|rawfile),') { continue }
+            $row = ConvertTo-Row $line
+            if ($row) { [void]$set.Add($row) }
+        }
+    }
+    return ,$set
+}
+
+# A: the AW zone's own asset listing (zonetool listzone, cached in tmp\aw-closure\aw-listing),
+# read back in the "<type>,<name>" form of the H1 listings. AW scripts are scriptfile assets
+# (H1 ships them as rawfile <name>.gsc); the dump's d3dbsp parts and the AW-only baseline tables
+# are not H1 assets.
+function Get-AwZoneListing([string]$map) {
+    $cache = Join-Path $tempRoot "aw-closure\aw-listing\$map.zone"
+    $ff = Join-Path $AwDir "zone\$map.ff"
+    if ((Test-Path $cache) -and ((Test-Path $ff) -and (Get-Item $cache).LastWriteTime -ge (Get-Item $ff).LastWriteTime)) { return $cache }
+    $work = Join-Path $tempRoot 'aw-closure\listzone'
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    $tool = Join-Path $AwDir 'zonetool.exe'
+    if (-not (Test-Path $tool)) { throw "no $tool (the AW install's zonetool, for the source listing)" }
+    $log = Join-Path $tempRoot "aw-closure\listzone-$map.log"
+    $p = Start-Process -FilePath $tool -ArgumentList "-game s1 -path `"$AwDir`" listzone $map" -WorkingDirectory $work -PassThru `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $null = $p.Handle
+    if (-not $p.WaitForExit(600000)) { try { $p.Kill() } catch {}; throw "AW listzone $map timed out ($log)" }
+    $written = Join-Path $work "asset_listing\s1\$map.zone"
+    if (-not (Test-Path $written)) { throw "AW listzone $map wrote no listing ($log)" }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $cache) | Out-Null
+    Copy-Item $written $cache -Force
+    Remove-Item $written -Force
+    return $cache
+}
+
+# A2: the AW dump of the map (dump\<map> in the AW install, or zonetool\<map> in the game folder
+# once the port has moved it). The dump is the map's *loaded set*: it follows the zone's links, so
+# it carries the models/fx/sounds/materials the map references from AW's shared zones - which is
+# exactly what generatecsv leaves out. The dumper writes a name's leading '*' as '_' (the lightmap
+# and reflection-probe materials/images), so a material's name comes from its JSON.
+function Get-AwDumpRowSet([string]$map) {
+    $src = Join-Path $AwDir "dump\$map"
+    if (-not (Test-Path $src)) { $src = Join-Path $GameDir "zonetool\$map" }
+    if (-not (Test-Path $src)) { return $null }
+    $set = New-RowSet
+    $root = Join-Path $src 'xmodel'
+    if (Test-Path $root) { foreach ($f in Get-ChildItem $root -Recurse -File) { [void]$set.Add("xmodel,$($f.BaseName)") } }
+    foreach ($d in @(@('effects', 'fx'), @('materials', 'material'), @('sounds', 'sound'))) {
+        $root = Join-Path $src $d[0]
+        if (-not (Test-Path $root)) { continue }
+        $cut = $root.Length + 1
+        foreach ($f in Get-ChildItem $root -Recurse -File) {
+            $rel = $f.FullName.Substring($cut).Replace('\', '/')
+            $rel = $rel.Substring(0, $rel.LastIndexOf('.'))
+            if ($d[1] -ne 'fx') {
+                $reader = New-Object System.IO.StreamReader($f.FullName)
+                try {
+                    for ($i = 0; $i -lt 4 -and -not $reader.EndOfStream; $i++) {
+                        $line = $reader.ReadLine()
+                        if ($d[1] -eq 'material' -and $line -match '"name"\s*:\s*"([^"]+)"') { $rel = $Matches[1]; break }
+                        if ($d[1] -eq 'sound' -and $line -match '"aliasName"\s*:\s*"([^"]+)"') { $rel = $Matches[1]; break }
+                    }
+                }
+                finally { $reader.Dispose() }
+            }
+            [void]$set.Add("$($d[1]),$rel")
+        }
+    }
+    foreach ($d in @('images', 'streamed_images')) {
+        $root = Join-Path $src $d
+        if (-not (Test-Path $root)) { continue }
+        foreach ($f in Get-ChildItem $root -Recurse -File -Filter *.h1Image) {
+            $n = $f.BaseName
+            if ($n.StartsWith('_')) { $n = '*' + $n.Substring(1) }
+            [void]$set.Add("image,$n")
+        }
+    }
+    # the dump's map scripts; the d3dbsp parts it splits out are not rawfiles (the zone ships the
+    # d3dbsp itself as "rawfile,<map>")
+    $maps = Join-Path $src 'maps'
+    if (Test-Path $maps) {
+        $cut = $maps.Length + 1
+        foreach ($f in Get-ChildItem $maps -Recurse -File) {
+            if ($f.Name -match '\.d3dbsp') { continue }
+            [void]$set.Add('rawfile,maps/' + $f.FullName.Substring($cut).Replace('\', '/'))
+        }
+    }
+    return ,$set
+}
+
+function Get-AwZoneRowSet([string]$map) {
+    $set = New-RowSet
+    $file = Get-AwZoneListing $map
+    foreach ($line in [IO.File]::ReadLines($file)) {
+        $row = ConvertTo-Row $line
+        if (-not $row) { continue }
+        $t = $row.Substring(0, $row.IndexOf(','))
+        if ($t -eq 'scriptfile') {
+            $n = $row.Substring($row.IndexOf(',') + 1)
+            if ($n -match '^[A-Za-z]') { [void]$set.Add("rawfile,$n.gsc") }
+        }
+        elseif ($closureTypes -contains $t) { [void]$set.Add($row) }
+    }
+    return ,$set
+}
+
+# C: what the client loads for every map anyway - the startup zones (patches.cpp) + the H1/HMW base
+$script:closureBase = $null
+function Get-ClosureBase {
+    if ($script:closureBase) { return $script:closureBase }
+    $startup = @()
+    $patches = Join-Path $repo 'src\client\component\patches.cpp'
+    if (Test-Path $patches) {
+        $m = [regex]::Match([IO.File]::ReadAllText($patches), 'std::vector<std::string>\s+zones\s*\{(.*?)\};', 'Singleline')
+        if ($m.Success) { $startup = @([regex]::Matches($m.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) }
+    }
+    $base = @(
+        'common', 'common_mp', 'common_core_mp', 'common_depot_mp', 'common_bots_mp', 'common_ignore', 'common_wet_mp',
+        'code_post_gfx', 'code_post_gfx_mp', 'code_pre_gfx', 'code_pre_gfx_mp', 'ui', 'ui_mp',
+        'patch_common', 'patch_common_mp', 'patch_common_core_mp', 'patch_common_depot_mp', 'patch_common_bots_mp', 'patch_common_wet_mp',
+        'patch_code_post_gfx', 'patch_code_post_gfx_mp', 'patch_code_pre_gfx', 'patch_code_pre_gfx_mp', 'patch_ui', 'patch_ui_mp',
+        'techsets_common_mp', 'techsets_common_core_mp', 'techsets_common_depot_mp', 'techsets_common_wet_mp', 'techsets_ui_mp',
+        'hmw_pre_gfx', 'hmw_files', 'hmw_post_gfx', 'hmw_common', 'hmw_killstreak', 'hmw_shotgun', 'hmw_rangers',
+        'hmw_ar1', 'hmw_smg', 'hmw_dlc_killstreaks', 'hmw_nightshade', 'hmw_attachments', 'hmw_dlc_factions',
+        'eng_hmw_common', 'de_hmw_common', 'deu_hmw_common', 'ens_hmw_common', 'rus_hmw_common', 'spa_hmw_common', 'mod'
+    )
+    $script:closureBase = Get-ZoneRowSet (@($startup) + $base)
+    return ,$script:closureBase
+}
+
+function Test-Closure([string]$map) {
+    if ($NoClosure) { return }
+    $ff = if ($AwDir) { Join-Path $AwDir "zone\$map.ff" } else { $null }
+    if (-not $ff -or -not (Test-Path $ff)) {
+        Check $map 'closure' $true "skipped: no AW zone at $ff"
+        return
+    }
+    $A = Get-AwZoneRowSet $map
+    $dumpRows = Get-AwDumpRowSet $map
+    if ($dumpRows) { $A.UnionWith($dumpRows) }
+    $B = Get-ZoneRowSet @($map, "${map}_load")
+    $C = Get-ClosureBase
+    $missing = New-Object System.Collections.Generic.List[string]
+    foreach ($row in ($A | Sort-Object)) {
+        if ($B.Contains($row) -or $C.Contains($row) -or (Test-ClosureExcluded $row)) { continue }
+        $missing.Add($row)
+    }
+    # runtime fallbacks (mwx-logs\missing-assets.log, one "<type>,<name>" per line): the names the
+    # game asked for and got a default for - the listing cannot know every script-spawned asset
+    $runtime = New-Object System.Collections.Generic.List[string]
+    $missingLog = Join-Path $GameDir 'mwx-logs\missing-assets.log'
+    if (Test-Path $missingLog) {
+        foreach ($line in [IO.File]::ReadLines($missingLog)) {
+            $t = $line.Trim()
+            if (-not $t -or $missing.Contains($t) -or $B.Contains($t) -or $C.Contains($t) -or (Test-ClosureExcluded $t)) { continue }
+            if ($t -match '^(xmodel|fx|material|image|sound|rawfile),') { $runtime.Add($t) }
+        }
+    }
+    $out = if ($ClosureOut) { $ClosureOut } else { Join-Path $closureDir "$map.txt" }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("# AW-CLOSURE-1 closure list: $map (check-map.ps1)")
+    $lines.Add("# A = the AW zone's own listing ($ff), B = our $map.zone + ${map}_load.zone, C = startup + H1/HMW common zones")
+    $lines.Add("# missing = A - B - C - closure-exclusions.txt ($($closureExclusions.Count) exact + $($closurePatterns.Count) pattern entries)")
+    $lines.Add("# append these rows to GAME\zone_source\$map.csv (port-map.ps1 -ClosureCsv) before the build")
+    foreach ($row in $missing) { $lines.Add($row) }
+    if ($runtime.Count) {
+        $lines.Add('')
+        $lines.Add("# runtime fallbacks (mwx-logs\missing-assets.log, the last game run - any map)")
+        foreach ($row in $runtime) { $lines.Add($row) }
+    }
+    [IO.File]::WriteAllLines($out, $lines)
+
+    $byType = @{}
+    foreach ($row in $missing) { $t = ($row -split ',')[0]; $byType[$t] = 1 + [int]$byType[$t] }
+    $detail = ($closureTypes | ForEach-Object { "$_=$([int]$byType[$_])" }) -join ' '
+    $detail += " runtime=$($runtime.Count) of $($A.Count) AW assets; list $out"
+    Check $map 'closure' ($missing.Count -eq 0) $detail
 }
 
 function Invoke-ZoneTool([string]$arguments, [string]$logName) {
@@ -239,7 +483,10 @@ function Test-Map([string]$map) {
         }
     }
 
-    # 7. live
+    # 7. closure (AW-CLOSURE-1)
+    Test-Closure $map
+
+    # 8. live
     if ($Port -gt 0) {
         function Rpc([string]$m, $p, [int]$t = 30) {
             $b = @{ method = $m; params = $p } | ConvertTo-Json -Compress -Depth 6
