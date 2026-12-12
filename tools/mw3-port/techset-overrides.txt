@@ -62,3 +62,7 @@ mc_effect_zf_screen_nofog_spot_sm_ndw,effect_zf_falloff_screen_nofog_ndw
 m_l_sm_ndw_b0c0q0n0sd0p0_cltrans,m_l_sm_ndw_b0c0n0sd0_cltrans
 # MW3-MAPS mp_qadeem: 1 material (mc/utility_light_godray); closest H1 unlit blend ndw
 mc_unlit_blend_lin_ndw_nfwpf,m_unlit_blend_lin_ndw_ua_nfwpf
+# MW3-MAPS mp_overwatch: gfx_spotlight_lenseflare_flare_a (same family as the mc_ entry)
+effect_zf_falloff_add_nofog_eo_ndw,effect_blend_ndw
+# MW3-MAPS mp_overwatch: explosion flash atlas (no _eo in H1)
+effect_add_nofog_eo_ndw,effect_add_nofog_ndw
