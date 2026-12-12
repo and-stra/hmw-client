@@ -25,6 +25,13 @@ mwx_mode_tags()
 {
 	gametype = getdvar( "g_gametype" );
 
+	// H1 seeds level.globalvariable before a gametype starts; on the ported maps it is undefined and
+	// hp's onstartgametype writes level.globalvariable[0] first (L8/L19 crash at Scr_EvalVariableField).
+	if ( !isdefined( level.globalvariable ) )
+	{
+		level.globalvariable = [];
+	}
+
 	if ( gametype == "dom" )
 	{
 		flags = getentarray( "flag_primary", "targetname" );
@@ -41,6 +48,28 @@ mwx_mode_tags()
 		}
 	}
 
+	// H1's _gameobjects::main() keeps only the entities whose script_gameobjectname lists the
+	// gametype; MW3 ships the hq_hardpoint radios with "hq" only, so hp/koth read deleted entities
+	// (L19). Add the running gametype to the radios before the gametype starts.
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		if ( isdefined( radios ) )
+		{
+			foreach ( radio in radios )
+			{
+				name = radio.script_gameobjectname;
+				if ( !isdefined( name ) )
+				{
+					name = "";
+				}
+				if ( !issubstr( name, gametype ) )
+				{
+					radio.script_gameobjectname = name + " " + gametype;
+				}
+			}
+		}
+	}
 	if ( gametype == "sab" && !isdefined( getent( "sab_bomb_allies", "targetname" ) ) )
 	{
 		bomb = getent( "sd_bomb", "targetname" );
