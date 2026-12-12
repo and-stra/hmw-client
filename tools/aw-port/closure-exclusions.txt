@@ -1,4 +1,4 @@
-# AW-CLOSURE-1 exclusion list for the closure check (tools\aw-port\check-map.ps1, "closure").
+﻿# AW-CLOSURE-1 exclusion list for the closure check (tools\aw-port\check-map.ps1, "closure").
 #
 # Format: <type>,<name>,<reason>   (# lines and blank lines are ignored)
 # A name ending in * is a prefix pattern ("image,~vm_atlas*"). Everything the AW zone (or its
@@ -277,6 +277,3 @@ xmodel,vehicle_mp_seoul2_killstreak_osp_rig,map streak/event - removed (user 12 
 # source zone has the icon. physics_suitarmor_default (the H1 player armour impact sound) is not in our
 # base zones either (only the MW3 map zones carry it). Both are client-side gaps, not map assets: ship
 # them in mwx_gameplay (a later reviewed change) and drop these three lines.
-material,waypoint_esports_sab_target_a,H1 esports sab icon: stock zone has only a stub (no data anywhere); HMW sab.gsc + the map label _a
-material,waypoint_esports_sab_target_b,H1 esports sab icon: stock zone has only a stub (no data anywhere); HMW sab.gsc + the map label _b
-sound,physics_suitarmor_default,H1 player armour physics sound: not in our base zones (MW3 map zones carry it); client gap
