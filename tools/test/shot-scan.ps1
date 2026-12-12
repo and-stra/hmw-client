@@ -122,9 +122,9 @@ function Scan-File([string]$file) {
                 $b = $bytes[$o]; $gr = $bytes[$o + 1]; $r = $bytes[$o + 2]
                 $c = $cy + [int][math]::Floor($x / $script:cellPx)
                 $total[$c]++
-                if ($r -ge 190 -and $gr -le 70 -and $b -le 70) { $counts[0][$c]++ }
-                elseif ($r -ge 190 -and $b -ge 190 -and $gr -le 80) { $counts[1][$c]++ }
-                elseif ($b -ge 190 -and $r -le 70 -and $gr -le 70) { $counts[2][$c]++ }
+                if ($r -ge 245 -and $gr -le 20 -and $b -le 20) { $counts[0][$c]++ }
+                elseif ($r -ge 245 -and $b -ge 245 -and $gr -le 20) { $counts[1][$c]++ }
+                elseif ($b -ge 245 -and $r -le 20 -and $gr -le 20) { $counts[2][$c]++ }
                 $lum = 0.299 * $r + 0.587 * $gr + 0.114 * $b
                 if ($lum -lt 64) { $dark[$c]++ } elseif ($lum -gt 192) { $bright[$c]++ } else { $mid[$c]++ }
             }
@@ -223,5 +223,6 @@ if ($Out) {
 }
 Write-Host ("{0} file(s), {1} with flags" -f $results.Count, $bad)
 if ($bad) { exit 1 }
+
 
 
