@@ -79,10 +79,17 @@ foreach ($row in $rows) {
     if ($exact.ContainsKey($row) -or @($patterns | Where-Object { $row -like $_ }).Count) { Write-Output "excluded: $row"; $skipped++; continue }
     $parts = $row -split ',', 2
     $type = $parts[0]; $name = $parts[1]
-    # already in the source? then the build, not the dump, is the problem
+    # the file is already in the build source but the CSV may not name it (the dump carries more than
+    # the CSV): append the row so the rebuild ships it, do not skip it silently (mp_solar 12 Dec:
+    # vfx/explosion/spark_death was in the source, the CSV lacked it, the build dropped it)
     $probe = Join-Path $source $dirs[$type]
     $hit = @(Get-ChildItem $probe -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -eq ($name -split '/')[-1] })
-    if ($hit.Count) { Write-Output "already in the source: $row (rebuild, or the build dropped it)"; $skipped++; continue }
+    if ($hit.Count) {
+        if ($have -notcontains $row) { Add-Content $csv $row; $have += $row; Write-Output "already in the source, CSV row added: $row" }
+        else { Write-Output "already in the source and the CSV: $row (the build dropped it)" }
+        $skipped++
+        continue
+    }
     if ($DryRun) { Write-Output "would dump: $row from $Zone"; continue }
     $p = Start-Process -FilePath $tool -ArgumentList "-game s1 dumpasset $type $name $Zone --target h1" -WorkingDirectory $work -PassThru `
         -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
