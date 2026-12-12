@@ -25,6 +25,7 @@ param(
     [string]$GameDir = '',
     [string]$AwDir = '',
     [string]$ClosureList = '',
+    [int]$MaxImageSize = 0,
     [int]$DumpTimeoutMinutes = 60
 )
 
@@ -489,6 +490,8 @@ if ((Test-Path $entsFile) -and ([IO.File]::ReadAllText($entsFile) -match '"weapo
 }
 
 if (-not $SkipBuild) {
+    # AW-REBUILD: the 1024 px image cap (x64-zt -max_image_size on the h1 build path, 854d17ff)
+    $imageCap = if ($MaxImageSize -gt 0) { " -max_image_size $MaxImageSize" } else { '' }
     Write-MapScript
     # HMW's hmw_patch_common_mp ships rawfile maps/mp/mp_bigben2.gsc as an EMPTY stub. It loads before
     # the map zone and wins, the client compiles nothing and the engine runs an empty default script
@@ -503,10 +506,10 @@ if (-not $SkipBuild) {
         }
         Say "map script shadowed by HMW's zone: loose copy in data\mwx\maps\mp\$Map.gsc"
     }
-    Invoke-ZoneTool "buildzone $Map" "build-$Map" | Out-Null
+    Invoke-ZoneTool "buildzone $Map$imageCap" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
-    Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff"
+    Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff$(if ($MaxImageSize) { " (images capped at $MaxImageSize)" })"
     Assert-ZoneOutput $Map 'map'
 }
 
