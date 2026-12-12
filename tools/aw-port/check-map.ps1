@@ -58,6 +58,8 @@ $results = New-Object System.Collections.Generic.List[object]
 # sab_bomb(_allies/_axis), 5 hq_hardpoint + 5 radiotrigger).
 $mw3Maps = @(Get-ChildItem (Join-Path $repo 'tools\mw3-port\templates') -Filter '*.gsc' -ErrorAction SilentlyContinue |
     ForEach-Object { $_.BaseName })
+# base MW3 maps (inside the iwds, no template yet)
+$mw3Maps += @('mp_carbon', 'mp_exchange', 'mp_interchange', 'mp_radar', 'mp_village')
 function Check([string]$map, [string]$name, [bool]$ok, [string]$detail) {
     $results.Add([pscustomobject]@{ map = $map; check = $name; ok = $ok; detail = $detail })
 }
