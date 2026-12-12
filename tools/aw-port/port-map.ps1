@@ -237,7 +237,12 @@ function Write-MapScript {
     $lines.Add([char]9 + 'maps\mp\_load::main();')
     # the factions come from the arena (allieschar/axischar below): the engine's in-match
     # getmapcustom() reads the 128-slot list, so no game["allies"] lines here (10 Dec).
-    $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"compass_map_$Map`" );")
+    # the minimap material: AW names it compass_map_<loadname> except when the map was renamed
+    # (mp_fracture ships compass_map_mp_cargoship2), so take the name the source carries
+    $compassName = "compass_map_$Map"
+    $compassHit = @(Get-ChildItem (Join-Path $source 'materials') -Recurse -File -Filter 'compass_map_*.json' -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($compassHit.Count) { $compassName = $compassHit[0].BaseName }
+    $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"$compassName`" );")
     $lines.Add('')
     $lines.Add([char]9 + 'if ( !isdefined( level.airstrikeoverrides ) )')
     $lines.Add([char]9 + [char]9 + 'level.airstrikeoverrides = spawnstruct();')
