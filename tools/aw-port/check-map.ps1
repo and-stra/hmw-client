@@ -27,6 +27,11 @@
                  systems, one reason per name). The full list goes to work\aw-closure\<map>.txt
                  (append it to the CSV with port-map -ClosureCsv). Runtime default-asset
                  fallbacks (mwx-logs\missing-assets.log) are added as a separate section.
+      materials  (AW-FINAL P1) every material the zone ships resolves: its techset is a techset
+                 of the zone or the stock set, every textureTable image is an image of the zone or
+                 the stock set, and a zone techset resolves each of its techniques. The material
+                 data is the build source (GAME\zonetool\<map>\materials\*.json), cached in
+                 work\aw-closure\materials\<map>.json for when the source is cleaned up.
 
     Live checks (-Port, a client started with -mwx-test -debugport <port> in a match):
       live       the loadscreen material resolves and level.mapsize is defined
@@ -248,8 +253,9 @@ function Get-AwZoneRowSet([string]$map) {
 
 # C: what the client loads for every map anyway - the startup zones (patches.cpp) + the H1/HMW base
 $script:closureBase = $null
-function Get-ClosureBase {
-    if ($script:closureBase) { return ,$script:closureBase }   # the comma keeps the HashSet: a bare return enumerates it into an array (case-sensitive .Contains, 12 Dec)
+$script:closureZones = $null
+function Get-ClosureZoneNames {
+    if ($script:closureZones) { return ,$script:closureZones }
     $startup = @()
     $patches = Join-Path $repo 'src\client\component\patches.cpp'
     if (Test-Path $patches) {
@@ -266,9 +272,36 @@ function Get-ClosureBase {
         'hmw_ar1', 'hmw_smg', 'hmw_dlc_killstreaks', 'hmw_nightshade', 'hmw_attachments', 'hmw_dlc_factions',
         'eng_hmw_common', 'de_hmw_common', 'deu_hmw_common', 'ens_hmw_common', 'rus_hmw_common', 'spa_hmw_common', 'mod'
     )
-    $script:closureBase = Get-ZoneRowSet (@($startup) + $base)
+    $script:closureZones = @($startup) + $base
+    return ,$script:closureZones
+}
+
+function Get-ClosureBase {
+    if ($script:closureBase) { return ,$script:closureBase }   # the comma keeps the HashSet: a bare return enumerates it into an array (case-sensitive .Contains, 12 Dec)
+    $script:closureBase = Get-ZoneRowSet (Get-ClosureZoneNames)
     return ,$script:closureBase
 }
+
+# the stock set of one asset type (techset/image) the client always loads: the same zones as C
+$script:stockTypeSets = @{}
+function Get-StockTypeSet([string]$type) {
+    if ($script:stockTypeSets.ContainsKey($type)) { return ,$script:stockTypeSets[$type] }
+    $set = New-RowSet
+    $prefix = "$type,"
+    foreach ($z in (Get-ClosureZoneNames)) {
+        $file = Join-Path $listing "$z.zone"
+        if (-not (Test-Path $file)) { continue }
+        foreach ($line in [IO.File]::ReadLines($file)) {
+            if (-not $line.StartsWith($prefix)) { continue }
+            $n = $line.Substring($prefix.Length)
+            if ($n.StartsWith(',')) { continue }   # stub row: a name, not data
+            [void]$set.Add($n)
+        }
+    }
+    $script:stockTypeSets[$type] = $set
+    return ,$set
+}
+
 
 function Test-Closure([string]$map) {
     if ($NoClosure) { return }
@@ -325,6 +358,107 @@ function Test-Closure([string]$map) {
     $detail += " runtime=$($runtime.Count) of $($A.Count) AW assets (B=$($B.Count) C=$($C.Count)); list $out"
     Check $map 'closure' ($missing.Count -eq 0) $detail
 }
+
+# --- materials (AW-FINAL P1, AW-REBUILD step 1) -------------------------------------------------
+# A material renders with the default (red) material when its techset cannot be resolved, and a
+# texture slot without its image gets the default (checkerboard) image. For every material the map
+# zone ships, this checks:
+#   techset  the material's techniqueSet->name is a techset of this zone or of the stock set (C)
+#   image    every textureTable image is an image of this zone or of the stock set (C)
+#   technique a techset this zone ships resolves each of its techniques (the dump writes the
+#             technique list as <techset>.techset.txt, the technique assets as <name>.technique)
+# The material data comes from the build source (GAME\zonetool\<map>\materials, the JSON the build
+# reads); when the source has been cleaned up, the cached name/techset/images rows are used
+# (work\aw-closure\materials\<map>.json, written by this check). Materials the map does not ship
+# data for (stock materials from C) are skipped.
+function Test-Materials([string]$map) {
+    $B = Get-ZoneRowSet @($map, "${map}_load")
+    $materials = @($B | Where-Object { $_ -like 'material,*' } | ForEach-Object { $_.Substring(9) } | Sort-Object)
+    if (-not $materials.Count) { Check $map 'materials' $false 'no material rows in the zone listing'; return }
+    $zoneTechsets = New-RowSet
+    $zoneImages = New-RowSet
+    # the listing files carry every asset type; Get-ZoneRowSet only keeps the closure types
+    foreach ($zone in @($map, "${map}_load")) {
+        $file = Join-Path $listing "$zone.zone"
+        if (-not (Test-Path $file)) { continue }
+        foreach ($line in [IO.File]::ReadLines($file)) {
+            if ($line.StartsWith('techset,')) { $n = $line.Substring(8); if (-not $n.StartsWith(',')) { [void]$zoneTechsets.Add($n) } }
+            elseif ($line.StartsWith('image,')) { $n = $line.Substring(6); if (-not $n.StartsWith(',')) { [void]$zoneImages.Add($n) } }
+        }
+    }
+    $stockTechsets = Get-StockTypeSet 'techset'
+    $stockImages = Get-StockTypeSet 'image'
+
+    $src = Join-Path $GameDir "zonetool\$map"
+    $cacheDir = Join-Path $closureDir 'materials'
+    $cache = Join-Path $cacheDir "$map.json"
+    $rows = $null
+    if (Test-Path $src) {
+        $materialsDir = Join-Path $src 'materials'
+        $techsetsDir = Join-Path $src 'techsets'
+        $rows = New-Object System.Collections.Generic.List[object]
+        $techniqueMissing = New-Object System.Collections.Generic.List[string]
+        $cacheRows = New-Object System.Collections.Generic.List[object]
+        foreach ($name in $materials) {
+            # the in-match loading screen materials are built by port-map (Write-LoadZone) with the
+            # renamed loadscreen image; the dump's copies still name AW's own image - the 'load'
+            # check covers them
+            if ($name -eq '$levelbriefing' -or $name -eq '$levelbriefingcrossfade') { continue }
+            # the dumper writes a leading '*' (lightmap/probe names) as '_'
+            $file = Join-Path $materialsDir (($name -replace '^\*', '_') + '.json')
+            if (-not (Test-Path $file)) { continue }   # stock material: no data in the source
+            try { $text = [IO.File]::ReadAllText($file) } catch { continue }
+            $ts = ''
+            $m = [regex]::Match($text, '"techniqueSet->name"\s*:\s*"([^"]*)"')
+            if ($m.Success) { $ts = $m.Groups[1].Value }
+            $images = @([regex]::Matches($text, '"image"\s*:\s*"([^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -and $_ -ne 'default' } | Sort-Object -Unique)
+            $rows.Add([pscustomobject]@{ name = $name; techset = $ts; images = $images })
+            $cacheRows.Add([pscustomobject]@{ name = $name; techset = $ts; images = $images })
+            if ($ts -and $zoneTechsets.Contains($ts)) {
+                $list = Join-Path $techsetsDir "$ts.techset.txt"
+                if (Test-Path $list) {
+                    foreach ($line in [IO.File]::ReadLines($list)) {
+                        $t = ($line -split ':\s*', 2)[-1].Trim()
+                        if (-not $t -or $t -eq 'nullptr') { continue }
+                        if (-not (Test-Path (Join-Path $techsetsDir "$t.technique"))) { $techniqueMissing.Add("$name->$t") }
+                    }
+                }
+            }
+        }
+        if ($cacheRows.Count) {
+            New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+            $cacheRows.ToArray() | ConvertTo-Json -Depth 4 | Set-Content -Path $cache -Encoding UTF8
+        }
+    }
+    elseif (Test-Path $cache) {
+        $rows = @(Get-Content $cache -Raw | ConvertFrom-Json)
+        $techniqueMissing = New-Object System.Collections.Generic.List[string]   # no source: no technique data
+    }
+    else {
+        Check $map 'materials' $true "skipped: no build source at $src and no cache at $cache"
+        return
+    }
+
+    $missTechset = New-Object System.Collections.Generic.List[string]
+    $missImage = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $rows) {
+        if (-not $r.techset) { $missTechset.Add("$($r.name) (no techset)") }
+        elseif (-not $zoneTechsets.Contains($r.techset) -and -not $stockTechsets.Contains($r.techset)) { $missTechset.Add("$($r.name) -> $($r.techset)") }
+        foreach ($img in $r.images) {
+            if (-not $zoneImages.Contains($img) -and -not $stockImages.Contains($img)) { $missImage.Add("$($r.name) -> $img") }
+        }
+    }
+    $examples = @()
+    if ($missTechset.Count) { $examples += "techset: $($missTechset[0])" }
+    if ($missImage.Count) { $examples += "image: $($missImage[0])" }
+    if ($techniqueMissing.Count) { $examples += "technique: $($techniqueMissing[0])" }
+    $ok = ($missTechset.Count -eq 0 -and $missImage.Count -eq 0 -and $techniqueMissing.Count -eq 0)
+    $detail = "materials=$($materials.Count) checked=$($rows.Count) zone-techsets=$($zoneTechsets.Count) zone-images=$($zoneImages.Count) " +
+        "missing techset=$($missTechset.Count) image=$($missImage.Count) technique=$($techniqueMissing.Count)"
+    if ($examples.Count) { $detail += "; " + ($examples -join '; ') }
+    Check $map 'materials' $ok $detail
+}
+
 
 function Invoke-ZoneTool([string]$arguments, [string]$logName) {
     $log = Join-Path $tempRoot "check-map-$logName.log"
@@ -501,6 +635,9 @@ function Test-Map([string]$map) {
 
     # 7. closure (AW-CLOSURE-1)
     Test-Closure $map
+
+    # 7b. materials (AW-FINAL P1): techset/technique/image of every material the zone ships
+    Test-Materials $map
 
     # 8. live
     if ($Port -gt 0) {
