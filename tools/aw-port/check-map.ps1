@@ -32,6 +32,7 @@
       live       the loadscreen material resolves and level.mapsize is defined
 
     Exit 1 when any check fails; the summary is one line per check, "map: PASS/FAIL <check> <detail>".
+    -DumpSets <dir> writes the A/B/C sets of every processed map (debugging the closure check).
 #>
 [CmdletBinding()]
 param(
@@ -46,6 +47,7 @@ param(
     [switch]$Json,
     [switch]$NoClosure,
     [string]$ClosureOut = '',
+    [string]$DumpSets = '',
     [string]$Out = ''
 )
 
@@ -112,9 +114,10 @@ function Test-ClosureExcluded([string]$row) {
 
 function New-RowSet { New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase) }
 
-# "type,name" from a listing row. The listings write some assets as "type,,name" (the same
-# asset appears both ways in different zones: "image,,falloff_linear" vs "image,falloff_linear"),
-# so a leading comma is dropped.
+# "type,name" from a listing row. "type,,name" is a STUB row: the zone references the name but
+# carries no data for it (an asset the AW zone takes from a linked zone, or the name reference the
+# build writes for a model it leaves to the client). In A a stub is still a needed name; in B and C
+# it is not data, so those sets drop it.
 function ConvertTo-Row([string]$line) {
     $comma = $line.IndexOf(',')
     if ($comma -lt 1) { return $null }
@@ -126,13 +129,14 @@ function ConvertTo-Row([string]$line) {
 }
 
 # the rows of the six closure types from zone listing files (asset_listing\h1\<zone>.zone)
-function Get-ZoneRowSet([string[]]$zones) {
+function Get-ZoneRowSet([string[]]$zones, [switch]$KeepStubs) {
     $set = New-RowSet
     foreach ($z in $zones) {
         $file = Join-Path $listing "$z.zone"
         if (-not (Test-Path $file)) { continue }
         foreach ($line in [IO.File]::ReadLines($file)) {
             if ($line -notmatch '^(xmodel|fx|material|image|sound|rawfile),') { continue }
+            if (-not $KeepStubs -and $line -match '^(xmodel|fx|material|image|sound|rawfile),,') { continue }
             $row = ConvertTo-Row $line
             if ($row) { [void]$set.Add($row) }
         }
@@ -176,7 +180,13 @@ function Get-AwDumpRowSet([string]$map) {
     if (-not (Test-Path $src)) { return $null }
     $set = New-RowSet
     $root = Join-Path $src 'xmodel'
-    if (Test-Path $root) { foreach ($f in Get-ChildItem $root -Recurse -File) { [void]$set.Add("xmodel,$($f.BaseName)") } }
+    if (Test-Path $root) {
+        # the dump keeps the name's own folders (mv/, ml/, me/ are part of the asset name)
+        $cut = $root.Length + 1
+        foreach ($f in Get-ChildItem $root -Recurse -File) {
+            [void]$set.Add('xmodel,' + $f.FullName.Substring($cut).Replace('\', '/').Substring(0, $f.FullName.Substring($cut).LastIndexOf('.')))
+        }
+    }
     foreach ($d in @(@('effects', 'fx'), @('materials', 'material'), @('sounds', 'sound'))) {
         $root = Join-Path $src $d[0]
         if (-not (Test-Path $root)) { continue }
@@ -239,7 +249,7 @@ function Get-AwZoneRowSet([string]$map) {
 # C: what the client loads for every map anyway - the startup zones (patches.cpp) + the H1/HMW base
 $script:closureBase = $null
 function Get-ClosureBase {
-    if ($script:closureBase) { return $script:closureBase }
+    if ($script:closureBase) { return ,$script:closureBase }   # the comma keeps the HashSet: a bare return enumerates it into an array (case-sensitive .Contains, 12 Dec)
     $startup = @()
     $patches = Join-Path $repo 'src\client\component\patches.cpp'
     if (Test-Path $patches) {
@@ -289,6 +299,12 @@ function Test-Closure([string]$map) {
         }
     }
     $out = if ($ClosureOut) { $ClosureOut } else { Join-Path $closureDir "$map.txt" }
+    if ($DumpSets) {
+        New-Item -ItemType Directory -Force -Path $DumpSets | Out-Null
+        [IO.File]::WriteAllLines((Join-Path $DumpSets 'C.txt'), @($C | Sort-Object))
+        [IO.File]::WriteAllLines((Join-Path $DumpSets "$map-A.txt"), @($A | Sort-Object))
+        [IO.File]::WriteAllLines((Join-Path $DumpSets "$map-B.txt"), @($B | Sort-Object))
+    }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("# AW-CLOSURE-1 closure list: $map (check-map.ps1)")
@@ -306,7 +322,7 @@ function Test-Closure([string]$map) {
     $byType = @{}
     foreach ($row in $missing) { $t = ($row -split ',')[0]; $byType[$t] = 1 + [int]$byType[$t] }
     $detail = ($closureTypes | ForEach-Object { "$_=$([int]$byType[$_])" }) -join ' '
-    $detail += " runtime=$($runtime.Count) of $($A.Count) AW assets; list $out"
+    $detail += " runtime=$($runtime.Count) of $($A.Count) AW assets (B=$($B.Count) C=$($C.Count)); list $out"
     Check $map 'closure' ($missing.Count -eq 0) $detail
 }
 

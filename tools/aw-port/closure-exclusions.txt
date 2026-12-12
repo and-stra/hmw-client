@@ -80,6 +80,14 @@ rawfile,maps/_utility.gsc,AW's own utility script (the port calls H1's maps/mp/_
 rawfile,maps/mp/_water.gsc,AW's water system script (H1 water is engine-side; unused by the port)
 rawfile,maps/createart/default_water.csv,AW water system data
 rawfile,maps/mp/killstreaks/streak_mp_dam.gsc,AW map killstreak script (the port uses HMW's killstreaks)
+# ---- AW shared-zone assets with no source the port can dump (runtime fallbacks) ----
+# mwx-logs\missing-assets.log asked for these in a test run; they are not in the map zone, the
+# map's dump, patch_mp_<map>, common_mp or patch_common_mp (checked with listzone), so there is no
+# file to convert. The fallback is a silent missing sound/fx (no material fallback, so no red
+# square). A full AW-zone scan (all 3000 zones) could still find them; AW-REBUILD item.
+fx,vfx/explosion/vehicle_pdrone_explosion,AW shared-zone police-drone explosion fx (no source zone found)
+sound,cgo_glass_bottle_break,AW shared-zone sound (no source zone found)
+sound,emt_gnb_stream_med_lp,AW shared-zone stream emitter loop (no source zone found)
 # ---- stand-ins: the port replaces these with an H1/HMW asset (AW-FINAL item 2) ----
 xmodel,prop_suitcase_bomb,stand-in: the port removes the suitcase-bomb prop (no H1 equivalent)
 xmodel,npc_sentry_energy_turret_base,stand-in: HMW's sentry model is used instead

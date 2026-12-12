@@ -401,6 +401,26 @@ if (Test-Path $entsFile) {
     $known = @{}
     foreach ($n in $stockModels.Keys) { $known[$n] = $true }
     Get-ChildItem (Join-Path $source 'xmodel') -Filter *.xmb -ErrorAction SilentlyContinue | ForEach-Object { $known[$_.BaseName] = $true }
+    # a model the client loads anyway (startup zones + H1/HMW common zones) needs no copy in the map
+    # zone - the entity stays. Without this the flag entities went with prop_flag_neutral/com_cellphone_on
+    # when GAME\dump\common_mp was gone (dom lost, 12 Dec).
+    $loadedZones = @('common', 'common_mp', 'common_core_mp', 'common_depot_mp', 'common_bots_mp', 'common_wet_mp',
+        'code_post_gfx', 'code_post_gfx_mp', 'ui', 'ui_mp', 'patch_common_mp', 'patch_common_core_mp', 'patch_common_depot_mp',
+        'patch_code_post_gfx_mp', 'patch_ui_mp', 'techsets_common_mp', 'techsets_common_core_mp', 'techsets_common_depot_mp',
+        'hmw_patch_common_mp', 'hmw_patch_code_post_gfx_mp', 'hmw_patch_ui_mp', 'hmw_pre_gfx', 'hmw_files', 'hmw_post_gfx',
+        'hmw_common', 'hmw_killstreak', 'hmw_shotgun', 'hmw_rangers', 'hmw_ar1', 'hmw_smg', 'hmw_dlc_killstreaks',
+        'hmw_nightshade', 'hmw_attachments', 'hmw_dlc_factions', 'mwx_ui', 'mwx_gameplay', 'mwx_attachments',
+        'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')
+    foreach ($z in $loadedZones) {
+        $file = Join-Path $GameDir "asset_listing\h1\$z.zone"
+        if (-not (Test-Path $file)) { continue }
+        foreach ($line in [IO.File]::ReadLines($file)) {
+            if ($line -notmatch '^xmodel,') { continue }
+            $n = $line.Substring(7)
+            if ($n.StartsWith(',')) { $n = $n.Substring(1) }
+            if ($n) { $known[$n] = $true }
+        }
+    }
     $missing = @([regex]::Matches($fixed, '"model" "([A-Za-z][^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique |
         Where-Object { -not $known.ContainsKey($_) -and $_ -ne 'com_plasticcase_friendly' })
     if ($missing.Count) { Write-Warning "entity models with no model in the build: $($missing -join ', ')" }
