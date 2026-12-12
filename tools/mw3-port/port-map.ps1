@@ -1,4 +1,4 @@
-﻿# Port one Modern Warfare 3 (IW5) map to H1/MWX in one run: stage the dump, generate and fix the
+# Port one Modern Warfare 3 (IW5) map to H1/MWX in one run: stage the dump, generate and fix the
 # CSV, pull the streamed textures out of the iwds, apply the techset tables, build, verify, deploy.
 # See docs/guides/mw3-maps.md (sections 3-8) for what each step does and why.
 #
@@ -115,6 +115,25 @@ if ($Bots) {
     if (-not $placed) { $out += $row }
     [System.IO.File]::WriteAllLines($csvPath, $out, (New-Object System.Text.UTF8Encoding($false)))
     "   $row (above map_ents)"
+    # MW3 maps carry their own node_pathnode entities (moab 364). The engine pairs the FIRST
+    # entities with the aipaths nodes, so the appended waypoint entities never get used and
+    # getallnodes() is 0 (moab). Drop the map's own node entities; the build appends the waypoint
+    # ones.
+    $ents = Join-Path $tree "maps\mp\$Map.d3dbsp.ents"
+    if (Test-Path $ents) {
+        $text = [IO.File]::ReadAllText($ents)
+        $kept = New-Object System.Text.StringBuilder
+        $dropped = 0
+        foreach ($m in [regex]::Matches($text, '(?s)\{[^{}]*\}')) {
+            if ($m.Value -match '"classname"\s+"node_pathnode"') { $dropped++; continue }
+            [void]$kept.Append($m.Value).Append("
+")
+        }
+        if ($dropped -gt 0) {
+            [IO.File]::WriteAllText($ents, $kept.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+            "   dropped $dropped map node_pathnode entities (the waypoint set replaces them)"
+        }
+    }
 }
 
 if ($Build -or $Deploy) {
