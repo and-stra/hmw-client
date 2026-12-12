@@ -58,3 +58,5 @@ mc_l_sm_ndw_ua_b0c0_cltrans,m_unlit_blend_lin_ndw_cltrans
 # 1 material (spotlight lens flare, iw5 mc_effect_zfeather_falloff_screen_nofog_eyeoffset):
 # H1's screen+falloff techset is the same effect
 mc_effect_zf_screen_nofog_spot_sm_ndw,effect_zf_falloff_screen_nofog_ndw
+# MW3-MAPS mp_nola: 1 material (m/glass_clear); H1 has no q0/p0 tokens
+m_l_sm_ndw_b0c0q0n0sd0p0_cltrans,m_l_sm_ndw_b0c0n0sd0_cltrans
