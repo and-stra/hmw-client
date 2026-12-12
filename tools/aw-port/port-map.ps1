@@ -45,6 +45,8 @@ $source = Join-Path $GameDir "zonetool\$Map"
 $usermap = Join-Path $GameDir "hmw-usermaps\$Map"
 $logDir = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+# everything stays on F: (AGENTS.md) - no %TEMP% work dirs
+$tempRoot = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\tmp'
 
 function Say($text) { Write-Host "[port] $text" }
 
@@ -424,7 +426,7 @@ if ((Test-Path $entsFile) -and ([IO.File]::ReadAllText($entsFile) -match '"weapo
         'sound weap_m249saw_turret_fire_plr', 'sound weap_m249saw_turret_fire_npc_mid', 'sound weap_m249saw_turret_fire_npc_far',
         'sound h1_wep_M249_trt_fire_lp', 'sound h1_wep_M249_trt_fire_tl', 'sound weap_special_turret',
         'sound weap_m249saw_fire_npc', 'sound weap_saw_fire_npc_far', 'sound weap_saw_fire_npc_tail')
-    $work = Join-Path $env:TEMP 'aw-port-turret'
+    $work = Join-Path $tempRoot 'aw-port-turret'
     if (Test-Path $work) { Remove-Item -Recurse -Force $work }
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     foreach ($a in $turretAssets) {

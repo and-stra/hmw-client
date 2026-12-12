@@ -10,6 +10,9 @@ $ErrorActionPreference = "Stop"
 $game = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
 $exe = Join-Path $game "mwx.exe"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+# everything stays on F: (AGENTS.md) - no %TEMP% work dirs
+$tempRoot = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\tmp'
+New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 
 function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 30) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
@@ -31,7 +34,7 @@ function Wait-Menu([int]$port, [string]$name, [int]$seconds = 30) {
     return $false
 }
 
-$log = Join-Path $env:TEMP "mwx-cac-categories-$Port.log"
+$log = Join-Path $tempRoot "mwx-cac-categories-$Port.log"
 $p = Start-Process -FilePath $exe -ArgumentList @("-debugport", "$Port", "-mwx-test", "+set", "mwx_test_mode", "1") `
     -WorkingDirectory $game -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 

@@ -50,7 +50,9 @@ $tool = Join-Path $GameDir 'x64zt.exe'
 $usermaps = Join-Path $GameDir 'hmw-usermaps'
 $listing = Join-Path $GameDir 'asset_listing\h1'
 # N39: the map_ents dump is cached here so -All does not dump 30 maps on every run
-$cacheDir = Join-Path $env:TEMP 'mwx-check-map-ents'
+# (everything stays on F:, AGENTS.md - no %TEMP% work dirs)
+$tempRoot = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\tmp'
+$cacheDir = Join-Path $tempRoot 'mwx-check-map-ents'
 
 $results = New-Object System.Collections.Generic.List[object]
 # MW3-MAPS: the MW3 ports (tools\mw3-port\templates) ship no .pak/_load.ff and no MPUI_* strings,
@@ -65,7 +67,7 @@ function Check([string]$map, [string]$name, [bool]$ok, [string]$detail) {
 }
 
 function Invoke-ZoneTool([string]$arguments, [string]$logName) {
-    $log = Join-Path $env:TEMP "check-map-$logName.log"
+    $log = Join-Path $tempRoot "check-map-$logName.log"
     $p = Start-Process -FilePath $tool -ArgumentList $arguments -WorkingDirectory $GameDir `
         -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     $null = $p.Handle

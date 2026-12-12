@@ -20,6 +20,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# everything stays on F: (AGENTS.md) - no %TEMP% work dirs
+$tempRoot = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\tmp'
+New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
+
 if (-not $Manifest) { $Manifest = Join-Path $GameDir "mwx\tests\tests.json" }
 $exe = Join-Path $GameDir "mwx.exe"
 if (-not (Test-Path $exe)) { throw "missing $exe" }
@@ -67,8 +71,8 @@ function Run-Test($test) {
     if ($test.args) { $argList += " $($test.args)" }
 
     $start = Get-Date
-    $log = Join-Path $env:TEMP "mwx-test-$($test.name)-$port.log"
-    $errLog = Join-Path $env:TEMP "mwx-test-$($test.name)-$port.err.log"
+    $log = Join-Path $tempRoot "mwx-test-$($test.name)-$port.log"
+    $errLog = Join-Path $tempRoot "mwx-test-$($test.name)-$port.err.log"
     # output goes to files: no console window opens, so the run does not take the focus
     $process = Start-Process -FilePath $exe -ArgumentList $argList -WorkingDirectory $GameDir -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError $errLog
