@@ -100,6 +100,20 @@ function Scan-File([string]$file) {
         $bright = [int[]]::new($cw * $ch)
         $mid = [int[]]::new($cw * $ch)
 
+        # frame statistics (every 4th pixel): a locked screen or a dead renderer gives a near-black or
+        # flat frame that the colour scan alone would pass as clean (Claude, 12 Dec)
+        $sum = 0.0; $sumSq = 0.0; $n = 0
+        for ($y = 0; $y -lt $h; $y += 4) {
+            $row = $y * $stride
+            for ($x = 0; $x -lt $w; $x += 4) {
+                $o = $row + $x * 4
+                $lum = 0.299 * $bytes[$o + 2] + 0.587 * $bytes[$o + 1] + 0.114 * $bytes[$o]
+                $sum += $lum; $sumSq += $lum * $lum; $n++
+            }
+        }
+        $mean = if ($n) { $sum / $n } else { 0 }
+        $std = if ($n) { [math]::Sqrt([math]::Max(0, $sumSq / $n - $mean * $mean)) } else { 0 }
+
         for ($y = 0; $y -lt $h; $y++) {
             $row = $y * $stride
             $cy = [int][math]::Floor($y / $script:cellPx) * $cw
@@ -148,6 +162,13 @@ function Scan-File([string]$file) {
         }
 
         $flags = New-Object System.Collections.Generic.List[object]
+        # a dead/locked frame: nothing rendered, or a flat single colour
+        if ($mean -lt 10) {
+            $flags.Add([pscustomobject]@{ kind = 'near-black'; x = 0; y = 0; w = $w; h = $h; pixels = $w * $h })
+        }
+        elseif ($std -lt 8) {
+            $flags.Add([pscustomobject]@{ kind = 'uniform'; x = 0; y = 0; w = $w; h = $h; pixels = $w * $h })
+        }
         foreach ($k in 0..2) {
             $cellFlags = [bool[]]::new($cw * $ch)
             $pix = [int[]]::new($cw * $ch)
@@ -173,7 +194,7 @@ function Scan-File([string]$file) {
                 if ($r.pixels -ge $MinPixels) { $flags.Add([pscustomobject]@{ kind = 'checker'; x = $r.x0; y = $r.y0; w = $r.x1 - $r.x0 + 1; h = $r.y1 - $r.y0 + 1; pixels = $r.pixels }) }
             }
         }
-        return [pscustomobject]@{ file = $file; width = $w; height = $h; flags = $flags.ToArray() }
+        return [pscustomobject]@{ file = $file; width = $w; height = $h; mean_luma = [math]::Round($mean, 1); stddev = [math]::Round($std, 1); flags = $flags.ToArray() }
     }
     finally {
         if ($bmp) { $bmp.Dispose() }
@@ -193,7 +214,7 @@ foreach ($f in (Get-Files $Path)) {
         Write-Host ("{0}: {1} flag(s): {2}" -f [IO.Path]::GetFileName($f), $r.flags.Count, $list)
     }
     else {
-        Write-Host ("{0}: clean ({1}x{2})" -f [IO.Path]::GetFileName($f), $r.width, $r.height)
+        Write-Host ("{0}: clean ({1}x{2}, mean luma {3}, stddev {4})" -f [IO.Path]::GetFileName($f), $r.width, $r.height, $r.mean_luma, $r.stddev)
     }
 }
 if ($Out) {
@@ -202,4 +223,5 @@ if ($Out) {
 }
 Write-Host ("{0} file(s), {1} with flags" -f $results.Count, $bad)
 if ($bad) { exit 1 }
+
 
