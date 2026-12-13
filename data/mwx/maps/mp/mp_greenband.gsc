@@ -94,9 +94,15 @@ mwx_mode_tags()
 
 	// H1 seeds level.globalvariable before a gametype starts; on the ported maps it is undefined and
 	// hp's onstartgametype writes level.globalvariable[0] first (L8/L19 crash at Scr_EvalVariableField).
-	if ( !isdefined( level.globalvariable ) )
+	// AW-LAST: only hp and koth get the seed. Every other gametype (ph included) keeps the level state
+	// it had before aw-last, where level.globalvariable is undefined - the ph crash on mp_greenband
+	// that appeared once this helper landed in every map script is the same VM class (0x50a11f).
+	if ( gametype == "hp" || gametype == "koth" )
 	{
-		level.globalvariable = [];
+		if ( !isdefined( level.globalvariable ) )
+		{
+			level.globalvariable = [];
+		}
 	}
 
 	if ( gametype == "dom" )
