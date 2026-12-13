@@ -372,6 +372,11 @@ $PARTS['mwx_factions'] = @(
     # The images come from the same AW map dumps. `dpad_killstreak_dam_static` exists in no AW zone:
     # a copy of dpad_killstreak_dam.
     # Staged by tools\zone\stage-aw-map-assets.py + the row list zone_source\mwx_gameplay\aw_map_ui.txt.
+    # AW-FINISH F3 (13 Dec): Claude approved the 21 rows (handoff\REPLY-A5-REVIEW.md) and they are on
+    # tools\zone\removals-approved.txt, but the removal build STOPS: dropping this part also removes 44
+    # `image,<name>` rows that Merge-Parts adds from this dump's streamed_images (all AW map images that
+    # the AW map zones ship themselves), and those 44 are not on the approved list. One name more than
+    # approved = stop (handoff\BLOCKED-AW-FINISH-F3.md). Re-enable/disable only together with that file.
     $PARTS['mwx_gameplay'] += @{ part = 'aw_map_ui'; source = 'aw_map_assets'; filter = 'all'; include = '^$'
        extraFile = 'zone_source\mwx_gameplay\aw_map_ui.txt'
        note = 'the AW maps 2d UI materials (dpad killstreak icons, railgun HUD, reticles) + their images' }

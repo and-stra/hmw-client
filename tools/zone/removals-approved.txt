@@ -4367,3 +4367,24 @@ ms/mtl_vm_sentinel	10 Dec item E: my own staging of the AW viewhands closure (vi
 viewhands_s1_pmc	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
 viewhands_sentinel	10 Dec item E: my own staging of the AW viewhands closure (viewhands_s1_pmc/viewhands_sentinel, skipped - AW hands are not mwx content); built once in this session, never released
 maps/mp/gametypes/common_bomb_gameobject.gsc	rawfile shipped by mistake in the 12:50 build of mwx_gameplay (a decompiled H1 gametype script in a zone every match loads could shadow HMW's for all modes); removed by user instruction 13 Dec, the lab2 link error is fixed in mp_lab2_fx instead (loose script + port-map rule); approved 13 Dec
+charged_shot_reticle	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+hud_directed_energy_ret_circle_64	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+dpad_killstreak_dam	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+map_scorestreak_dam_lit	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+dpad_killstreak_dam_inactive	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+map_scorestreak_dam	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+s1_railgun_hud_inner_frame_edge	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+railgun_hud_inner_frame_edge	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+s1_railgun_hud_inner_frame_edge_right	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+railgun_hud_inner_frame_edge_right	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+s1_railgun_hud_reticle_center	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+railgun_hud_reticle_center	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+s1_railgun_hud_reticle_meter_circ	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+railgun_hud_reticle_meter_circ	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+dpad_killstreak_blackbox	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+map_scorestreak_blackbox_lit	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+dpad_killstreak_blackbox_inactive	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+map_scorestreak_blackbox	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+dpad_killstreak_blackbox_static	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+map_scorestreak_cp_blackbox	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+dpad_killstreak_dam_static	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
