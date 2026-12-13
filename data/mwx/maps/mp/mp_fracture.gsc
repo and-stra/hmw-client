@@ -13,7 +13,9 @@ main()
 	mwx_mode_tags();
 	maps\mp\_load::main();
 
-	maps\mp\_compass::setupminimap( "compass_map_mp_fracture" );
+	// MWX: the zone ships compass_map_mp_cargoship2 (mp_fracture is AW's renamed mp_cargoship2);
+	// compass_map_mp_fracture is only the zone's `material,,..._dlc` reference stub.
+	maps\mp\_compass::setupminimap( "compass_map_mp_cargoship2" );
 
 	if ( !isdefined( level.airstrikeoverrides ) )
 		level.airstrikeoverrides = spawnstruct();

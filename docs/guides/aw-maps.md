@@ -290,8 +290,14 @@ zone itself does not crash the map load.
   `[string]::Format([Globalization.CultureInfo]::InvariantCulture, ...)` (`Format-Node`).
 - **PowerShell arrays**: `@(@(x, y, z))` flattens to three numbers; a one-node list is `,@(x, y, z)`.
 - **The minimap needs no conversion.** AW's `compass_map_<map>` material (techset `2d_s1`) and its
-  BC3 image work in H1 as dumped. The checkerboard is the widget's `h1_hud_minimap_backing` showing
-  through because `setminimap` was never called; `setminimap("black", ...)` from `gsc_eval` is a quick
+  BC3 image work in H1 as dumped - but only when the map script asks for the material the zone really
+  ships. AW renamed a few maps: mp_fracture's zone carries `compass_map_mp_cargoship2`, and the
+  `material,,compass_map_mp_fracture*` rows are reference stubs (no data), so a script that names
+  `compass_map_mp_fracture` gets the checkerboard backing with no error anywhere (13 Dec).
+  port-map takes the map's own `compass_map_<map>.json` and only falls back to the dump's single
+  `compass_map_*.json` when there is none; the check-map `minimap` check verifies the name is a
+  material the zone carries. The checkerboard is the widget's `h1_hud_minimap_backing` showing
+  through when `setminimap` was never called; `setminimap("black", ...)` from `gsc_eval` is a quick
   test that the widget itself works. (The zone listing's `material,,compass_map_<map>_dlc` reference
   is harmless: stock mp_crash has the same.)
 - **Debugging assets live**: `asset_exists` (debug RPC) says loaded/default; for more, find the asset
@@ -356,6 +362,7 @@ powershell -File tools\aw-port\check-map.ps1 -Map mp_dam -Port 27099   # + live 
 | arena | longname/description/mapimage/factions/gametypes set; longname is not the load name |
 | loadscreen | the `mapimage` material **and** image are in `mwx_ui` |
 | script | the map GSC exists (loose copy or in the zone) and calls `setupminimap` + sets `level.mapsize` |
+| minimap | the `setupminimap` material of the map script is a material the map zone ships (AW renamed maps: mp_fracture -> `compass_map_mp_cargoship2`) |
 | strings | `MPUI_<NAME>` and `MPUI_DESC_MAP_<NAME>` are in `aw_map_strings.cpp` |
 | live | in a match: the loadscreen material resolves, `level.mapsize` is defined |
 

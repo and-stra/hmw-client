@@ -557,6 +557,7 @@ function Test-Map([string]$map) {
         (Join-Path $GameDir "mwx\maps\mp\$map.gsc"),
         (Join-Path $GameDir "zonetool\$map\maps\mp\$map.gsc")
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $gsc = ''
     if ($script) {
         $gsc = [IO.File]::ReadAllText($script)
         # _compass::setupminimap sets level.mapsize itself; the literal only exists in scripts that
@@ -572,6 +573,30 @@ function Test-Map([string]$map) {
         if (Test-Path $listFile) { $rows = @(Get-Content $listFile) }
         $inZone = $rows -contains "rawfile,maps/mp/$map.gsc"
         Check $map 'script' $inZone $(if ($inZone) { 'in the zone only (content not checked offline)' } else { 'no loose/source map script and none listed in the zone' })
+    }
+
+    # 5b. minimap: the setupminimap material of the map script must be a material of the map zone
+    # (mp_fracture 13 Dec: the loose script asked for compass_map_mp_fracture, the zone ships
+    # compass_map_mp_cargoship2 - AW renamed the map, and the only ..._fracture row is a stub - so
+    # the widget fell back to the checkerboard backing with no error anywhere)
+    if ($gsc) {
+        $mm = [regex]::Match($gsc, 'setupminimap\(\s*"([^"]+)"')
+        if (-not $mm.Success) {
+            Check $map 'minimap' $false "$([IO.Path]::GetFileName($script)): no setupminimap material"
+        }
+        else {
+            $mat = $mm.Groups[1].Value
+            $zoneRows = Get-ZoneListing $map
+            $inZone = $zoneRows -contains "material,$mat"
+            Check $map 'minimap' $inZone "$mat material-in-zone=$inZone"
+        }
+    }
+    else {
+        # no loose script to read: the zone's own copy cannot be read offline, so only a zone that
+        # ships a compass material can pass
+        $zoneRows = Get-ZoneListing $map
+        $mmRows = @($zoneRows | Where-Object { $_ -match '^material,compass_map_' })
+        Check $map 'minimap' ($mmRows.Count -gt 0) $(if ($mmRows.Count) { "no loose script; zone carries $($mmRows[0].Substring(9))" } else { 'no loose script and no compass_map material in the zone' })
     }
 
     # 6. localized strings (MW3 ports use their own arena longname, no MPUI_* rows)
