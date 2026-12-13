@@ -431,7 +431,10 @@ function Test-Materials([string]$map) {
         }
     }
     elseif (Test-Path $cache) {
-        $rows = @(Get-Content $cache -Raw | ConvertFrom-Json)
+        # ConvertFrom-Json hands a JSON array back as ONE pipeline object in PS 5.1: enumerating it
+        # with foreach is the only reliable unwrap (mp_venus 13 Dec: checked=1 and every techset "missing")
+        $rows = New-Object System.Collections.Generic.List[object]
+        foreach ($r in (Get-Content $cache -Raw | ConvertFrom-Json)) { $rows.Add($r) }
         $techniqueMissing = New-Object System.Collections.Generic.List[string]   # no source: no technique data
     }
     else {
