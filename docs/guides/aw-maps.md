@@ -288,6 +288,15 @@ zone itself does not crash the map load.
 
 ## Lessons from the 8 Dec fix pass (read before porting the next maps)
 
+- **A failed `_fx` script only costs fx - except for koth (13 Dec).** AW's `maps/mp/<map>_fx.gsc`
+  can link a helper that exists only in an H1 gametype script no loaded zone ships (mp_lab2_fx:
+  `spawnfx`/`triggerFX` from `maps/mp/gametypes/common_bomb_gameobject`); the compiler logs
+  `Error: script link error ... unknown script`, the match still starts in war/sab/dom because the
+  fx script is all it loses. koth is different: `mwx_mode_tags()` never runs, so no radio is spawned
+  and `setupradios()` aborts the level - the client sits on the loading screen. Check
+  `console-errors.log` for the link error before blaming the mode. Fix at the source (drop the
+  function, `port-map.ps1` rule) - do not ship H1's gametype script into a startup zone.
+
 - **Check that the map script loaded.** A GSC syntax error in `maps/mp/<map>.gsc` does not stop the
   match: the map loads, players spawn, and only `mwx-logs\console-errors.log` says
   `script 'maps/mp/<map>' failed to load!`. Without the map script nothing in `main()` runs: no
