@@ -123,6 +123,15 @@ def main():
     for name in EMBLEMS:
         stager.material(name)
 
+    # The score box asks for the emblem's `_soft` variant: H1's own rows ship
+    # `faction_128_delta_soft`/`_gign_soft` (work\dump\hmw_dlc_factions) and the first dam war run
+    # logged `material,faction_128_atlas_soft`/`faction_128_sentinel_soft` as missing. AW ships no
+    # `_soft` material (dumpasset fails in ui_mp and patch_ui_mp), so the base material under the
+    # `_soft` name is the stand-in - same image, same `2d` techset, additions only (part
+    # `baseline_assets` uses the same substitution rule).
+    for name in EMBLEMS:
+        stager.rows.add("material," + name + "_soft")
+
     print("rows: %d, files: %d, missing: %d" % (len(stager.rows), len(stager.files), len(set(stager.missing))))
     for m in sorted(set(stager.missing)):
         print("  missing %s" % m)
@@ -151,6 +160,13 @@ def main():
     with io.open(os.path.join(OUT, "rows.txt"), "w", encoding="utf-8", newline="\n") as handle:
         for row in sorted(stager.rows):
             handle.write(row + "\n")
+    # the `_soft` stand-ins: the base material JSON under the `_soft` name (see above)
+    for name in EMBLEMS:
+        base = os.path.join(OUT, "materials", name + ".json")
+        data = json.load(io.open(base, encoding="utf-8-sig"))
+        data["name"] = name + "_soft"
+        io.open(os.path.join(OUT, "materials", name + "_soft.json"), "w", encoding="utf-8-sig",
+                newline="").write(json.dumps(data, indent=4) + "\n")
     print("staged %d files, %d rows into %s" % (len(stager.files), len(stager.rows), OUT))
     return 0
 
