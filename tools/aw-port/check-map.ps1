@@ -689,20 +689,24 @@ function Test-Map([string]$map) {
             # hp: H1 maps use hp_zone_trigger; HMW's hp.gsc uses radiotrigger on non-H1 maps (MW3).
             $hpTriggers = (& $count 'targetname' 'hp_zone_trigger') + (& $count 'targetname' 'hp_zone_trigger_augmented')
             $radioTriggers = & $count 'targetname' 'radiotrigger'
-            $tdmSpawns = & $count 'targetname' 'mp_tdm_spawn'
-            $tdmAlliesStart = & $count 'targetname' 'mp_tdm_spawn_allies_start'
-            $tdmAxisStart = & $count 'targetname' 'mp_tdm_spawn_axis_start'
+            $tdmSpawns = & $count 'classname' 'mp_tdm_spawn'
+            $tdmAlliesStart = & $count 'classname' 'mp_tdm_spawn_allies_start'
+            $tdmAxisStart = & $count 'classname' 'mp_tdm_spawn_axis_start'
+            # PARALLEL-3: AW maps ship no spawn entities at all; their CTF bases are the two sides
+            $ctfBases = (& $count 'targetname' 'ctf_zone_allies') + (& $count 'targetname' 'ctf_zone_axis')
+            $modeSides = (($tdmAlliesStart -gt 0) -and ($tdmAxisStart -gt 0)) -or ($tdmSpawns -ge 4) -or ($ctfBases -ge 2)
             $modes = [ordered]@{
                 dm = $true; war = $true; dz = $true; conf = $true
                 infect = $true; gun = $true; slasher = $true; rpg = $true; oic = $true; aon = $true
                 cranked = $true; sharpshooter = $true; reinforce = $true; srescue = $true
                 mugger = $true; arena = $true; mprops = $true; sas = $true
-                # PARALLEL-3: Gunfight spawns both teams from the map's own start spawns (fallback:
-                # any two tdm spawns), Gridiron builds its two goals from the two start spawn groups,
-                # Hunted generates its drop points from the AI nodes (tdm spawns as the fallback).
-                gunfight = (($tdmAlliesStart -gt 0) -and ($tdmAxisStart -gt 0)) -or ($tdmSpawns -ge 2)
-                gridiron = (($tdmAlliesStart -gt 0) -and ($tdmAxisStart -gt 0)) -or ($tdmSpawns -ge 4)
-                hunted = $true
+                # PARALLEL-3: Gunfight/Gridiron/Hunted derive everything at runtime from the map's
+                # own entities (sides: start spawns -> tdm spawns -> CTF bases -> bounds; goals:
+                # bomb sites -> spawn sides; ball: ball_start -> sab bomb -> centre), so the map
+                # needs the two sides only (the same rule as reports\PARALLEL-3-mapdata.md).
+                gunfight = $modeSides
+                gridiron = $modeSides
+                hunted = $modeSides
                 dom = (& $count 'targetname' 'flag_primary') -ge 2
                 sd = $sdBomb
                 sab = ($sab -or $sdBomb)

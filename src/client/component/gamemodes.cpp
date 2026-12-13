@@ -1141,6 +1141,8 @@ namespace gamemodes
 			localized_strings::override("MWX_GRIDIRON_THROW_HINT", "MELEE TO THROW - AIM AT A TEAMMATE TO PASS");
 			localized_strings::override("MWX_HUNTED_DROP", "WEAPON DROP INCOMING");
 			localized_strings::override("MWX_HUNTED_NEXT_DROP", "NEXT DROP");
+			localized_strings::override("MWX_GUNFIGHT_BIGMAP",
+				"GUNFIGHT: THIS MAP IS LARGER THAN THE GUNFIGHT ARENAS - SEE THE SMALL MAP LIST");
 
 			// real extra gametypes: Infected (our port), Drop Zone (HMW's dz.gsc)
 			localized_strings::override("MPUI_INFECT", "Infected");

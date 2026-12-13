@@ -19,6 +19,7 @@
 #include maps\mp\_utility;
 #include maps\mp\gametypes\_hud_util;
 #include maps\mp\gametypes\_class;
+#include maps\mp\gametypes\_mwx_modes;
 
 #define GF_ROUNDTIME 0.6667
 #define GF_WINLIMIT 6
@@ -27,6 +28,7 @@
 #define GF_CAPTURETIME 3
 #define GF_RADIUS 170
 #define GF_LOADOUTROUNDS 2
+#define GF_MAXAREA 12000000
 
 main()
 {
@@ -81,6 +83,14 @@ main()
     level.gf_loadoutrounds = getdvarint("scr_gunfight_loadoutrounds", GF_LOADOUTROUNDS);
     if (level.gf_loadoutrounds <= 0)
         level.gf_loadoutrounds = GF_LOADOUTROUNDS;
+
+    // F3: MW2019 Gunfight is played on small arenas. scr_gunfight_allmaps 1 (default) allows every
+    // map; 0 warns on maps whose playable extent is larger than scr_gunfight_maxarea (the small map
+    // list is in reports\PARALLEL-3-rules.md and data\mwx\playlists\gunfight.txt).
+    level.gf_allmaps = getdvarint("scr_gunfight_allmaps", 1);
+    level.gf_maxarea = getdvarfloat("scr_gunfight_maxarea", GF_MAXAREA);
+    if (level.gf_maxarea <= 0)
+        level.gf_maxarea = GF_MAXAREA;
 
     level.teambased = 1;
     level.objectivebased = 1;
@@ -168,6 +178,14 @@ onstartgametype()
     gfsetloadouts();
     gfensureloadout();
 
+    // F3: the map size check (warning only; the client has no per-mode map playlist)
+    extent = mwxmodes_extent();
+    level.gf_area = extent[0] * extent[1];
+    level.gf_smallmap = level.gf_area <= level.gf_maxarea;
+
+    if (!level.gf_allmaps && !level.gf_smallmap)
+        iPrintLnBold(&"MWX_GUNFIGHT_BIGMAP");
+
     level.gf_flagorigin = gfchooseflagorigin();
     precachemodel("h1_flag_mp_domination_default");
 
@@ -178,13 +196,12 @@ onstartgametype()
 
 initspawns()
 {
-    level.spawnmins = (0, 0, 0);
-    level.spawnmaxs = (0, 0, 0);
-    maps\mp\gametypes\_spawnlogic::addstartspawnpoints("mp_tdm_spawn_allies_start");
-    maps\mp\gametypes\_spawnlogic::addstartspawnpoints("mp_tdm_spawn_axis_start");
-    maps\mp\gametypes\_spawnlogic::addspawnpoints("allies", "mp_tdm_spawn");
-    maps\mp\gametypes\_spawnlogic::addspawnpoints("axis", "mp_tdm_spawn");
-    level.mapcenter = maps\mp\gametypes\_spawnlogic::findboxcenter(level.spawnmins, level.spawnmaxs);
+    // tiered per-map sides (start spawns -> tdm spawns -> ctf bases -> bounds), see _mwx_modes.gsc
+    mwxmodes_init();
+
+    level.spawnmins = level.mwxmodes_bounds["mins"];
+    level.spawnmaxs = level.mwxmodes_bounds["maxs"];
+    level.mapcenter = level.mwxmodes_mapcentre;
     setmapcenter(level.mapcenter);
 }
 
@@ -196,8 +213,7 @@ getspawnpoint()
     else
         team = self.pers["team"];
 
-    spawnpoints = maps\mp\gametypes\_spawnlogic::getspawnpointarray("mp_tdm_spawn_" + team + "_start");
-    spawnpoint = maps\mp\gametypes\_spawnlogic::getspawnpoint_random(spawnpoints);
+    spawnpoint = mwxmodes_spawnpoint(team);
 
     maps\mp\gametypes\_spawnlogic::recon_set_spawnpoint(spawnpoint);
     return spawnpoint;
@@ -458,7 +474,7 @@ gfbothteamsalive()
 // map's own entities - no hand-placed coordinates)
 gfchooseflagorigin()
 {
-    origin = level.mapcenter + (0, 0, 16);
+    origin = level.mwxmodes_mapcentre;
 
     flags = getentarray("flag_primary", "targetname");
     if (isdefined(flags) && flags.size > 0)
@@ -468,7 +484,7 @@ gfchooseflagorigin()
 
         foreach (flag in flags)
         {
-            dist = distancesquared(flag.origin, level.mapcenter);
+            dist = distancesquared(flag.origin, level.mwxmodes_mapcentre);
             if (!isdefined(bestdist) || dist < bestdist)
             {
                 best = flag;
@@ -477,10 +493,14 @@ gfchooseflagorigin()
         }
 
         if (isdefined(best))
-            origin = best.origin + (0, 0, 16);
+        {
+            // a parked dom flag outside the map is not the overtime spot
+            if (mwxmodes_isinside(best.origin))
+                origin = best.origin;
+        }
     }
 
-    return origin;
+    return mwxmodes_ground(origin);
 }
 
 gfspawnflag()

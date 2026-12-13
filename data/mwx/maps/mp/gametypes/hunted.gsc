@@ -22,6 +22,7 @@
 #include maps\mp\_utility;
 #include maps\mp\gametypes\_hud_util;
 #include maps\mp\gametypes\_class;
+#include maps\mp\gametypes\_mwx_modes;
 
 #define HU_SCORELIMIT 65
 #define HU_TIMELIMIT 10
@@ -171,13 +172,12 @@ onstartgametype()
 
 initspawns()
 {
-    level.spawnmins = (0, 0, 0);
-    level.spawnmaxs = (0, 0, 0);
-    maps\mp\gametypes\_spawnlogic::addstartspawnpoints("mp_tdm_spawn_allies_start");
-    maps\mp\gametypes\_spawnlogic::addstartspawnpoints("mp_tdm_spawn_axis_start");
-    maps\mp\gametypes\_spawnlogic::addspawnpoints("allies", "mp_tdm_spawn");
-    maps\mp\gametypes\_spawnlogic::addspawnpoints("axis", "mp_tdm_spawn");
-    level.mapcenter = maps\mp\gametypes\_spawnlogic::findboxcenter(level.spawnmins, level.spawnmaxs);
+    // tiered per-map sides (start spawns -> tdm spawns -> ctf bases -> bounds), see _mwx_modes.gsc
+    mwxmodes_init();
+
+    level.spawnmins = level.mwxmodes_bounds["mins"];
+    level.spawnmaxs = level.mwxmodes_bounds["maxs"];
+    level.mapcenter = level.mwxmodes_mapcentre;
     setmapcenter(level.mapcenter);
 }
 
@@ -188,16 +188,7 @@ getspawnpoint()
     else
         team = self.pers["team"];
 
-    if (level.ingraceperiod)
-    {
-        spawnpoints = maps\mp\gametypes\_spawnlogic::getspawnpointarray("mp_tdm_spawn_" + team + "_start");
-        spawnpoint = maps\mp\gametypes\_spawnlogic::getspawnpoint_random(spawnpoints);
-    }
-    else
-    {
-        spawnpoints = maps\mp\gametypes\_spawnlogic::getteamspawnpoints(team);
-        spawnpoint = maps\mp\gametypes\_spawnscoring::getspawnpoint_awayfromenemies(spawnpoints, team);
-    }
+    spawnpoint = mwxmodes_spawnpoint(team);
 
     maps\mp\gametypes\_spawnlogic::recon_set_spawnpoint(spawnpoint);
     return spawnpoint;
@@ -310,11 +301,14 @@ huntedinitspots()
 
     if (level.hu_spots.size == 0)
     {
-        spawnpoints = getentarray("mp_tdm_spawn", "targetname");
-        if (isdefined(spawnpoints))
+        // no AI nodes (AW maps ship none): the map's own spawn points, its CTF bases, else the centre
+        foreach (spawnpoint in level.mwxmodes_spawns)
+            level.hu_spots[level.hu_spots.size] = spawnpoint.origin;
+
+        foreach (team in ["allies", "axis"])
         {
-            foreach (spawnpoint in spawnpoints)
-                level.hu_spots[level.hu_spots.size] = spawnpoint.origin;
+            foreach (zone in level.mwxmodes_ctf[team])
+                level.hu_spots[level.hu_spots.size] = zone.origin;
         }
     }
 

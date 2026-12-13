@@ -18,6 +18,7 @@
 
 #include maps\mp\_utility;
 #include maps\mp\gametypes\_hud_util;
+#include maps\mp\gametypes\_mwx_modes;
 
 #define GR_TIMELIMIT 10
 #define GR_SCORELIMIT 50
@@ -32,7 +33,24 @@
 #define GR_THROWUP 220
 #define GR_PASSANGLE 0.94
 #define GR_PASSDIST 1400
-#define GR_BALLMODEL "h1_flag_mp_domination_default"
+#define GR_BALLMODEL "prop_drone_sphere"
+#define GR_GOALMODEL "me/vfx_effects_uplink_goal"
+#define GR_GOALMODELFRIENDLY "me/vfx_effects_uplink_goal_friendly"
+#define GR_BALLWEAPON "gamemode_ball"
+
+// AW Uplink presentation (dumped into the mwx_modes zone part by work\p3\dump-aw-ball.py)
+#define GR_FX_TRAIL "vfx/trail/vfx_uplink_ball_trl"
+#define GR_FX_IDLE "vfx/unique/vfx_uplink_ball_idle"
+#define GR_FX_IMPACT "vfx/unique/vfx_uplink_ball_impact"
+#define GR_FX_GOAL "vfx/unique/vfx_uplink_goal"
+#define GR_FX_GOAL_FRIENDLY "vfx/unique/vfx_uplink_goal_friendly"
+#define GR_FX_SCORE "vfx/unique/vfx_uplink_ball_score"
+#define GR_SND_PICKUP "uplink_ball_pickup_plr"
+#define GR_SND_THROW "mp_ul_ball_throw"
+#define GR_SND_CATCH "mp_ul_ball_catch"
+#define GR_SND_SCORE "uplink_goal_point"
+#define GR_SND_RESET "uplink_ball_reset"
+#define GR_SND_OOB "uplink_out_of_bounds"
 
 main()
 {
@@ -73,6 +91,13 @@ main()
     level.gr_throwspeed = getdvarfloat("scr_gridiron_throwspeed", GR_THROWSPEED);
     level.gr_throwup = getdvarfloat("scr_gridiron_throwup", GR_THROWUP);
     level.gr_ballmodel = getdvar("scr_gridiron_ballmodel");
+    level.gr_goalmodel = getdvar("scr_gridiron_goalmodel");
+    level.gr_goalfriendly = getdvar("scr_gridiron_goalmodelfriendly");
+    level.gr_ballweapon = getdvar("scr_gridiron_ballweapon");
+
+    level.gr_goalminsep = getdvarfloat("scr_gridiron_goalminsep", 700);
+    if (level.gr_goalminsep <= 0)
+        level.gr_goalminsep = 700;
 
     level.gr_carrierarmor = getdvarfloat("scr_gridiron_carrierarmor", 0);
     if (level.gr_carrierarmor < 0)
@@ -80,6 +105,15 @@ main()
 
     if (!isdefined(level.gr_ballmodel) || level.gr_ballmodel == "")
         level.gr_ballmodel = GR_BALLMODEL;
+
+    if (!isdefined(level.gr_goalmodel) || level.gr_goalmodel == "")
+        level.gr_goalmodel = GR_GOALMODEL;
+
+    if (!isdefined(level.gr_goalfriendly) || level.gr_goalfriendly == "")
+        level.gr_goalfriendly = GR_GOALMODELFRIENDLY;
+
+    if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "")
+        level.gr_ballweapon = GR_BALLWEAPON;
 
     if (level.gr_resettime <= 0)
         level.gr_resettime = GR_RESETTIME;
@@ -152,6 +186,9 @@ onstartgametype()
     maps\mp\gametypes\_gameobjects::main(allowed);
 
     precachemodel(level.gr_ballmodel);
+    precachemodel(level.gr_goalmodel);
+    precachemodel(level.gr_goalfriendly);
+    grloadassets();
     grsetgoals();
 
     level thread grballwatch();
@@ -162,13 +199,12 @@ onstartgametype()
 
 initspawns()
 {
-    level.spawnmins = (0, 0, 0);
-    level.spawnmaxs = (0, 0, 0);
-    maps\mp\gametypes\_spawnlogic::addstartspawnpoints("mp_tdm_spawn_allies_start");
-    maps\mp\gametypes\_spawnlogic::addstartspawnpoints("mp_tdm_spawn_axis_start");
-    maps\mp\gametypes\_spawnlogic::addspawnpoints("allies", "mp_tdm_spawn");
-    maps\mp\gametypes\_spawnlogic::addspawnpoints("axis", "mp_tdm_spawn");
-    level.mapcenter = maps\mp\gametypes\_spawnlogic::findboxcenter(level.spawnmins, level.spawnmaxs);
+    // tiered per-map sides (start spawns -> tdm spawns -> ctf bases -> bounds), see _mwx_modes.gsc
+    mwxmodes_init();
+
+    level.spawnmins = level.mwxmodes_bounds["mins"];
+    level.spawnmaxs = level.mwxmodes_bounds["maxs"];
+    level.mapcenter = level.mwxmodes_mapcentre;
     setmapcenter(level.mapcenter);
 }
 
@@ -179,16 +215,7 @@ getspawnpoint()
     else
         team = self.pers["team"];
 
-    if (level.ingraceperiod)
-    {
-        spawnpoints = maps\mp\gametypes\_spawnlogic::getspawnpointarray("mp_tdm_spawn_" + team + "_start");
-        spawnpoint = maps\mp\gametypes\_spawnlogic::getspawnpoint_random(spawnpoints);
-    }
-    else
-    {
-        spawnpoints = maps\mp\gametypes\_spawnlogic::getteamspawnpoints(team);
-        spawnpoint = maps\mp\gametypes\_spawnscoring::getspawnpoint_awayfromenemies(spawnpoints, team);
-    }
+    spawnpoint = mwxmodes_spawnpoint(team);
 
     maps\mp\gametypes\_spawnlogic::recon_set_spawnpoint(spawnpoint);
     return spawnpoint;
@@ -210,55 +237,122 @@ grspawnfinished()
 
 // --- goals -----------------------------------------------------------------------------------
 //
-// Generated from the map's own team start spawns (no hand-placed coordinates): a team attacks the
-// goal that sits at the other team's spawn side. The volume is a ground-level cylinder, so it is
-// reachable on foot (no Uplink hoop height).
+// F1 (user, 13 Dec): the goals are the map's BOMB SITES - they exist on every map and sit on the
+// ground. One team attacks the site on the other team's side of the map.
+//
+// The sites come from the sab set (sab_bomb_allies / sab_bomb_axis). Where they come from the SD
+// retag (mwx_mode_tags) both can sit on one side, so each site is classified by the team spawn side
+// it is nearer to, and the widest pair that splits the two sides is used. If no pair splits them,
+// the goals fall back to the two spawn sides (reported per map in reports\PARALLEL-3-mapdata.md).
+// The volume is a ground-level cylinder, so it is reachable on foot (no Uplink hoop height).
 
 grsetgoals()
 {
-    alliesstart = grspawncenter("mp_tdm_spawn_allies_start");
-    axisstart = grspawncenter("mp_tdm_spawn_axis_start");
+    mwxmodes_init();
 
-    if (!isdefined(alliesstart) || !isdefined(axisstart))
+    allies_side = mwxmodes_sideorigin("allies");
+    axis_side = mwxmodes_sideorigin("axis");
+
+    sites = [];
+    foreach (site in getentarray("sab_bomb_allies", "targetname"))
+        sites[sites.size] = site.origin;
+    foreach (site in getentarray("sab_bomb_axis", "targetname"))
+        sites[sites.size] = site.origin;
+
+    // a map whose sab set never got the retag still has the SD bomb zones
+    if (sites.size < 2)
     {
-        alliesstart = level.mapcenter + (0, -400, 0);
-        axisstart = level.mapcenter + (0, 400, 0);
+        foreach (zone in getentarray("bombzone", "targetname"))
+            sites[sites.size] = zone.origin;
     }
 
-    level.gr_goals = spawnStruct();
-    level.gr_goals["allies"] = grmakegoal(axisstart);
-    level.gr_goals["axis"] = grmakegoal(alliesstart);
+    best = undefined;
+    bestdist = 0;
+    best_allies = undefined;
+    best_axis = undefined;
 
-    // visible markers (the same common model as the ball, the flag is the only round-ish common prop)
+    foreach (a in sites)
+    {
+        if (!mwxmodes_isinside(a))
+            continue; // a parked entity outside the map is not a site
+
+        // a site on the axis half is the goal the allies attack
+        da = distancesquared(a, axis_side);
+        dx = distancesquared(a, allies_side);
+
+        if (da > dx)
+            continue; // not on the axis side
+
+        foreach (x in sites)
+        {
+            if (x == a)
+                continue;
+            if (distancesquared(x, allies_side) <= distancesquared(x, axis_side))
+                continue; // not on the allies side
+
+            dist = distancesquared(a, x);
+            if (dist > bestdist)
+            {
+                bestdist = dist;
+                best_allies = a;
+                best_axis = x;
+            }
+        }
+    }
+
+    source = "bomb sites";
+    if (!isdefined(best_allies) || sqrt(bestdist) < level.gr_goalminsep)
+    {
+        // last resort: the two spawn sides
+        best_allies = allies_side;
+        best_axis = axis_side;
+        source = "spawn sides";
+    }
+
+    level.gr_goal_source = source;
+
+    level.gr_goals = spawnStruct();
+    level.gr_goals["allies"] = grmakegoal(grfindground(best_axis));
+    level.gr_goals["axis"] = grmakegoal(grfindground(best_allies));
+
+    // visible markers: both goals use AW's goal model (the per-client enemy/friendly swap is a
+    // phase-B nicety; the friendly variant is precached for it)
     level.gr_goalmodels = [];
-    level.gr_goalmodels[level.gr_goalmodels.size] = grspawnmodel(level.gr_goals["allies"]["origin"]);
-    level.gr_goalmodels[level.gr_goalmodels.size] = grspawnmodel(level.gr_goals["axis"]["origin"]);
+    level.gr_goalmodels[level.gr_goalmodels.size] = grspawnmodelat(level.gr_goals["allies"]["origin"], level.gr_goalmodel);
+    level.gr_goalmodels[level.gr_goalmodels.size] = grspawnmodelat(level.gr_goals["axis"]["origin"], level.gr_goalmodel);
+
+    grfx("goal", level.gr_goals["allies"]["origin"]);
+    grfx("goal_friendly", level.gr_goals["axis"]["origin"]);
 }
 
-grspawncenter(targetname)
+grspawnmodelat(pos, modelname)
 {
-    spawnpoints = getentarray(targetname, "targetname");
+    model = spawn("script_model", pos);
+    model setmodel(modelname);
+    model.angles = (0, 0, 0);
+    return model;
+}
 
-    if (!isdefined(spawnpoints) || spawnpoints.size == 0)
-        return undefined;
+// the ball starts where AW puts it (ball_start), else where the map's bomb model sits (the map
+// centre in the bomb modes), else the map centre. Points outside the playable area (parked map
+// entities such as an unused bomb model at -8320 8064) are rejected by the anchor test.
+grballstart()
+{
+    ballstart = getent("ball_start", "targetname");
+    if (isdefined(ballstart) && mwxmodes_isinside(ballstart.origin))
+        return mwxmodes_ground(ballstart.origin);
 
-    total = (0, 0, 0);
-    foreach (spawnpoint in spawnpoints)
-        total = total + spawnpoint.origin;
+    bomb = getent("sab_bomb", "targetname");
+    if (isdefined(bomb) && mwxmodes_isinside(bomb.origin))
+        return mwxmodes_ground(bomb.origin);
 
-    center = total / spawnpoints.size;
-    return grfindground(center);
+    return mwxmodes_ground(level.mapcenter);
 }
 
 // ground trace: the goal must sit on the floor, not float
 grfindground(pos)
 {
-    trace = bullettrace(pos + (0, 0, 128), pos - (0, 0, 512), 0, undefined);
-
-    if (!isdefined(trace))
-        return pos;
-
-    return trace["position"];
+    return mwxmodes_ground(pos);
 }
 
 grmakegoal(origin)
@@ -276,6 +370,59 @@ grspawnmodel(pos)
     return model;
 }
 
+// --- AW presentation -------------------------------------------------------------------------
+//
+// Asset names from AW's own Uplink (S1X-GSC\maps\mp\gametypes\ball.gsc): ball model
+// prop_drone_sphere, goal models me/vfx_effects_uplink_goal(_friendly), the trail/idle/impact/score
+// fx and the uplink_* sounds. They ship in the mwx_modes zone part (work\p3\stage\mwx_modes), so
+// until that zone is built the fx handles are invalid and every call is a no-op.
+
+grloadassets()
+{
+    level.gr_fx = spawnstruct();
+    level.gr_fx["trail"] = loadfx(GR_FX_TRAIL);
+    level.gr_fx["idle"] = loadfx(GR_FX_IDLE);
+    level.gr_fx["impact"] = loadfx(GR_FX_IMPACT);
+    level.gr_fx["goal"] = loadfx(GR_FX_GOAL);
+    level.gr_fx["goal_friendly"] = loadfx(GR_FX_GOAL_FRIENDLY);
+    level.gr_fx["score"] = loadfx(GR_FX_SCORE);
+}
+
+grfx(name, pos)
+{
+    if (!isdefined(level.gr_fx) || !isdefined(level.gr_fx[name]) || !isdefined(pos))
+        return;
+    playfx(level.gr_fx[name], pos);
+}
+
+grfxontag(name, ent)
+{
+    if (!isdefined(level.gr_fx) || !isdefined(level.gr_fx[name]) || !isdefined(ent))
+        return;
+    playfxontag(level.gr_fx[name], ent, "tag_origin");
+}
+
+grstopfxontag(name, ent)
+{
+    if (!isdefined(level.gr_fx) || !isdefined(level.gr_fx[name]) || !isdefined(ent))
+        return;
+    stopfxontag(level.gr_fx[name], ent, "tag_origin");
+}
+
+grsound(name, pos)
+{
+    if (!isdefined(pos))
+        return;
+    playsoundatpos(pos, name);
+}
+
+grsoundlocal(player, name)
+{
+    if (!isdefined(player))
+        return;
+    player playlocalsound(name);
+}
+
 // --- ball ------------------------------------------------------------------------------------
 
 grspawnball()
@@ -286,11 +433,13 @@ grspawnball()
         level.gr_ball = undefined;
     }
 
-    level.gr_ball = grspawnmodel(level.mapcenter + (0, 0, 40));
+    level.gr_ball = grspawnmodel(grballstart() + (0, 0, 40));
     level.gr_carrier = undefined;
     level.gr_loose = 1;
     level.gr_loosesince = gettime();
     level.gr_thrown = 0;
+
+    grfxontag("idle", level.gr_ball);
 }
 
 grballwatch()
@@ -362,16 +511,45 @@ grpickup(player)
     level.gr_ball unlink();
     level.gr_ball linkto(player, "tag_inhand", (0, 0, 0), (0, 0, 0));
 
-    // carrier cannot shoot: no weapons at all, melee only (WWII Gridiron)
+    // carrier cannot shoot: AW's ball weapon is the viewmodel only (no ammo), melee throws
     player takeallweapons();
+    grgivecarrierweapon(player);
     grsetcarrierarmor(player, 1);
     player notify("gr_pickup");
+
+    grfxontag("trail", level.gr_ball);
+    grsoundlocal(player, GR_SND_PICKUP);
 
     iPrintLnBold(&"MWX_GRIDIRON_HAS_BALL");
     maps\mp\_utility::playsoundonplayers("mp_war_objective_taken", player.team);
     level.gr_carriername = player.name;
 
     player thread grcarrierwatch();
+}
+
+// AW's carrier viewmodel/weapon (gamemode_ball): given for the hands, ammo zeroed so firing it can
+// never spawn a projectile; melee is the throw. A zone without the weapon leaves the hands empty.
+grgivecarrierweapon(player)
+{
+    if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "none")
+        return;
+
+    while (!player loadweapons(level.gr_ballweapon))
+        waitframe();
+
+    player giveweapon(level.gr_ballweapon);
+    player setweaponammoclip(level.gr_ballweapon, 0);
+    player setweaponammostock(level.gr_ballweapon, 0);
+    player switchtoweapon(level.gr_ballweapon);
+}
+
+grtakecarrierweapon(player)
+{
+    if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "none")
+        return;
+
+    if (player hasweapon(level.gr_ballweapon))
+        player takeweapon(level.gr_ballweapon);
 }
 
 grcarrierwatch()
@@ -413,11 +591,15 @@ grthrow(player)
     {
         velocity = grvelocityto(origin, target.origin + (0, 0, 40));
         iPrintLnBold(&"MWX_GRIDIRON_PASS");
+        grsoundlocal(player, GR_SND_CATCH);
     }
     else
     {
         velocity = forward * level.gr_throwspeed + (0, 0, level.gr_throwup);
+        grsoundlocal(player, GR_SND_THROW);
     }
+
+    grtakecarrierweapon(player);
 
     level thread grlaunch(origin, velocity);
 }
@@ -499,6 +681,7 @@ grlaunch(origin, velocity)
             if (grgoaltouch(level.gr_throwteam, next))
                 return;
 
+            grfx("impact", next);
             break;
         }
 
@@ -511,6 +694,7 @@ grlaunch(origin, velocity)
         if (next[2] < level.mapcenter[2] - 2000)
         {
             // left the map: straight back to the centre
+            grsound(GR_SND_OOB, next);
             grresetball();
             return;
         }
@@ -520,6 +704,9 @@ grlaunch(origin, velocity)
     level.gr_loose = 1;
     level.gr_loosesince = gettime();
     level.gr_thrown = 0;
+
+    if (isdefined(level.gr_ball))
+        grfxontag("impact", level.gr_ball);
 }
 
 grdrop(carrier)
@@ -531,6 +718,11 @@ grdrop(carrier)
     }
 
     grsetcarrierarmor(carrier, 0);
+    grtakecarrierweapon(carrier);
+    grstopfxontag("trail", level.gr_ball);
+
+    if (isdefined(level.gr_ball))
+        grfxontag("idle", level.gr_ball);
 
     level.gr_carrier = undefined;
     level.gr_loose = 1;
@@ -569,6 +761,9 @@ grresetball()
 {
     if (maps\mp\_utility::is_true(level.gameending))
         return;
+
+    if (isdefined(level.gr_ball))
+        grsound(GR_SND_RESET, level.gr_ball.origin);
 
     grspawnball();
     iPrintLnBold(&"MWX_GRIDIRON_BALL_RESET");
@@ -626,6 +821,12 @@ grscore(team, points, scorer)
 
     iPrintLnBold(&"MWX_GRIDIRON_SCORE");
     maps\mp\_utility::playsoundonplayers("mp_enemy_obj_captured", team);
+
+    if (isdefined(level.gr_goals) && isdefined(level.gr_goals[team]))
+    {
+        grfx("score", level.gr_goals[team]["origin"]);
+        grsound(GR_SND_SCORE, level.gr_goals[team]["origin"]);
+    }
 
     grspawnball();
     level.gr_scoring = 0;
