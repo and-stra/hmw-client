@@ -4388,3 +4388,47 @@ map_scorestreak_blackbox	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
 dpad_killstreak_blackbox_static	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
 map_scorestreak_cp_blackbox	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
 dpad_killstreak_dam_static	AW map streak/railgun UI, REPLY-A5-REVIEW 13 Dec
+berlin_hotel_lights_wall2_dstryd_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+berlin_hotel_lights_wall2_dstryd_nml	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+blackhawk_body_clr_low	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+blackhawk_glass_blade_color	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+blackhawk_glass_blade_normal	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+blackhawk_glass_color	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+blackhawk_interior_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+electric_box3_c	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+electric_box3_n	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+electric_box_interior_c	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mk19_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mk19_decal_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_large_turret_clsd_a_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_large_turret_clsd_a_nml	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_large_turret_clsd_b_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_large_turret_clsd_b_nml	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_lg_turret_barrel_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_lg_turret_barrel_nml	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_lg_turret_body_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_lg_turret_body_nml	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_lg_turret_decal_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_turret_greebles_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+mtl_mob_deck_turret_greebles_nml	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+npc_minigun_turret_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+npc_minigun_turret_nml	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+thor_scope_lens_col	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~$white-r32g32b32&mtl_mob_dec~4cc1aecb	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~berlin_hotel_lights_wall2_ds~46a9ffa5	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~blackhawk_body_spc_low-rgb&b~7e1f9bef	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~blackhawk_glass_blade_reflec~b03166bb	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~blackhawk_glass_reflect-rgb&~3d53bd19	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~electric_box3_s-r18g18b18&el~a41aaa06	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mp_headgear_32a_lens_spc-rgb~92100a66	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_large_turret_cl~03f7740d	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_large_turret_cl~30775451	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_large_turret_cl~57c18efc	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_large_turret_cl~8ef3c5aa	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_lg_turret_barre~55a9cd0a	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_lg_turret_body_~80005fff	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_turret_greebles_occ-l	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~mtl_mob_deck_turret_greebles~93d10534	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~npc_minigun_turret_occ-l	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~npc_minigun_turret_spc-rgb&n~b5c206cf	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec
+~thor_scope_lens_spc-l	AW map streamed images the aw_map_assets dump brings along; each ships in its own AW map zone - REPLY-AW-FINISH-F3 13 Dec

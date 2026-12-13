@@ -12,6 +12,7 @@ param(
     [string]$Map = 'mp_torqued',
     [string]$Gametype = 'war',
     [int]$Port = 27099,
+    [int]$NetPort = 27030,
     [int]$Runs = 3,
     [int]$WaitS = 8,
     [int]$StayS = 30,
@@ -65,7 +66,7 @@ foreach ($run in 1..$Runs) {
         died = $false; exit_code = $null; crash_dump = $null; errors = @() }
     $proc = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -ArgumentList @(
         '-mwx-test', '+set', 'mwx_test_mode', '1', '-debugport', "$Port", '+set', 'r_mode', '-1',
-        '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', '27030')
+        '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', "$NetPort")
     $script:proc = $proc
     try {
         $menu = $false
