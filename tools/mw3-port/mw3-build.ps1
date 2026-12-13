@@ -4,7 +4,7 @@
 # Run mw3-dump.ps1 first (needs the 32-bit MW3 + ZoneTool's zonetool_iw5.exe and zonetool.dll).
 param(
     [string]$Map = 'mp_hillside_ss',
-    [string]$Mw3 = 'F:\games\Call of Duty Modern Warfare 3',
+    [string]$Mw3 = '',
     [string]$H1 = 'F:\games\Call of Duty Modern Warfare Remastered',
     [string]$X64ZT = 'F:\games\Call of Duty Modern Warfare Remastered\x64zt.exe',
     [switch]$Stage,
@@ -14,6 +14,15 @@ param(
     [switch]$All
 )
 $ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$pathsFile = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'
+if (-not $Mw3 -and (Test-Path $pathsFile)) {
+    $paths = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if ($paths.games.mw3Game) { $Mw3 = $paths.games.mw3Game }
+}
+if (-not $Mw3) { throw 'no MW3 run root (paths.json games.mw3Game or -Mw3)' }
+if ((Resolve-Path $Mw3).Path -match '^[Dd]:') { throw "the MW3 run root must stay on F: (got $Mw3)" }
+$Mw3 = (Resolve-Path $Mw3).Path
 if ($All) { $Stage = $true; $Csv = $true; $Build = $true; $Deploy = $true }
 if (-not ($Stage -or $Csv -or $Build -or $Deploy)) { throw 'nothing to do: pass -Stage -Csv -Build -Deploy (or -All)' }
 if (-not (Test-Path $X64ZT)) { throw "x64zt not found: $X64ZT" }

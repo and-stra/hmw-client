@@ -8,8 +8,9 @@ Paths used below:
 
 | name | path |
 |---|---|
-| `MW3` | `F:\games\Call of Duty Modern Warfare 3` (zone data + main iwds) |
-| `STEAM_MW3` | `D:\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3` (the Steam install) |
+| `MW3` | `F:\games\mw3-run` (run root on F:; root files copied, `zone`/`main`/`dlc`/`miles`/`Redist` are junctions to `MW3_SOURCE`, `dump`/`zonetool`/`asset_listing`/`players*`/`admin` are real folders) |
+| `MW3_SOURCE` | `D:\Games\Call of Duty Modern Warfare 3` (the 32-bit copy, **read-only**: nothing is added, changed or deleted there; the tools refuse a run root on `D:`) |
+| `STEAM_MW3` | `D:\SteamLibrary\steamapps\common\Call of Duty Modern Warfare 3` (the 64-bit Steam install, not used) |
 | `GAME` | `F:\games\Call of Duty Modern Warfare Remastered` (MWR + MWX) |
 | `X64ZT` | `F:\x64-zt` (x64-zt source and build) |
 
