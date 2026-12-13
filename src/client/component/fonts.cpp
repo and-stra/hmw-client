@@ -118,6 +118,15 @@ namespace fonts
 		});
 	}
 
+	// UPSTREAM 719ba74: the engine's font array (count at 0xE962188, 128 entries of 24 bytes at
+	// 0xE962190) is left dirty across a vid_restart, which crashes the next font registration
+	// (mod loading restarts the renderer). Zero the count and the array before the restart.
+	void reset()
+	{
+		utils::hook::set<int>(0xE962188_b, 0);
+		std::memset(reinterpret_cast<void*>(0xE962190_b), 0, 128 * 24);
+	}
+
 	void* register_font_stub(const char*, int height)
 	{
 		return game::R_RegisterFont("fonts/h2m_bank.ttf", height);

@@ -8,6 +8,7 @@
 #include "component/fastfiles.hpp"
 #include "component/party.hpp"
 #include "component/command.hpp"
+#include "component/fonts.hpp"
 
 #include "steam/steam.hpp"
 
@@ -327,6 +328,9 @@ namespace hmw_tcp_utils {
 				}
 				else if (needs_restart || party::needs_vid_restart)
 				{
+					// UPSTREAM 719ba74: a mod load restarts the renderer; the font array must be
+					// zeroed first or the next font registration reads freed entries.
+					fonts::reset();
 					command::execute("vid_restart");
 					party::needs_vid_restart = false;
 					scheduler::once([=]()
