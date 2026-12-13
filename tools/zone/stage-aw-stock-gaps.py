@@ -86,9 +86,12 @@ def dump(name, kind, zone):
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--out", default=OUT, help="stage folder (default work\\stage\\aw_stock_gaps)")
     args = parser.parse_args()
+    OUT = args.out
     module = load_stager()
     # the Stager resolves techniques from its own OUT constant; point it at this part's stage dir
     module.OUT = OUT
