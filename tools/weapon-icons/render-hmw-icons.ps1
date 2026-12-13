@@ -10,6 +10,9 @@ param(
     [string]$Workbench = "F:\hmw-workbench\build\bin\Release\hmw-workbench.exe",
     [string]$List = (Join-Path $PSScriptRoot "hmw-icons.txt"),
     [string]$OutDir = "F:\hmw-workspace\work\icons",
+    # per-gun exposure + per-class frame fill from work\p2\icon-calibrate.ps1 (PARALLEL-2 F1/F3):
+    # columns ref, gain (linear exposure factor), classFill (bbox width / canvas width)
+    [string]$Plan = "",
     [string[]]$Only = @(),
     [double]$Margin = 0.008,
     [int]$Width = 512,
@@ -18,6 +21,50 @@ param(
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
+
+# exposure/fill plan (F1: match the stock icon's mean luma, clamp +-30 %; F3: match the stock fill)
+$gainOf = @{}
+$fillOf = @{}
+if ($Plan -and (Test-Path $Plan)) {
+    foreach ($p in (Import-Csv $Plan)) {
+        # Export-Csv writes the decimal comma of this PC; parse it explicitly (InvariantCulture
+        # would read 0,7 as 7)
+        if ($p.gain) { $gainOf[$p.ref] = [double]($p.gain -replace ",", ".") }
+        if ($p.classFill) { $fillOf[$p.klass] = [double]($p.classFill -replace ",", ".") }
+    }
+    "plan: $Plan ($($gainOf.Count) exposures, $($fillOf.Count) class fills)"
+}
+
+# sRGB 0..255 -> linear, scaled, back to sRGB 0..255 (one LUT per gain, so the pixel loop stays fast)
+function New-ExposureLut([double]$gain) {
+    $lut = New-Object 'byte[]' 256
+    for ($i = 0; $i -lt 256; $i++) {
+        $v = $i / 255.0
+        $lin = if ($v -le 0.04045) { $v / 12.92 } else { [math]::Pow(($v + 0.055) / 1.055, 2.4) }
+        $lin = [math]::Min(1.0, $lin * $gain)
+        $s = if ($lin -le 0.0031308) { 12.92 * $lin } else { 1.055 * [math]::Pow($lin, 1.0 / 2.4) - 0.055 }
+        $lut[$i] = [byte][math]::Round([math]::Max(0.0, [math]::Min(1.0, $s)) * 255.0)
+    }
+    return $lut
+}
+
+function Set-Exposure([System.Drawing.Bitmap]$bitmap, [double]$gain) {
+    if ([math]::Abs($gain - 1.0) -lt 0.001) { return }
+    $lut = New-ExposureLut $gain
+    $rect = New-Object System.Drawing.Rectangle 0, 0, $bitmap.Width, $bitmap.Height
+    $data = $bitmap.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadWrite,
+                             [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $bytes = New-Object 'byte[]' ($data.Stride * $bitmap.Height)
+    [Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+    for ($i = 0; $i -lt $bytes.Length; $i += 4) {
+        if ($bytes[$i + 3] -eq 0) { continue }
+        $bytes[$i] = $lut[$bytes[$i]]
+        $bytes[$i + 1] = $lut[$bytes[$i + 1]]
+        $bytes[$i + 2] = $lut[$bytes[$i + 2]]
+    }
+    [Runtime.InteropServices.Marshal]::Copy($bytes, 0, $data.Scan0, $bytes.Length)
+    $bitmap.UnlockBits($data)
+}
 
 function Write-Tga([System.Drawing.Bitmap]$bitmap, [string]$path) {
     # uncompressed 32-bit BGRA, image type 2, top-left origin + 8 alpha bits (0x28)
@@ -112,6 +159,8 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
     if (-not (Test-Path $render)) { Write-Warning "$ref : workbench rendered nothing"; continue }
 
     $src = New-Object System.Drawing.Bitmap $render
+    # F1: per-gun exposure from the calibration plan (linear light, +-30 %)
+    if ($gainOf.ContainsKey($ref)) { Set-Exposure $src $gainOf[$ref] }
     $box = Get-AlphaBox $src
     if (-not $box) { $src.Dispose(); Write-Warning "$ref : empty render"; continue }
     $padX = [int]($canvasW * $Margin); $padY = [int]($canvasH * $Margin)
@@ -137,6 +186,13 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
         }
     } else {
         Write-Warning "$ref : no camera line, using fill-to-box"
+    }
+    # F3 (PARALLEL-2): the class scale keeps the relative gun sizes, but a gun that ends up smaller
+    # than the stock art in the same class grows to the class fill (bbox width / canvas width) -
+    # never more than scaleMax, so nothing is cropped.
+    if ($fillOf.ContainsKey($class) -and $fillOf[$class] -gt 0) {
+        $fillScale = ($fillOf[$class] * $canvasW * 3.0) / $box.Width
+        $scale = [math]::Min($scaleMax, [math]::Max($scale, $fillScale))
     }
     $drawW3 = [int]($box.Width * $scale); $drawH3 = [int]($box.Height * $scale)
     $drawW = [int]($drawW3 / 3); $drawH = [int]($drawH3 / 3)
@@ -170,6 +226,8 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
         unitsPerPx = $unitsPerPx.ToString([Globalization.CultureInfo]::InvariantCulture)
         targetPx = $targetPx.ToString([Globalization.CultureInfo]::InvariantCulture)
         drawnPx = [math]::Round($drawW, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
+        fillPct = [math]::Round(100.0 * $drawW / $canvasW, 1).ToString([Globalization.CultureInfo]::InvariantCulture)
+        gain = $(if ($gainOf.ContainsKey($ref)) { $gainOf[$ref].ToString([Globalization.CultureInfo]::InvariantCulture) } else { "1" })
         canvas = $canvasText
     })
     Write-Host ("{0} -> {1} ({2}x{3} content)" -f $ref, $image, $box.Width, $box.Height)
