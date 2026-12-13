@@ -110,9 +110,9 @@ foreach ($run in 1..$Runs) {
             $level = 1
             foreach ($hp in $hardpoints) {
                 if ($proc.HasExited) { $result.died = $true; break }
-                $code = "foreach (p in level.players) { if (isdefined(p) && isreallyalive(p) && p.team == ""allies"") { p thread maps\mp\gametypes\_hardpoints::givehardpoint(""$hp"", $level); } } mwx_result(""given $hp"");"
+                $code = "foreach (p in level.players) { if (isdefined(p)) { p thread maps\mp\gametypes\_hardpoints::givehardpoint(""$hp"", $level); } } mwx_result(""given $hp"");"
                 $a = Rpc 'gsc_eval' @{ code = $code } 30
-                if ($a -and $a.result -and $a.result.ok) { $result.granted++ } else { $result.errors += "give $hp: $($a.result.error)" }
+                if ($a -and $a.result -and $a.result.ok) { $result.granted++ } else { $result.errors += "give ${hp}: $($a.result.error)" }
                 Start-Sleep -Seconds 2
                 $null = Rpc 'input' @{ action = 'press'; command = '+actionslot 2'; ms = 200 } 10
                 Start-Sleep -Seconds $WaitS
