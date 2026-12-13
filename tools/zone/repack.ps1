@@ -209,6 +209,12 @@ $PARTS['mwx_gameplay'] = @(
     # (IW5 zonetool dump) extracts the mp3s, converts them to flac and writes the H1 aliases.
     @{ part = 'faction_stings'; source = 'faction_stings'; filter = 'all'
        note = 'HMW faction spawn/victory stings from MW3 localized_common_mp' }
+    # AW-LAST A4: the stock gaps that DO exist in an AW shared zone (4 fx from common_mp, 2 models
+    # from common_mp/common_core_mp), staged by tools\zone\stage-aw-stock-gaps.py with the same
+    # closure walk + techset rules as the AW map assets (2d_s1 -> 2d, a techset whose techniques do
+    # not resolve is not staged). Adding only.
+    @{ part = 'aw_stock_gaps'; source = 'aw_stock_gaps'; stage = 'aw_stock_gaps'; filter = 'all'
+       note = 'AW stock gaps that exist in AW common_mp/common_core_mp (4 fx + 2 models)' }
     # PT-FIX item E (10 Dec): PARKED - the AW maps' own models/materials need the AW techsets
     # (m_l_sm_..._s1), which the H1 renderer crashes on (mp_dam 0xC0000005 at 0x1406DC397, the
     # first build that shipped them). tools\zone\stage-aw-map-assets.py + the dumps stay for a
