@@ -48,6 +48,20 @@ mwx_mode_tags()
 		}
 	}
 
+	// MW3 ports (L19, PARALLEL-1 P2): HMW's hp.gsc writes level.globalvariable[0] = "hq" only
+	// inside its is_not_h1_map() switch, which knows HMW's own map names but not our ports
+	// (mp_hillside_ss, mp_nola, ...). It then calls _gameobjects::main( level.globalvariable ) -
+	// an EMPTY allowed list, so every entity with a script_gameobjectname (the hq radios, the
+	// bombzone brushes, ...) was deleted. Set the non-H1 value here, before _load::main().
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		if ( !isdefined( level.globalvariable ) )
+		{
+			level.globalvariable = [];
+		}
+		level.globalvariable[0] = "hq";
+	}
+
 	// H1's _gameobjects::main() keeps only the entities whose script_gameobjectname lists the
 	// gametype; MW3 ships the hq_hardpoint radios with "hq" only, so hp/koth read deleted entities
 	// (L19). Add the running gametype to the radios before the gametype starts.
@@ -67,6 +81,52 @@ mwx_mode_tags()
 				{
 					radio.script_gameobjectname = name + " " + gametype;
 				}
+			}
+		}
+	}
+
+	// MW3 hp (L19, PARALLEL-1 P2): HMW's hp.gsc fills level.zones only inside is_not_h1_map()/
+	// ish1map(), so on our ports it stays undefined and hardpointmainloop() indexes an undefined
+	// array (no zone, no HQ). Build the list here from the radios the map already ships, with the
+	// gametype's own matcher - setupzones() then only copies it (neither of its branches runs).
+	// AW-FINAL P5b mirror: a radio that no radiotrigger touches gets its own trigger_radius
+	// (matchzonestotriggers drops a radio without a trigger).
+	if ( gametype == "hp" && !isdefined( level.zones ) )
+	{
+		if ( !isdefined( getent( "hp_zone_center", "targetname" ) ) && !isdefined( getent( "hp_zone_trigger", "targetname" ) ) )
+		{
+			radios = getentarray( "hq_hardpoint", "targetname" );
+			if ( isdefined( radios ) && radios.size > 0 )
+			{
+				trigs = getentarray( "radiotrigger", "targetname" );
+				foreach ( radio in radios )
+				{
+					covered = 0;
+					if ( isdefined( trigs ) )
+					{
+						foreach ( trig in trigs )
+						{
+							if ( radio istouching( trig ) )
+							{
+								covered = 1;
+								break;
+							}
+						}
+					}
+					if ( !covered )
+					{
+						trig = spawn( "trigger_radius", radio.origin, ( 0, 0, 0 ), 96, 96 );
+						trig.targetname = "radiotrigger";
+					}
+				}
+
+				// the matcher creates the zone useobjects (with objective ids) now; _gameobjects::
+				// init() resets level.objidstart to 0 later, so keep our ids above that range.
+				if ( !isdefined( level.objidstart ) )
+				{
+					level.objidstart = 100;
+				}
+				level.zones = maps\mp\gametypes\hp::matchzonestotriggers( radios, getentarray( "radiotrigger", "targetname" ) );
 			}
 		}
 	}
