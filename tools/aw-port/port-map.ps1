@@ -101,11 +101,15 @@ function Invoke-ZoneToolConsole([string]$command, [string]$expectFile, [string]$
         "`n--- stderr tail ---`n" + (($errTask.Result -split "`n" | Select-Object -Last 10) -join "`n")) | Out-File $log -Append -Encoding UTF8
 }
 
-function Invoke-ZoneTool([string]$argumentLine, [string]$logName) {
+function Invoke-ZoneTool([string]$argumentLine, [string]$logName, [string]$WorkingDirectory = '') {
     # one string, not a string[]: PowerShell splats an array argument into the remaining positional
     # parameters at some call sites (buildzone "$($Map)_load" bound as two arguments and failed).
+    # -WorkingDirectory: x64zt writes its output relative to the process working directory, so a
+    # caller that wants the dump somewhere else must move the tool, not the shell (Push-Location
+    # does nothing to Start-Process -WorkingDirectory, AW-REBUILD-FIX step 2).
+    $wd = if ($WorkingDirectory) { $WorkingDirectory } else { $GameDir }
     $log = Join-Path $logDir "aw-$logName.log"
-    $p = Start-Process -FilePath $tool -ArgumentList $argumentLine -WorkingDirectory $GameDir -PassThru `
+    $p = Start-Process -FilePath $tool -ArgumentList $argumentLine -WorkingDirectory $wd -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     if (-not $p.WaitForExit(3600 * 1000)) { try { $p.Kill() } catch {}; throw "x64zt $argumentLine timed out ($log)" }
     $text = (Get-Content $log -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
@@ -586,10 +590,15 @@ if (-not $SkipBuild) {
                 $probe = Join-Path $tempRoot "aw-cap-probe-$Map"
                 if (Test-Path $probe) { Remove-Item -Recurse -Force $probe }
                 New-Item -ItemType Directory -Force -Path $probe | Out-Null
-                Push-Location $probe
-                try { Invoke-ZoneTool "dumpasset image $biggest `"$ff`"" "capprobe-$Map" | Out-Null } finally { Pop-Location }
-                $dumped = @(Get-ChildItem $probe -Recurse -File -Filter ($biggest + '_stream*.pixels') -ErrorAction SilentlyContinue) | ForEach-Object { $_.Length } | Measure-Object -Sum
-                $builtBytes = [int64]$dumped.Sum
+                # the probe dump must land in $probe: give x64zt $probe as its working directory (a
+                # Push-Location around Start-Process changed nothing and the dump went to GAME\dump,
+                # so builtBytes was 0 and every cap "proved")
+                Invoke-ZoneTool "dumpasset image $biggest `"$ff`"" "capprobe-$Map" $probe | Out-Null
+                $dumped = @(Get-ChildItem $probe -Recurse -File -Filter ($biggest + '_stream*.pixels') -ErrorAction SilentlyContinue)
+                $builtBytes = [int64](($dumped | ForEach-Object { $_.Length } | Measure-Object -Sum).Sum)
+                if (-not $dumped.Count -or $builtBytes -le 0) {
+                    throw "image cap $MaxImageSize unproven: the probe dump of $biggest wrote no .pixels under $probe"
+                }
                 Remove-Item -Recurse -Force $probe -ErrorAction SilentlyContinue
                 if ($builtBytes -ge $biggestBytes) {
                     throw "image cap $MaxImageSize did not apply: 0 images limited and the largest image $biggest is $builtBytes bytes in the zone (source $biggestBytes)"
