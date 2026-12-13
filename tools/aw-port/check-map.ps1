@@ -689,11 +689,20 @@ function Test-Map([string]$map) {
             # hp: H1 maps use hp_zone_trigger; HMW's hp.gsc uses radiotrigger on non-H1 maps (MW3).
             $hpTriggers = (& $count 'targetname' 'hp_zone_trigger') + (& $count 'targetname' 'hp_zone_trigger_augmented')
             $radioTriggers = & $count 'targetname' 'radiotrigger'
+            $tdmSpawns = & $count 'targetname' 'mp_tdm_spawn'
+            $tdmAlliesStart = & $count 'targetname' 'mp_tdm_spawn_allies_start'
+            $tdmAxisStart = & $count 'targetname' 'mp_tdm_spawn_axis_start'
             $modes = [ordered]@{
                 dm = $true; war = $true; dz = $true; conf = $true
                 infect = $true; gun = $true; slasher = $true; rpg = $true; oic = $true; aon = $true
                 cranked = $true; sharpshooter = $true; reinforce = $true; srescue = $true
                 mugger = $true; arena = $true; mprops = $true; sas = $true
+                # PARALLEL-3: Gunfight spawns both teams from the map's own start spawns (fallback:
+                # any two tdm spawns), Gridiron builds its two goals from the two start spawn groups,
+                # Hunted generates its drop points from the AI nodes (tdm spawns as the fallback).
+                gunfight = (($tdmAlliesStart -gt 0) -and ($tdmAxisStart -gt 0)) -or ($tdmSpawns -ge 2)
+                gridiron = (($tdmAlliesStart -gt 0) -and ($tdmAxisStart -gt 0)) -or ($tdmSpawns -ge 4)
+                hunted = $true
                 dom = (& $count 'targetname' 'flag_primary') -ge 2
                 sd = $sdBomb
                 sab = ($sab -or $sdBomb)

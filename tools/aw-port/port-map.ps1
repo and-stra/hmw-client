@@ -631,7 +631,7 @@ $arena = Join-Path $usermap "$Map.arena"
 # hp/sd/sab/dom/ph need entities, everything else needs none.
 $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'hp', 'dz',
     'infect', 'gun', 'slasher', 'rpg', 'oic', 'aon', 'cranked', 'sharpshooter', 'reinforce',
-    'srescue', 'mugger', 'arena', 'ph', 'mprops', 'sas')
+    'srescue', 'mugger', 'arena', 'gunfight', 'gridiron', 'hunted', 'ph', 'mprops', 'sas')
 $entsFile = Join-Path $source "maps\mp\$Map.d3dbsp.ents"
 if ((Test-Path $entsFile) -and ([regex]::Matches([IO.File]::ReadAllText($entsFile), '"targetname"\s+"hq_hardpoint"')).Count -ge 2) {
     $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'koth', 'hp', 'dz') + $modes[8..($modes.Count - 1)]
