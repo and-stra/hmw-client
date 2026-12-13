@@ -244,9 +244,12 @@ function Write-MapScript {
     # the factions come from the arena (allieschar/axischar below): the engine's in-match
     # getmapcustom() reads the 128-slot list, so no game["allies"] lines here (10 Dec).
     # the minimap material: AW names it compass_map_<loadname> except when the map was renamed
-    # (mp_fracture ships compass_map_mp_cargoship2), so take the name the source carries
+    # (mp_fracture ships compass_map_mp_cargoship2), so take the map's own json when the source has
+    # one and fall back to the only compass_map_*.json of the dump otherwise
     $compassName = "compass_map_$Map"
-    $compassHit = @(Get-ChildItem (Join-Path $source 'materials') -Recurse -File -Filter 'compass_map_*.json' -ErrorAction SilentlyContinue | Select-Object -First 1)
+    $compassAll = @(Get-ChildItem (Join-Path $source 'materials') -Recurse -File -Filter 'compass_map_*.json' -ErrorAction SilentlyContinue | Sort-Object Name)
+    $compassHit = @($compassAll | Where-Object { $_.BaseName -eq $compassName } | Select-Object -First 1)
+    if (-not $compassHit.Count) { $compassHit = @($compassAll | Select-Object -First 1) }
     if ($compassHit.Count) { $compassName = $compassHit[0].BaseName }
     $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"$compassName`" );")
     $lines.Add('')
