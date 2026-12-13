@@ -546,6 +546,18 @@ if (-not $SkipBuild) {
         Say "map script shadowed by HMW's zone: loose copy in data\mwx\maps\mp\$Map.gsc"
     }
     $cacheFlag = if ($NoCache) { ' -no_cache' } else { '' }
+    # AW scripts `#include maps\mp\_utility`, which no H1/HMW zone ships (checked: no zone lists it):
+    # the map script then fails to compile with a link error (mp_lab2: "unknown script
+    # maps/mp/gametypes/common_bomb_gameobject" while linking setupholograms, 13 Dec). The ported
+    # scripts use no function from it, so drop the include from the scripts we ship.
+    Get-ChildItem (Join-Path $source 'maps') -Recurse -Filter '*.gsc' -ErrorAction SilentlyContinue | ForEach-Object {
+        $text = [IO.File]::ReadAllText($_.FullName)
+        if ($text -match '(?m)^\s*#include\s+maps\\mp\\_utility\s*;') {
+            $stripped = [regex]::Replace($text, '(?m)^\s*#include\s+maps\\mp\\_utility\s*;\r?\n', '')
+            [IO.File]::WriteAllText($_.FullName, $stripped)
+            Say "include dropped: maps\mp\_utility ($($_.Directory.Name)\$($_.Name))"
+        }
+    }
     Invoke-ZoneTool "buildzone $Map$imageCap$cacheFlag" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
@@ -634,6 +646,7 @@ if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s
 Write-LoadZone
 Say "deployed to ${usermap}: $((Get-ChildItem $usermap | ForEach-Object { $_.Name }) -join ', ')"
 Say "map selection card: copy $(Join-Path $source 'images') loadscreen image (renamed) + a material to work\stage\mwx_ui, then tools\zone\repack.ps1 -Zone mwx_ui -NoDump"
+
 
 
 
