@@ -286,3 +286,21 @@ mode loads, bots move, objectives exist, 0 script errors):
 
 
 
+
+
+## Upstream h1-mod ports (13 Dec 2026, branch upstream-fixes)
+
+Rows 1-10 of `tasks\UPSTREAM-H1MOD.md`, checked against this tree (h1-mod clone: `work\r2\h1-mod`).
+Ported: **#5** `719ba74` (fonts reset before vid_restart, `fonts::reset()` called from the
+download/connect restart path) and **#9** `40e8d3e` (unsafe LUI functions stubbed on MP:
+io/os/serialize/hks/debug/coroutine, profile + serializer helpers). Already in `mwx` before this
+branch: **#3** `4e81400` (`main.cpp:61`), **#4** `91901ba` (`fastfiles.cpp:1484/1616`), **#6**
+`7329d8d` (`http.cpp:146`). N/A or covered by our design: **#2** `ba44e49` (our `fonts.cpp` never
+reads `ui/fontstyles.csv`; no default-hudelem loop to guard), **#8** `1b4a25a` (our LUI loader
+already enumerates RAWFILE `*/__init__.lua` from the loaded zones, `ui_scripting.cpp:660`).
+Not ported, notes only: **#1** `b0ad70d` (our `images::load_texture_stub` hook at 0x6829C0 passes
+the image as argument 2 - proven by the names in `mwx-logs\image_trace.log` - so the upstream
+signature/address change does not apply unless the hook moves), **#7** `f0b596c` (our mod load
+restarts with `vid_restart` in `hmw_tcp_utils.cpp:330`; replacing it with the upstream re-init is a
+large refactor, the 0x139680 crash patch is already in), **#10** `371c967` (GUID persistence is
+backlog X8 - two clients reporting the same GUID; still the old code).
