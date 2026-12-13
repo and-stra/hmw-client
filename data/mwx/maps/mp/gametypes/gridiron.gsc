@@ -74,6 +74,10 @@ main()
     level.gr_throwup = getdvarfloat("scr_gridiron_throwup", GR_THROWUP);
     level.gr_ballmodel = getdvar("scr_gridiron_ballmodel");
 
+    level.gr_carrierarmor = getdvarfloat("scr_gridiron_carrierarmor", 0);
+    if (level.gr_carrierarmor < 0)
+        level.gr_carrierarmor = 0;
+
     if (!isdefined(level.gr_ballmodel) || level.gr_ballmodel == "")
         level.gr_ballmodel = GR_BALLMODEL;
 
@@ -360,6 +364,7 @@ grpickup(player)
 
     // carrier cannot shoot: no weapons at all, melee only (WWII Gridiron)
     player takeallweapons();
+    grsetcarrierarmor(player, 1);
     player notify("gr_pickup");
 
     iPrintLnBold(&"MWX_GRIDIRON_HAS_BALL");
@@ -399,6 +404,8 @@ grthrow(player)
     level.gr_loose = 0;
     level.gr_thrown = 1;
     level.gr_throwteam = player.team;
+
+    grsetcarrierarmor(player, 0);
 
     level.gr_ball unlink();
 
@@ -523,11 +530,39 @@ grdrop(carrier)
         level.gr_ball setorigin(carrier.origin + (0, 0, 8));
     }
 
+    grsetcarrierarmor(carrier, 0);
+
     level.gr_carrier = undefined;
     level.gr_loose = 1;
     level.gr_loosesince = gettime();
 
     iPrintLnBold(&"MWX_GRIDIRON_BALL_DROPPED");
+}
+
+// carrier armour (WWII public play gives the carrier extra health; the number is not documented,
+// so the default is 0 = off). H1 has no per-player speed, so a carrier speed modifier is not
+// possible without a global dvar and stays out.
+grsetcarrierarmor(player, on)
+{
+    if (level.gr_carrierarmor <= 0)
+        return;
+
+    if (on)
+    {
+        if (!isdefined(player.gr_basemaxhealth))
+        {
+            player.gr_basemaxhealth = player.maxhealth;
+            player.maxhealth = player.gr_basemaxhealth + level.gr_carrierarmor;
+            player sethealth(player.maxhealth);
+        }
+    }
+    else if (isdefined(player.gr_basemaxhealth))
+    {
+        player.maxhealth = player.gr_basemaxhealth;
+        if (player.health > player.maxhealth)
+            player sethealth(player.maxhealth);
+        player.gr_basemaxhealth = undefined;
+    }
 }
 
 grresetball()
