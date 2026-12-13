@@ -721,6 +721,10 @@ gfcreatecard(team, side, index)
 
     card.name = gfmaketext(align, x, y, 1.1);
     card.name.label = "";
+    card.name.alignx = "left";
+
+    if (side == 2)
+        card.name.alignx = "right";
 
     card.bar = maps\mp\gametypes\_hud_util::createserverbar(color, 120, 5);
     card.bar setpoint(align, undefined, x, y + 18);
