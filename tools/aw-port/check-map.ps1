@@ -17,7 +17,8 @@
       strings    MPUI_<NAME> and MPUI_DESC_MAP_<NAME> exist in aw_map_strings.cpp
       modes      the map entities carry what H1's gametypes look up (N39): dom flag_primary,
                  sd/sr sd_bomb + pickup + 2 bombzone, sab the AW set or the SD retag set,
-                 hp hp_zone_trigger, koth 2 hq_hardpoint + radiotrigger; every arena mode has
+                 hp hp_zone_trigger, koth 2 hq_hardpoint + radiotrigger (or >= 2 hp zone centres -
+                 mwx_mode_tags() spawns the radios there); every arena mode has
                  a prop list (ph) / needs no map entity (dm war twar gun conf infect ball)
       closure    (AW-CLOSURE-1) every xmodel/fx/material/image/sound/rawfile of the AW source
                  zone that our built zone does not ship: A = the AW dump of the map (the AW
@@ -684,6 +685,10 @@ function Test-Map([string]$map) {
             $sdBomb = (& $count 'targetname' 'sd_bomb') -gt 0 -and (& $count 'targetname' 'sd_bomb_pickup_trig') -gt 0 -and (& $count 'targetname' 'bombzone') -ge 2
             $sab = (& $count 'targetname' 'sab_bomb_allies') -gt 0 -and (& $count 'targetname' 'sab_bomb_axis') -gt 0
             $kothRadios = & $count 'targetname' 'hq_hardpoint'
+            # A1: mwx_mode_tags() spawns a radio + trigger_radius on every hp zone centre when the
+            # map carries fewer than 2 hq_hardpoint radios, so a map with >= 2 centres is koth-ready
+            # even though its ents ship 0/1 radios (the static dump cannot see the GSC spawn).
+            $hpCentres = & $count 'targetname' 'hp_zone_center'
             # D0: only the modes mwx implements (data\mwx\ui_scripts\gamemodes\__init__.lua
             # Standard + Party). ball/gtnw/sr/twar are not implemented and left the lists.
             # hp: H1 maps use hp_zone_trigger; HMW's hp.gsc uses radiotrigger on non-H1 maps (MW3).
@@ -698,7 +703,7 @@ function Test-Map([string]$map) {
                 sd = $sdBomb
                 sab = ($sab -or $sdBomb)
                 hp = (($hpTriggers -ge 2) -or ($radioTriggers -ge 2))
-                koth = ($kothRadios -ge 2) -and ($radioTriggers -ge 1)
+                koth = ((($kothRadios -ge 2) -and ($radioTriggers -ge 1)) -or ($hpCentres -ge 2))
                 ph = Test-Path (Join-Path $repo "data\mwx\ph_props\ph_props_$map.csv")
             }
             $listed = @()

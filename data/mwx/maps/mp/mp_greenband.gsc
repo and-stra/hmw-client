@@ -84,13 +84,20 @@ mwx_heli_nodes(targetname, origins)
 //          (AW-MODES-SURVEY), so SD's bomb model and two bombzone triggers are reused, with the
 //          defuse origins spawned on top of them and a pickup trigger added when the map has none.
 // koth is not a rename: H1's koth wants `hq_hardpoint` radios plus `radiotrigger` triggers touching
-// them, which AW does not carry.
+// them, which AW does not carry for most maps - the radios are spawned at the map's hp zone centres.
 //
 // Run it from the map script before `_load::main()` (the gametype is set up there).
 
 mwx_mode_tags()
 {
 	gametype = getdvar( "g_gametype" );
+
+	// H1 seeds level.globalvariable before a gametype starts; on the ported maps it is undefined and
+	// hp's onstartgametype writes level.globalvariable[0] first (L8/L19 crash at Scr_EvalVariableField).
+	if ( !isdefined( level.globalvariable ) )
+	{
+		level.globalvariable = [];
+	}
 
 	if ( gametype == "dom" )
 	{
@@ -103,6 +110,94 @@ mwx_mode_tags()
 				foreach ( point in points )
 				{
 					point.targetname = "flag_primary";
+				}
+			}
+		}
+	}
+
+	// H1's _gameobjects::main() keeps only the entities whose script_gameobjectname lists the
+	// gametype; MW3 ships the hq_hardpoint radios with "hq" only, so hp/koth read deleted entities
+	// (L19). Add the running gametype to the radios before the gametype starts.
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		if ( isdefined( radios ) )
+		{
+			foreach ( radio in radios )
+			{
+				name = radio.script_gameobjectname;
+				if ( !isdefined( name ) )
+				{
+					name = "";
+				}
+				if ( !issubstr( name, gametype ) )
+				{
+					radio.script_gameobjectname = name + " " + gametype;
+				}
+			}
+		}
+	}
+	// koth: H1's koth.gsc setupradios() wants >= 2 `hq_hardpoint` radios, each inside exactly one
+	// `radiotrigger`, else it calls error() + abortlevel() and the match never starts (the client
+	// waits forever - AW-FIX-2-2's "koth hang"). AW ships one radio per map (mp_dam 5, mp_prison 7)
+	// or none, and `istouching` needs a brush trigger, so a map with fewer than 2 radios reuses the
+	// AW hp zone brushes: each `hp_zone_trigger` becomes a `radiotrigger` and gets a radio spawned at
+	// its origin (the AW hp zones are the map's own objective spots). hp reads hq_hardpoint on these
+	// maps, not hp_zone_trigger, so the rename only matters inside a koth match.
+	if ( gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		count = 0;
+		model = "";
+		if ( isdefined( radios ) )
+		{
+			count = radios.size;
+			if ( count > 0 )
+			{
+				// every AW map ships its HQ radio as this prop, so a map that has one also has
+				// the model in its zone; a map without a radio gets a model-less (invisible) one.
+				model = "mp_prison_plasticcase_beige_big";
+			}
+		}
+		if ( count < 2 )
+		{
+			trigs = getentarray( "hp_zone_trigger", "targetname" );
+			if ( isdefined( trigs ) )
+			{
+				// koth reads radio.target (getentarray of the visuals it hides/shows); a
+				// model-less script_model is harmless there, so one shared visual is enough.
+				visual = spawn( "script_model", ( 0, 0, 0 ) );
+				visual.targetname = "mwx_hq_visual";
+				foreach ( trig in trigs )
+				{
+					busy = 0;
+					if ( isdefined( radios ) )
+					{
+						foreach ( radio in radios )
+						{
+							if ( distance( radio.origin, trig.origin ) < 256 )
+							{
+								busy = 1;
+							}
+						}
+					}
+					if ( busy )
+					{
+						continue;
+					}
+
+					trig.targetname = "radiotrigger";
+
+					radio = spawn( "script_model", trig.origin );
+					radio.targetname = "hq_hardpoint";
+					radio.target = "mwx_hq_visual";
+					if ( model != "" )
+					{
+						radio setmodel( model );
+					}
+
+					// no script_gameobjectname: _gameobjects::main() only deletes tagged
+					// entities, so the spawned set survives the gametype's cleanup.
 				}
 			}
 		}

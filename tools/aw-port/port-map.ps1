@@ -627,14 +627,20 @@ foreach ($ext in @('ff', 'pak')) {
 $key = ($Map -replace '^mp_', '').ToUpperInvariant()
 $arena = Join-Path $usermap "$Map.arena"
 # D0: the arena lists only the modes mwx implements (data\mwx\ui_scripts\gamemodes\__init__.lua
-# Standard + Party). koth only when the map ships >= 2 hq_hardpoint radios (H1 koth needs them);
-# hp/sd/sab/dom/ph need entities, everything else needs none.
+# Standard + Party). koth only when the map ships >= 2 hq_hardpoint radios OR >= 2 hp zone centres
+# (mwx_mode_tags() spawns a radio + trigger_radius on each centre then, A1); hp/sd/sab/dom/ph need
+# entities, everything else needs none.
 $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'hp', 'dz',
     'infect', 'gun', 'slasher', 'rpg', 'oic', 'aon', 'cranked', 'sharpshooter', 'reinforce',
     'srescue', 'mugger', 'arena', 'ph', 'mprops', 'sas')
 $entsFile = Join-Path $source "maps\mp\$Map.d3dbsp.ents"
-if ((Test-Path $entsFile) -and ([regex]::Matches([IO.File]::ReadAllText($entsFile), '"targetname"\s+"hq_hardpoint"')).Count -ge 2) {
-    $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'koth', 'hp', 'dz') + $modes[8..($modes.Count - 1)]
+if (Test-Path $entsFile) {
+    $entsText = [IO.File]::ReadAllText($entsFile)
+    $radios = ([regex]::Matches($entsText, '"targetname"\s+"hq_hardpoint"')).Count
+    $centres = ([regex]::Matches($entsText, '"targetname"\s+"hp_zone_center"')).Count
+    if ($radios -ge 2 -or $centres -ge 2) {
+        $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'koth', 'hp', 'dz') + $modes[8..($modes.Count - 1)]
+    }
 }
 $modeLine = '    gametype    "' + ($modes -join ' ') + '"'
 if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s+`"$Map`"" -Quiet)) {
