@@ -80,9 +80,11 @@ $CLASS_UNITS_PER_PX = @{
     sniper   = 0.095
     launcher = 0.070
     sidearm  = 0.034
+    melee    = 0.030
 }
 $CLASS_CANVAS = @{
     sidearm = @(256, 256)
+    melee   = @(512, 512)
 }
 function Get-ClassOf([string]$name) {
     if ($name.StartsWith("pistol_")) { return "sidearm" }
@@ -128,6 +130,7 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
     if ($half.Success) {
         $worldLength = 2.0 * [double]::Parse($half.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
         $unitsPerPx = $CLASS_UNITS_PER_PX[$class]
+        if (-not $unitsPerPx) { $unitsPerPx = 0.0 }
         if ($worldLength -gt 0.1 -and $unitsPerPx -gt 0) {
             $targetPx3 = ($worldLength / $unitsPerPx) * 3.0
             $scale = [math]::Min($scaleMax, $targetPx3 / $box.Width)
@@ -157,8 +160,9 @@ foreach ($line in (Get-Content $List | Where-Object { $_.Trim() -and -not $_.Sta
     $worldLength = 0.0
     if ($half.Success) { $worldLength = 2.0 * [double]::Parse($half.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) }
     $unitsPerPx = $CLASS_UNITS_PER_PX[$class]
+    if (-not $unitsPerPx) { $unitsPerPx = 0.0 }
     $targetPx = 0
-    if ($worldLength -gt 0.1) { $targetPx = [math]::Round($worldLength / $unitsPerPx, 1) }
+    if ($worldLength -gt 0.1 -and $unitsPerPx -gt 0) { $targetPx = [math]::Round($worldLength / $unitsPerPx, 1) }
     $canvasText = "{0}x{1}" -f $canvasW, $canvasH
     $scaleRecord.Add([pscustomobject]@{
         ref = $ref; image = $image; klass = $class
