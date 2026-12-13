@@ -34,20 +34,49 @@ namespace factions
 			const char* template_ref; // existing row whose icons/colors/sounds are copied
 			const char* name;         // localized full name (column 1)
 			const char* short_name;   // localized short name (column 2)
+			// X19 tail (PARALLEL-1 P1): the AW faction's own art and stings. Empty = keep the
+			// template's value. Columns are mp/factiontable.csv's 0-based ones (header a0..u20):
+			// 5 emblem material, 8 spawn music alias, 9 victory music alias, 17 head icon material.
+			const char* emblem;
+			const char* spawn_music;
+			const char* victory_music;
+			const char* head_icon;
 		};
 
 		constexpr faction_row faction_rows[] =
 		{
-			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT"},
-			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT"},
+			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT", "", "", "", ""},
+			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT", "", "", "", ""},
 			// X19 (11 Dec): the 30 AW arenas name Atlas vs Sentinel. HMW's mp/factionTable.csv
 			// (hmw_pre_gfx, the only zone that ships it) has no rows for them, so the engine's
 			// material lookup came back empty and asked for `material,_soft` (mwx-logs\
 			// missing-assets.log, mp_dam). The rows copy HMW's own soldier factions: Atlas = delta
 			// (Delta Force, gign stings), Sentinel = gign (the last stock row, its sounds/icons).
-			{"atlas", "delta", "MP_ATLAS", "MP_ATLAS_SHORT_NAME"},
-			{"sentinel", "gign", "MP_SENTINEL", "MP_SENTINEL_SHORT_NAME"},
+			// 13 Dec (PARALLEL-1 P1): AW's own emblem/head icon (faction_128_atlas/_sentinel, part
+			// `aw_factions` in mwx_ui) and stings (at_/se_spawn_music, at_/se_victory_music - H1's
+			// loaded common_mp already ships them, audio in soundfile46.pak). The head icon is the
+			// same 128px material H1 uses for its own rows.
+			{"atlas", "delta", "MP_ATLAS", "MP_ATLAS_SHORT_NAME", "faction_128_atlas",
+				"at_spawn_music", "at_victory_music", "faction_128_atlas"},
+			{"sentinel", "gign", "MP_SENTINEL", "MP_SENTINEL_SHORT_NAME", "faction_128_sentinel",
+				"se_spawn_music", "se_victory_music", "faction_128_sentinel"},
 		};
+
+		// The column value a row overrides, or nullptr to keep the template's.
+		const char* column_override(const faction_row& row, int column)
+		{
+			const char* value = nullptr;
+			switch (column)
+			{
+			case 5: value = row.emblem; break;
+			case 8: value = row.spawn_music; break;
+			case 9: value = row.victory_music; break;
+			case 17: value = row.head_icon; break;
+			default: break;
+			}
+
+			return value && *value ? value : nullptr;
+		}
 
 		bool equals_ignore_case(const char* a, const char* b)
 		{
@@ -158,6 +187,10 @@ namespace factions
 					else if (c == 2)
 					{
 						text = row.short_name;
+					}
+					else if (const auto* override_text = column_override(row, c))
+					{
+						text = override_text;
 					}
 
 					auto& cell = result->values[static_cast<size_t>(old_rows + static_cast<int>(n)) * cols + c];
