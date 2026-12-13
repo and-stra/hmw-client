@@ -359,6 +359,38 @@ function Test-Closure([string]$map) {
     Check $map 'closure' ($missing.Count -eq 0) $detail
 }
 
+# the 30 AW ports, from the MPUI_* strings (src\client\component\aw_map_strings.cpp)
+$script:awPorts = $null
+function Get-AwPortNames {
+    if ($script:awPorts) { return ,$script:awPorts }
+    $src = Join-Path $repo 'src\client\component\aw_map_strings.cpp'
+    $script:awPorts = @([regex]::Matches([IO.File]::ReadAllText($src), '"MPUI_([A-Z0-9_]+)"') | ForEach-Object { 'mp_' + $_.Groups[1].Value.ToLower() })
+    return ,$script:awPorts
+}
+
+# The materials the client's own H1/HMW zones ship (every data row of every zone listing except our
+# AW ports' own zones). A zone material without a build-source json is only "stock" when it is in
+# here: its data then comes from a zone the client always has (an H1 map's techset zone, hmw_*, ...).
+# A zone material that is in no listing at all has no data source anywhere and must fail.
+$script:stockMaterials = $null
+function Get-StockMaterialSet {
+    if ($script:stockMaterials) { return ,$script:stockMaterials }
+    $set = New-RowSet
+    $skip = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in (Get-AwPortNames)) { [void]$skip.Add($p); [void]$skip.Add("${p}_load") }
+    foreach ($f in @(Get-ChildItem $listing -Filter '*.zone' -ErrorAction SilentlyContinue)) {
+        if ($skip.Contains($f.BaseName)) { continue }
+        foreach ($line in [IO.File]::ReadLines($f.FullName)) {
+            if (-not $line.StartsWith('material,')) { continue }
+            $n = $line.Substring(9)
+            if ($n.StartsWith(',')) { continue }   # stub row: a name, not data
+            [void]$set.Add($n)
+        }
+    }
+    $script:stockMaterials = $set
+    return ,$set
+}
+
 # --- materials (AW-FINAL P1, AW-REBUILD step 1) -------------------------------------------------
 # A material renders with the default (red) material when its techset cannot be resolved, and a
 # texture slot without its image gets the default (checkerboard) image. For every material the map
@@ -392,6 +424,9 @@ function Test-Materials([string]$map) {
     $src = Join-Path $GameDir "zonetool\$map"
     $cacheDir = Join-Path $closureDir 'materials'
     $cache = Join-Path $cacheDir "$map.json"
+    $stockMaterials = Get-StockMaterialSet
+    $stock = New-Object System.Collections.Generic.List[string]      # no json, but a stock asset (C)
+    $noSource = New-Object System.Collections.Generic.List[string]   # no json and in no zone: fail
     $rows = $null
     if (Test-Path $src) {
         $materialsDir = Join-Path $src 'materials'
@@ -406,7 +441,12 @@ function Test-Materials([string]$map) {
             if ($name -eq '$levelbriefing' -or $name -eq '$levelbriefingcrossfade') { continue }
             # the dumper writes a leading '*' (lightmap/probe names) as '_'
             $file = Join-Path $materialsDir (($name -replace '^\*', '_') + '.json')
-            if (-not (Test-Path $file)) { continue }   # stock material: no data in the source
+            if (-not (Test-Path $file)) {
+                # no build-source json: a stock material of the client's own zones is fine, a name
+                # no zone of the game ships has no data source at all (a fail row, not "skipped")
+                if ($stockMaterials.Contains($name)) { $stock.Add($name) } else { $noSource.Add($name) }
+                continue
+            }
             try { $text = [IO.File]::ReadAllText($file) } catch { continue }
             $ts = ''
             $m = [regex]::Match($text, '"techniqueSet->name"\s*:\s*"([^"]*)"')
@@ -436,9 +476,19 @@ function Test-Materials([string]$map) {
         $rows = New-Object System.Collections.Generic.List[object]
         foreach ($r in (Get-Content $cache -Raw | ConvertFrom-Json)) { $rows.Add($r) }
         $techniqueMissing = New-Object System.Collections.Generic.List[string]   # no source: no technique data
+        # the cache holds the rows of the last run that still had the build source; a zone material
+        # the cache does not know had no json then either - same classification as above
+        $cached = New-RowSet
+        foreach ($r in $rows) { [void]$cached.Add($r.name) }
+        foreach ($name in $materials) {
+            if ($name -eq '$levelbriefing' -or $name -eq '$levelbriefingcrossfade') { continue }
+            if ($cached.Contains($name)) { continue }
+            if ($stockMaterials.Contains($name)) { $stock.Add($name) } else { $noSource.Add($name) }
+        }
     }
     else {
-        Check $map 'materials' $true "skipped: no build source at $src and no cache at $cache"
+        # no way to check any material of the zone: that is a failure of the check, not a pass
+        Check $map 'materials' $false "no build source at $src and no cache at $cache"
         return
     }
 
@@ -455,9 +505,11 @@ function Test-Materials([string]$map) {
     if ($missTechset.Count) { $examples += "techset: $($missTechset[0])" }
     if ($missImage.Count) { $examples += "image: $($missImage[0])" }
     if ($techniqueMissing.Count) { $examples += "technique: $($techniqueMissing[0])" }
-    $ok = ($missTechset.Count -eq 0 -and $missImage.Count -eq 0 -and $techniqueMissing.Count -eq 0)
+    $ok = ($missTechset.Count -eq 0 -and $missImage.Count -eq 0 -and $techniqueMissing.Count -eq 0 -and $noSource.Count -eq 0)
     $detail = "materials=$($materials.Count) checked=$($rows.Count) zone-techsets=$($zoneTechsets.Count) zone-images=$($zoneImages.Count) " +
-        "missing techset=$($missTechset.Count) image=$($missImage.Count) technique=$($techniqueMissing.Count)"
+        "missing techset=$($missTechset.Count) image=$($missImage.Count) technique=$($techniqueMissing.Count) " +
+        "stock-no-source=$($stock.Count) no-data-source=$($noSource.Count)"
+    if ($noSource.Count) { $detail += "; no data source: $(($noSource | Select-Object -First 5) -join ', ')" }
     if ($examples.Count) { $detail += "; " + ($examples -join '; ') }
     Check $map 'materials' $ok $detail
 }
@@ -698,8 +750,7 @@ if ($All -or $AllMaps) {
         ForEach-Object { $_.Name } | Sort-Object)
     if (-not $AllMaps) {
         # the AW ports are exactly the maps with an MPUI_<NAME> string (aw_map_strings.cpp)
-        $stringsSrc = [IO.File]::ReadAllText((Join-Path $repo 'src\client\component\aw_map_strings.cpp'))
-        $ports = @([regex]::Matches($stringsSrc, '"MPUI_([A-Z0-9_]+)"') | ForEach-Object { 'mp_' + $_.Groups[1].Value.ToLower() })
+        $ports = Get-AwPortNames
         $maps = @($maps | Where-Object { $ports -contains $_ })
     }
 }

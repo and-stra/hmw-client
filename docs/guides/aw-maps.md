@@ -363,6 +363,7 @@ powershell -File tools\aw-port\check-map.ps1 -Map mp_dam -Port 27099   # + live 
 | loadscreen | the `mapimage` material **and** image are in `mwx_ui` |
 | script | the map GSC exists (loose copy or in the zone) and calls `setupminimap` + sets `level.mapsize` |
 | minimap | the `setupminimap` material of the map script is a material the map zone ships (AW renamed maps: mp_fracture -> `compass_map_mp_cargoship2`) |
+| materials | every material the zone ships resolves: its techset/technique/images are in the zone or the stock set; a material with no build-source json must be a stock asset of the game's own zones, else it fails |
 | strings | `MPUI_<NAME>` and `MPUI_DESC_MAP_<NAME>` are in `aw_map_strings.cpp` |
 | live | in a match: the loadscreen material resolves, `level.mapsize` is defined |
 
