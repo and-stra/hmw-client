@@ -749,14 +749,6 @@ namespace ui_scripting
 			return hks_package_require_hook.invoke<void*>(state);
 		}
 
-		// UPSTREAM 40e8d3e (with aca7576): a LUI function we do not want reachable from a mod's
-		// ui_scripts; it returns nothing instead of touching the filesystem, the debug API or the
-		// engine's serializers.
-		int removed_function_stub(game::hks::lua_State* /*state*/)
-		{
-			return 0;
-		}
-
 		game::XAssetHeader db_find_x_asset_header_stub(game::XAssetType type, const char* name, int allow_create_default)
 		{
 			game::XAssetHeader header{.luaFile = nullptr};
@@ -1041,39 +1033,6 @@ namespace ui_scripting
 			{
 				restart();
 			});
-
-			// UPSTREAM 40e8d3e / aca7576: remove the unsafe LUI functions (MP only, as upstream).
-			// A LAN server can push a mod with ui_scripts; these reach the filesystem, the debug
-			// API, the engine serializers and the profiler from script.
-			if (game::environment::is_mp())
-			{
-				utils::hook::nop(0x22B5CA_b, 1);
-				utils::hook::jump(0x26EB60_b, 0x22B450_b);
-
-				utils::hook::jump(0x212CF0_b, removed_function_stub); // io
-				utils::hook::jump(0x213180_b, removed_function_stub); // os
-				utils::hook::jump(0x213EB0_b, removed_function_stub); // serialize
-				utils::hook::jump(0x213E80_b, removed_function_stub); // hks
-				utils::hook::jump(0x2135F0_b, removed_function_stub); // debug
-				utils::hook::nop(0x212C78_b, 5); // coroutine
-
-				// profile
-				utils::hook::jump(0x207F50_b, removed_function_stub);
-				utils::hook::jump(0x207F60_b, removed_function_stub);
-				utils::hook::jump(0x207F70_b, removed_function_stub);
-				utils::hook::jump(0x208030_b, removed_function_stub);
-
-				utils::hook::jump(0x209CC0_b, removed_function_stub);
-				utils::hook::jump(0x209930_b, removed_function_stub);
-				utils::hook::jump(0x20C920_b, removed_function_stub);
-
-				utils::hook::jump(0x214750_b, removed_function_stub);
-				utils::hook::jump(0x2131B0_b, removed_function_stub);
-				utils::hook::jump(0x213EE0_b, removed_function_stub);
-
-				utils::hook::jump(0x208C70_b, removed_function_stub);
-				utils::hook::jump(0x20F620_b, removed_function_stub);
-			}
 		}
 	};
 }
