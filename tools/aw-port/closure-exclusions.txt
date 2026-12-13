@@ -1,0 +1,279 @@
+﻿# AW-CLOSURE-1 exclusion list for the closure check (tools\aw-port\check-map.ps1, "closure").
+#
+# Format: <type>,<name>,<reason>   (# lines and blank lines are ignored)
+# A name ending in * is a prefix pattern ("image,~vm_atlas*"). Everything the AW zone (or its
+# dump, i.e. the map's loaded set) carries that is not in our zone and not in the startup/H1
+# common zones, and not listed here, is a closure miss that the port has to ship.
+#
+# The rule for an entry: an AW-ONLY system H1 has no counterpart for (exo suit, AW viewmodels,
+# AW weapons, the arm-band HUD, the loadscreen HUD pieces, the location-callout announcer tables,
+# AW's own water/utility scripts, the per-gametype baseline tables), or a name the port
+# deliberately replaces with an H1/HMW asset (stand-in). Everything else is shipped.
+#
+# ---- AW player body: exo suit, gloves, prosthetic arm, arm-band HUD (AW-only) ----
+material,m/mtl_arm_band_ui_atlas,AW arm-band HUD panel (exo UI; H1 HUD has its own materials)
+material,m/mtl_arm_band_ui_display_atlas,AW arm-band HUD display (exo UI)
+material,m/mtl_exo_glove_atlas,AW exo-suit glove (AW player model; H1 has its own viewhands)
+material,ms/mtl_exo_glove_atlas,AW exo-suit glove specular variant
+material,m/mtl_gloves_tactical_atlas,AW tactical gloves (AW player model)
+material,m/mtl_prosthetic_arm,AW prosthetic arm (AW player model)
+material,m/mtl_vm_atlas_top,AW viewmodel atlas (AW viewmodels are not ported)
+material,m/mtl_vm_exo_atlas,AW viewmodel/exo atlas
+image,arm_band_ui_atlas_col,AW arm-band HUD atlas
+image,arm_band_ui_atlas_ems,AW arm-band HUD atlas
+image,arm_band_ui_display_atlas_col,AW arm-band HUD display atlas
+image,arm_band_ui_display_atlas_ems,AW arm-band HUD display atlas
+image,arm_band_ui_nml,AW arm-band HUD normal map
+image,exo_glove_atlas_col,AW exo glove
+image,exo_glove_atlas_nml,AW exo glove
+image,gloves_tactical_atlas_col,AW tactical gloves
+image,prosthetic_arm_col,AW prosthetic arm
+image,prosthetic_arm_ems,AW prosthetic arm
+image,prosthetic_arm_nml,AW prosthetic arm
+image,vm_atlas_top_col,AW viewmodel atlas
+image,vm_atlas_top_nml,AW viewmodel atlas
+image,vm_exo_atlas_col,AW viewmodel/exo atlas
+image,vm_exo_atlas_nml,AW viewmodel/exo atlas
+image,~arm_band_ui*,AW arm-band HUD virtual textures
+image,~exo_glove_atlas*,AW exo glove virtual textures
+image,~mp_view_gloves_03_vm*,AW player viewmodel gloves virtual textures
+image,~prosthetic_arm*,AW prosthetic arm virtual textures
+image,~vm_atlas_top*,AW viewmodel atlas virtual textures
+image,~vm_exo_atlas*,AW viewmodel/exo atlas virtual textures
+image,~$white-r32g32b32&mitchell_ma~8120cda5,AW campaign protagonist glove virtual texture
+# ---- AW weapons (H1/HMW ships the weapons; these belong to AW weapon/viewmodel models) ----
+material,m/mtl_weapon_m82_iw5,M82 weapon material (AW/MW3 weapon; H1 has no M82)
+material,m/mtl_weapon_m82_tip_iw5,M82 weapon tip material
+material,mc/mtl_weapon_m82_iw5,M82 weapon decal material
+image,weapon_m82_iw5_col,M82 weapon
+image,weapon_m82_iw5_nml,M82 weapon
+image,~weapon_m82_iw5*,M82 weapon virtual textures
+xmodel,viewmodel_m82_iw5,AW/MW3 M82 viewmodel (H1 ships its own viewmodels)
+xmodel,weapon_m82_iw5,AW/MW3 M82 world model (no H1 weapon uses it)
+# ---- AW HUD / loadscreen pieces (AW menus and HUD are not used) ----
+material,hud_icon_bal27,AW BAL-27 HUD icon
+material,hud_icon_minigun,AW minigun HUD icon
+material,img_load_bar_bg,AW loadscreen progress bar
+material,img_load_enemy_spawn,AW loadscreen spawn icon
+material,img_load_faction_bg,AW loadscreen faction background
+material,img_load_friendly_spawn,AW loadscreen spawn icon
+material,img_load_map_bg,AW loadscreen map background
+material,img_load_noteam_spawn,AW loadscreen spawn icon
+material,img_load_objective,AW loadscreen objective icon
+image,img_load_bar_bg,AW loadscreen piece
+image,img_load_enemy_spawn,AW loadscreen piece
+image,img_load_faction_bg,AW loadscreen piece
+image,img_load_friendly_spawn,AW loadscreen piece
+image,img_load_map_bg,AW loadscreen piece
+image,img_load_noteam_spawn,AW loadscreen piece
+image,img_load_objective,AW loadscreen piece
+image,ar_bal27,AW BAL-27 HUD icon image
+image,s1_loadscreen_mp_dam,AW's own loadscreen (the port ships loadscreen_mp_dam)
+image,s1_loadscreen_mp_greenband,AW's own loadscreen (the port ships loadscreen_mp_greenband)
+material,mce/mtl_warbird_turret_overheat,AW warbird (aerial vehicle) turret overheat fx material
+# ---- AW announcer: the per-location callout tables (H1's announcer is its own) ----
+sound,at_*,AW location callout announcer table (H1 has its own announcer)
+sound,se_*,AW location callout sound-emitter variants of the same table
+# ---- AW scripts and data with no H1 counterpart ----
+rawfile,mp/constbaselines/*,AW per-gametype baseline tables (AW's script baseline system)
+rawfile,maps/_utility.gsc,AW's own utility script (the port calls H1's maps/mp/_utility)
+rawfile,maps/mp/_water.gsc,AW's water system script (H1 water is engine-side; unused by the port)
+rawfile,maps/createart/default_water.csv,AW water system data
+rawfile,maps/mp/killstreaks/streak_mp_dam.gsc,AW map killstreak script (the port uses HMW's killstreaks)
+# ---- AW shared-zone assets with no source the port can dump (runtime fallbacks) ----
+# mwx-logs\missing-assets.log asked for these in a test run; they are not in the map zone, the
+# map's dump, patch_mp_<map>, common_mp or patch_common_mp (checked with listzone), so there is no
+# file to convert. The fallback is a silent missing sound/fx (no material fallback, so no red
+# square). A full AW-zone scan (all 3000 zones) could still find them; AW-REBUILD item.
+fx,vfx/explosion/vehicle_pdrone_explosion,AW shared-zone police-drone explosion fx (no source zone found)
+sound,cgo_glass_bottle_break,AW shared-zone sound (no source zone found)
+sound,emt_gnb_stream_med_lp,AW shared-zone stream emitter loop (no source zone found)
+# ---- stand-ins: the port replaces these with an H1/HMW asset (AW-FINAL item 2) ----
+xmodel,prop_suitcase_bomb,stand-in: the port removes the suitcase-bomb prop (no H1 equivalent)
+xmodel,npc_sentry_energy_turret_base,stand-in: HMW's sentry model is used instead
+#
+# ---- map scorestreaks and scripted map events: removed, not ported (user, 12 Dec 2026) ----
+# AW's per-map scorestreak system (the dpad streaks, the map scorestreak icons/overlays, the streak
+# fx/models/scripts) and the scripted map events (the event sounds/scripts) are removed, not ported:
+# the port's map script (port-map Write-MapScript) calls only <map>_fx, _load, the compass and the
+# mode tags, never the AW main()/_precache/_art/_aud/_lighting or a streak/event script. Verified:
+# no shipped _fx script and no map entity references a name below (work\aw-rebuild\step1b-*.txt).
+# aw_map_ui in mwx_gameplay still carries the AW streak UI - listed for a later reviewed removal.
+fx,vfx/code/mp_blackbox_killstreak,map streak/event - removed (user 12 Dec)
+fx,vfx/code/mp_blackbox_killstreak_screen,map streak/event - removed (user 12 Dec)
+fx,vfx/code/mp_blackbox_killstreak_screen_delay,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_curvy_missile,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_missile_explo,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_missile_explosion,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_missiletrail,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_missiletrail_chd1,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_rocket_explosion,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_rockettrail,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_screen_fire,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_screen_fire_pc,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_ventsmoke,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_ventsmoke_bottom,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_ventsmoke_ground,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_bigben/mp_bigb_killstreak_ventsmoke_top,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_blackbox/killstreak_chest_vfx,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_blackbox/killstreak_chest_vfx_spurt_impact,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_lab/killstreak_scanner_beam_horizontal,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_lab/killstreak_scanner_beam_horizontal_child,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_lab/killstreak_scanner_beam_vertical,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_solar/solar_killstreak_death,map streak/event - removed (user 12 Dec)
+fx,vfx/map/mp_torqued/torqued_killstreak_death,map streak/event - removed (user 12 Dec)
+fx,vfx/weaponimpact/mp_laser_killstreak_laser_impact,map streak/event - removed (user 12 Dec)
+fx,vfx/weaponimpact/mp_solar_killstreak_impact,map streak/event - removed (user 12 Dec)
+image,blackbox_killstreak_ui_overlay,map streak/event - removed (user 12 Dec)
+image,blackbox_killstreak_ui_overlay_15,map streak/event - removed (user 12 Dec)
+image,compassping_torqued_streak_enemy,map streak/event - removed (user 12 Dec)
+image,compassping_torqued_streak_friendly,map streak/event - removed (user 12 Dec)
+image,dpad_ks_instinct,map streak/event - removed (user 12 Dec)
+image,dpad_ks_laser2,map streak/event - removed (user 12 Dec)
+image,dpad_ks_recovery_static,map streak/event - removed (user 12 Dec)
+image,dpad_ks_recreation,map streak/event - removed (user 12 Dec)
+image,dpad_ks_torqued,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_ascend,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_ascend_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_bigben,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_bigben_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_blackbox,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_blackbox_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_comeback,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_comeback_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_ascend,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_bigben,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_blackbox,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_comeback,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_defender,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_detroit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_lost,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_riot,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_seoul2,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_cp_terrace,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_dam,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_dam_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_defender,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_defender_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_detroit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_detroit_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_lost,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_lost_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_sensor_tower,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_sensor_tower_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_seoul2,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_seoul2_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_solar,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_solar_lit,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_terrace,map streak/event - removed (user 12 Dec)
+image,map_scorestreak_terrace_lit,map streak/event - removed (user 12 Dec)
+image,minimap_mapstreak_terrace_enemy,map streak/event - removed (user 12 Dec)
+image,minimap_mapstreak_terrace_enemy_fire,map streak/event - removed (user 12 Dec)
+image,minimap_mapstreak_terrace_friendly,map streak/event - removed (user 12 Dec)
+image,minimap_mapstreak_terrace_friendly_fire,map streak/event - removed (user 12 Dec)
+image,scorestreak_cp_disruptor_turret3,map streak/event - removed (user 12 Dec)
+image,scorestreak_fe_disruptor_turret,map streak/event - removed (user 12 Dec)
+image,scorestreak_hud_disruptor_turret,map streak/event - removed (user 12 Dec)
+image,scorestreak_hud_disruptor_turret_lit,map streak/event - removed (user 12 Dec)
+material,compassping_torqued_streak_enemy,map streak/event - removed (user 12 Dec)
+material,compassping_torqued_streak_friendly,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_bigben,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_bigben_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_bigben_overhead,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_bigben_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_blackbox,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_blackbox_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_blackbox_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_comeback,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_comeback_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_comeback_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_dam,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_dam_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_detroit,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_detroit_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_detroit_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_instinct,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_instinct_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_instinct_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_lab2,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_lab2_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_lab2_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_laser2,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_laser2_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_laser2_overhead,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_laser2_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_lost,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_lost_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_lost_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_prison,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_prison_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_prison_overhead,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_prison_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_recovery,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_recovery_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_recovery_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_refraction,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_refraction_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_refraction_overhead,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_refraction_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_seoul2,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_seoul2_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_seoul2_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_solar,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_solar_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_terrace,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_terrace_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_terrace_static,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_torqued,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_torqued_inactive,map streak/event - removed (user 12 Dec)
+material,dpad_killstreak_torqued_static,map streak/event - removed (user 12 Dec)
+material,fx_overlay_blackbox_killstreak_add,map streak/event - removed (user 12 Dec)
+material,overlay_blackbox_killstreak,map streak/event - removed (user 12 Dec)
+material,scorestreak_cp_disruptorturret,map streak/event - removed (user 12 Dec)
+material,scorestreak_fe_disruptor_turret,map streak/event - removed (user 12 Dec)
+material,scorestreak_hud_disruptor_turret,map streak/event - removed (user 12 Dec)
+material,scorestreak_hud_disruptor_turret_lit,map streak/event - removed (user 12 Dec)
+material,scorestreak_hud_prison,map streak/event - removed (user 12 Dec)
+material,scorestreak_hud_prison_lit,map streak/event - removed (user 12 Dec)
+rawfile,maps/mp/killstreaks/streak_mp_blackbox.gsc,map streak/event - removed (user 12 Dec)
+rawfile,maps/mp/killstreaks/streak_mp_dam.gsc,map streak/event - removed (user 12 Dec)
+rawfile,maps/mp/killstreaks/streak_mp_seoul2.gsc,map streak/event - removed (user 12 Dec)
+rawfile,maps/mp/mp_detroit_events.gsc,map streak/event - removed (user 12 Dec)
+sound,anrx_cli_dynevent_act,map streak/event - removed (user 12 Dec)
+sound,anrx_cli_dynevent_warn,map streak/event - removed (user 12 Dec)
+sound,anrx_per_dynevent_act,map streak/event - removed (user 12 Dec)
+sound,anrx_per_dynevent_warn,map streak/event - removed (user 12 Dec)
+sound,climate3_event_alarm_lp,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_01,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_02,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_02_b,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_02_debris,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_03,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_03_b,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_03_c,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_deep,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_final,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_final_lyr_02,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_final_lyr_03,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_final_lyr_04,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_machine,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_metal,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_metal_2,map streak/event - removed (user 12 Dec)
+sound,climate3_event_explo_metal_b,map streak/event - removed (user 12 Dec)
+sound,climate3_event_fire_lp,map streak/event - removed (user 12 Dec)
+sound,emt_event_lava_rock,map streak/event - removed (user 12 Dec)
+sound,emt_event_volcano_erupt,map streak/event - removed (user 12 Dec)
+sound,emt_event_volcano_explode,map streak/event - removed (user 12 Dec)
+sound,emt_event_volcano_sub,map streak/event - removed (user 12 Dec)
+sound,event_acid_water_lp_var_01,map streak/event - removed (user 12 Dec)
+sound,event_acid_water_lp_var_02,map streak/event - removed (user 12 Dec)
+sound,event_calm_water_lp,map streak/event - removed (user 12 Dec)
+xmodel,spk_spillway_water_killstreakmesh_01,map streak/event - removed (user 12 Dec)
+xmodel,vehicle_mp_seoul2_killstreak_osp_rig,map streak/event - removed (user 12 Dec)
+#
+# ---- H1 stock gaps the map cannot fix (AW-REBUILD, 12 Dec: runtime misses with no data anywhere) ----
+# HMW's sab.gsc builds "waypoint_esports_sab_target" + the bombzone's script_label; the AW maps' labels
+# are _a/_b and H1's own _allies/_axis are STUBS in patch_common_core_mp (name only, no data), so no
+# source zone has the icon. physics_suitarmor_default (the H1 player armour impact sound) is not in our
+# base zones either (only the MW3 map zones carry it). Both are client-side gaps, not map assets: ship
+# them in mwx_gameplay (a later reviewed change) and drop these three lines.

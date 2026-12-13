@@ -1,4 +1,4 @@
-# Port one Advanced Warfare MP map to MWX (Q6 pipeline, mp_greenband as the reference).
+﻿# Port one Advanced Warfare MP map to MWX (Q6 pipeline, mp_greenband as the reference).
 #
 #   powershell -File tools\aw-port\port-map.ps1 -Map mp_dam
 #   ... -SkipDump        # the AW dump already exists in $AW\dump\<map>
@@ -22,8 +22,12 @@ param(
     [switch]$SkipDump,
     [switch]$SkipBuild,
     [switch]$NoDeploy,
+    [switch]$NoCache,   # x64-zt -no_cache: the build cache can serve a rawfile the source has since replaced
+
     [string]$GameDir = '',
     [string]$AwDir = '',
+    [string]$ClosureList = '',
+    [int]$MaxImageSize = 0,
     [int]$DumpTimeoutMinutes = 60
 )
 
@@ -45,6 +49,8 @@ $source = Join-Path $GameDir "zonetool\$Map"
 $usermap = Join-Path $GameDir "hmw-usermaps\$Map"
 $logDir = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+# everything stays on F: (AGENTS.md) - no %TEMP% work dirs
+$tempRoot = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\tmp'
 
 function Say($text) { Write-Host "[port] $text" }
 
@@ -95,11 +101,15 @@ function Invoke-ZoneToolConsole([string]$command, [string]$expectFile, [string]$
         "`n--- stderr tail ---`n" + (($errTask.Result -split "`n" | Select-Object -Last 10) -join "`n")) | Out-File $log -Append -Encoding UTF8
 }
 
-function Invoke-ZoneTool([string]$argumentLine, [string]$logName) {
+function Invoke-ZoneTool([string]$argumentLine, [string]$logName, [string]$WorkingDirectory = '') {
     # one string, not a string[]: PowerShell splats an array argument into the remaining positional
     # parameters at some call sites (buildzone "$($Map)_load" bound as two arguments and failed).
+    # -WorkingDirectory: x64zt writes its output relative to the process working directory, so a
+    # caller that wants the dump somewhere else must move the tool, not the shell (Push-Location
+    # does nothing to Start-Process -WorkingDirectory, AW-REBUILD-FIX step 2).
+    $wd = if ($WorkingDirectory) { $WorkingDirectory } else { $GameDir }
     $log = Join-Path $logDir "aw-$logName.log"
-    $p = Start-Process -FilePath $tool -ArgumentList $argumentLine -WorkingDirectory $GameDir -PassThru `
+    $p = Start-Process -FilePath $tool -ArgumentList $argumentLine -WorkingDirectory $wd -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     if (-not $p.WaitForExit(3600 * 1000)) { try { $p.Kill() } catch {}; throw "x64zt $argumentLine timed out ($log)" }
     $text = (Get-Content $log -Tail 30 -ErrorAction SilentlyContinue) -join "`n"
@@ -130,6 +140,32 @@ function Assert-ZoneOutput([string]$zoneName, [string]$label, [switch]$NoPak) {
     Invoke-ZoneTool "listzone $zoneName" "list-$zoneName" | Out-Null
     if (-not (Test-Path $listing) -or (Get-Item $listing).Length -le 0) { throw "$label`: listzone $zoneName wrote no asset list" }
     Say "verified: $zoneName (verifyzone passed, $((Get-Content $listing | Measure-Object).Count) listed assets)"
+
+    # AW-REBUILD: a CSV row the build cannot resolve is dropped SILENTLY (no error in the log, the
+    # zone simply lacks the asset; mp_sector17 12 Dec: 62 appended closure rows never reached the
+    # zone). Every closure-type row of the CSV must be in the built zone, either with data or as the
+    # reference stub the build writes for an asset the source does not carry ("type,,name") -
+    # otherwise fail here. The stubs are listed so the caller can see what could not be shipped.
+    $csvFile = Join-Path $GameDir "zone_source\$zoneName.csv"
+    if (Test-Path $csvFile) {
+        $listed = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($line in [IO.File]::ReadLines($listing)) { if ($line) { [void]$listed.Add($line.Trim()) } }
+        $dropped = New-Object System.Collections.Generic.List[string]
+        $stubs = New-Object System.Collections.Generic.List[string]
+        foreach ($line in [IO.File]::ReadLines($csvFile)) {
+            $row = $line.Trim()
+            if ($row -notmatch '^(xmodel|fx|material|image|sound|rawfile),') { continue }
+            if ($listed.Contains($row)) { continue }
+            $parts = $row -split ',', 2
+            if ($listed.Contains("$($parts[0]),,$($parts[1])")) { $stubs.Add($row); continue }
+            $dropped.Add($row)
+        }
+        if ($stubs.Count) { Say "reference-only rows (no data in the source, shipped as a name reference): $($stubs.Count): $(($stubs | Select-Object -First 6) -join ', ')" }
+        if ($dropped.Count) {
+            $head = ($dropped | Select-Object -First 8) -join ', '
+            throw "$label`: the build dropped $($dropped.Count) CSV row(s) that are not in $zoneName.zone: $head$(if ($dropped.Count -gt 8) { ', ...' })"
+        }
+    }
 }
 
 # --- 4. the H1 map script (written before the build; the AW original is kept aside) -------------
@@ -207,7 +243,15 @@ function Write-MapScript {
     $lines.Add([char]9 + 'maps\mp\_load::main();')
     # the factions come from the arena (allieschar/axischar below): the engine's in-match
     # getmapcustom() reads the 128-slot list, so no game["allies"] lines here (10 Dec).
-    $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"compass_map_$Map`" );")
+    # the minimap material: AW names it compass_map_<loadname> except when the map was renamed
+    # (mp_fracture ships compass_map_mp_cargoship2), so take the map's own json when the source has
+    # one and fall back to the only compass_map_*.json of the dump otherwise
+    $compassName = "compass_map_$Map"
+    $compassAll = @(Get-ChildItem (Join-Path $source 'materials') -Recurse -File -Filter 'compass_map_*.json' -ErrorAction SilentlyContinue | Sort-Object Name)
+    $compassHit = @($compassAll | Where-Object { $_.BaseName -eq $compassName } | Select-Object -First 1)
+    if (-not $compassHit.Count) { $compassHit = @($compassAll | Select-Object -First 1) }
+    if ($compassHit.Count) { $compassName = $compassHit[0].BaseName }
+    $lines.Add([char]9 + "maps\mp\_compass::setupminimap( `"$compassName`" );")
     $lines.Add('')
     $lines.Add([char]9 + 'if ( !isdefined( level.airstrikeoverrides ) )')
     $lines.Add([char]9 + [char]9 + 'level.airstrikeoverrides = spawnstruct();')
@@ -333,6 +377,31 @@ foreach ($dir in @('rumble', 'rumble_graph')) {
 }
 Say "csv: $((Get-Content $csv).Count) rows"
 
+# AW-CLOSURE-1: generatecsv only lists what the level itself references, so the models/fx/sounds
+# the map's scripts spawn (turrets, destructible _dest models, vehicles, killstreak props, water/
+# bubble fx) and everything they reference never reach the zone. check-map.ps1's closure check
+# writes them to work\aw-closure\<map>.txt (A = the AW zone + its dump, B = our zone, C = the
+# startup/H1 common zones, minus tools\aw-port\closure-exclusions.txt); append them after
+# generatecsv like the rumble rows. The runtime-fallback section of that file is evidence only.
+$closureFile = if ($ClosureList) { $ClosureList } else { Join-Path (Split-Path -Parent $repo) "hmw-workspace\work\aw-closure\$Map.txt" }
+if (Test-Path $closureFile) {
+    $rows = @(Get-Content $csv)
+    $added = 0
+    foreach ($line in [IO.File]::ReadLines($closureFile)) {
+        $row = $line.Trim()
+        if ($row -like '# runtime*') { break }
+        if (-not $row -or $row.StartsWith('#')) { continue }
+        if ($row -notmatch '^(xmodel|fx|material|image|sound|rawfile),') { continue }
+        if ($rows -notcontains $row) {
+            Add-Content -Path $csv -Value $row
+            $rows += $row
+            $added++
+        }
+    }
+    Say "csv += $added closure rows ($closureFile)"
+}
+else { Write-Warning "no closure list at $closureFile - run check-map.ps1 -Map $Map first (the port then ships only what generatecsv found)" }
+
 # AW copies of models that H1/HMW already load (viewmodel_base_viewhands, viewmodel_knife,
 # weapon_parabolic_knife, tag_origin, fx shards): the map zone loads last, so its copy replaced the
 # stock model, and a render worker read a null material in the remote killstreak views (torqued,
@@ -373,6 +442,26 @@ if (Test-Path $entsFile) {
     $known = @{}
     foreach ($n in $stockModels.Keys) { $known[$n] = $true }
     Get-ChildItem (Join-Path $source 'xmodel') -Filter *.xmb -ErrorAction SilentlyContinue | ForEach-Object { $known[$_.BaseName] = $true }
+    # a model the client loads anyway (startup zones + H1/HMW common zones) needs no copy in the map
+    # zone - the entity stays. Without this the flag entities went with prop_flag_neutral/com_cellphone_on
+    # when GAME\dump\common_mp was gone (dom lost, 12 Dec).
+    $loadedZones = @('common', 'common_mp', 'common_core_mp', 'common_depot_mp', 'common_bots_mp', 'common_wet_mp',
+        'code_post_gfx', 'code_post_gfx_mp', 'ui', 'ui_mp', 'patch_common_mp', 'patch_common_core_mp', 'patch_common_depot_mp',
+        'patch_code_post_gfx_mp', 'patch_ui_mp', 'techsets_common_mp', 'techsets_common_core_mp', 'techsets_common_depot_mp',
+        'hmw_patch_common_mp', 'hmw_patch_code_post_gfx_mp', 'hmw_patch_ui_mp', 'hmw_pre_gfx', 'hmw_files', 'hmw_post_gfx',
+        'hmw_common', 'hmw_killstreak', 'hmw_shotgun', 'hmw_rangers', 'hmw_ar1', 'hmw_smg', 'hmw_dlc_killstreaks',
+        'hmw_nightshade', 'hmw_attachments', 'hmw_dlc_factions', 'mwx_ui', 'mwx_gameplay', 'mwx_attachments',
+        'mwx_mw2_rifles', 'mwx_mw2_smg_lmg_sniper', 'mwx_mw2_secondaries', 'mwx_weapons', 'mwx_factions')
+    foreach ($z in $loadedZones) {
+        $file = Join-Path $GameDir "asset_listing\h1\$z.zone"
+        if (-not (Test-Path $file)) { continue }
+        foreach ($line in [IO.File]::ReadLines($file)) {
+            if ($line -notmatch '^xmodel,') { continue }
+            $n = $line.Substring(7)
+            if ($n.StartsWith(',')) { $n = $n.Substring(1) }
+            if ($n) { $known[$n] = $true }
+        }
+    }
     $missing = @([regex]::Matches($fixed, '"model" "([A-Za-z][^"]*)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique |
         Where-Object { -not $known.ContainsKey($_) -and $_ -ne 'com_plasticcase_friendly' })
     if ($missing.Count) { Write-Warning "entity models with no model in the build: $($missing -join ', ')" }
@@ -424,7 +513,7 @@ if ((Test-Path $entsFile) -and ([IO.File]::ReadAllText($entsFile) -match '"weapo
         'sound weap_m249saw_turret_fire_plr', 'sound weap_m249saw_turret_fire_npc_mid', 'sound weap_m249saw_turret_fire_npc_far',
         'sound h1_wep_M249_trt_fire_lp', 'sound h1_wep_M249_trt_fire_tl', 'sound weap_special_turret',
         'sound weap_m249saw_fire_npc', 'sound weap_saw_fire_npc_far', 'sound weap_saw_fire_npc_tail')
-    $work = Join-Path $env:TEMP 'aw-port-turret'
+    $work = Join-Path $tempRoot 'aw-port-turret'
     if (Test-Path $work) { Remove-Item -Recurse -Force $work }
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     foreach ($a in $turretAssets) {
@@ -441,13 +530,21 @@ if ((Test-Path $entsFile) -and ([IO.File]::ReadAllText($entsFile) -match '"weapo
 }
 
 if (-not $SkipBuild) {
+    # AW-REBUILD: the 1024 px image cap (x64-zt -max_image_size on the h1 build path, 854d17ff)
+    $imageCap = if ($MaxImageSize -gt 0) { " -max_image_size $MaxImageSize" } else { '' }
+    $toolInfo = Get-Item $tool
+    Say "x64zt: $($toolInfo.LastWriteTime.ToString('yyyy-MM-dd HH:mm')) $($toolInfo.Length) bytes"
     Write-MapScript
     # HMW's hmw_patch_common_mp ships rawfile maps/mp/mp_bigben2.gsc as an EMPTY stub. It loads before
     # the map zone and wins, the client compiles nothing and the engine runs an empty default script
     # (no minimap/FX/heli nodes, no error logged; 8 Dec). The client reads loose files first, so a map
     # whose script name HMW already ships gets our script as data\mwx\maps\mp\<map>.gsc (deployed to
     # GAME\mwx by the client build's mirror; copied here too so the map works right away).
-    if (Test-Path (Join-Path $GameDir "dump\hmw_patch_common_mp\maps\mp\$Map.gsc")) {
+    # an existing loose copy (from an earlier port) wins over the zone at load time, so refresh it too:
+    # mp_urban/mp_terrace kept a stale copy of the AW original map script and failed to link
+    # (mp_terrace: `unknown script maps/mp/_water`, 13 Dec)
+    $looseExists = (Test-Path (Join-Path $repo "data\mwx\maps\mp\$Map.gsc")) -or (Test-Path (Join-Path $GameDir "mwx\maps\mp\$Map.gsc"))
+    if ((Test-Path (Join-Path $GameDir "dump\hmw_patch_common_mp\maps\mp\$Map.gsc")) -or $looseExists) {
         $gscSrc = Join-Path $source "maps\mp\$Map.gsc"
         foreach ($dir in @((Join-Path $repo 'data\mwx\maps\mp'), (Join-Path $GameDir 'mwx\maps\mp'))) {
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -455,10 +552,64 @@ if (-not $SkipBuild) {
         }
         Say "map script shadowed by HMW's zone: loose copy in data\mwx\maps\mp\$Map.gsc"
     }
-    Invoke-ZoneTool "buildzone $Map" "build-$Map" | Out-Null
+    $cacheFlag = if ($NoCache) { ' -no_cache' } else { '' }
+    # AW scripts `#include maps\mp\_utility`, which no H1/HMW zone ships (checked: no zone lists it):
+    # the map script then fails to compile with a link error (mp_lab2: "unknown script
+    # maps/mp/gametypes/common_bomb_gameobject" while linking setupholograms, 13 Dec). The ported
+    # scripts use no function from it, so drop the include from the scripts we ship.
+    Get-ChildItem (Join-Path $source 'maps') -Recurse -Filter '*.gsc' -ErrorAction SilentlyContinue | ForEach-Object {
+        $text = [IO.File]::ReadAllText($_.FullName)
+        if ($text -match '(?m)^\s*#include\s+maps\\mp\\_utility\s*;') {
+            $stripped = [regex]::Replace($text, '(?m)^\s*#include\s+maps\\mp\\_utility\s*;\r?\n', '')
+            [IO.File]::WriteAllText($_.FullName, $stripped)
+            Say "include dropped: maps\mp\_utility ($($_.Directory.Name)\$($_.Name))"
+        }
+    }
+    Invoke-ZoneTool "buildzone $Map$imageCap$cacheFlag" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
-    Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff"
+    Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff$(if ($MaxImageSize) { " (images capped at $MaxImageSize)" })"
+    # AW-REBUILD: prove the cap ran. The build logs one "Limited image" line per capped image; with
+    # 0 lines the map must not carry an image over the cap, so the largest streamed image of the
+    # source is compared with the same image in the built zone (a capped image is much smaller).
+    if ($MaxImageSize -gt 0) {
+        $buildLog = Join-Path $logDir "aw-build-$Map.log"
+        $limited = 0
+        if (Test-Path $buildLog) { $limited = @(Select-String -Path $buildLog -Pattern 'Limited image' -SimpleMatch).Count }
+        Say "image cap $MaxImageSize`: $limited image(s) limited"
+        if ($limited -eq 0) {
+            $streams = Join-Path $source 'streamed_images'
+            $biggest = $null; $biggestBytes = 0
+            if (Test-Path $streams) {
+                $groups = @{}
+                foreach ($f in Get-ChildItem $streams -File -Filter '*.pixels') {
+                    $n = $f.BaseName -replace '_stream\d+$', ''
+                    $groups[$n] = [int64]$groups[$n] + $f.Length
+                }
+                foreach ($k in $groups.Keys) { if ($groups[$k] -gt $biggestBytes) { $biggestBytes = $groups[$k]; $biggest = $k } }
+            }
+            if (-not $biggest) { Say 'image cap: no streamed image in the source - nothing to prove' }
+            else {
+                $probe = Join-Path $tempRoot "aw-cap-probe-$Map"
+                if (Test-Path $probe) { Remove-Item -Recurse -Force $probe }
+                New-Item -ItemType Directory -Force -Path $probe | Out-Null
+                # the probe dump must land in $probe: give x64zt $probe as its working directory (a
+                # Push-Location around Start-Process changed nothing and the dump went to GAME\dump,
+                # so builtBytes was 0 and every cap "proved")
+                Invoke-ZoneTool "dumpasset image $biggest `"$ff`"" "capprobe-$Map" $probe | Out-Null
+                $dumped = @(Get-ChildItem $probe -Recurse -File -Filter ($biggest + '_stream*.pixels') -ErrorAction SilentlyContinue)
+                $builtBytes = [int64](($dumped | ForEach-Object { $_.Length } | Measure-Object -Sum).Sum)
+                if (-not $dumped.Count -or $builtBytes -le 0) {
+                    throw "image cap $MaxImageSize unproven: the probe dump of $biggest wrote no .pixels under $probe"
+                }
+                Remove-Item -Recurse -Force $probe -ErrorAction SilentlyContinue
+                if ($builtBytes -ge $biggestBytes) {
+                    throw "image cap $MaxImageSize did not apply: 0 images limited and the largest image $biggest is $builtBytes bytes in the zone (source $biggestBytes)"
+                }
+                Say "image cap proven: $biggest $biggestBytes -> $builtBytes bytes (largest source image, now within the cap)"
+            }
+        }
+    }
     Assert-ZoneOutput $Map 'map'
 }
 
@@ -507,6 +658,9 @@ if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s
 Write-LoadZone
 Say "deployed to ${usermap}: $((Get-ChildItem $usermap | ForEach-Object { $_.Name }) -join ', ')"
 Say "map selection card: copy $(Join-Path $source 'images') loadscreen image (renamed) + a material to work\stage\mwx_ui, then tools\zone\repack.ps1 -Zone mwx_ui -NoDump"
+
+
+
 
 
 

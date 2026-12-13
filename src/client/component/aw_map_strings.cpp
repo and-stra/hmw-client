@@ -85,6 +85,15 @@ namespace aw_map_strings
 			for (const auto& [key, value] : strings)
 			{
 				localized_strings::override(key, value);
+
+				// the in-match loading screen (HMW's mp\loadscreen) localizes "@" + ToUpperCase of the
+				// ui_mapname dvar, i.e. the key MP_VENUS, not MPUI_VENUS (12 Dec, user): register the
+				// raw-name key too so that screen shows the AW name instead of "MP_VENUS"
+				const std::string_view name(key);
+				if (name.starts_with("MPUI_") && !name.starts_with("MPUI_DESC"))
+				{
+					localized_strings::override("MP_" + std::string(name.substr(5)), value);
+				}
 			}
 		}
 	};

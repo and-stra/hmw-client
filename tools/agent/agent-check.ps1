@@ -5,6 +5,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $g = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
+# everything stays on F: (AGENTS.md) - no %TEMP% work dirs
+$tempRoot = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\tmp'
+New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 15) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
@@ -17,7 +20,7 @@ function Rpc([string]$method, $params = @{}, [int]$timeout = 15) {
 
 $args = @('-memoryfix', '-debugport', "$Port", '-mwx-test', '+set', 'mwx_test_mode', '1')
 $p = Start-Process -FilePath (Join-Path $g 'mwx.exe') -ArgumentList $args -WorkingDirectory $g -PassThru `
-    -RedirectStandardOutput "$env:TEMP\agent-check-$Port.log" -RedirectStandardError "$env:TEMP\agent-check-$Port.err"
+    -RedirectStandardOutput (Join-Path $tempRoot "agent-check-$Port.log") -RedirectStandardError (Join-Path $tempRoot "agent-check-$Port.err")
 Write-Output "pid=$($p.Id)"
 
 $up = $false
@@ -59,4 +62,4 @@ foreach ($q in @('return getdvar("g_gametype");', 'return getdvar("scr_survival_
 Rpc 'command' @{ command = 'quit' } 5 | Out-Null
 Start-Sleep -Seconds 4
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-Write-Output "log: $env:TEMP\agent-check-$Port.log"
+Write-Output "log: $(Join-Path $tempRoot "agent-check-$Port.log")"
