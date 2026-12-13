@@ -209,12 +209,18 @@ $PARTS['mwx_gameplay'] = @(
     # (IW5 zonetool dump) extracts the mp3s, converts them to flac and writes the H1 aliases.
     @{ part = 'faction_stings'; source = 'faction_stings'; filter = 'all'
        note = 'HMW faction spawn/victory stings from MW3 localized_common_mp' }
-    # AW-LAST A4: PARKED - the staged set (4 fx + 2 models + their AW techsets/techniques) builds and
-    # passes the asset gate (63 adds), but the built zone leaves the client in a loop ("stock weapons:
-    # 27 camotable row(s) got their loot GUID" forever, no match start) on every map; restoring the
-    # previous zone fixed it. Bisect the part (fx vs models vs the AW techsets) before shipping it.
+    # AW-LAST A4 + EVENING-1 E1 + AW-FINISH F2: PARKED - the staged set (4 fx + 2 models + their AW
+    # techsets) built and passed the asset gate (63 adds), but every match start died in the H1
+    # renderer (0xC0000005 at 0x1406AE7C5, before the first frame). Bisect (handoff\DONE-EVENING-1-a4.md):
+    # the sentry model with its surfaces ALONE and the 6 AW techsets ALONE crash it; the suitcase model,
+    # the images and the 4 fx were green apart. F2 shipped the green subset (GREEN_ONLY in
+    # stage-aw-stock-gaps.py: 35 rows, no sentry, no techsets, no materials) and it still crashed at
+    # the same address on greenband war - with the 4 fx left out too (31 rows), so the suitcase model
+    # is the crash: its materials are the ones that name the AW techsets, and a model whose materials
+    # do not resolve kills the load-complete walk. Re-enable only after a re-export with H1 data
+    # (x64zt); handoff\BLOCKED-AW-FINISH-F2.md has the two dumps.
     # @{ part = 'aw_stock_gaps'; source = 'aw_stock_gaps'; stage = 'aw_stock_gaps'; filter = 'all'
-    #    note = 'AW stock gaps that exist in AW common_mp/common_core_mp (4 fx + 2 models)' }
+    #    note = 'AW stock gaps that exist in AW common_mp (4 fx + the suitcase model + 27 images): green subset only' }
     # PT-FIX item E (10 Dec): PARKED - the AW maps' own models/materials need the AW techsets
     # (m_l_sm_..._s1), which the H1 renderer crashes on (mp_dam 0xC0000005 at 0x1406DC397, the
     # first build that shipped them). tools\zone\stage-aw-map-assets.py + the dumps stay for a
