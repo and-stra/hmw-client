@@ -399,6 +399,14 @@ $PARTS['mwx_ui'] = @(
     # have them: tools\zone\stage-stock-menu.ps1 dumps the list into work\stage\stock_menu. Adding only.
     @{ part = 'stock_menu'; source = 'stock_menu'; stage = 'stock_menu'; filter = 'all'
        note = 'char camo images + depot card materials from the stock patch zones (HMW drops them)' }
+    # X19 tail (PARALLEL-1 P1): the Atlas/Sentinel rows factions.cpp appends to mp/factiontable.csv
+    # copied HMW's delta/gign emblem and head icon, so the score box and the AAR showed HMW's art
+    # (reports\AW-LAST-A6). AW's own 128px emblems (faction_128_atlas/_sentinel, material + image)
+    # are in AW's ui_mp; the material comes on AW's `2d_s1`, which stage-aw-factions.py rewrites to
+    # H1's `2d` (AW-FIX-2-2). Adding only. The AW stings need no rows: at_/se_spawn_music and
+    # at_/se_victory_music already ship in the loaded H1 common_mp (audio in soundfile46.pak).
+    @{ part = 'aw_factions'; source = 'aw_factions'; stage = 'aw_factions'; filter = 'all'
+       note = 'AW faction emblems (faction_128_atlas/_sentinel, 2d materials + images) for the atlas/sentinel rows' }
 )
 
 # QUEUE-19 part 3: attachment-name fixes applied to the copied source after Copy-Source, per part
