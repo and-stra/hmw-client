@@ -244,7 +244,16 @@ Mode entities (A2): AW tags objectives with `script_gameobjectname`; H1's gamety
 `dom onslaught` -> `flag_primary` for a domination match (H1 needs >= 2 and unique `script_label`), and
 for a sabotage match reuses SD's `sd_bomb`/`bombzone` set as `sab_bomb`, `sab_bomb_allies/axis` with
 spawned `sab_bomb_defuse_*` origins and a pickup trigger. hp/sd/war/conf names already match. koth is
-not a rename: H1 wants `hq_hardpoint` radios and touching `radiotrigger` triggers.
+not a rename: H1 wants >= 2 `hq_hardpoint` radios, each inside exactly one `radiotrigger`, else
+`koth.gsc setupradios()` calls `error()` + `abortlevel()` and the match never starts (the client sits
+on the loading screen; that was the "koth hang"). AW ships one radio per map (mp_dam 5, mp_prison 7)
+or none, so for a koth match `mwx_mode_tags()` reuses the AW hp zones: every `hp_zone_trigger` brush
+becomes a `radiotrigger` and a radio is spawned at its origin (model-less when the map does not ship
+AW's HQ prop, `mp_prison_plasticcase_beige_big`, which 19 maps carry). `istouching` needs a brush
+trigger, which is why the trigger is a renamed hp brush and not a spawned `trigger_radius`. The
+arena's gametype line must list `koth` as well - the lobby refuses a mode the arena does not list
+(that is the second half of the same symptom); `port-map.ps1` writes it when the map has >= 2 radios
+or >= 2 hp zone centres.
 
 Killstreaks: HMW's `_helicopter::init()` (called from `_hardpoints.gsc`) asserts on
 `heli_start`/`heli_loop_start`/`heli_leave`/`heli_crash_start`; AW carries none of them, so the map
@@ -278,6 +287,15 @@ zone itself does not crash the map load.
   `hmw-usermaps\`, `zone_source\`) plus `AW\zonetool.exe` and `GAME\x64zt.exe`.
 
 ## Lessons from the 8 Dec fix pass (read before porting the next maps)
+
+- **A failed `_fx` script only costs fx - except for koth (13 Dec).** AW's `maps/mp/<map>_fx.gsc`
+  can link a helper that exists only in an H1 gametype script no loaded zone ships (mp_lab2_fx:
+  `spawnfx`/`triggerFX` from `maps/mp/gametypes/common_bomb_gameobject`); the compiler logs
+  `Error: script link error ... unknown script`, the match still starts in war/sab/dom because the
+  fx script is all it loses. koth is different: `mwx_mode_tags()` never runs, so no radio is spawned
+  and `setupradios()` aborts the level - the client sits on the loading screen. Check
+  `console-errors.log` for the link error before blaming the mode. Fix at the source (drop the
+  function, `port-map.ps1` rule) - do not ship H1's gametype script into a startup zone.
 
 - **Check that the map script loaded.** A GSC syntax error in `maps/mp/<map>.gsc` does not stop the
   match: the map loads, players spawn, and only `mwx-logs\console-errors.log` says

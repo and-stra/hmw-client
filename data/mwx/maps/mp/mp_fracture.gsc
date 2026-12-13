@@ -77,13 +77,26 @@ mwx_heli_nodes(targetname, origins)
 //          (AW-MODES-SURVEY), so SD's bomb model and two bombzone triggers are reused, with the
 //          defuse origins spawned on top of them and a pickup trigger added when the map has none.
 // koth is not a rename: H1's koth wants `hq_hardpoint` radios plus `radiotrigger` triggers touching
-// them, which AW does not carry.
+// them, which AW does not carry for most maps - the radios are spawned at the map's hp zone centres.
 //
 // Run it from the map script before `_load::main()` (the gametype is set up there).
 
 mwx_mode_tags()
 {
 	gametype = getdvar( "g_gametype" );
+
+	// H1 seeds level.globalvariable before a gametype starts; on the ported maps it is undefined and
+	// hp's onstartgametype writes level.globalvariable[0] first (L8/L19 crash at Scr_EvalVariableField).
+	// AW-LAST: only hp and koth get the seed. Every other gametype (ph included) keeps the level state
+	// it had before aw-last, where level.globalvariable is undefined - the ph crash on mp_greenband
+	// that appeared once this helper landed in every map script is the same VM class (0x50a11f).
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		if ( !isdefined( level.globalvariable ) )
+		{
+			level.globalvariable = [];
+		}
+	}
 
 	if ( gametype == "dom" )
 	{
@@ -101,6 +114,228 @@ mwx_mode_tags()
 		}
 	}
 
+	// H1's _gameobjects::main() keeps only the entities whose script_gameobjectname lists the
+	// gametype; MW3 ships the hq_hardpoint radios with "hq" only, so hp/koth read deleted entities
+	// (L19). Add the running gametype to the radios before the gametype starts.
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		if ( isdefined( radios ) )
+		{
+			foreach ( radio in radios )
+			{
+				name = radio.script_gameobjectname;
+				if ( !isdefined( name ) )
+				{
+					name = "";
+				}
+				if ( !issubstr( name, gametype ) )
+				{
+					radio.script_gameobjectname = name + " " + gametype;
+				}
+			}
+		}
+	}
+	// koth: H1's koth.gsc setupradios() wants >= 2 `hq_hardpoint` radios, each inside exactly one
+	// `radiotrigger`, else it calls error() + abortlevel() and the match never starts (the client
+	// waits forever - AW-FIX-2-2's "koth hang"). AW ships one radio per map (mp_dam 5, mp_prison 7)
+	// or none, and `istouching` needs a brush trigger, so a map with fewer than 2 radios reuses the
+	// AW hp zone brushes: a `hp_zone_trigger` becomes a `radiotrigger` and gets a radio spawned on
+	// its floor (the AW hp zones are the map's own objective spots). hp reads hq_hardpoint on these
+	// maps, not hp_zone_trigger, so the rename only matters inside a koth match.
+	// The radio/trigger pairing is verified afterwards (exactly one trigger per radio) and a pair
+	// that fails is undone, because one radio touching two triggers is also a setupradios error.
+	if ( gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		count = 0;
+		model = "";
+		if ( isdefined( radios ) )
+		{
+			count = radios.size;
+			if ( count > 0 && isdefined( radios[0].model ) )
+			{
+				// the map's own radio prop (no assumption about the name; the map ships it)
+				model = radios[0].model;
+			}
+		}
+		if ( count < 2 )
+		{
+			if ( model == "" )
+			{
+				// no radio on the map: a prop the client always loads (stock set: common_mp),
+				// never a model-less radio (players would only see the waypoint)
+				model = "com_plasticcase_beige_big";
+			}
+			trigs = getentarray( "hp_zone_trigger", "targetname" );
+			if ( isdefined( trigs ) )
+			{
+				// koth reads radio.target (getentarray of the visuals it hides/shows); a
+				// model-less script_model is harmless there, so one shared visual is enough.
+				visual = spawn( "script_model", ( 0, 0, 0 ) );
+				visual.targetname = "mwx_hq_visual";
+
+				used = [];
+				foreach ( trig in trigs )
+				{
+					busy = 0;
+					// a trigger that already holds a radio, or sits next to a chosen one, is
+					// left alone: overlapping brushes make one radio touch two triggers
+					if ( isdefined( radios ) )
+					{
+						foreach ( radio in radios )
+						{
+							if ( radio istouching( trig ) || distance( radio.origin, trig.origin ) < 256 )
+							{
+								busy = 1;
+							}
+						}
+					}
+					foreach ( other in used )
+					{
+						if ( distance( other.origin, trig.origin ) < 512 )
+						{
+							busy = 1;
+						}
+					}
+					if ( busy )
+					{
+						continue;
+					}
+
+					trig.targetname = "radiotrigger";
+
+					// the brush origin is the volume centre: trace down to the floor so the radio
+					// stands on the ground instead of floating
+					origin = trig.origin;
+					trace = bulletTrace( origin, origin + ( 0, 0, -512 ), 0, undefined );
+					if ( isdefined( trace ) && trace["fraction"] < 1 )
+					{
+						origin = trace["position"] + ( 0, 0, 2 );
+					}
+
+					radio = spawn( "script_model", origin );
+					radio.targetname = "hq_hardpoint";
+					radio.target = "mwx_hq_visual";
+					radio setmodel( model );
+					trig.mwxradio = radio;
+					used[used.size] = trig;
+
+					// no script_gameobjectname: _gameobjects::main() only deletes tagged
+					// entities, so the spawned set survives the gametype's cleanup.
+				}
+
+				// verify: every spawned radio inside exactly one of the renamed triggers, and no
+				// map radio inside one of them; undo the pairs that break that (setupradios would
+				// report "touching more than one" / "not inside any" and abort the level)
+				foreach ( trig in used )
+				{
+					radio = trig.mwxradio;
+					hits = 0;
+					foreach ( other in used )
+					{
+						if ( radio istouching( other ) )
+						{
+							hits++;
+						}
+					}
+					if ( hits != 1 )
+					{
+						radio setorigin( trig.origin );
+						hits = 0;
+						foreach ( other in used )
+						{
+							if ( radio istouching( other ) )
+							{
+								hits++;
+							}
+						}
+					}
+					if ( hits != 1 )
+					{
+						radio delete();
+						trig.targetname = "hp_zone_trigger";
+					}
+				}
+				if ( isdefined( radios ) )
+				{
+					foreach ( radio in radios )
+					{
+						foreach ( trig in used )
+						{
+							if ( isdefined( trig.mwxradio ) && radio istouching( trig ) )
+							{
+								trig.mwxradio delete();
+								trig.targetname = "hp_zone_trigger";
+								trig.mwxradio = undefined;
+							}
+						}
+					}
+				}
+
+				// last resort: a map whose hp brushes do not contain their own origin (or overlap
+				// so much that the pairs were undone) gets a radio + trigger_radius on its hp zone
+				// centres. istouching needs bounds on both sides, so the radio carries its model.
+				left = 0;
+				if ( isdefined( radios ) )
+				{
+					left = radios.size;
+				}
+				foreach ( trig in used )
+				{
+					if ( isdefined( trig.mwxradio ) )
+					{
+						left++;
+					}
+				}
+				if ( left < 2 )
+				{
+					centres = getentarray( "hp_zone_center", "targetname" );
+					if ( isdefined( centres ) )
+					{
+						foreach ( centre in centres )
+						{
+							if ( left < 2 )
+							{
+								far = 1;
+								foreach ( other in used )
+								{
+									if ( distance( other.origin, centre.origin ) < 128 )
+									{
+										far = 0;
+									}
+								}
+								if ( far )
+								{
+									origin = centre.origin;
+									trace = bulletTrace( origin, origin + ( 0, 0, -512 ), 0, undefined );
+									if ( isdefined( trace ) && trace["fraction"] < 1 )
+									{
+										origin = trace["position"] + ( 0, 0, 2 );
+									}
+									radio = spawn( "script_model", origin );
+									radio.targetname = "hq_hardpoint";
+									radio.target = "mwx_hq_visual";
+									radio setmodel( model );
+									trig = spawn( "trigger_radius", origin, ( 0, 0, 0 ), 192, 192 );
+									trig.targetname = "radiotrigger";
+									if ( radio istouching( trig ) )
+									{
+										left++;
+									}
+									else
+									{
+										radio delete();
+										trig delete();
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 	if ( gametype == "sab" && !isdefined( getent( "sab_bomb_allies", "targetname" ) ) )
 	{
 		bomb = getent( "sd_bomb", "targetname" );

@@ -1,0 +1,250 @@
+"""Stage the AW stock gaps (AW-LAST A4) into work\\stage\\aw_stock_gaps for the mwx_gameplay part
+`aw_stock_gaps` (additions only).
+
+The names come from work\\aw-rebuild\\stock-gaps.txt plus N40's no-zone list; only the ones that
+exist in an AW zone are shipped (the rest stay accepted misses). The closure walk and the two
+techset rules are `stage-aw-map-assets.py`'s (Stager), so a material on `2d_s1` is rewritten to
+H1's `2d` and a techset whose techniques do not resolve is reported and not staged.
+
+The dump is iterative: each round stages what is already dumped, then dumps whatever closure asset
+the Stager still reports missing (materials, surfaces, images), looked up in the cached AW zone
+listings (tmp\\aw-closure\\aw-listing\\*.zone).
+
+    python tools\\zone\\stage-aw-stock-gaps.py --write
+"""
+import argparse
+import json
+import glob
+import importlib.util
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+AW = r"F:\games\Call of Duty Advanced Warfare"
+WORK = r"F:\hmw-workspace\work"
+TMP = r"F:\hmw-workspace\tmp\aw-stock-gaps"
+LISTINGS = r"F:\hmw-workspace\tmp\aw-closure\aw-listing"
+OUT = os.path.join(WORK, "stage", "aw_stock_gaps")
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stage-aw-map-assets.py")
+
+# name -> (type, AW zone) - the search result of work\aw-last\stock-gap-search.ps1
+ASSETS = [
+    ("vfx/sparks/impact_sparks_a", "fx", "common_mp"),
+    ("vfx/sparks/impact_sparks_b", "fx", "common_mp"),
+    ("vfx/sparks/impact_sparks_c", "fx", "common_mp"),
+    ("vfx/explosion/spark_death", "fx", "common_mp"),
+    ("prop_suitcase_bomb", "xmodel", "common_mp"),
+    ("npc_sentry_energy_turret_base", "xmodel", "common_core_mp"),
+]
+# closure types we can dump from a zone; sound/loaded_sound are not part of this set
+CLOSURE_TYPES = ("material", "xmodelsurfs", "image", "fx", "xmodel", "techset")
+
+
+def load_stager():
+    spec = importlib.util.spec_from_file_location("stage_aw_map_assets", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def zone_index():
+    """(type, name) -> AW zone, from the cached S1 zone listings."""
+    index = {}
+    for path in glob.glob(os.path.join(LISTINGS, "*.zone")):
+        zone = os.path.splitext(os.path.basename(path))[0]
+        for line in io.open(path, encoding="latin-1"):
+            line = line.strip()
+            if "," not in line:
+                continue
+            parts = line.split(",")
+            kind, name = parts[0], parts[-1]
+            if kind in CLOSURE_TYPES and name:
+                index.setdefault((kind, name), []).append(zone)
+    return index
+
+
+def dump(name, kind, zone):
+    """One S1 dumpasset into TMP\\dump\\<asset> (removed first, so the new files are easy to find)."""
+    work = os.path.join(TMP, "dump", re.sub(r"[^A-Za-z0-9]+", "_", name))
+    if os.path.isdir(work):
+        shutil.rmtree(work)
+    os.makedirs(work, exist_ok=True)
+    log = os.path.join(TMP, "dump-%s.log" % re.sub(r"[^A-Za-z0-9]+", "_", name))
+    tool = os.path.join(AW, "zonetool.exe")
+    args = [tool, "-game", "s1", "dumpasset", kind, name, zone, "--target", "h1"]
+    with io.open(log, "wb") as out:
+        done = subprocess.run(args, cwd=work, stdout=out, stderr=subprocess.STDOUT)
+    assets = os.path.join(work, "dump", "assets")
+    files = []
+    for root, _, names in os.walk(assets):
+        for n in names:
+            files.append(os.path.join(root, n))
+    return (done.returncode == 0 and files), assets
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
+    module = load_stager()
+    # the Stager resolves techniques from its own OUT constant; point it at this part's stage dir
+    module.OUT = OUT
+    os.makedirs(TMP, exist_ok=True)
+    merged = os.path.join(TMP, "assets")
+    if os.path.isdir(merged):
+        shutil.rmtree(merged)
+    os.makedirs(merged, exist_ok=True)
+    index = zone_index()
+
+    queue = list(ASSETS)
+    queued = {(kind, name) for name, kind, _ in ASSETS}
+    dumped = set()
+    stager = None
+    failed = []
+    for round_no in range(6):
+        for name, kind, zone in queue:
+            if (kind, name) in dumped:
+                continue
+            dumped.add((kind, name))
+            ok, assets = False, None
+            candidates = [zone] + [z for z in index.get((kind, name), []) if z != zone]
+            if kind == "techset":
+                # a techset dump also writes the techniques it names, and which ones exist depends
+                # on the zone: common_mp carries zprepass_s1 and friends, techsets_common_core_mp
+                # does not - dump both and keep the union
+                for extra in ("common_mp", "techsets_common_core_mp"):
+                    if extra not in candidates:
+                        candidates.append(extra)
+                for candidate in candidates:
+                    got, assets = dump(name, kind, candidate)
+                    if got:
+                        ok = True
+                        for root, _, names in os.walk(assets):
+                            for n in names:
+                                src = os.path.join(root, n)
+                                rel = os.path.relpath(src, assets)
+                                dst = os.path.join(merged, rel)
+                                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                                if not os.path.exists(dst):
+                                    shutil.copy2(src, dst)
+                if ok:
+                    continue
+            else:
+                for candidate in candidates:
+                    ok, assets = dump(name, kind, candidate)
+                    if ok:
+                        break
+            if not ok:
+                failed.append("%s,%s (%s)" % (kind, name, zone))
+                continue
+            for root, _, names in os.walk(assets):
+                for n in names:
+                    src = os.path.join(root, n)
+                    rel = os.path.relpath(src, assets)
+                    dst = os.path.join(merged, rel)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                    # x64-zt prefixes S1 images with s1_; the H1 build wants the plain name
+                    base = os.path.basename(dst)
+                    if base.startswith("s1_") and base.endswith(".h1Image"):
+                        plain = os.path.join(os.path.dirname(dst), base[3:])
+                        if not os.path.exists(plain):
+                            shutil.move(dst, plain)
+
+        # the technique files the techsets name must resolve from the target zone source; put them
+        # where the Stager's check looks (OUT\techsets) before staging
+        os.makedirs(os.path.join(OUT, "techsets"), exist_ok=True)
+        for path in glob.glob(os.path.join(merged, "techsets", "*.technique")):
+            shutil.copy2(path, os.path.join(OUT, "techsets", os.path.basename(path)))
+        stager = module.Stager(merged, args.write)
+        for name, kind, zone in ASSETS:
+            if kind == "xmodel":
+                stager.xmodel(name)
+            elif kind == "fx":
+                stager.fx(name)
+                path = stager.find(os.path.join("effects", name + ".fxe"))
+                if path:
+                    toks = module.strings(path)
+                    for mat in sorted({t for t in toks if t.split("/")[0] in module.MATERIAL_DIRS and t.count("/") == 1}):
+                        stager.material(mat)
+
+        # dump the closure the stager still wants, if a zone has it
+        wanted = []
+        for row in sorted(set(stager.missing)):
+            if "," in row:
+                kind, _, name = row.partition(",")
+            elif "/" in row:
+                kind, _, name = row.partition("/")
+            else:
+                continue
+            # the S1 dumper writes techsets with an _s1 suffix, so an _s1 name AW's zones do not
+            # list is dumped under its plain name
+            if kind == "techset" and name.endswith("_s1") and ("techset", name) not in index:
+                plain = name[:-3]
+                if ("techset", plain) in index and ("techset", plain) not in queued:
+                    wanted.append((plain, "techset", index[("techset", plain)][0]))
+                    queued.add(("techset", plain))
+                continue
+            if kind in CLOSURE_TYPES and (kind, name) in index and (kind, name) not in queued:
+                wanted.append((name, kind, index[(kind, name)][0]))
+                queued.add((kind, name))
+
+        if not wanted:
+            break
+        print("round %d: dumping %d closure asset(s)" % (round_no + 1, len(wanted)))
+        queue = wanted
+
+    rows = stager.rows
+    print("rows: %d, files: %d, missing: %d" % (len(rows), len(stager.files), len(set(stager.missing))))
+    for m in sorted(set(stager.missing)):
+        print("  missing %s" % m)
+    for bad in stager.bad_techsets:
+        print("  NOT STAGED techset %s" % bad)
+    if failed:
+        print("dump failures: %s" % ", ".join(failed))
+    if not args.write:
+        print("dry run (--write to copy)")
+        return 0
+
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    # the techniques a staged techset names must sit next to it (the build resolves them from the
+    # source folder), so the whole dump's technique set comes along
+    tech_dir = os.path.join(OUT, "techsets")
+    os.makedirs(tech_dir, exist_ok=True)
+    for path in glob.glob(os.path.join(merged, "techsets", "*.technique")):
+        shutil.copy2(path, os.path.join(tech_dir, os.path.basename(path)))
+    for rel, src in stager.files.items():
+        dst = os.path.join(OUT, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+    for rel, (src, old, new) in stager.rewrites.items():
+        dst = os.path.join(OUT, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        text = io.open(src, encoding="utf-8").read()
+        text = text.replace(old, new)
+        io.open(dst, "w", encoding="utf-8", newline="\n").write(text)
+        print("rewrote %s: %s -> %s" % (rel, old, new))
+    # H1's common_bomb_gameobject (decompiled from HMW's hmw_patch_common_mp): mp_lab2_fx links
+    # `maps\mp\gametypes\common_bomb_gameobject` and the script is in no loaded zone, so the map's
+    # script failed to load on lab2 (koth then never started). A rawfile in a startup zone makes it
+    # resolvable at link time.
+    script = os.path.join(TMP, "gsc", "common_bomb_gameobject.gsc")
+    if os.path.isfile(script):
+        rel = os.path.join("maps", "mp", "gametypes", "common_bomb_gameobject.gsc")
+        dst = os.path.join(OUT, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(script, dst)
+        rows.add("rawfile,maps/mp/gametypes/common_bomb_gameobject.gsc")
+    with io.open(os.path.join(OUT, "rows.txt"), "w", encoding="utf-8", newline="\n") as handle:
+        for row in sorted(rows):
+            handle.write(row + "\n")
+    print("staged %d files, %d rows into %s" % (len(stager.files), len(rows), OUT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

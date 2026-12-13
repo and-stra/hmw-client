@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
     repack.ps1 - build our two content zones from dumps of HMW's zones.
 
@@ -209,6 +209,12 @@ $PARTS['mwx_gameplay'] = @(
     # (IW5 zonetool dump) extracts the mp3s, converts them to flac and writes the H1 aliases.
     @{ part = 'faction_stings'; source = 'faction_stings'; filter = 'all'
        note = 'HMW faction spawn/victory stings from MW3 localized_common_mp' }
+    # AW-LAST A4: PARKED - the staged set (4 fx + 2 models + their AW techsets/techniques) builds and
+    # passes the asset gate (63 adds), but the built zone leaves the client in a loop ("stock weapons:
+    # 27 camotable row(s) got their loot GUID" forever, no match start) on every map; restoring the
+    # previous zone fixed it. Bisect the part (fx vs models vs the AW techsets) before shipping it.
+    # @{ part = 'aw_stock_gaps'; source = 'aw_stock_gaps'; stage = 'aw_stock_gaps'; filter = 'all'
+    #    note = 'AW stock gaps that exist in AW common_mp/common_core_mp (4 fx + 2 models)' }
     # PT-FIX item E (10 Dec): PARKED - the AW maps' own models/materials need the AW techsets
     # (m_l_sm_..._s1), which the H1 renderer crashes on (mp_dam 0xC0000005 at 0x1406DC397, the
     # first build that shipped them). tools\zone\stage-aw-map-assets.py + the dumps stay for a
@@ -1072,10 +1078,14 @@ function Stage-Source([hashtable]$part)
     $dir = Join-Path $dumpRoot $part.source
     $types = @{ attachments = 'attachment'; weapons = 'weapon'; images = 'image'; materials = 'material'
         techsets = 'techset'; effects = 'fx'; sounds = 'sound'; loaded_sound = 'loaded_sound'
-        xmodel = 'xmodel'; xsurface = 'xmodelsurfs' }
+        xmodel = 'xmodel'; xsurface = 'xmodelsurfs'
+        # AW-LAST A4: a rawfile keeps its path (maps\mp\gametypes\x.gsc -> rawfile,maps/mp/gametypes/x.gsc)
+        maps = 'rawfile'
+        # streamed images (header + _streamN.pixels) are image rows like images/
+        streamed_images = 'image' }
     $assetExt = @{ attachments = '.json'; weapons = '.json'; images = '.h1Image'; materials = '.json'
         techsets = '.techset'; effects = '.json'; sounds = '.json'; loaded_sound = '.json'
-        xmodel = '.json'; xsurface = '.json' }
+        xmodel = '.json'; xsurface = '.json'; streamed_images = '.h1Image' }
     $rows = New-Object System.Collections.Generic.List[string]
     foreach ($sub in Get-ChildItem $from -Directory)
     {
@@ -1084,8 +1094,13 @@ function Stage-Source([hashtable]$part)
         $ext = $assetExt[$sub.Name]
         foreach ($file in Get-ChildItem $sub.FullName -Recurse -File)
         {
-            if ($file.Extension -ne $ext) { continue }
+            if ($ext -and $file.Extension -ne $ext) { continue }
             $rel = $file.FullName.Substring($sub.FullName.Length).TrimStart('\')
+            if ($type -eq 'rawfile')
+            {
+                $rows.Add(("rawfile,{0}/{1}" -f $sub.Name, ($rel -replace '\\', '/')))
+                continue
+            }
             $name = $rel -replace '\.[^.]*$', ''
             $rows.Add(("{0},{1}" -f $type, $name))
         }

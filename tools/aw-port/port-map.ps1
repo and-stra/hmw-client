@@ -565,6 +565,19 @@ if (-not $SkipBuild) {
             Say "include dropped: maps\mp\_utility ($($_.Directory.Name)\$($_.Name))"
         }
     }
+    # AW-LAST: mp_lab2_fx's hologram loop is map-event art (removed by decision, 12 Dec) and its
+    # spawnfx/triggerFX helpers are defined only in H1's common_bomb_gameobject, which no loaded zone
+    # ships: the unresolved reference failed the whole mp_lab2_fx link, so lab2's map script (and
+    # mwx_mode_tags) never ran (koth then aborted in setupradios). Drop the loop from the shipped
+    # script; a lab2 rebuild keeps the fix.
+    $lab2Fx = Join-Path $source 'maps\mp\mp_lab2_fx.gsc'
+    if ($Map -eq 'mp_lab2' -and (Test-Path $lab2Fx)) {
+        $text = [IO.File]::ReadAllText($lab2Fx)
+        $text = [regex]::Replace($text, '(?m)^\s*thread\s+setupHolograms\(\)\s*;\s*\r?\n', '')
+        $text = [regex]::Replace($text, '(?ms)^setupHolograms\(\)\s*\{.*?^\}\r?\n', "// setupHolograms dropped: spawnfx/triggerFX live in H1's common_bomb_gameobject (not loaded), map-event art removed`r`n")
+        [IO.File]::WriteAllText($lab2Fx, $text)
+        Say 'lab2_fx: hologram loop dropped (spawnfx/triggerFX unresolved)'
+    }
     Invoke-ZoneTool "buildzone $Map$imageCap$cacheFlag" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
@@ -627,14 +640,20 @@ foreach ($ext in @('ff', 'pak')) {
 $key = ($Map -replace '^mp_', '').ToUpperInvariant()
 $arena = Join-Path $usermap "$Map.arena"
 # D0: the arena lists only the modes mwx implements (data\mwx\ui_scripts\gamemodes\__init__.lua
-# Standard + Party). koth only when the map ships >= 2 hq_hardpoint radios (H1 koth needs them);
-# hp/sd/sab/dom/ph need entities, everything else needs none.
+# Standard + Party). koth only when the map ships >= 2 hq_hardpoint radios OR >= 2 hp zone centres
+# (mwx_mode_tags() spawns a radio + trigger_radius on each centre then, A1); hp/sd/sab/dom/ph need
+# entities, everything else needs none.
 $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'hp', 'dz',
     'infect', 'gun', 'slasher', 'rpg', 'oic', 'aon', 'cranked', 'sharpshooter', 'reinforce',
     'srescue', 'mugger', 'arena', 'ph', 'mprops', 'sas')
 $entsFile = Join-Path $source "maps\mp\$Map.d3dbsp.ents"
-if ((Test-Path $entsFile) -and ([regex]::Matches([IO.File]::ReadAllText($entsFile), '"targetname"\s+"hq_hardpoint"')).Count -ge 2) {
-    $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'koth', 'hp', 'dz') + $modes[8..($modes.Count - 1)]
+if (Test-Path $entsFile) {
+    $entsText = [IO.File]::ReadAllText($entsFile)
+    $radios = ([regex]::Matches($entsText, '"targetname"\s+"hq_hardpoint"')).Count
+    $centres = ([regex]::Matches($entsText, '"targetname"\s+"hp_zone_center"')).Count
+    if ($radios -ge 2 -or $centres -ge 2) {
+        $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'koth', 'hp', 'dz') + $modes[8..($modes.Count - 1)]
+    }
 }
 $modeLine = '    gametype    "' + ($modes -join ' ') + '"'
 if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s+`"$Map`"" -Quiet)) {
