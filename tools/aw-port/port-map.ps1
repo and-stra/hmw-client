@@ -1,4 +1,4 @@
-# Port one Advanced Warfare MP map to MWX (Q6 pipeline, mp_greenband as the reference).
+﻿# Port one Advanced Warfare MP map to MWX (Q6 pipeline, mp_greenband as the reference).
 #
 #   powershell -File tools\aw-port\port-map.ps1 -Map mp_dam
 #   ... -SkipDump        # the AW dump already exists in $AW\dump\<map>
@@ -22,6 +22,8 @@ param(
     [switch]$SkipDump,
     [switch]$SkipBuild,
     [switch]$NoDeploy,
+    [switch]$NoCache,   # x64-zt -no_cache: the build cache can serve a rawfile the source has since replaced
+
     [string]$GameDir = '',
     [string]$AwDir = '',
     [string]$ClosureList = '',
@@ -539,7 +541,8 @@ if (-not $SkipBuild) {
         }
         Say "map script shadowed by HMW's zone: loose copy in data\mwx\maps\mp\$Map.gsc"
     }
-    Invoke-ZoneTool "buildzone $Map$imageCap" "build-$Map" | Out-Null
+    $cacheFlag = if ($NoCache) { ' -no_cache' } else { '' }
+    Invoke-ZoneTool "buildzone $Map$imageCap$cacheFlag" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
     Say "built: $([Math]::Round((Get-Item $ff).Length/1MB,1)) MB ff$(if ($MaxImageSize) { " (images capped at $MaxImageSize)" })"
@@ -627,6 +630,7 @@ if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s
 Write-LoadZone
 Say "deployed to ${usermap}: $((Get-ChildItem $usermap | ForEach-Object { $_.Name }) -join ', ')"
 Say "map selection card: copy $(Join-Path $source 'images') loadscreen image (renamed) + a material to work\stage\mwx_ui, then tools\zone\repack.ps1 -Zone mwx_ui -NoDump"
+
 
 
 
