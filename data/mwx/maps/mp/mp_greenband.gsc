@@ -273,6 +273,67 @@ mwx_mode_tags()
 						}
 					}
 				}
+
+				// last resort: a map whose hp brushes do not contain their own origin (or overlap
+				// so much that the pairs were undone) gets a radio + trigger_radius on its hp zone
+				// centres. istouching needs bounds on both sides, so the radio carries its model.
+				left = 0;
+				if ( isdefined( radios ) )
+				{
+					left = radios.size;
+				}
+				foreach ( trig in used )
+				{
+					if ( isdefined( trig.mwxradio ) )
+					{
+						left++;
+					}
+				}
+				if ( left < 2 )
+				{
+					centres = getentarray( "hp_zone_center", "targetname" );
+					if ( isdefined( centres ) )
+					{
+						foreach ( centre in centres )
+						{
+							if ( left < 2 )
+							{
+								far = 1;
+								foreach ( other in used )
+								{
+									if ( distance( other.origin, centre.origin ) < 128 )
+									{
+										far = 0;
+									}
+								}
+								if ( far )
+								{
+									origin = centre.origin;
+									trace = bulletTrace( origin, origin + ( 0, 0, -512 ), 0, undefined );
+									if ( isdefined( trace ) && trace["fraction"] < 1 )
+									{
+										origin = trace["position"] + ( 0, 0, 2 );
+									}
+									radio = spawn( "script_model", origin );
+									radio.targetname = "hq_hardpoint";
+									radio.target = "mwx_hq_visual";
+									radio setmodel( model );
+									trig = spawn( "trigger_radius", origin, ( 0, 0, 0 ), 192, 192 );
+									trig.targetname = "radiotrigger";
+									if ( radio istouching( trig ) )
+									{
+										left++;
+									}
+									else
+									{
+										radio delete();
+										trig delete();
+									}
+								}
+							}
+						}
+					}
+				}
 			}
 		}
 	}

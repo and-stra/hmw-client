@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
     repack.ps1 - build our two content zones from dumps of HMW's zones.
 
@@ -1078,10 +1078,14 @@ function Stage-Source([hashtable]$part)
     $dir = Join-Path $dumpRoot $part.source
     $types = @{ attachments = 'attachment'; weapons = 'weapon'; images = 'image'; materials = 'material'
         techsets = 'techset'; effects = 'fx'; sounds = 'sound'; loaded_sound = 'loaded_sound'
-        xmodel = 'xmodel'; xsurface = 'xmodelsurfs' }
+        xmodel = 'xmodel'; xsurface = 'xmodelsurfs'
+        # AW-LAST A4: a rawfile keeps its path (maps\mp\gametypes\x.gsc -> rawfile,maps/mp/gametypes/x.gsc)
+        maps = 'rawfile'
+        # streamed images (header + _streamN.pixels) are image rows like images/
+        streamed_images = 'image' }
     $assetExt = @{ attachments = '.json'; weapons = '.json'; images = '.h1Image'; materials = '.json'
         techsets = '.techset'; effects = '.json'; sounds = '.json'; loaded_sound = '.json'
-        xmodel = '.json'; xsurface = '.json' }
+        xmodel = '.json'; xsurface = '.json'; streamed_images = '.h1Image' }
     $rows = New-Object System.Collections.Generic.List[string]
     foreach ($sub in Get-ChildItem $from -Directory)
     {
@@ -1090,8 +1094,13 @@ function Stage-Source([hashtable]$part)
         $ext = $assetExt[$sub.Name]
         foreach ($file in Get-ChildItem $sub.FullName -Recurse -File)
         {
-            if ($file.Extension -ne $ext) { continue }
+            if ($ext -and $file.Extension -ne $ext) { continue }
             $rel = $file.FullName.Substring($sub.FullName.Length).TrimStart('\')
+            if ($type -eq 'rawfile')
+            {
+                $rows.Add(("rawfile,{0}/{1}" -f $sub.Name, ($rel -replace '\\', '/')))
+                continue
+            }
             $name = $rel -replace '\.[^.]*$', ''
             $rows.Add(("{0},{1}" -f $type, $name))
         }

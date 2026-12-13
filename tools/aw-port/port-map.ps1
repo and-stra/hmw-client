@@ -565,6 +565,19 @@ if (-not $SkipBuild) {
             Say "include dropped: maps\mp\_utility ($($_.Directory.Name)\$($_.Name))"
         }
     }
+    # AW-LAST: mp_lab2_fx's hologram loop is map-event art (removed by decision, 12 Dec) and its
+    # spawnfx/triggerFX helpers are defined only in H1's common_bomb_gameobject, which no loaded zone
+    # ships: the unresolved reference failed the whole mp_lab2_fx link, so lab2's map script (and
+    # mwx_mode_tags) never ran (koth then aborted in setupradios). Drop the loop from the shipped
+    # script; a lab2 rebuild keeps the fix.
+    $lab2Fx = Join-Path $source 'maps\mp\mp_lab2_fx.gsc'
+    if ($Map -eq 'mp_lab2' -and (Test-Path $lab2Fx)) {
+        $text = [IO.File]::ReadAllText($lab2Fx)
+        $text = [regex]::Replace($text, '(?m)^\s*thread\s+setupHolograms\(\)\s*;\s*\r?\n', '')
+        $text = [regex]::Replace($text, '(?ms)^setupHolograms\(\)\s*\{.*?^\}\r?\n', "// setupHolograms dropped: spawnfx/triggerFX live in H1's common_bomb_gameobject (not loaded), map-event art removed`r`n")
+        [IO.File]::WriteAllText($lab2Fx, $text)
+        Say 'lab2_fx: hologram loop dropped (spawnfx/triggerFX unresolved)'
+    }
     Invoke-ZoneTool "buildzone $Map$imageCap$cacheFlag" "build-$Map" | Out-Null
     $ff = Join-Path $GameDir "zone\$Map.ff"
     if (-not (Test-Path $ff)) { throw "build wrote no $ff" }
