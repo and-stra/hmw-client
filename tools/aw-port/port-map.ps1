@@ -533,7 +533,11 @@ if (-not $SkipBuild) {
     # (no minimap/FX/heli nodes, no error logged; 8 Dec). The client reads loose files first, so a map
     # whose script name HMW already ships gets our script as data\mwx\maps\mp\<map>.gsc (deployed to
     # GAME\mwx by the client build's mirror; copied here too so the map works right away).
-    if (Test-Path (Join-Path $GameDir "dump\hmw_patch_common_mp\maps\mp\$Map.gsc")) {
+    # an existing loose copy (from an earlier port) wins over the zone at load time, so refresh it too:
+    # mp_urban/mp_terrace kept a stale copy of the AW original map script and failed to link
+    # (mp_terrace: `unknown script maps/mp/_water`, 13 Dec)
+    $looseExists = (Test-Path (Join-Path $repo "data\mwx\maps\mp\$Map.gsc")) -or (Test-Path (Join-Path $GameDir "mwx\maps\mp\$Map.gsc"))
+    if ((Test-Path (Join-Path $GameDir "dump\hmw_patch_common_mp\maps\mp\$Map.gsc")) -or $looseExists) {
         $gscSrc = Join-Path $source "maps\mp\$Map.gsc"
         foreach ($dir in @((Join-Path $repo 'data\mwx\maps\mp'), (Join-Path $GameDir 'mwx\maps\mp'))) {
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -630,6 +634,7 @@ if (-not (Test-Path $arena) -or (Select-String -Path $arena -Pattern "longname\s
 Write-LoadZone
 Say "deployed to ${usermap}: $((Get-ChildItem $usermap | ForEach-Object { $_.Name }) -join ', ')"
 Say "map selection card: copy $(Join-Path $source 'images') loadscreen image (renamed) + a material to work\stage\mwx_ui, then tools\zone\repack.ps1 -Zone mwx_ui -NoDump"
+
 
 
 
