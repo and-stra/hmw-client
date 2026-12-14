@@ -1,5 +1,6 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
+#include "console.hpp"
 
 #include "game/game.hpp"
 #include "game/demonware/servers/lobby_server.hpp"
@@ -483,13 +484,32 @@ namespace demonware
 #endif
 
 		utils::hook::detour handle_auth_reply_hook;
+		// CLEAN-STATE C1 (15 Dec): these two patches used to be written on every auth reply, ~34 s into a
+		// start on the main thread - the same moment the Stream thread runs Arxan's one-time in-place
+		// decryption after the last zone (the 0x14031FF13 trap). They are now written once in post_unpack,
+		// before any other thread runs; the reply only re-applies them if the bytes changed (logged).
+		void apply_auth_patches(const bool from_reply)
+		{
+			constexpr uint32_t ret_true = 0xC301B0; // mov al, 1; ret
+			for (const auto address : {0x7D4AB0_b, 0x7D55C0_b}) // bdAuth::validateResponseSignature / processPlatformData
+			{
+				if ((*reinterpret_cast<uint32_t*>(address) & 0xFFFFFF) == ret_true)
+				{
+					continue;
+				}
+
+				if (from_reply)
+				{
+					console::warn("[demonware] auth patch at 0x%llX was undone, re-applied on the auth reply\n",
+						static_cast<unsigned long long>(address));
+				}
+				utils::hook::set<uint32_t>(address, ret_true);
+			}
+		}
+
 		bool handle_auth_reply_stub(void* a1, void* a2, void* a3)
 		{
-			// Skip bdAuth::validateResponseSignature
-			utils::hook::set(0x7D4AB0_b, 0xC301B0);
-			// Skip bdAuth::processPlatformData
-			utils::hook::set(0x7D55C0_b, 0xC301B0);
-
+			apply_auth_patches(true);
 			return handle_auth_reply_hook.invoke<bool>(a1, a2, a3);
 		}
 
@@ -603,6 +623,8 @@ namespace demonware
 			utils::hook::set(0x396AD0_b, 0xC301B0); // DB_IsZoneLoaded("ffotd")
 			utils::hook::set(0x4DD600_b, 0xC300B0); // dont use ffotd
 			utils::hook::set(0x4DD5B0_b, 0xC300B0); // dont dl ffotd
+
+			apply_auth_patches(false);
 		}
 
 		void pre_destroy() override
