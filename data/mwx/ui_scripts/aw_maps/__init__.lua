@@ -98,12 +98,16 @@ end
 -- M2: the map probe (Engine.ControllerHasMap) is an engine/database call. Running it here executes it
 -- on a LUI (re)start (entering the lobby / starting a match) and killed the client at one point. The
 -- AW maps are only needed when the map setup menu is built, so the probe runs lazily there.
-local aw_first = nil
-local aw_last = nil
+-- CLEAN-STATE (14 Dec): the AW entries are marked (aw_port) instead of remembered by index range. The
+-- MW3 ports wrapper (ui_scripts/mw3_maps) removes and re-inserts its own entries around this one, so a
+-- remembered range went stale; table.remove past the end then returned nothing and
+-- table.insert(removed, 1, <nothing>) put the number 1 into data.iw5_maps ("attempt to index a
+-- number value" in the MW3 tab feeder, menu stack lost).
+local aw_count = 0
 local aw_ready = false
 local function ensure_aw_maps()
     if aw_ready then
-        return aw_first ~= nil
+        return aw_count > 0
     end
     aw_ready = true
 
@@ -139,11 +143,11 @@ local function ensure_aw_maps()
         return false
     end
 
-    aw_first = #iw5_maps + 1
     for _, map in ipairs(installed) do
+        map.aw_port = true
         table.insert(iw5_maps, map)
     end
-    aw_last = #iw5_maps
+    aw_count = #installed
     return true
 end
 
@@ -156,12 +160,14 @@ LUI.IW5Maps.MapFeeder = function(...)
 
     local iw5_maps = package.loaded["data.iw5_maps"]
     local removed = {}
-    for i = aw_last, aw_first, -1 do
-        table.insert(removed, 1, table.remove(iw5_maps, i))
+    for i = #iw5_maps, 1, -1 do
+        if type(iw5_maps[i]) == "table" and iw5_maps[i].aw_port then
+            table.insert(removed, 1, { index = i, entry = table.remove(iw5_maps, i) })
+        end
     end
     local ok, err = pcall(iw5_feeder, ...)
-    for _, map in ipairs(removed) do
-        table.insert(iw5_maps, map)
+    for _, item in ipairs(removed) do
+        table.insert(iw5_maps, item.index, item.entry)
     end
     if not ok then error(err) end
 end
@@ -176,8 +182,9 @@ LUI.AWMaps.MapFeeder = function(menu, list)
     end
 
     local iw5_maps = package.loaded["data.iw5_maps"]
-    for idx = aw_first, aw_last do
+    for idx = 1, #iw5_maps do
         local mapData = iw5_maps[idx]
+        if type(mapData) == "table" and mapData.aw_port then
         local selectMapEvent = MBh.EmitEventToRoot({ name = "select_map_new", idx = idx, game = "iw5" })
         local updateMapEvent = MBh.EmitEventToRoot({ name = "update_map_new", idx = idx, game = "iw5" })
         local isSelectedMap = mapData.loadName == Engine.GetDvarString("ui_mapname")
@@ -199,6 +206,7 @@ LUI.AWMaps.MapFeeder = function(menu, list)
             element:setText(Engine.Localize(mapData.name))
         end)
         LUI.AWMaps.Buttons[#LUI.AWMaps.Buttons + 1] = mapButton
+        end
     end
 end
 

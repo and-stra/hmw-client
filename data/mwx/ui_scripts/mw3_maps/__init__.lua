@@ -94,7 +94,7 @@ LUI.IW5Maps.MapFeeder = function(...)
     local iw5_maps = package.loaded["data.iw5_maps"]
     local removed = {}
     for i = #iw5_maps, 1, -1 do
-        if iw5_maps[i].mw3_port then
+        if type(iw5_maps[i]) == "table" and iw5_maps[i].mw3_port then
             table.insert(removed, 1, { index = i, entry = table.remove(iw5_maps, i) })
         end
     end
