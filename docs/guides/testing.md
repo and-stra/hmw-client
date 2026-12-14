@@ -311,7 +311,6 @@ the clock itself is the thing under test, or sets a state field to its last step
 | mwr_variants_primary | mwr_variants | mp_crash | war | every MWR stock DLC + CoD4 gun (19 refs): every attachment singly and the first/last camo build a valid weapon, clip > 0 |
 | mwr_variants_hmwdlc | mwr_variants | mp_crash | war | the HMW DLC guns (18 refs, incl. the M4): same check |
 | mwr_variants_melee | mwr_variants | mp_crash | war | every ported melee weapon (22 refs) |
-| aw_m1garand / aw_mp40 | aw_pilot | mp_crash | war | AW pilot: spawn/fire/reload/switch/kill with the def's class/attachments/camo |
 | aw_crossbow | aw_crossbow | mp_crash | war | the same body for the crossbow (explosive bolt, zoom) |
 | infect | infect | mp_shipment | infect | first infected, both loadouts, infection, team counts, late joiner, scavenger bag, no killstreaks, survivors eliminated -> axis wins |
 | infect_time | infect | mp_shipment | infect | time limit with survivors alive -> allies win |
