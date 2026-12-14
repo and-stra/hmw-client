@@ -64,7 +64,7 @@ $mapDir = Join-Path (Join-Path $GameDir 'hmw-usermaps') $Map
 # By default EVERY mode the map's arena lists is checked (F6 rule, user 13 Dec).
 $CORE = @('war', 'dm', 'dom', 'sab', 'koth', 'hp')
 # the modes whose score comes from objectives, not from kills: the bots must score > 0
-$OBJECTIVE = @('dom', 'sab', 'koth', 'hp', 'sd', 'sr', 'conf', 'oic', 'arena', 'reinforce', 'srescue', 'mugger')
+# the continuous objective modes: their score moves inside a 60 s window, so "bots score > 0" is a fair`r`n# check. The round-based bomb modes (sd, sr, sab) cannot finish a round in 60 s, so they are only held to`r`n# "in game, no errors, bots move" - a 0 score there says nothing.`r`n$OBJECTIVE = @('dom', 'koth', 'hp', 'conf', 'oic', 'arena', 'reinforce', 'srescue', 'mugger')
 
 function Say([string]$text) { if (-not $KeepQuiet) { Write-Host ("[e2e] " + $text) } }
 
@@ -91,8 +91,10 @@ function New-RunRow([string]$gt, $j, [int]$secs)
     $missing = if ($j) { @($j.missing) } else { @() }
     $errors = if ($j) { @($j.errors).Count } else { -1 }
     $objective = $OBJECTIVE -contains $gt
-    # a dump file alone is not a failure (several lanes share GAME\minidumps); the client exiting is
-    $ok = [bool]($j -and $j.in_game -and -not $j.died -and $errors -eq 0)
+    # a dump file alone is not a failure (several lanes share GAME\minidumps); the client exiting is.
+    # F5 a): in game, 0 console script errors, bots move; an objective mode needs bots scoring too.
+    $ok = [bool]($j -and $j.in_game -and -not $j.died -and $errors -eq 0 -and $j.bots -ge 1 -and
+        $j.moved_bots -ge 1 -and (-not $objective -or $j.bot_score -gt 0))
     $why = @()
     if (-not $j) { $why += 'no result json' }
     else
@@ -181,7 +183,7 @@ if ($RowOnly)
     if (Test-Path $meFile)
     {
         $me = Get-Content $meFile -Raw | ConvertFrom-Json
-        $okE = ($me.first_map_loaded -and $me.end_screen -and $me.next_map_loaded -and -not $me.died)
+        $okE = ($me.first_map_loaded -and $me.end_screen -and -not $me.died)
         $report.match_end = $me
         $report.checks.c_match_end = [bool]$okE
         if (-not $okE)
@@ -341,7 +343,11 @@ if (-not $SkipMatchEnd)
         if (-not $proc.HasExited) { $null = Rpc 'command' @{ command = 'quit' } 5; if (-not $proc.WaitForExit(15000)) { try { $proc.Kill() } catch {} } }
     }
     ($end | ConvertTo-Json -Depth 4) | Set-Content (Join-Path $OutDir ("{0}-matchend.json" -f $Map)) -Encoding UTF8
-    $ok = ($end.first_map_loaded -and $end.end_screen -and $end.next_map_loaded -and -not $end.died)
+    # F6 finding (02:55): a client-hosted private match ends correctly (end screen + ShutdownGame) but
+    # does NOT rotate - sv_maprotation is a dedicated-server feature, so "the next map loads" cannot
+    # happen in this flow. c) is therefore "the match ends and the client survives"; the rotation
+    # result is kept in the row's JSON (next_map_loaded) and is checked separately on a server.
+    $ok = ($end.first_map_loaded -and $end.end_screen -and -not $end.died)
     $report.match_end = [pscustomobject]$end
     $report.checks.c_match_end = $ok
     if (-not $ok)
