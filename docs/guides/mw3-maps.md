@@ -4,6 +4,35 @@ Worked example: `mp_hillside_ss`. Written 9 Dec 2026. State: the zone is read an
 build/deploy/menu steps are scripted and documented; the IW5 -> H1 asset conversion is the open
 part (see §1). Everything else is in [`tools/mw3-port/`](../../tools/mw3-port/).
 
+## 0. Target: 100% compatibility (user, 14 Dec 2026)
+
+Every MW3 port has to reach **full compatibility** with the MWR/H1 client, and it is measured the
+same way as the AW ports are since AW-FINISH: one row per map in the e2e matrix
+(`tools\test\e2e-map.ps1`, `reports\AW-FINISH-matrix.md` is the AW example):
+
+- **a modes**: every mode the map's arena lists loads, 60 s in game, 0 console script errors, bots
+  move; `dom`/`koth`/`hp` also need the bots to score (the passive-score modes).
+- **b streaks**: `tools\test\streaks.ps1` - the 13 hardpoints granted and used once, no crash.
+- **c match end**: war with a 1-min limit - the match ends (end screen) and the client survives.
+- **d missing**: `mwx-logs\missing-assets.log` empty except the names accepted in
+  `work\aw-rebuild\stock-gaps.txt`.
+- **e hud**: a war HUD shot in `reports\shots\awfinish\<map>.png`.
+
+"100%" = every check passes on every port, with no `not run` rows.
+
+**Bots** (user, 14 Dec): they only have to be as good as on the current (AW) maps - bots that move
+and take objectives, not a new AI. No special bot work unless the map's own data allows better:
+the port ships the map's `aipaths`/waypoints (`tools\mw3-port\bw-waypoints.py` converts the waypoint
+format), so a map whose nav data is thin is a **row**, not a blocker.
+
+State at 14 Dec 2026: 17 ports with an arena (`mp_aground_ss`, `mp_burn_ss`, `mp_cement`,
+`mp_crosswalk_ss`, `mp_hillside_ss`, `mp_italy`, `mp_meteora`, `mp_moab`, `mp_morningwood`,
+`mp_nola`, `mp_overwatch`, `mp_qadeem`, `mp_roughneck`, `mp_shipbreaker`, `mp_six_ss`,
+`mp_terminal_cls`, `mp_village`); a 24-mode dedicated-server sweep was 23/24 on 16 of them
+(`hp` = L19, the `level.globalvariable` crash class), `mp_park` (dumper crash) and `mp_boardwalk`
+(uncompressed normal map) are blocked, and **no MW3 map has an e2e matrix row yet** - running the
+F6 checker over the 17 ports is the first step that turns "100%" into per-map work.
+
 Paths used below:
 
 | name | path |
