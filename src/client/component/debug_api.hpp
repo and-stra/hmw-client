@@ -17,6 +17,8 @@ namespace debug_api
 
 	// --- game state ---------------------------------------------------------
 	nlohmann::json players();
+	// the match state (team score, node count, objective probes) from the level-loaded _debug.gsc
+	nlohmann::json level_info();
 	nlohmann::json asset_exists(const nlohmann::json& params);
 	nlohmann::json asset_pool(const nlohmann::json& params);
 	nlohmann::json read_memory(const nlohmann::json& params);

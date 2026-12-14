@@ -19,6 +19,8 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #define MAX_ARENAS 128
 
@@ -50,6 +52,18 @@ namespace arena
 		std::map<std::string, arena_values> custom_values;   // lower-case map name -> lower-case key -> value
 		utils::hook::detour get_map_custom_hook;
 
+		// EVENING-FIX-14DEC (14 Dec): the engine keeps the char* this hook returns for as long as the
+		// customization screen lives, but load_arenas_stub() clears custom_values on every arena
+		// reload (a party start reloads) - the engine then read freed memory that the next parse had
+		// already reused (MenuSmoke: "Customization: Unknown environment group: <a stock mp_rust
+		// field>"). Every value handed to the engine lives here instead: never cleared, and a
+		// std::set node keeps its address (insert of an equal string returns the existing node).
+		std::set<std::string> interned_values;
+
+		// one line per (key, map) the fallback answered - the old log could not say which map or key
+		// went through the fallback path
+		std::set<std::pair<std::string, std::string>> fallback_logged;
+
 		std::string to_lower(const std::string& value)
 		{
 			std::string result = value;
@@ -60,18 +74,30 @@ namespace arena
 			return result;
 		}
 
+		const char* intern_value(const std::string& value)
+		{
+			std::lock_guard<std::recursive_mutex> _0(arena_mutex);
+			return interned_values.insert(value).first->c_str();
+		}
+
 		// the .arena text is `{ map "mp_x" longname "MPUI_X" ... }` blocks; keep every block by its
-		// map value so a lookup does not have to know the engine's infostring layout
-		void parse_arena_values(const std::string& text)
+		// map value so a lookup does not have to know the engine's infostring layout. `blocks`
+		// collects the map of every block in file order (the cap check compares it with what the
+		// engine took).
+		size_t parse_arena_values(const std::string& text, std::vector<std::string>* blocks)
 		{
 			arena_values block{};
 			size_t i = 0;
-			const auto commit = [&block]()
+			const auto commit = [&block, blocks]()
 			{
 				const auto map = block.find("map");
 				if (map != block.end() && !map->second.empty())
 				{
 					custom_values[to_lower(map->second)] = block;
+				}
+				if (blocks && !block.empty())
+				{
+					blocks->push_back(map != block.end() && !map->second.empty() ? map->second : "<no map>"s);
 				}
 				block.clear();
 			};
@@ -133,6 +159,30 @@ namespace arena
 			commit();
 		}
 
+		// the engine list is ui_arena_infos[128] and the UI list stops at 128 as well (cmp eax, 0x80 at
+		// 0x4DE9EA). GameInfo_ParseArenas parses from the start of the buffer, so the blocks it did
+		// not take are the tail of the file: with 75 basemaps + 53 usermaps we are AT the cap and the
+		// late maps (alphabetically mp_village ...) are dropped silently.
+		void report_cap(const std::string& path, const std::vector<std::string>& blocks, const int added)
+		{
+			if (added < 0 || static_cast<size_t>(added) >= blocks.size())
+			{
+				return;
+			}
+
+			std::string dropped{};
+			for (auto i = static_cast<size_t>(added); i < blocks.size(); ++i)
+			{
+				if (!dropped.empty())
+				{
+					dropped += ", ";
+				}
+				dropped += blocks[i];
+			}
+
+			console::info("arena: cap %d reached, dropped: %s (%s)\n", MAX_ARENAS, dropped.data(), path.data());
+		}
+
 		bool parse_arena(const std::string& path)
 		{
 			std::lock_guard<std::recursive_mutex> _0(arena_mutex);
@@ -140,9 +190,12 @@ namespace arena
 			std::string buffer{};
 			if (filesystem::read_file(path, &buffer) && !buffer.empty())
 			{
-				parse_arena_values(buffer);
-				*game::ui_num_arenas += game::GameInfo_ParseArenas(buffer.data(), MAX_ARENAS - *game::ui_num_arenas,
+				std::vector<std::string> blocks;
+				parse_arena_values(buffer, &blocks);
+				const auto added = game::GameInfo_ParseArenas(buffer.data(), MAX_ARENAS - *game::ui_num_arenas,
 					&arena_infos[*game::ui_num_arenas]);
+				*game::ui_num_arenas += added;
+				report_cap(path, blocks, added);
 				return true;
 			}
 
@@ -162,9 +215,12 @@ namespace arena
 			});
 
 			game::DB_GetRawBuffer(rawfile, rawfile_buffer, len);
-			parse_arena_values(std::string(rawfile_buffer, len));
-			*game::ui_num_arenas += game::GameInfo_ParseArenas(rawfile_buffer, MAX_ARENAS - *game::ui_num_arenas,
+			std::vector<std::string> blocks;
+			parse_arena_values(std::string(rawfile_buffer, len), &blocks);
+			const auto added = game::GameInfo_ParseArenas(rawfile_buffer, MAX_ARENAS - *game::ui_num_arenas,
 				&arena_infos[*game::ui_num_arenas]);
+			*game::ui_num_arenas += added;
+			report_cap(path, blocks, added);
 			return true;
 		}
 
@@ -233,7 +289,15 @@ namespace arena
 				const auto value = map->second.find(to_lower(key));
 				if (value != map->second.end())
 				{
-					return value->second.c_str();
+					const auto entry = std::make_pair(to_lower(key), to_lower(mapname));
+					if (fallback_logged.insert(entry).second)
+					{
+						console::info("arena: fallback %s %s -> %s\n", entry.first.data(), entry.second.data(),
+							value->second.data());
+					}
+
+					// EVENING-FIX-14DEC: never a pointer into custom_values (cleared on every reload)
+					return intern_value(value->second);
 				}
 			}
 

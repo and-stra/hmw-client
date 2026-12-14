@@ -149,6 +149,44 @@ mwx_debug_players()
     mwx_result(result + "]");
 }
 
+// EVENING-FIX-14DEC (14 Dec): the match state the e2e runners need, in one JSON line. The per-eval
+// compile path (gsc_eval's _eval_N script) fails per process (backlog: runtime gsc_eval load), so
+// the team score and the objective probes are read from this level-loaded script instead.
+mwx_debug_level()
+{
+    allies = 0;
+    axis = 0;
+    if (isdefined(level))
+    {
+        allies = getteamscore("allies");
+        axis = getteamscore("axis");
+    }
+
+    nodes = 0;
+    allnodes = getallnodes();
+    if (isdefined(allnodes))
+        nodes = allnodes.size;
+
+    zones = 0;
+    if (isdefined(level.zones))
+        zones = level.zones.size;
+
+    result = "{";
+    result = result + "\"allies\":" + mwx_debug_number(allies);
+    result = result + ",\"axis\":" + mwx_debug_number(axis);
+    result = result + ",\"nodes\":" + mwx_debug_number(nodes);
+    result = result + ",\"zones\":" + mwx_debug_number(zones);
+    result = result + ",\"radios\":" + mwx_debug_bool(isdefined(level.radios));
+    result = result + ",\"zone\":" + mwx_debug_bool(isdefined(level.zone));
+    result = result + ",\"flags\":" + mwx_debug_bool(isdefined(level.flags));
+    result = result + ",\"sabbomb\":" + mwx_debug_bool(isdefined(level.sabbomb));
+    result = result + ",\"sdbomb\":" + mwx_debug_bool(isdefined(level.sdbomb));
+    result = result + ",\"bombplanted\":" + mwx_debug_bool(isdefined(level.bombplanted));
+    result = result + ",\"gametype\":" + mwx_debug_json_string(getdvar("g_gametype"));
+    result = result + ",\"map\":" + mwx_debug_json_string(getdvar("mapname"));
+    mwx_result(result + "}");
+}
+
 mwx_debug_entities()
 {
     classname = getdvar("mwx_debug_arg0");

@@ -100,7 +100,8 @@ results go back through the MWX builtin `mwx_result(<string>)` as JSON text.
 
 | Method | Params | Result |
 |---|---|---|
-| `players` | – | `{players: [{num, name, bot, team, alive, health, score, kills, deaths, origin, angles, current_weapon, weapons: [{name, clip, stock}], perks, class}]}` |
+| `players` | - | `{players: [{num, name, bot, team, alive, health, score, kills, deaths, origin, angles, current_weapon, weapons: [{name, clip, stock}], perks, class}]}` |
+| `level_info` | - | `{allies, axis, nodes, zones, radios, zone, flags, sabbomb, sdbomb, bombplanted, gametype, map}`: the match state from the level-loaded `_debug.gsc` (EVENING-FIX-14DEC: the e2e runners read the team score + nodes here, a `gsc_eval` compile fails per process) |
 | `entities` | `classname`, `targetname`, `origin` `[x,y,z]`, `radius`, `limit` | `{entities: [{num, classname, targetname, model, origin}]}` |
 | `bots` | `action` (`spawn` `count`, `kick` `num`, `team` `num`+`team`, `freeze`/`unfreeze` `num`) | queued / result |
 | `events` | `since`, `type`, `limit` | `{cursor, events: [{id, time_ms, type, source, data}]}` |

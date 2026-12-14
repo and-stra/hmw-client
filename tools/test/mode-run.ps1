@@ -93,6 +93,7 @@ $script:proc = $null
 $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $false; started = $false
     in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @()
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''
+    level = $null; level_end = $null; level_best = $null
     evals = [ordered]@{}; missing = @(); errors = @() }
 
 try {
@@ -184,6 +185,11 @@ try {
             else { $result.spawn_menu = 'none' }
             if ($ShotDir) { Shot (Join-Path $ShotDir ("{0}-spawned.png" -f $Map)) }
         }
+        # EVENING-FIX-14DEC: the match state (team score, nodes, objective flags) from the
+        # level-loaded _debug.gsc. The gsc_eval path compiles an _eval_N script per process and
+        # answered on 1 of 4 runs, so the score is read here and not with -LateEval.
+        $lvl = Rpc 'level_info' @{} 30
+        if ($lvl -and $lvl.result) { $result.level = $lvl.result }
         # AW-FINISH F5: "bots move" + "bots score" - two players samples MoveWaitS apart
         if ($MoveCheck) {
             $p1 = @((Rpc 'players' @{} 30).result.players)
@@ -239,10 +245,26 @@ try {
         # stay in game: the crash gate (>= 2 min) and the shot of a late HUD state
         $stayDeadline = (Get-Date).AddSeconds($StayS)
         $t0 = Get-Date
+        $sampleAt = 15
         while ((Get-Date) -lt $stayDeadline) {
             if ($proc.HasExited) { $result.died = $true; break }
             Start-Sleep -Seconds 5
             $result.stayed_s = [int]((Get-Date) - $t0).TotalSeconds
+            # EVENING-FIX-14DEC: sample the match state during the stay. A koth match can end before
+            # the stay does (then the end-of-stay read is the lobby, mp_vlobby_room), so keep the
+            # sample with the highest team score of the map's own level.
+            if ($result.stayed_s -ge $sampleAt) {
+                $sampleAt += 15
+                $s = Rpc 'level_info' @{} 20
+                if ($s -and $s.result -and $s.result.map -eq $Map) {
+                    $score = [int]$s.result.allies + [int]$s.result.axis
+                    $best = if ($result.level_best) { [int]$result.level_best.allies + [int]$result.level_best.axis } else { -1 }
+                    if ($score -gt $best) {
+                        $s.result | Add-Member -NotePropertyName at_s -NotePropertyValue $result.stayed_s -Force
+                        $result.level_best = $s.result
+                    }
+                }
+            }
             if ($ShotDir -and $result.stayed_s -ge 60 -and $result.stayed_s % 60 -lt 5) {
                 Shot (Join-Path $ShotDir ('{0}-stay-{1:D3}.png' -f $Map, $result.stayed_s))
             }
@@ -256,6 +278,9 @@ try {
             ($script:playerSamples | ConvertTo-Json -Depth 6) | Set-Content -Path $PlayersOut -Encoding UTF8
         }
         # AW-LAST: a second eval round after the stay (capture/move checks that need time)
+        # EVENING-FIX-14DEC: the end-of-stay level state, read the same way (level_info, no compile)
+        $lvl = Rpc 'level_info' @{} 30
+        if ($lvl -and $lvl.result) { $result.level_end = $lvl.result }
         $n = 100
         foreach ($code in @($LateEval)) {
             if (-not $code) { continue }
@@ -299,5 +324,6 @@ if ($Out) { $line | Set-Content $Out -Encoding utf8 }
 $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_game
     stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
+    level = if ($result.level_best) { $result.level_best } elseif ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }
 Write-Output ($summary | ConvertTo-Json -Compress -Depth 4)

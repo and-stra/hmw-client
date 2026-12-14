@@ -814,6 +814,26 @@ namespace debug_api
 		return json{{"players", parsed}};
 	}
 
+	// EVENING-FIX-14DEC (14 Dec): the match state the e2e runners need (team score, node count,
+	// objective probes), read from the level-loaded _debug.gsc. A gsc_eval compiles a fresh
+	// _eval_N script per process and failed on 3 of 4 runs (backlog: runtime gsc_eval load).
+	json level_info()
+	{
+		std::vector<std::string> results;
+		if (!run_gsc_function("mwx/tests/_debug", "mwx_debug_level", &results) || results.empty())
+		{
+			return json{{"error", get_gsc_error().empty() ? "could not read the level (is a map loaded?)" : get_gsc_error()}};
+		}
+
+		auto parsed = json::parse(results[0], nullptr, false);
+		if (parsed.is_discarded())
+		{
+			return json{{"error", "bad answer from _debug.gsc"}, {"raw", results[0]}};
+		}
+
+		return parsed;
+	}
+
 	// item 12: does an asset exist and is it not the empty default? (manifest runtime checks)
 	json asset_pool(const json& params)
 	{

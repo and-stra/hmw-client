@@ -128,6 +128,17 @@ function New-RunRow([string]$gt, $j, [int]$secs)
     }
     $team = if ($late.Count -ge 1) { Get-EvalNumber $late[0] } else { $null }
     $probe = if ($late.Count -ge 2) { Get-EvalNumber $late[1] } else { $null }
+    # EVENING-FIX-14DEC: the team score, the node count and the objective probes come from the
+    # level_info RPC (mwx_debug_level in the level-loaded _debug.gsc); a gsc_eval compiles its
+    # _eval_N script per process and answered on 1 of 4 runs (backlog: runtime gsc_eval load). The
+    # late evals stay as the fallback.
+    $lvl = if ($j -and $j.level_best) { $j.level_best } elseif ($j -and $j.level_end) { $j.level_end } elseif ($j) { $j.level } else { $null }
+    if ($lvl -and $null -ne $lvl.allies)
+    {
+        $team = [int]$lvl.allies + [int]$lvl.axis
+        $flag = if ($gt -eq 'sd') { 'sdbomb' } elseif ($OBJECTIVE -contains $gt) { @{ koth = 'radios'; hp = 'zone'; sab = 'sabbomb'; dom = 'flags' }[$gt] } else { '' }
+        $probe = if ($flag) { if ($lvl.$flag -or ($gt -eq 'sd' -and $lvl.bombplanted)) { 1 } else { 0 } } else { $null }
+    }
     # a dump file alone is not a failure (several lanes share GAME\minidumps); the client exiting is.
     # F5 a): in game, 0 console script errors, bots move. AW-BOTS a): an objective mode must also show
     # the objective working - team score > 0, or the mode's objective is up (bots that never get a spawn
@@ -157,6 +168,7 @@ function New-RunRow([string]$gt, $j, [int]$secs)
         bots = if ($j) { $j.bots } else { 0 }; moved = if ($j) { $j.moved_bots } else { 0 }
         bot_score = if ($j) { $j.bot_score } else { 0 }; bot_kills = if ($j) { $j.bot_kills } else { 0 }
         team_score = $team; objective_up = $probe
+        nodes = if ($lvl) { $lvl.nodes } else { $null }
         missing = @($missing).Count; errors = $errors; objective = $objective
         pass = $ok; reason = ($why -join '; ')
     }
@@ -291,9 +303,10 @@ if (-not $SkipModes)
         if ($j) { foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } } }
         $row = New-RunRow $gt $j ([int]$sw.Elapsed.TotalSeconds)
         $report.runs += $row
-        Say ("{0} {1}: {2} ({3}s) team {4} obj {5} {6}" -f $Map, $gt, $(if ($row.pass) { 'pass' } else { 'FAIL' }), $row.secs,
+        Say ("{0} {1}: {2} ({3}s) team {4} obj {5} nodes {6} {7}" -f $Map, $gt, $(if ($row.pass) { 'pass' } else { 'FAIL' }), $row.secs,
             $(if ($null -ne $row.team_score) { $row.team_score } else { '-' }),
-            $(if ($null -ne $row.objective_up) { $row.objective_up } else { '-' }), $row.reason)
+            $(if ($null -ne $row.objective_up) { $row.objective_up } else { '-' }),
+            $(if ($null -ne $row.nodes) { $row.nodes } else { '-' }), $row.reason)
     }
     $failed = @($report.runs | Where-Object { -not $_.pass })
     $report.checks.a_modes = ($failed.Count -eq 0)
