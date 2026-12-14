@@ -393,49 +393,6 @@ namespace debug_api
 			gsc_error.clear();
 		}
 
-		// CLEAN-STATE L17 experiment (temporary): snapshot the script globals around a runtime load
-		struct l17_region { std::uintptr_t start; std::size_t size; };
-		constexpr l17_region l17_regions[] = {{0xAC80000, 0x10000}, {0xB100000, 0x6C0000}};
-		std::vector<std::vector<std::uint8_t>> l17_snapshot()
-		{
-			std::vector<std::vector<std::uint8_t>> out;
-			for (const auto& r : l17_regions)
-			{
-				const auto* p = reinterpret_cast<const std::uint8_t*>(r.start + game::base_address);
-				out.emplace_back(p, p + r.size);
-			}
-			return out;
-		}
-		void l17_diff(const char* what, const std::vector<std::vector<std::uint8_t>>& before)
-		{
-			auto* f = std::fopen("F:\\hmw-workspace\\tmp\\clean-state\\l17-trace.log", "a");
-			if (!f) return;
-			std::fprintf(f, "== %s\n", what);
-			int lines = 0;
-			for (auto i = 0u; i < std::size(l17_regions); ++i)
-			{
-				const auto* now = reinterpret_cast<const std::uint8_t*>(l17_regions[i].start + game::base_address);
-				std::size_t j = 0;
-				const auto n = l17_regions[i].size;
-				while (j < n)
-				{
-					if (now[j] == before[i][j]) { ++j; continue; }
-					const auto start = j;
-					while (j < n && (now[j] != before[i][j] || (j + 8 < n && std::memcmp(now + j, before[i].data() + j, 8) != 0))) ++j;
-					if (lines++ < 600)
-					{
-						std::fprintf(f, "  game+0x%llX len %zu  old", static_cast<unsigned long long>(l17_regions[i].start + start), j - start);
-						for (auto k = start; k < j && k < start + 16; ++k) std::fprintf(f, " %02X", before[i][k]);
-						std::fprintf(f, "  new");
-						for (auto k = start; k < j && k < start + 16; ++k) std::fprintf(f, " %02X", now[k]);
-						std::fprintf(f, "\n");
-					}
-				}
-			}
-			std::fprintf(f, "  (%d ranges)\n", lines);
-			std::fclose(f);
-		}
-
 		bool ensure_script_loaded(const std::string& script)
 		{
 			if (gsc_scripts.contains(script))
@@ -468,37 +425,10 @@ namespace debug_api
 			// so a runtime load needs its own begin/end around it.
 			// N15: begin/end_runtime_compile give the load its own compile arrays (script_loading.cpp);
 			// gsc_eval removes file::function links first, the arrays cannot see other files.
-			const auto* l17_env = std::getenv("MWX_L17_MODE");
-			const auto l17_snap = l17_env && std::string(l17_env) == "4";
-			std::vector<std::vector<std::uint8_t>> l17_before;
-			if (l17_snap) l17_before = l17_snapshot();
-			if (l17_snap)
-			{
-				if (auto* f = std::fopen("F:\\hmw-workspace\\tmp\\clean-state\\l17-trace.log", "a"))
-				{
-					for (const auto& r : {l17_region{0xAC80000, 0x10000}, l17_region{0xB100000, 0x20000}, l17_region{0xB7A0000, 0x20000}})
-					{
-						for (std::size_t o = 0; o + 4 <= r.size; o += 2)
-						{
-							const auto v = *reinterpret_cast<const std::uint16_t*>(r.start + o + game::base_address);
-							if (v == 0x113) std::fprintf(f, "  word 0x113 at game+0x%llX (align %llu)\n", static_cast<unsigned long long>(r.start + o), static_cast<unsigned long long>(o % 8));
-						}
-					}
-					std::fprintf(f, "  scrVarPub 0xB110080..:");
-					for (auto o = 0x80u; o < 0x110u; o += 4) std::fprintf(f, " %X=%X", 0xB110000 + o, *reinterpret_cast<const std::uint32_t*>(0xB110000 + o + game::base_address));
-					std::fprintf(f, "\n");
-					std::fclose(f);
-				}
-			}
 			gsc::begin_runtime_compile();
-			// CLEAN-STATE L17 experiment (temporary): MWX_L17_MODE=3 skips the engine load (begin/end only)
-			if (const auto* l17 = std::getenv("MWX_L17_MODE"); !(l17 && std::string(l17) == "3"))
-			{
-				utils::hook::invoke<void>(0x50E340_b, script.data());
-			}
-			if (l17_snap) l17_diff("after load, before end", l17_before);
+			utils::hook::invoke<void>(0x50E340_b, script.data());
 			gsc::end_runtime_compile();
-			if (l17_snap) l17_diff("after end", l17_before);
+
 
 			if (!scripting::script_function_table.contains(script))
 			{
@@ -525,13 +455,6 @@ namespace debug_api
 				std::lock_guard _2(gsc_result_mutex);
 				gsc_error = "could not load the script '" + script + "' (compile error? see the console)";
 				return false;
-			}
-
-			// CLEAN-STATE L17 experiment (temporary): MWX_L17_MODE=1 loads the script but does not run it
-			if (const auto* mode = std::getenv("MWX_L17_MODE"); mode && std::string(mode) == "1")
-			{
-				console::info("[l17] mode 1: %s loaded, not run\n", script.data());
-				return true;
 			}
 
 			try

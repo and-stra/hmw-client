@@ -658,25 +658,6 @@ namespace gsc
 		gsc_ctx->cleanup();
 
 
-		// CLEAN-STATE L17 experiment (temporary): MWX_L17_MODE=2 leaves the runtime arrays allocated
-		const auto* l17_mode = std::getenv("MWX_L17_MODE");
-		if (auto* f = std::fopen("F:\\hmw-workspace\\tmp\\clean-state\\l17-trace.log", "a")) { std::fprintf(f, "end_runtime_compile arrays %u %u %u %u ours %d%d%d%d mode %s\n", load_array(0), load_array(1), load_array(2), load_array(3), runtime_arrays[0], runtime_arrays[1], runtime_arrays[2], runtime_arrays[3], l17_mode ? l17_mode : "0"); std::fclose(f); }
-		console::info("[l17] end_runtime_compile: arrays %u %u %u %u (ours %d%d%d%d) mode %s\n", load_array(0),
-			load_array(1), load_array(2), load_array(3), runtime_arrays[0], runtime_arrays[1], runtime_arrays[2],
-			runtime_arrays[3], l17_mode ? l17_mode : "0");
-		if (l17_mode && std::string(l17_mode) == "2")
-		{
-			for (auto i = 0u; i < std::size(load_arrays); ++i)
-			{
-				if (runtime_arrays[i])
-				{
-					load_array(i) = 0;
-				}
-				runtime_arrays[i] = false;
-			}
-			return;
-		}
-
 		for (auto i = 0u; i < std::size(load_arrays); ++i)
 		{
 			if (runtime_arrays[i] && load_array(i) != 0)
