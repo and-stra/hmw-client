@@ -121,3 +121,11 @@ maps\createfx\mp_overwatch_fx   # provided by the mp_overwatch usermap .ff
 maps\mp\mp_overwatch_fx   # provided by the mp_overwatch usermap .ff
 maps\createfx\mp_shipbreaker_fx   # provided by the mp_shipbreaker usermap .ff
 maps\mp\mp_shipbreaker_fx   # provided by the mp_shipbreaker usermap .ff
+maps\createfx\mp_carbon_fx   # provided by the mp_carbon usermap .ff
+maps\mp\mp_carbon_fx   # provided by the mp_carbon usermap .ff
+maps\createfx\mp_exchange_fx   # provided by the mp_exchange usermap .ff
+maps\mp\mp_exchange_fx   # provided by the mp_exchange usermap .ff
+maps\createfx\mp_interchange_fx   # provided by the mp_interchange usermap .ff
+maps\mp\mp_interchange_fx   # provided by the mp_interchange usermap .ff
+maps\createfx\mp_radar_fx   # provided by the mp_radar usermap .ff
+maps\mp\mp_radar_fx   # provided by the mp_radar usermap .ff
