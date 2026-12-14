@@ -129,3 +129,5 @@ maps\createfx\mp_interchange_fx   # provided by the mp_interchange usermap .ff
 maps\mp\mp_interchange_fx   # provided by the mp_interchange usermap .ff
 maps\createfx\mp_radar_fx   # provided by the mp_radar usermap .ff
 maps\mp\mp_radar_fx   # provided by the mp_radar usermap .ff
+maps\createfx\mp_boardwalk_fx   # provided by the mp_boardwalk usermap .ff
+maps\mp\mp_boardwalk_fx   # provided by the mp_boardwalk usermap .ff

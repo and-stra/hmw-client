@@ -30,7 +30,7 @@ MAPS = [
     "mp_moab", "mp_nola", "mp_terminal_cls", "mp_qadeem", "mp_roughneck", "mp_cement",
     "mp_italy", "mp_meteora", "mp_morningwood", "mp_overwatch", "mp_shipbreaker",
     # MW3-AFTERNOON: the four base maps (english\mp_*.ff, no DLC)
-    "mp_carbon", "mp_exchange", "mp_interchange", "mp_radar",
+    "mp_carbon", "mp_exchange", "mp_interchange", "mp_radar", "mp_boardwalk",
 ]
 CALL = "mwx_mode_tags();"
 LOAD = "maps\\mp\\_load::main();"
