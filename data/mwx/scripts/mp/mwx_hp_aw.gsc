@@ -67,11 +67,13 @@ mwx_hp_ish1map()
 	case "mp_showdown":
 	case "mp_strike":
 	case "mp_vacant":
+		level.mwx_hp_aw = 0;
 		level.mwx_hp_h1path = 1;
 		return 1;
 	}
 
 	level.mwx_hp_h1path = 0;
+	level.mwx_hp_aw = 0;
 
 	// An AW port carries the H1 hp set; an IW4/MW3 map does not (work\mw3-ents: 0 hp_zone_center
 	// on all 6, and HMW runs hp there on the hq_hardpoint radios). No cross-script map list is
@@ -79,36 +81,40 @@ mwx_hp_ish1map()
 	// spells it is_iw4_map, and a link error in a scripts/mp file stalls the lobby (seen 07:32).
 	zones = getentarray( "hp_zone_center", "targetname" );
 	if ( isdefined( zones ) && zones.size > 0 )
+	{
+		level.mwx_hp_aw = 1;
 		level.mwx_hp_h1path = 1;
+	}
 
 	return level.mwx_hp_h1path;
 }
 
-// hp::initspawns, plus the AW fallback: AW maps ship no mp_hp_spawn set (work\aw-ents: 0 on all
-// 31), so they use the map's generic spawnpoints and the IW4 respawn logic (the H1 one wants the
-// mp_hp_spawn_<team>_start start spawns during the grace period, which AW maps do not carry).
+// hp::initspawns. Stock H1 maps keep the stock branch untouched; the AW ports use the map's generic
+// spawnpoints and the IW4 respawn logic (AW maps carry no mp_hp_spawn set, work\aw-ents: 0 on all 31,
+// and H1's branch wants the mp_hp_spawn_<team>_start start spawns during the grace period).
+// The decision is level.mwx_hp_aw from mwx_hp_ish1map(): spawn points are not visible to
+// getentarray(<spawn name>, "classname") - that is empty on stock H1 maps too - so an entity test
+// here cannot tell the two families apart.
 mwx_hp_initspawns()
 {
 	level.spawnmins = ( 0.0, 0.0, 0.0 );
 	level.spawnmaxs = ( 0.0, 0.0, 0.0 );
 	spawns = "tdm";
+	h1 = mwx_hp_ish1map();
 
-	if ( mwx_hp_ish1map() )
+	if ( h1 && !level.mwx_hp_aw )
 	{
-		if ( mwx_hp_hasents( "mp_hp_spawn" ) )
-		{
-			maps\mp\gametypes\_spawnlogic::addstartspawnpoints( "mp_hp_spawn_allies_start" );
-			maps\mp\gametypes\_spawnlogic::addstartspawnpoints( "mp_hp_spawn_axis_start" );
-			maps\mp\gametypes\_spawnlogic::addspawnpoints( "allies", "mp_hp_spawn" );
-			maps\mp\gametypes\_spawnlogic::addspawnpoints( "axis", "mp_hp_spawn" );
-			spawns = "hp";
-		}
-		else
-		{
-			maps\mp\gametypes\_spawnlogic::addspawnpoints( "allies", "mp_tdm_spawn" );
-			maps\mp\gametypes\_spawnlogic::addspawnpoints( "axis", "mp_tdm_spawn" );
-			level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
-		}
+		maps\mp\gametypes\_spawnlogic::addstartspawnpoints( "mp_hp_spawn_allies_start" );
+		maps\mp\gametypes\_spawnlogic::addstartspawnpoints( "mp_hp_spawn_axis_start" );
+		maps\mp\gametypes\_spawnlogic::addspawnpoints( "allies", "mp_hp_spawn" );
+		maps\mp\gametypes\_spawnlogic::addspawnpoints( "axis", "mp_hp_spawn" );
+		spawns = "hp";
+	}
+	else if ( h1 )
+	{
+		maps\mp\gametypes\_spawnlogic::addspawnpoints( "allies", "mp_tdm_spawn" );
+		maps\mp\gametypes\_spawnlogic::addspawnpoints( "axis", "mp_tdm_spawn" );
+		level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
 	}
 	else
 	{
@@ -127,10 +133,4 @@ mwx_hp_initspawns()
 	line = "[mwx-hp] " + getdvar( "mapname" ) + ": h1 path " + mwx_hp_ish1map() + ", zones " + zonecount + ", spawns " + spawns;
 	print( line );
 	logprint( line );
-}
-
-mwx_hp_hasents( name )
-{
-	ents = getentarray( name, "classname" );
-	return ( isdefined( ents ) && ents.size > 0 );
 }
