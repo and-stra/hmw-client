@@ -39,6 +39,13 @@ local mw3_all = {
     { loadName = "mp_shipbreaker", name = "Decommission", description = "Modern Warfare 3 DLC", image = "" },
     { loadName = "mp_six_ss", name = "Vortex", description = "Modern Warfare 3 DLC", image = "" },
     { loadName = "mp_terminal_cls", name = "Terminal", description = "Modern Warfare 3 DLC", image = "" },
+    -- MW3-AFTERNOON: the four base maps + Village (HMW's own iw5_maps table has 12 stock maps;
+    -- these are not among them, so a ported usermap needs an entry here to be selectable).
+    { loadName = "mp_carbon", name = "Carbon", description = "Modern Warfare 3", image = "" },
+    { loadName = "mp_exchange", name = "Downturn", description = "Modern Warfare 3", image = "" },
+    { loadName = "mp_interchange", name = "Interchange", description = "Modern Warfare 3", image = "" },
+    { loadName = "mp_radar", name = "Outpost", description = "Modern Warfare 3", image = "" },
+    { loadName = "mp_village", name = "Village", description = "Modern Warfare 3", image = "" },
 }
 
 local mw3_ready = false

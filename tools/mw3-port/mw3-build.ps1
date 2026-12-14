@@ -102,5 +102,12 @@ if ($Deploy) {
     }
     "deployed $copied file(s) to $target"
     Get-ChildItem $target | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.Name }
+    # MW3-AFTERNOON: the copy in zone\ makes the client treat the map as a stock map
+    # (fastfiles::is_stock_map -> usermap_exists false), so it never shows in the MW3 tab.
+    # The usermap copy above is the one the game loads; remove the build output.
+    foreach ($ext in @('ff', 'pak')) {
+        $file = Join-Path $H1 "zone\$Map.$ext"
+        if (Test-Path $file) { Remove-Item $file -Force; "removed the zone\ copy: $Map.$ext" }
+    }
 }
 
