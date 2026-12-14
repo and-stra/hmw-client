@@ -526,19 +526,36 @@ namespace gamemodes
 		// party mode touched it and restore it in reset_mode_dvars().
 		std::map<std::string, std::string> saved_globals;
 
+		// CLEAN-STATE G2 (14 Dec): the *_hashed dvar types (xblive_privatematch is one) keep their value
+		// encoded; current.enabled/integer/value read the encoded bytes (the G2 trace showed
+		// "privatematch" 0, 3, 13 ... 254). Dvar_ValueToString decodes them.
+		bool is_hashed_type(const game::dvar_t* dvar)
+		{
+			return dvar->type == game::dvar_type::boolean_hashed || dvar->type == game::dvar_type::integer_hashed ||
+				dvar->type == game::dvar_type::value_hashed;
+		}
+
+		std::string hashed_value_string(const game::dvar_t* dvar)
+		{
+			const auto* text = game::Dvar_ValueToString(const_cast<game::dvar_t*>(dvar), true, dvar->current);
+			return text ? text : "";
+		}
+
 		std::string dvar_value_string(const game::dvar_t* dvar)
 		{
+			if (is_hashed_type(dvar))
+			{
+				return hashed_value_string(dvar);
+			}
+
 			switch (dvar->type)
 			{
 			case game::dvar_type::boolean:
-			case game::dvar_type::boolean_hashed:
 				return dvar->current.enabled ? "1" : "0";
 			case game::dvar_type::integer:
-			case game::dvar_type::integer_hashed:
 			case game::dvar_type::enumeration:
 				return std::to_string(dvar->current.integer);
 			case game::dvar_type::value:
-			case game::dvar_type::value_hashed:
 				return std::to_string(dvar->current.value);
 			default:
 				return dvar->current.string ? dvar->current.string : "";
@@ -912,6 +929,24 @@ namespace gamemodes
 		// CLEAN-STATE G2/X10 (14 Dec): the Party "second start" ran the previous base mode (ph -> mugger)
 		// although the smoke never reopens the chooser between the two starts. Trace every ui_gametype
 		// change with the pick and xblive_privatematch (mwx_debug_gamemodes, set by menu-smoke).
+		// -1 = no such dvar
+		int private_match_value()
+		{
+			const auto* dvar = game::Dvar_FindVar("xblive_privatematch");
+			if (dvar == nullptr)
+			{
+				return -1;
+			}
+
+			if (is_hashed_type(dvar))
+			{
+				const auto text = hashed_value_string(dvar);
+				return !text.empty() && text != "0" && text != "false" ? 1 : 0;
+			}
+
+			return dvar->current.enabled ? 1 : 0;
+		}
+
 		void trace_ui_gametype(const char* what, const char* value)
 		{
 			if (!debug_enabled())
@@ -920,12 +955,11 @@ namespace gamemodes
 			}
 
 			const auto* selected = game::Dvar_FindVar("mwx_selected_gametype");
-			const auto* private_match = game::Dvar_FindVar("xblive_privatematch");
 			const auto* g_gametype = game::Dvar_FindVar("g_gametype");
 			console::info("[gamemodes] %s '%s' (pick '%s', privatematch %d, g_gametype '%s')\n", what,
 				value ? value : "<null>",
 				selected && selected->current.string ? selected->current.string : "<none>",
-				private_match ? private_match->current.enabled : -1,
+				private_match_value(),
 				g_gametype && g_gametype->current.string ? g_gametype->current.string : "<none>");
 		}
 
@@ -944,8 +978,7 @@ namespace gamemodes
 				return;
 			}
 
-			const auto* private_match = game::Dvar_FindVar("xblive_privatematch");
-			if (private_match == nullptr || !private_match->current.enabled)
+			if (private_match_value() != 1)
 			{
 				return;
 			}
