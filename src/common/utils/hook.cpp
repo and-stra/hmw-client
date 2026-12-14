@@ -1,5 +1,6 @@
 #include "hook.hpp"
 
+#include <atomic>
 #include <map>
 #include <MinHook.h>
 
@@ -24,6 +25,24 @@ Mem seg_ptr(const SReg& segment, const uint64_t off)
 
 namespace utils::hook
 {
+	namespace
+	{
+		std::atomic<patch_observer> observer{nullptr};
+
+		void notify(void* place, const size_t length, const char* kind)
+		{
+			if (const auto current = observer.load(std::memory_order_relaxed))
+			{
+				current(place, length, kind);
+			}
+		}
+	}
+
+	void set_patch_observer(const patch_observer value)
+	{
+		observer.store(value);
+	}
+
 	namespace
 	{
 		size_t get_allocation_granularity()
@@ -293,6 +312,7 @@ namespace utils::hook
 
 	void detour::enable()
 	{
+		notify(this->place_, 5, "detour on");
 		MH_EnableHook(this->place_);
 
 		if (!this->moved_data_.empty())
@@ -304,6 +324,7 @@ namespace utils::hook
 	void detour::disable()
 	{
 		this->un_move();
+		notify(this->place_, 5, "detour off");
 		MH_DisableHook(this->place_);
 	}
 
@@ -380,6 +401,7 @@ namespace utils::hook
 
 	void nop(void* place, const size_t length)
 	{
+		notify(place, length, "nop");
 		DWORD old_protect{};
 		VirtualProtect(place, length, PAGE_EXECUTE_READWRITE, &old_protect);
 
@@ -396,6 +418,7 @@ namespace utils::hook
 
 	void copy(void* place, const void* data, const size_t length)
 	{
+		notify(place, length, "copy");
 		DWORD old_protect{};
 		VirtualProtect(place, length, PAGE_EXECUTE_READWRITE, &old_protect);
 
