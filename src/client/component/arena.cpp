@@ -8,6 +8,7 @@
 #include "filesystem.hpp"
 #include "console.hpp"
 #include "localized_strings.hpp"
+#include "dvars.hpp"
 
 #include <utils/hook.hpp>
 #include <utils/io.hpp>
@@ -43,7 +44,13 @@ namespace arena
 		arena_mutex_t arena_mutex;
 		// AWFIX: usermaps parsed since the last full arena (re)load, so a map load does not add the
 		// same arena twice
+		// ARENA-LAZY (option D, 14 Dec): this is now the set of usermaps handed to the ENGINE list -
+		// only the current/selected one(s). Every installed usermap is in custom_values instead.
 		std::set<std::string> parsed_usermaps;
+		// ARENA-LAZY: installed usermaps (hmw-usermaps/<map>/<map>.arena exists), lower case
+		std::set<std::string> installed_usermaps;
+		int base_arenas = 0;      // engine entries after basemaps.arena
+		int on_demand_arenas = 0; // usermap arenas handed to the engine since the last reload
 
 		// PT-FIX-3 follow-up item 1: HMW's basemaps.arena has 75 entries (the separators are
 		// non-ASCII, a plain regex counts 18), so the engine's 64-slot list is already full before
@@ -92,7 +99,7 @@ namespace arena
 		// map value so a lookup does not have to know the engine's infostring layout. `blocks`
 		// collects the map of every block in file order (the cap check compares it with what the
 		// engine took).
-		size_t parse_arena_values(const std::string& text, std::vector<std::string>* blocks)
+		void parse_arena_values(const std::string& text, std::vector<std::string>* blocks)
 		{
 			arena_values block{};
 			size_t i = 0;
@@ -242,10 +249,17 @@ namespace arena
 			custom_values.clear();
 
 			parse_arena("mp/basemaps.arena");
+			base_arenas = *game::ui_num_arenas;
+			on_demand_arenas = 0;
 			console::info("arena: %d after basemaps\n", *game::ui_num_arenas);
 
-			// PT-FIX-3 follow-up item 1: every installed usermap (HMW's basemaps are 75, so the
-			// 64-slot list was full before any usermap; 75 + ~50 <= 128)
+			// ARENA-LAZY (option D, user 14 Dec): the engine list is 128 slots (cmp eax,0x80 at 0x4DE9EA,
+			// ~90 refs) and 75 basemaps + every installed usermap filled it - the alphabetically late maps
+			// were dropped. Every usermap arena goes into OUR store (custom_values: factions, envmod,
+			// gametypes - get_map_custom_stub answers from it); the engine gets only the current/selected
+			// usermap (load_usermap_arena: here, on a ui_mapname change, and at the usermap's zone load).
+			// The MW3/AW tabs are Lua lists with their own name + card and never read the engine list.
+			installed_usermaps.clear();
 			{
 				std::error_code ec;
 				if (std::filesystem::is_directory("hmw-usermaps", ec))
@@ -256,21 +270,29 @@ namespace arena
 						{
 							continue;
 						}
-						load_usermap_arena(entry.path().filename().string());
+						const auto map = entry.path().filename().string();
+						std::string buffer{};
+						if (filesystem::read_file("hmw-usermaps/"s + map + "/" + map + ".arena", &buffer) &&
+							!buffer.empty())
+						{
+							parse_arena_values(buffer, nullptr);
+							installed_usermaps.insert(to_lower(map));
+						}
 					}
 				}
 			}
-			console::info("arena: %d after usermaps\n", *game::ui_num_arenas);
+			console::info("arena: %zu usermap arena(s) indexed (not in the engine list)\n",
+				installed_usermaps.size());
 
-			// the current map, if its arena was not parsed above
+			// the current map
 			const auto mapname = game::Dvar_FindVar("ui_mapname");
 			if (mapname && mapname->current.string)
 			{
 				load_usermap_arena(mapname->current.string);
 			}
 
-			console::info("arena: %d arena(s) loaded (buffer pos %d)\n", *game::ui_num_arenas,
-				*game::ui_arena_buf_pos);
+			console::info("arena: engine %d (base %d + on-demand %d, buffer pos %d)\n", *game::ui_num_arenas,
+				base_arenas, on_demand_arenas, *game::ui_arena_buf_pos);
 		}
 
 		// GameInfo_GetMapCustom(key, mapname): the engine's map-info list, else the arena text we
@@ -364,8 +386,15 @@ namespace arena
 		}
 
 		const auto path = "hmw-usermaps/"s + map + "/" + map + ".arena";
+		const auto before = *game::ui_num_arenas;
 		const auto ok = parse_arena(path);
-		console::info("arena: usermap arena %s %s\n", path.data(), ok ? "loaded" : "missing");
+		if (ok && *game::ui_num_arenas > before)
+		{
+			std::lock_guard<arena_mutex_t> _0(arena_mutex);
+			on_demand_arenas += *game::ui_num_arenas - before;
+		}
+		console::info("arena: usermap arena %s %s (engine %d = base %d + on-demand %d)\n", path.data(),
+			ok ? "loaded" : "missing", *game::ui_num_arenas, base_arenas, on_demand_arenas);
 	}
 
 	class component final : public component_interface
@@ -403,6 +432,26 @@ namespace arena
 
 			// PT-FIX-3 follow-up item 1 (10 Dec): dedicated servers never build the map-info list
 			get_map_custom_hook.create(0x4DDCF0_b, get_map_custom_stub);
+
+			// ARENA-LAZY: a map picked in the lobby (ui_mapname) gets its engine arena right away, so the
+			// lobby name / loadscreen readers find it before the next arena reload
+			dvars::callback::on_new_value("ui_mapname", [](game::dvar_value* value)
+			{
+				if (!value || !value->string || !*value->string)
+				{
+					return;
+				}
+
+				const std::string map = value->string;
+				{
+					std::lock_guard<arena_mutex_t> _0(arena_mutex);
+					if (!installed_usermaps.contains(to_lower(map)))
+					{
+						return;
+					}
+				}
+				load_usermap_arena(map);
+			});
 		}
 	};
 }
