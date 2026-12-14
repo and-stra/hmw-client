@@ -59,7 +59,26 @@ def add_helper(text, helper):
         text = text.replace(LOAD, CALL + "\n\t" + LOAD, 1)
     if "mwx_mode_tags()\n{" not in text:
         text = text.rstrip("\n") + "\n\n" + helper
+    else:
+        # the function is already inlined: refresh it, otherwise an edit to the shared script
+        # (L21: the hp block) never reaches the map scripts that are built into the zones
+        text = replace_helper(text, helper)
     return text
+
+
+def replace_helper(text, helper):
+    """Swap an inlined mwx_mode_tags() block for the current shared text.
+
+    The block runs from its comment block to the end of the file (the map scripts end with it),
+    so the replacement is the helper as-is; anything after it is dropped with the old copy.
+    """
+    first = helper.split("\n", 1)[0]
+    start = text.find(first)
+    if start < 0:
+        start = text.find("mwx_mode_tags()\n{")
+        if start < 0:
+            return text
+    return text[:start] + helper.rstrip("\n") + "\n"
 
 
 def main():

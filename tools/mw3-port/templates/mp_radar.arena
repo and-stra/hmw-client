@@ -7,6 +7,6 @@
     mapoverlay  "compass_overlay_map_blank"
     allieschar  "marines"
     axischar    "opfor"
-    environment "rural"
+    environment "urban"
     mappack     "0"
 }

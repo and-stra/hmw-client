@@ -28,6 +28,28 @@ mwx_mode_tags()
 		{
 			level.globalvariable = [];
 		}
+		// L21: hp's onstartgametype hands level.globalvariable to _gameobjects::main() as the
+		// keep list, and fills [0] only for the H1/IW4 map names. On a port the list stayed
+		// empty, so main() deleted every tagged entity - including the map's `hq_hardpoint`
+		// radios (tagged "hq"). setupzones() then died on the empty array, level.zones and
+		// level.zone stayed undefined and getspawnpoint_hardpoint() errored inside
+		// avoidspawninzone (undefined zone), so spawnplayer() never finished: every player sat
+		// at the intermission origin. H1's hp sets "hp" here; the radios carry "hp" from the
+		// retag below, so they survive the cleanup.
+		if ( gametype == "hp" && !isdefined( level.globalvariable[0] ) )
+		{
+			level.globalvariable[0] = "hp";
+		}
+		// L21: hp's setupgametype() only assigns level.getspawnpoint for the map names in its
+		// is_not_h1_map()/ish1map() switches; a port is in neither list, so it keeps
+		// _globallogic's ::blank. The selector then returns undefined, spawnplayer() dies on
+		// `var_2.origin` and every player - host and bots - stays at the map's
+		// mp_global_intermission origin (weapons/HUD come up, nobody moves). The ports ship
+		// mp_tdm_spawn and no mp_hp_spawn, which is exactly what the IW4 selector reads.
+		if ( gametype == "hp" )
+		{
+			level thread mwx_hp_spawnpoint();
+		}
 	}
 
 	if ( gametype == "dom" )
@@ -368,5 +390,17 @@ mwx_mode_tags()
 		{
 			level thread maps\mp\gametypes\sab::sabotage();
 		}
+	}
+}
+
+// L21: see the call in mwx_mode_tags(). _load::main() sets the gametype up (and overwrites
+// level.getspawnpoint) after this script has returned, so keep the port's selector in place for the
+// first seconds - the first host/bot spawns happen inside that window.
+mwx_hp_spawnpoint()
+{
+	for ( i = 0; i < 200; i++ )
+	{
+		level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
+		wait 0.05;
 	}
 }
