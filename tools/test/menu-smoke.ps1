@@ -240,7 +240,7 @@ for ($run = 1; $run -le $Runs; $run++) {
             Start-Sleep -Seconds 20
         }
 
-        $process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$port", "+set", "mwx_test_mode", "1") `
+        $process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$port", "+set", "mwx_test_mode", "1", "+set", "mwx_debug_gamemodes", "1") `
             -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
 
         $ready = Wait-MainMenu $port $process

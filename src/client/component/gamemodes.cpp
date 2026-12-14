@@ -909,8 +909,30 @@ namespace gamemodes
 		// M4b: the game setup restore writes the engine's match-rules gametype ("war") back into
 		// ui_gametype after the pick. Keep the picked ref while a private match is being set up;
 		// the start path and the loadscreen read ui_gametype.
+		// CLEAN-STATE G2/X10 (14 Dec): the Party "second start" ran the previous base mode (ph -> mugger)
+		// although the smoke never reopens the chooser between the two starts. Trace every ui_gametype
+		// change with the pick and xblive_privatematch (mwx_debug_gamemodes, set by menu-smoke).
+		void trace_ui_gametype(const char* what, const char* value)
+		{
+			if (!debug_enabled())
+			{
+				return;
+			}
+
+			const auto* selected = game::Dvar_FindVar("mwx_selected_gametype");
+			const auto* private_match = game::Dvar_FindVar("xblive_privatematch");
+			const auto* g_gametype = game::Dvar_FindVar("g_gametype");
+			console::info("[gamemodes] %s '%s' (pick '%s', privatematch %d, g_gametype '%s')\n", what,
+				value ? value : "<null>",
+				selected && selected->current.string ? selected->current.string : "<none>",
+				private_match ? private_match->current.enabled : -1,
+				g_gametype && g_gametype->current.string ? g_gametype->current.string : "<none>");
+		}
+
 		void on_ui_gametype(game::dvar_value* value)
 		{
+			trace_ui_gametype(enforcing_ui_gametype ? "ui_gametype (ours)" : "ui_gametype changed",
+				value ? value->string : nullptr);
 			if (enforcing_ui_gametype)
 			{
 				return;
@@ -974,6 +996,12 @@ namespace gamemodes
 		{
 			// QUEUE-19 N11: right before a map/connect command, so the loadscreen entry is right.
 			apply_loading_screen_name();
+
+			if (text != nullptr && (std::strstr(text, "party") || std::strstr(text, "map ") ||
+				std::strstr(text, "devmap") || std::strstr(text, "launch")))
+			{
+				trace_ui_gametype("cbuf", text);
+			}
 
 			if (text != nullptr && std::strstr(text, "xpartygo") != nullptr)
 			{
