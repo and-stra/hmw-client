@@ -457,6 +457,13 @@ namespace debug_api
 				return false;
 			}
 
+			// CLEAN-STATE L17 experiment (temporary): MWX_L17_MODE=1 loads the script but does not run it
+			if (const auto* mode = std::getenv("MWX_L17_MODE"); mode && std::string(mode) == "1")
+			{
+				console::info("[l17] mode 1: %s loaded, not run\n", script.data());
+				return true;
+			}
+
 			try
 			{
 				const scripting::entity level{*game::levelEntityId};
