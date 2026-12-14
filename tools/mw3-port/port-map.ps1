@@ -57,6 +57,21 @@ function Invoke-Python([string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "python failed: $($arguments -join ' ')" }
 }
 function Has-CsvRow([string]$row) { (Get-Content $csvPath) -contains $row }
+# the aipaths row must sit above map_ents: map_ents::add_entity_string() appends the node_pathnode
+# entities while the map_ents asset is parsed (guide 10c, trap 1).
+function Set-AipathsRow {
+    $row = "aipaths,aipaths/$Map.csv"
+    $rows = @(Get-Content $csvPath | Where-Object { $_ -notmatch '^aipaths,' })
+    $out = @()
+    $placed = $false
+    foreach ($line in $rows) {
+        if (-not $placed -and $line -match '^map_ents,') { $out += $row; $placed = $true }
+        $out += $line
+    }
+    if (-not $placed) { $out += $row }
+    [System.IO.File]::WriteAllLines($csvPath, $out, (New-Object System.Text.UTF8Encoding($false)))
+    "   $row (above map_ents)"
+}
 function Invoke-Build([hashtable]$Switches) {
     $arguments = @{ Map = $Map; Mw3 = $Mw3; H1 = $H1; X64ZT = $X64ZT }
     foreach ($key in $Switches.Keys) { $arguments[$key] = $true }
@@ -72,6 +87,12 @@ if ($Stage) {
 if ($Csv) {
     Step 'csv (map script, generatecsv, rawfile rows)'
     Invoke-Build -Switches @{ Csv = $true }
+    # T9: -Csv regenerates the CSV from scratch; a map that already has bot paths (an earlier -Bots run)
+    # would silently lose its aipaths row, so put it back.
+    if (-not $Bots -and (Test-Path (Join-Path $tree "aipaths\$Map.csv"))) {
+        Step 'csv: keep the existing bot paths'
+        Set-AipathsRow
+    }
 }
 
 if ($Textures) {
@@ -112,19 +133,7 @@ if ($Bots) {
     New-Item -ItemType Directory -Force $aipathsDir | Out-Null
     Invoke-Python @((Join-Path $PSScriptRoot 'bw-waypoints.py'), '--gsc', $Waypoints, '--map', $Map,
         '--csv-out', (Join-Path $aipathsDir "$Map.csv"))
-    # the row must sit above map_ents: map_ents::add_entity_string() appends the node_pathnode
-    # entities while the map_ents asset is parsed (guide 10c, trap 1).
-    $row = "aipaths,aipaths/$Map.csv"
-    $rows = @(Get-Content $csvPath | Where-Object { $_ -notmatch '^aipaths,' })
-    $out = @()
-    $placed = $false
-    foreach ($line in $rows) {
-        if (-not $placed -and $line -match '^map_ents,') { $out += $row; $placed = $true }
-        $out += $line
-    }
-    if (-not $placed) { $out += $row }
-    [System.IO.File]::WriteAllLines($csvPath, $out, (New-Object System.Text.UTF8Encoding($false)))
-    "   $row (above map_ents)"
+    Set-AipathsRow
     # MW3 maps carry their own node_pathnode entities (moab 364). The engine pairs the FIRST
     # entities with the aipaths nodes, so the appended waypoint entities never get used and
     # getallnodes() is 0 (moab). Drop the map's own node entities; the build appends the waypoint
