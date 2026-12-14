@@ -472,6 +472,24 @@ namespace debug_api
 			const auto l17_snap = l17_env && std::string(l17_env) == "4";
 			std::vector<std::vector<std::uint8_t>> l17_before;
 			if (l17_snap) l17_before = l17_snapshot();
+			if (l17_snap)
+			{
+				if (auto* f = std::fopen("F:\\hmw-workspace\\tmp\\clean-state\\l17-trace.log", "a"))
+				{
+					for (const auto& r : {l17_region{0xAC80000, 0x10000}, l17_region{0xB100000, 0x20000}, l17_region{0xB7A0000, 0x20000}})
+					{
+						for (std::size_t o = 0; o + 4 <= r.size; o += 2)
+						{
+							const auto v = *reinterpret_cast<const std::uint16_t*>(r.start + o + game::base_address);
+							if (v == 0x113) std::fprintf(f, "  word 0x113 at game+0x%llX (align %llu)\n", static_cast<unsigned long long>(r.start + o), static_cast<unsigned long long>(o % 8));
+						}
+					}
+					std::fprintf(f, "  scrVarPub 0xB110080..:");
+					for (auto o = 0x80u; o < 0x110u; o += 4) std::fprintf(f, " %X=%X", 0xB110000 + o, *reinterpret_cast<const std::uint32_t*>(0xB110000 + o + game::base_address));
+					std::fprintf(f, "\n");
+					std::fclose(f);
+				}
+			}
 			gsc::begin_runtime_compile();
 			// CLEAN-STATE L17 experiment (temporary): MWX_L17_MODE=3 skips the engine load (begin/end only)
 			if (const auto* l17 = std::getenv("MWX_L17_MODE"); !(l17 && std::string(l17) == "3"))
