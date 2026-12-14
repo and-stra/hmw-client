@@ -1,0 +1,178 @@
+// MWX: bots on koth, and the hp/koth nearest-node fallback (PARALLEL-6, 14 Dec 2026).
+//
+// K1 (reports\PARALLEL-6.md): H1 ships maps\mp\bots\_bots_gametype_koth.gsc (scriptfile in the
+// game's patch_common_bots_mp.ff). Its main() is the only place that does what a koth bot needs:
+// setup_callbacks() sets level.bot_funcs["gametype_think"] = bot_koth_think, setup_bot_koth()
+// gives every radio a script_label, its node set (bot_get_valid_nodes_in_trigger(radio.trig)), the
+// entrance precache and level.bot_gametype_radios_precached[radio getentitynumber()]. Nothing
+// calls it: no GSC in H1-GSC, HMW-GSC or our data names it, and the client's bot component only
+// adds bots (src\client\component\bots.cpp). So on a koth map the default gametype think stays
+// bot_war_think (maps\mp\bots\_bots.gsc::setup_callbacks), which only runs the personality update:
+// the bots roam and fight and never walk into a hill - stock mp_crash included (AW-BOTS-2).
+//
+// The fix keeps the shipped script: we call its main() ourselves, once, and only when the shipped
+// setup did not run (checked through the level flag that setup_bot_koth writes, so a build that
+// does load it costs nothing). No copy of the koth think, no zone change.
+//
+// Second part, both modes: setup_bot_hp/setup_bot_koth fill zone.nodes with the nodes inside the
+// zone trigger. A zone whose trigger holds no path node (BOT-AI-ANALYSIS row 1: aground_ss zone 3,
+// 0 nodes within 100) leaves nodes empty, calculate_zone_node_extents divides a zero extent,
+// zone_get_node_nearest_2d_bounds returns undefined and `node.origin` kills the precache thread -
+// so no zone of that mode gets cached and every bot stays static. The replacement below is the
+// stock body plus a nearest-node fallback, so a zone with nodes behaves exactly as before.
+//
+// Installed from init(): scripts/mp init() runs before the gametype main() in the load pass (the
+// same place mwx_hp_aw.gsc and mwx_sab_aw.gsc rely on).
+
+init()
+{
+	// scripts/mp also load in the frontend (virtual lobby); only run for a real map
+	mapname = getdvar( "mapname" );
+	if ( mapname == "" || mapname == "mp_vlobby_room" || mapname == "mp_background" )
+		return;
+
+	gametype = getdvar( "g_gametype" );
+
+	// hp and koth are the two modes that build their node sets through this function; the other
+	// gametypes keep the stock one
+	if ( gametype == "hp" || gametype == "koth" )
+		replacefunc( maps\mp\bots\_bots_gametype_common::bot_cache_entrances_to_zones, ::mwx_bot_cache_entrances_to_zones );
+
+	if ( gametype == "koth" )
+		level thread mwx_koth_bots_install();
+}
+
+// The shipped koth bot setup, run here when nothing else ran it. Guards, in order:
+//   - the bot system must have loaded (_bots.gsc main() creates level.bot_funcs at map load);
+//   - bots must exist (bot_waittill_bots_enabled; the setup's own first line waits for the same);
+//   - koth's setupradios() must have produced level.radios (it aborts the level when the map has
+//     fewer than two radios, or a radio that is not inside exactly one radiotrigger);
+//   - level.bot_gametype_radios_precached is the flag setup_bot_koth writes, so a run where the
+//     engine loaded the script leaves this thread a no-op.
+mwx_koth_bots_install()
+{
+	level endon( "game_ended" );
+
+	while ( !isdefined( level.bot_funcs ) )
+	{
+		wait 0.5;
+	}
+
+	maps\mp\bots\_bots_util::bot_waittill_bots_enabled();
+	wait 1.0;
+
+	if ( !isdefined( level.radios ) || level.radios.size == 0 )
+	{
+		mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": no radios, bot setup skipped" );
+		return;
+	}
+
+	if ( isdefined( level.bot_gametype_radios_precached ) )
+	{
+		mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radios " + level.radios.size + ", setup was already installed" );
+		return;
+	}
+
+	maps\mp\bots\_bots_gametype_koth::main();
+
+	// a bot starts its gametype think once, when it spawns (maps\mp\bots\_bots.gsc::
+	// bot_think_gametype), so the bots that are already in the game carry the default
+	// bot_war_think and would keep roaming until they die: end it and start the koth think on them
+	foreach ( player in level.players )
+	{
+		if ( !isai( player ) )
+			continue;
+
+		player notify( "bot_war_think" );
+		wait 0.05;
+		player thread[[level.bot_funcs["gametype_think"]]]();
+	}
+
+	mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radios " + level.radios.size + ", setup installed here" );
+}
+
+// Stock maps\mp\bots\_bots_gametype_common::bot_cache_entrances_to_zones, with one change: a zone
+// whose node set is empty (or missing) first gets the path node nearest its centre, and a zone with
+// no node within reach is cached without entrances instead of dividing a zero extent and killing
+// the precache of every other zone in the list.
+mwx_bot_cache_entrances_to_zones( zones )
+{
+	origins = [];
+	labels = [];
+	index = 0;
+
+	foreach ( zone in zones )
+	{
+		if ( !isdefined( zone.nodes ) || zone.nodes.size == 0 )
+			zone.nodes = mwx_zone_nearest_nodes( zone );
+
+		if ( !isdefined( zone.nodes ) || zone.nodes.size == 0 )
+		{
+			// nothing on the path grid within reach: keep the zone usable (a zero-size box at its
+			// centre, so koth's protect radius stays defined) but cache no entrance for it
+			zone.entrance_indices = [];
+			zone.zone_bounds = spawnStruct();
+			zone.zone_bounds.center = zone.origin;
+			zone.zone_bounds.half_size = ( 0, 0, 0 );
+			zone.zone_bounds.radius = 0;
+			zone.center_node = undefined;
+			mwx_bots_log( "[mwx-bots] " + getdvar( "mapname" ) + ": no path node near " + zone.script_label );
+			continue;
+		}
+
+		slot = 0;
+		zone.entrance_indices = [];
+		zone.zone_bounds = maps\mp\bots\_bots_gametype_common::calculate_zone_node_extents( zone );
+		zone.center_node = maps\mp\bots\_bots_gametype_common::zone_get_node_nearest_2d_bounds( zone, 0, 0 );
+		corners = [(0, 0, 0), (1, 1, 0), (1, -1, 0), (-1, 1, 0), (-1, -1, 0)];
+
+		foreach ( corner in corners )
+		{
+			node = maps\mp\bots\_bots_gametype_common::zone_get_node_nearest_2d_bounds( zone, corner[0], corner[1] );
+			label = zone.script_label + "_" + slot;
+			origins[index] = node.origin;
+			labels[index] = label;
+			zone.entrance_indices[zone.entrance_indices.size] = label;
+			index++;
+			slot++;
+		}
+	}
+
+	maps\mp\bots\_bots_gametype_common::bot_cache_entrances( origins, labels, 1 );
+}
+
+// The node a zone with no node in its trigger falls back to: the nearest node the bot can see from
+// the zone centre (getclosestnodeinsight), else the nearest one within 512, else within 1024. An
+// AW port keeps its hp zone brushes and its path grid, so one of these resolves on every zone that
+// is on the grid at all; the radii are only there for a zone whose floor sits off the grid.
+mwx_zone_nearest_nodes( zone )
+{
+	nodes = [];
+	node = getclosestnodeinsight( zone.origin );
+
+	if ( !isdefined( node ) )
+	{
+		near = getnodesinradiussorted( zone.origin, 512, 0 );
+		if ( isdefined( near ) && near.size > 0 )
+			node = near[0];
+	}
+
+	if ( !isdefined( node ) )
+	{
+		near = getnodesinradiussorted( zone.origin, 1024, 0 );
+		if ( isdefined( near ) && near.size > 0 )
+			node = near[0];
+	}
+
+	if ( isdefined( node ) )
+		nodes[nodes.size] = node;
+
+	return nodes;
+}
+
+// print() for the live console, logprint() so the line also lands in hmw-mod\logs\games_mp.log
+mwx_bots_log( line )
+{
+	print( line );
+	logprint( line );
+}
