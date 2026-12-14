@@ -86,9 +86,43 @@ namespace auth
 			return seed;
 		}
 
+		// T5/T12 (X8, from upstream h1-mod 3fad006): every client on one PC derived the same key from the
+		// machine entropy, so two local clients had one GUID and the second join kicked the first. The
+		// first instance keeps its identity (empty suffix); the 2nd..8th hold a named mutex each and add
+		// "-<n>" to the entropy. The mutex handle stays open for the process lifetime on purpose.
+		std::string get_instance_suffix()
+		{
+			static const auto suffix = []() -> std::string
+			{
+				for (auto i = 1; i <= 8; ++i)
+				{
+					const auto mutex = CreateMutexA(nullptr, FALSE, utils::string::va("mwx-player-%d", i));
+					if (!mutex)
+					{
+						break;
+					}
+
+					if (GetLastError() != ERROR_ALREADY_EXISTS)
+					{
+						return i == 1 ? std::string{} : utils::string::va("-%d", i);
+					}
+
+					CloseHandle(mutex);
+				}
+
+				return {};
+			}();
+
+			return suffix;
+		}
+
 		std::string get_key_entropy()
 		{
 			std::string entropy{};
+			if (!game::environment::is_dedi())
+			{
+				entropy.append(get_instance_suffix());
+			}
 			entropy.append(utils::smbios::get_uuid());
 			entropy.append(get_hw_profile_guid());
 			entropy.append(get_protected_data());
@@ -282,7 +316,8 @@ namespace auth
 			scheduler::once([]
 			{
 				const auto seed = get_guid_seed();
-				console::info("auth: guid seed '%s' -> %016llX\n", seed.data(),
+				console::info("auth: guid seed '%s' instance '%s' -> %016llX\n", seed.data(),
+					game::environment::is_dedi() ? "" : get_instance_suffix().data(),
 					static_cast<unsigned long long>(get_key().get_hash()));
 			}, scheduler::pipeline::main);
 		}
