@@ -87,6 +87,7 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 | L18 | **Client `devmap` on Intersection/Gulch with bots** (MW3-BOTS-3, 11 Dec): Gulch listen server - 4 bots move ~4 min, then freeze from 16:42 (`work\mwx3-bots3\soak-moab.log`), shortly after a match-end map restart (16:41 "sv_map_rotation is empty"); client relaunched, no dump. Intersection: worker reports a frontend weapon-table reload loop. Both loaded by `devmap` at MERGE-2 (load + missing log only, no bot play), so the cause is unproven: `-Bots` build vs a pre-existing listen-host bug. First step of MW3-MAPS: A/B Gulch client `devmap` with and without the `-Bots` zone. **12 Dec (MW3-MAPS): moab getallnodes() 0 -> 173** - the map carries 364 own `node_pathnode` entities and the build appends the waypoint ones after them; the engine paired the aipaths nodes with the first entities, so `getallnodes()` stayed 0 and the bots never moved (this, not `-Bots`, is the Gulch freeze). `port-map.ps1 -Bots` now drops the map own node blocks before the build; rebuilt moab: 173 entities, 173 nodes on a DS. **12 Dec (MW3-MAPS 0): gate run, no freeze in either build** - client `devmap mp_moab`, dom, 4 bots, 8 min, sampled every 10 s: current zone (305,768,554 B) and a `-no_cache` build without the `aipaths` row (305,757,300 B, no aipaths asset) both stayed in game 482 s with no crash/dump; the bots did not move in either (48 samples each) - the L16 client-devmap behaviour, not `-Bots`. The DS path stays the reference (mp_nola dm: bots move). | open (client devmap bots) | `reports\MW3-MAPS.md` |
 | L19 | **hp crashes on every MW3 port** (12 Dec, MW3-MAPS): 0xC0000005 at `0x14050D195` ~10 s after the match starts, before the bots spawn; hillside 3/3 (01:42/01:43/01:44) plus nola, terminal_cls and aground 1/1 each. Faulting read `movzx edx, byte ptr [r8+9800Ah]`, r8 = 0x4B7412500 (unmapped). Symbols (x64-zt h1 1.15 dump): `Scr_EvalVariableField+0x25` <- `VM_Execute_0+0x206b` <- `VM_Resume+0x9a` <- `G_RunFrame+0x1ed` - a GSC field access on a bad entity pointer, not a renderer bug. **12 Dec (final): the first crash is `level.globalvariable[0] = "hq"`** - hp's onstartgametype writes it before `_gameobjects::main`, and `level.globalvariable` is undefined on the ported maps (H1 seeds it in _load); the write is the Scr_EvalVariableField crash at 0x14050D195 (L8 too). `mode_tags.gsc` now seeds `level.globalvariable = []` and appends the gametype to the `hq_hardpoint` radios' `script_gameobjectname` (MW3 ships them as "hq"). Tested on mp_moab with a loose map script that calls mode_tags: the seed moves past that line (`level.globalvariable` defined), but the hq radios are still deleted and setupzones still does not run - next step is inside `_gameobjects::main` (it deletes every entity whose name lacks the gametype; the radios carry "hq hp" yet disappear). The MW3 map scripts do not call mode_tags yet; `6e5f48ee` makes the helper ready. | open | `reports\MW3-MAPS.md` |
 | L20 | **MW3-MAPS: 4 new ports (12 Dec)** - Parish `mp_nola` 282,086,414 B, Terminal `mp_terminal_cls` 227,148,585 B, Oasis `mp_qadeem` 227,148,585 B, Offshore `mp_roughneck` 243,822,765 B; each `-Bots` with its Bot Warfare file, `verifyzone` pass, check-map zone/arena/script/modes pass (loadscreen `preview_<map>` not staged in `mwx_ui`). Mode sweep on a DS (24 modes, 4 bots): 23/24 green on nola/terminal/aground, hp crashes (L19). Techset fixes: `m_l_sm_ndw_b0c0q0n0sd0p0_cltrans -> m_l_sm_ndw_b0c0n0sd0_cltrans`, `mc_unlit_blend_lin_ndw_nfwpf -> m_unlit_blend_lin_ndw_ua_nfwpf`. `mp_park` (Liberation) is blocked: the dumper crashes (0xC0000005) in the physcollmap conversion of `com_cellphone_on`, no mapents/CSV. | in progress | `reports\MW3-MAPS.md` |
+| L21 | **MW3 base maps: hp bots idle on Outpost; normal-map blocker** (14 Dec, MW3-AFTERNOON): `mp_radar` hp runs (6 zones from `mode_tags`, `level.inintermission` undefined, 0 script errors, no crash) but the 4 bots stay at the map's `mp_global_intermission` origin (-4744 1144 2428) and never spawn; war/sab/koth on the same zone spawn and move them, and hp on carbon/exchange/interchange/boardwalk/hillside moves them. Also fixed: the build rejected an uncompressed (wavelet) normal map (`icbm_rollupdoor_bump#0`, boardwalk and radar) - x64-zt now compresses an RGBA normal map to BC5 (`iwi.cpp compress_rgba_normal_map`, branch `mw3-aipaths`). | open | `reports\MW3-AFTERNOON.md` |
 
 MW3 ports, 12 Dec 2026 (mode sweep on a DS: 24 modes, 4 bots; hp = L19 on every map, every other
 mode loads, bots move, objectives exist, 0 script errors):
@@ -110,6 +111,26 @@ mode loads, bots move, objectives exist, 0 script errors):
 | mp_overwatch | Overwatch | 290,449,673 B | 313 | 5/6 (card) | running |
 | mp_shipbreaker | Decommission | 311,541,259 B | 162 | 5/6 (card) | queued |
 | mp_village | Village | 321,123,570 B | 178 | 5/6 (card) | queued |
+
+MW3-AFTERNOON, 14 Dec 2026 (the four base maps + Boardwalk; hp = L19 fixed by mw3-hp,
+`mode_tags` builds the hp zones; each map: war/hp/sab/koth 60 s with 4 bots on a client):
+
+| map | retail | zone | waypoint nodes | check-map | war | hp | sab | koth |
+|---|---|---|---|---|---|---|---|---|
+| mp_carbon | Carbon | 227,627,068 B | 292 | 8/9 (card) | ok | ok | ok | ok |
+| mp_exchange | Downturn | 288,652,621 B | 222 | 8/9 (card) | ok | ok | ok | ok |
+| mp_interchange | Interchange | 280,978,981 B | 226 | 8/9 (card) | ok | ok | ok | ok |
+| mp_radar | Outpost | 260,633,649 B | 269 | 8/9 (card) | ok | **bots idle** | ok | ok |
+| mp_boardwalk | Boardwalk | 248,926,650 B | 202 | 8/9 (card) | ok | ok | ok | ok |
+
+- `mp_radar` hp: match runs (6 zones, 0 script errors, no crash) but the 4 bots never leave the
+  map's `mp_global_intermission` origin (-4744 1144 2428); war/sab/koth spawn them. Open.
+- Boardwalk's build blocker (`icbm_rollupdoor_bump#0`, an uncompressed normal map) is fixed in
+  x64-zt: a wavelet/bitmap normal map is compressed to BC5 (`iwi.cpp compress_rgba_normal_map`).
+  The same map data blocked `mp_radar`.
+- A `-Csv` run after `-Bots` drops the `aipaths` row (`generatecsv` rewrites the CSV): run `-Bots`
+  again before `-Build` (boardwalk had `getallnodes()` 0 until it did).
+
 ## DONE (recent)
 
 | item | commit / doc |
