@@ -1,13 +1,13 @@
 # zonetool command wrapper - moved from _migration\archive\mwx-debug\aw-weapons\W1.2\zonetool-command.ps1 on 27 Nov 2026.
 param(
-    [string]$Tool = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare\zonetool.exe',
-    [string]$WorkDir = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare',
+    [string]$Tool = 'F:\games\Call of Duty Advanced Warfare\zonetool.exe',
+    [string]$WorkDir = 'F:\games\Call of Duty Advanced Warfare',
     [string[]]$ToolArgs = @('-unbuffered-io'),
     [string[]]$Commands = @('help'),
     [int]$ReadySeconds = 80,
     [int]$BetweenSeconds = 15,
     [int]$AfterSeconds = 10,
-    [string]$Log = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-weapons\W1.2\zonetool-command.log'
+    [string]$Log = 'F:\hmw-workspace\tmp\tools\aw-weapons\W1.2\zonetool-command.log'
 )
 $ErrorActionPreference = 'Continue'
 $psi = New-Object System.Diagnostics.ProcessStartInfo

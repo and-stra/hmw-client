@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Continue'
-$game = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$out = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-port'
-. 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3\lib.ps1'
+$game = 'F:\games\Call of Duty Modern Warfare Remastered'
+$out = 'F:\hmw-workspace\tmp\tools\aw-port'
+. (Join-Path $PSScriptRoot '..\crossbow\lib.ps1')
 Add-Type -AssemblyName System.Drawing
 function RpcC($m, $p) { $b = @{ method = $m }; if ($p) { $b.params = $p }; try { return Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:27099/rpc' -Body ($b | ConvertTo-Json -Compress -Depth 8) -ContentType 'application/json' -TimeoutSec 5 } catch { return $null } }
 function GameProc { return (Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Sort-Object StartTime -Descending | Select-Object -First 1) }

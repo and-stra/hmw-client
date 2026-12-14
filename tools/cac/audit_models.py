@@ -3,19 +3,19 @@ import json
 import os
 import re
 
-MANIFEST = r"C:\Games\cod-hwm\_migration\archive\mwx-debug\cac-bisect\enum\run1.json"  # not the manifest; use the generator
-REFS_HPP = r"C:\Games\cod-hwm\cod-mwx\src\client\component\stock_weapons_data.hpp"
-AW_DEFS = r"C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered\zonetool\hmw_aw_weapons\weapons"
-HMW_DEFS = r"C:\Games\cod-hwm\refs\dumps\patch_common_mp\weapons"
-ZONE_SRC = r"C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered\zonetool"
+MANIFEST = r"F:\hmw-workspace\tmp\tools\cac-bisect\enum\run1.json"  # not the manifest; use the generator
+REFS_HPP = r"F:\hmw-client\src\client\component\stock_weapons_data.hpp"
+AW_DEFS = r"F:\games\Call of Duty Modern Warfare Remastered\zonetool\hmw_aw_weapons\weapons"
+HMW_DEFS = r"F:\refs\dumps\patch_common_mp\weapons"
+ZONE_SRC = r"F:\games\Call of Duty Modern Warfare Remastered\zonetool"
 DUMP_ROOTS = [
-    r"C:\Games\cod-hwm\refs\dumps\patch_common_mp\xmodel",
-    r"C:\Games\cod-hwm\refs\dumps\hmw_patch_common_mp\xmodel",
-    r"C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered\dump\workbench_hmw_ar1\xmodel",
-    r"C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered\dump\workbench_hmw_attachments\xmodel",
-    r"C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered\dump\workbench_hmw_rangers\xmodel",
-    r"C:\Games\cod-hwm\Call of Duty Advanced Warfare\dump\common_mp\xmodel",
-    r"C:\Games\cod-hwm\Call of Duty Advanced Warfare\dump\weapon_models",
+    r"F:\refs\dumps\patch_common_mp\xmodel",
+    r"F:\refs\dumps\hmw_patch_common_mp\xmodel",
+    r"F:\games\Call of Duty Modern Warfare Remastered\dump\workbench_hmw_ar1\xmodel",
+    r"F:\games\Call of Duty Modern Warfare Remastered\dump\workbench_hmw_attachments\xmodel",
+    r"F:\games\Call of Duty Modern Warfare Remastered\dump\workbench_hmw_rangers\xmodel",
+    r"F:\games\Call of Duty Advanced Warfare\dump\common_mp\xmodel",
+    r"F:\games\Call of Duty Advanced Warfare\dump\weapon_models",
 ]
 
 src = open(REFS_HPP, encoding="utf-8", errors="ignore").read()

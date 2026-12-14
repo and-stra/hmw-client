@@ -10,7 +10,7 @@ param(
     [switch]$GC
 )
 $ErrorActionPreference = "Continue"
-$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$GameDir = "F:\games\Call of Duty Modern Warfare Remastered"
 $Exe = Join-Path $GameDir "mwx.exe"
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 20) {

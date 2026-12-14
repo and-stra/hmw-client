@@ -1,9 +1,9 @@
 # inventory the zone assets - moved from _migration\archive\mwx-debug\mwr-weapons\inventory.py on 27 Nov 2026.
 import json, os, glob, re
 
-D = r'C:\Games\cod-hwm\refs\dumps\patch_common_mp'
-LOC = r'C:\Games\cod-hwm\refs\h1_dump\h1_dump\localize.json'
-OUT = r'C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons'
+D = r'F:\refs\dumps\patch_common_mp'
+LOC = r'F:\refs\h1_dump\h1_dump\localize.json'
+OUT = r'F:\hmw-workspace\tmp\tools\mwr-weapons'
 
 loc = json.load(open(LOC, encoding='utf-8'))
 

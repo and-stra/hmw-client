@@ -2,11 +2,11 @@
 import json
 import re
 
-rows = open(r"C:\Games\cod-hwm\cod-mwx\src\client\component\stock_weapons_data.hpp",
+rows = open(r"F:\hmw-client\src\client\component\stock_weapons_data.hpp",
             encoding="utf-8", errors="ignore").read()
 refs = re.findall(r'\{ "[^"]*", "[^"]*", "[^"]*", "[^"]*", "([^"]+)"', rows)
-base = json.load(open(r"C:\Games\cod-hwm\_migration\archive\mwx-debug\cac-bisect\enum\base.json", encoding="utf-8-sig"))["members"]
-doc = json.load(open(r"C:\Games\cod-hwm\_migration\archive\mwx-debug\cac-bisect\enum\run1.json", encoding="utf-8-sig"))["members"]
+base = json.load(open(r"F:\hmw-workspace\tmp\tools\cac-bisect\enum\base.json", encoding="utf-8-sig"))["members"]
+doc = json.load(open(r"F:\hmw-workspace\tmp\tools\cac-bisect\enum\run1.json", encoding="utf-8-sig"))["members"]
 added = set(doc) - set(base)
 pairs = sorted((i, m) for i, m in enumerate(doc) if m in refs and m in added)
 present = sorted(m for m in refs if m in base)
@@ -51,6 +51,6 @@ lines.append("The mapping is identical on every client of the same build; a clas
 lines.append("weapon is not readable by an older client. Re-check this table in the release-prep content check.")
 lines.append("")
 
-open(r"C:\Games\cod-hwm\cod-mwx\docs/features/cac.md", "w", encoding="utf-8", newline="\n").write("\n".join(lines))
+open(r"F:\hmw-client\docs/features/cac.md", "w", encoding="utf-8", newline="\n").write("\n".join(lines))
 print("added rows:", len(pairs), "| present:", len(present))
 

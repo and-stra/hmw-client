@@ -1,10 +1,10 @@
 # crossbow menu check - moved from _migration\archive\mwx-debug\crossbow\test-a-menu.ps1 on 27 Nov 2026.
 $ErrorActionPreference = 'Continue'
-$game = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$out = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\crossbow'
+$game = 'F:\games\Call of Duty Modern Warfare Remastered'
+$out = 'F:\hmw-workspace\tmp\tools\crossbow'
 $shots = Join-Path $out 'screenshots'
 New-Item -ItemType Directory -Force $shots | Out-Null
-. 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3\lib.ps1'
+. (Join-Path $PSScriptRoot 'lib.ps1')
 Add-Type -AssemblyName System.Drawing
 
 function RpcM($m, $p) {

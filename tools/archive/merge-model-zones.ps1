@@ -1,9 +1,9 @@
 # merge model-zone asset lists - moved from _migration\archive\mwx-debug\mwr-weapons\merge-model-zones.ps1 on 27 Nov 2026.
 param(
-    [string]$ZoneFile = "C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons\zone-dumps.txt"
+    [string]$ZoneFile = "F:\hmw-workspace\tmp\tools\mwr-weapons\zone-dumps.txt"
 )
 $ErrorActionPreference = "Stop"
-$game = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$game = "F:\games\Call of Duty Modern Warfare Remastered"
 $dumpRoot = Join-Path $game "dump"
 $dst = Join-Path $game "zonetool\hmw_mwr_weapons"
 $zones = @(Get-Content $ZoneFile | Where-Object { $_ -and -not $_.StartsWith("#") })

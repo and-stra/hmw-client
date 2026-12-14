@@ -5,9 +5,9 @@ param(
     [string]$Map = "mp_crash"
 )
 $ErrorActionPreference = "Stop"
-$g = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$g = "F:\games\Call of Duty Modern Warfare Remastered"
 $exe = Join-Path $g "mwx.exe"
-$log = Join-Path "C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons" "check-assets.log"
+$log = Join-Path "F:\hmw-workspace\tmp\tools\mwr-weapons" "check-assets.log"
 
 function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 5) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 10 -Compress

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Continue'
-$aw = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare'
-$log = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-port\aw-dumpmap.log'
+$aw = 'F:\games\Call of Duty Advanced Warfare'
+$log = 'F:\hmw-workspace\tmp\tools\aw-port\aw-dumpmap.log'
 $dump = Join-Path $aw 'dump\mp_greenband'
 $command = 'dumpmap h1 mp_greenband'
 

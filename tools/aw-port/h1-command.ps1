@@ -8,8 +8,8 @@ param(
     [int]$StableSeconds = 20
 )
 $ErrorActionPreference = 'Continue'
-$g = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$log = Join-Path 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-port' $LogName
+$g = 'F:\games\Call of Duty Modern Warfare Remastered'
+$log = Join-Path 'F:\hmw-workspace\tmp\tools\aw-port' $LogName
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $g 'x64zt.exe'
 $psi.Arguments = '-unbuffered-io'

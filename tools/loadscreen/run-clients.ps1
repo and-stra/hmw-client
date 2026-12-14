@@ -1,8 +1,8 @@
 # multi-client load timing - moved from _migration\archive\mwx-debug\loadscreen\v2\run-clients.ps1 on 27 Nov 2026.
 $ErrorActionPreference = 'Continue'
-$game = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$v2 = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\loadscreen\v2'
-. 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3\lib.ps1'
+$game = 'F:\games\Call of Duty Modern Warfare Remastered'
+$v2 = 'F:\hmw-workspace\tmp\tools\loadscreen\v2'
+. (Join-Path $PSScriptRoot '..\aw-port\crossbow\lib.ps1')
 Add-Type -AssemblyName System.Drawing
 function Rpc2($m, $p) { $b = @{ method = $m }; if ($p) { $b.params = $p }; try { return Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:27099/rpc' -Body ($b | ConvertTo-Json -Compress -Depth 8) -ContentType 'application/json' -TimeoutSec 10 } catch { return $null } }
 function Get-GameProc2 { return (Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Sort-Object StartTime -Descending | Select-Object -First 1) }

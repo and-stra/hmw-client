@@ -6,13 +6,13 @@ param(
     [switch]$NoZone
 )
 $ErrorActionPreference = "Stop"
-$g = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$g = "F:\games\Call of Duty Modern Warfare Remastered"
 $exe = Join-Path $g "mwx.exe"
 $zoneFf = Join-Path $g "zone\hmw_aw_weapons.ff"
 $zonePak = Join-Path $g "zone\hmw_aw_weapons.pak"
 $hiddenFf = "$zoneFf.stalltest-hidden"
 $hiddenPak = "$zonePak.stalltest-hidden"
-$logRoot = "C:\Games\cod-hwm\_migration\archive\mwx-debug\zone-stall"
+$logRoot = "F:\hmw-workspace\tmp\tools\zone-stall"
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 $log = Join-Path $logRoot "$Map-$(if($NoZone){'nozone'}else{'zone'}).log"
 $err = "$log.err"

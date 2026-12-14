@@ -1,14 +1,14 @@
 param(
     [string]$Command = 'dumpzone h1 common_mp',
-    [string]$Watch = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare\dump\common_mp',
+    [string]$Watch = 'F:\games\Call of Duty Advanced Warfare\dump\common_mp',
     [string]$LogName = 'aw-dumpzone-common_mp.log',
     [int]$ReadySeconds = 75,
     [int]$StableSeconds = 150,
     [int]$MaxMinutes = 70
 )
 $ErrorActionPreference = 'Continue'
-$aw = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare'
-$log = Join-Path 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-port' $LogName
+$aw = 'F:\games\Call of Duty Advanced Warfare'
+$log = Join-Path 'F:\hmw-workspace\tmp\tools\aw-port' $LogName
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $aw 'zonetool.exe'

@@ -4,9 +4,9 @@ param(
     [int]$InitSeconds = 20,
     [int]$StableSeconds = 60,
     [int]$MaxMinutes = 40,
-    [string]$WatchPath = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare\dump',
-    [string]$ShotPath = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-port\console-dumpmap.png',
-    [string]$WorkDir = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare'
+    [string]$WatchPath = 'F:\games\Call of Duty Advanced Warfare\dump',
+    [string]$ShotPath = 'F:\hmw-workspace\tmp\tools\aw-port\console-dumpmap.png',
+    [string]$WorkDir = 'F:\games\Call of Duty Advanced Warfare'
 )
 $ErrorActionPreference = 'Continue'
 Add-Type @'

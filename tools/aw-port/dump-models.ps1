@@ -1,16 +1,16 @@
 # dump AW xmodels - moved from _migration\archive\mwx-debug\aw-weapons\dump-models.ps1 on 27 Nov 2026.
 param(
-    [string]$ZoneFile = "C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-weapons\model-zones.txt",
+    [string]$ZoneFile = "F:\hmw-workspace\tmp\tools\aw-weapons\model-zones.txt",
     [int]$InitSeconds = 95,
     [int]$MaxPerZoneSeconds = 180,
     [int]$StableSeconds = 5,
     [switch]$SkipExisting
 )
 $ErrorActionPreference = "Stop"
-$aw = "C:\Games\cod-hwm\Call of Duty Advanced Warfare"
+$aw = "F:\games\Call of Duty Advanced Warfare"
 $tool = Join-Path $aw "zonetool.exe"
 $dumpRoot = Join-Path $aw "dump\weapon_models"
-$logDir = "C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-weapons"
+$logDir = "F:\hmw-workspace\tmp\tools\aw-weapons"
 New-Item -ItemType Directory -Force -Path $dumpRoot, $logDir | Out-Null
 $log = Join-Path $logDir "dump-models.log"
 

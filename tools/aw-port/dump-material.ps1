@@ -5,9 +5,9 @@ param(
     [int]$InitSeconds = 95
 )
 $ErrorActionPreference = "Stop"
-$aw = "C:\Games\cod-hwm\Call of Duty Advanced Warfare"
+$aw = "F:\games\Call of Duty Advanced Warfare"
 $tool = Join-Path $aw "zonetool.exe"
-$log = "C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-weapons\dump-material.log"
+$log = "F:\hmw-workspace\tmp\tools\aw-weapons\dump-material.log"
 $watch = Join-Path $aw "dump\assets"
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo

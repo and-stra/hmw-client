@@ -1,8 +1,8 @@
 # drive a client through the lobby - moved from _migration\archive\mwx-debug\loadscreen\v2\drive.ps1 on 27 Nov 2026.
 param([string]$Steps = '')
 $ErrorActionPreference = 'Continue'
-$v2 = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\loadscreen\v2'
-. 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3\lib.ps1'
+$v2 = 'F:\hmw-workspace\tmp\tools\loadscreen\v2'
+. (Join-Path $PSScriptRoot '..\aw-port\crossbow\lib.ps1')
 function Rpc2($m, $p) { $b = @{ method = $m }; if ($p) { $b.params = $p }; try { return Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:27099/rpc' -Body ($b | ConvertTo-Json -Compress -Depth 8) -ContentType 'application/json' -TimeoutSec 15 } catch { return $null } }
 function Shot2($name) { [void](Focus-Game); Start-Sleep -Milliseconds 350; [void](Shot (Join-Path $v2 $name)); "saved $name" }
 $keymap = @{ 'enter' = 0x0D; 'esc' = 0x1B; 'space' = 0x20; 'tab' = 0x09; 'down' = 0x28; 'up' = 0x26; 'left' = 0x25; 'right' = 0x27; 'a' = 0x41; 'd' = 0x44 }

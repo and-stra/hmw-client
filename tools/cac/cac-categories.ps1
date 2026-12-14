@@ -3,11 +3,11 @@
 # tabs), screenshot it. Second step of the CAC check (see cac-inspect.ps1).
 param(
     [int]$Port = 27962,
-    [string]$OutDir = "C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons",
+    [string]$OutDir = "F:\hmw-workspace\tmp\tools\mwr-weapons",
     [int]$ClassIndex = 0
 )
 $ErrorActionPreference = "Stop"
-$game = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$game = "F:\games\Call of Duty Modern Warfare Remastered"
 $exe = Join-Path $game "mwx.exe"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 # everything stays on F: (AGENTS.md) - no %TEMP% work dirs

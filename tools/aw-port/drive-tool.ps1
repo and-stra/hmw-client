@@ -3,7 +3,7 @@ param(
     [string]$Command = 'verifyzone mp_greenband',
     [int]$InitSeconds = 25,
     [int]$MaxMinutes = 40,
-    [string]$Shot = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-port\console-shot.png',
+    [string]$Shot = 'F:\hmw-workspace\tmp\tools\aw-port\console-shot.png',
     [string]$DonePath = '',
     [int]$StableSeconds = 60
 )
@@ -25,7 +25,7 @@ public class CW {
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-$p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c "zonetool.exe"' -WorkingDirectory 'C:\Games\cod-hwm\Call of Duty Advanced Warfare' -PassThru
+$p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c "zonetool.exe"' -WorkingDirectory 'F:\games\Call of Duty Advanced Warfare' -PassThru
 "cmd pid=$($p.Id)"
 Start-Sleep -Seconds $InitSeconds
 $zt = Get-Process zonetool -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1

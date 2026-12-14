@@ -10,7 +10,7 @@ import json
 import pathlib
 import sys
 
-GAME = pathlib.Path(r"C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered")
+GAME = pathlib.Path(r"F:\games\Call of Duty Modern Warfare Remastered")
 CSV = GAME / "zone_source" / "hmw_mwr_weapons.csv"
 SRC = GAME / "zonetool" / "hmw_mwr_weapons" / "weapons"
 

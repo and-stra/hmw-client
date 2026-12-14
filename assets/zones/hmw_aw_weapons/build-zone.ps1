@@ -4,13 +4,13 @@ param(
     [int]$TimeoutSeconds = 2400
 )
 $ErrorActionPreference = "Stop"
-$game = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$game = "F:\games\Call of Duty Modern Warfare Remastered"
 $tool = Join-Path $game "x64zt.exe"
 $csv = Join-Path $game "zone_source\$Zone.csv"
 $src = Join-Path $game "zonetool\$Zone"
 $outFf = Join-Path $game "zone\$Zone.ff"
 $outPak = Join-Path $game "zone\$Zone.pak"
-$logDir = "C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons"
+$logDir = "F:\hmw-workspace\tmp\tools\mwr-weapons"
 $log = Join-Path $logDir "build-$Zone.log"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
@@ -45,8 +45,8 @@ $pak = if (Test-Path $outPak) { Get-Item $outPak } else { $null }
 Write-Host ("built {0}: {1:N1} MB{2}" -f $Zone, ($ff.Length / 1MB), $(if ($pak) { ", pak {0:N1} MB" -f ($pak.Length / 1MB) } else { "" }))
 
 # --- zone-check: no asset name may exist in a zone loaded before ours with different content
-$checker = "C:\Games\cod-hwm\cod-mwx\tools\zone-check\zone_check.py"
-$index = "C:\Games\cod-hwm\cod-mwx\tools\zone-check\index\prior.json"
+$checker = "F:\hmw-client\tools\zone-check\zone_check.py"
+$index = "F:\hmw-client\tools\zone-check\index\prior.json"
 if ((Test-Path $checker) -and (Test-Path $index)) {
     $py = Get-Command py -ErrorAction SilentlyContinue
     if ($py) { & py -3 $checker check --zone-source $src --index $index } else { & python $checker check --zone-source $src --index $index }
