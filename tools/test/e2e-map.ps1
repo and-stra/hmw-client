@@ -31,6 +31,8 @@ param(
     # rebuild the row from an earlier run's per-mode JSONs / streaks CSV / match-end JSON, run nothing
     [switch]$RowOnly,
     [int]$StayS = 45,
+    # AW-BOTS: the objective modes (dom/koth/hp/sab/sd) run this long, so a hill/flag can tick
+    [int]$ObjectiveS = 180,
     [int]$Bots = 6,
     [int]$Port = 27099,
     [int]$NetPort = 27030,
@@ -49,7 +51,7 @@ $here = $PSScriptRoot
 if ($NotRun)
 {
     New-Item -ItemType Directory -Force $OutDir | Out-Null
-    $row = ('| {0} | - | - | - | - | - | - | - | - | {1} | not run (F6 stop at 05:00) |' -f $Map, (Get-Date).ToString('HH:mm'))
+    $row = ('| {0} | - | - | - | - | - | - | - | - | - | {1} | not run (F6 stop at 05:00) |' -f $Map, (Get-Date).ToString('HH:mm'))
     Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
     Write-Host ("[e2e] {0}: not run" -f $Map)
     return
@@ -63,15 +65,22 @@ $mapDir = Join-Path (Join-Path $GameDir 'hmw-usermaps') $Map
 # the core set (the modes with real map content on the AW ports); -CoreModes limits a run to it.
 # By default EVERY mode the map's arena lists is checked (F6 rule, user 13 Dec).
 $CORE = @('war', 'dm', 'dom', 'sab', 'koth', 'hp')
-# the modes whose score comes from objectives, not from kills: the bots must score > 0
-# the continuous objective modes: their score moves inside a 60 s window, so "bots score > 0" is a fair
-# check. The round-based bomb modes (sd, sr, sab) cannot finish a round in 60 s, so they are only held to
-# "in game, no errors, bots move" - a 0 score there says nothing.
-$OBJECTIVE# dom/koth/hp score passively (flag/hill ticks), so a 60 s window is enough for 'bots score > 0'. The
-# kill- and round-based objective modes (conf, oic, arena, reinforce, srescue, mugger) need a kill or a
-# won round, which 6 bots may not produce in 60 s - a 0 there is not a defect, so they are only held to
-# 'in game, no errors, bots move'.
-$OBJECTIVE = @('dom', 'koth', 'hp')
+# AW-BOTS: the modes whose progress must be shown by the OBJECTIVE, not by kills. The team score
+# (getteamscore allies + axis) is read at the end of the stay next to the kill-based bot score, and
+# these modes run -ObjectiveS (180 s): a koth/hp hill or a dom flag needs longer than 60 s before it
+# ticks, and a 60 s window made "bots score 0" rows that said nothing about the mode.
+# The round-based bomb modes (sd, sab) cannot finish a round in 180 s, so their objective only has to
+# be UP (the mode's bomb object exists); that still separates "bots play" from the "bots frozen in
+# spectator" class (AW-BOTS: sab on 8 AW maps).
+$SCORE_MODES = @('dom', 'koth', 'hp', 'sab', 'sd')
+$OBJECTIVE_PROBE = @{
+    'hp'   = 'return isdefined(level.zone);'
+    'koth' = 'return isdefined(level.zone);'
+    'sab'  = 'return isdefined(level.sabbomb);'
+    'sd'   = 'return isdefined(level.sdbomb) || isdefined(level.bombplanted);'
+    'dom'  = 'return isdefined(level.flags) || isdefined(level.flag);'
+}
+$OBJECTIVE = $SCORE_MODES
 
 function Say([string]$text) { if (-not $KeepQuiet) { Write-Host ("[e2e] " + $text) } }
 
@@ -93,15 +102,37 @@ function Get-ArenaModes
 }
 
 # One row for one mode run, from the mode-run json (live or re-read with -RowOnly).
+function Get-EvalNumber($value)
+{
+    # mode-run stores "<code> => <answer>"; a script error is the answer "ERROR: ..."
+    if (-not $value) { return $null }
+    $m = [regex]::Match([string]$value, '=>\s*(-?\d+)\s*$')
+    if ($m.Success) { return [int]$m.Groups[1].Value }
+    return $null
+}
+
 function New-RunRow([string]$gt, $j, [int]$secs)
 {
     $missing = if ($j) { @($j.missing) } else { @() }
     $errors = if ($j) { @($j.errors).Count } else { -1 }
     $objective = $OBJECTIVE -contains $gt
+    # AW-BOTS: mode-run stores the post-stay evals as late101, late102, ... (late1 is not used);
+    # late101 = team score (allies + axis), late102 = the objective probe
+    $late = @()
+    if ($j -and $j.evals)
+    {
+        $late = @($j.evals.PSObject.Properties | Where-Object { $_.Name -match '^late\d+$' } |
+            Sort-Object { [int]($_.Name -replace '^late', '') } | ForEach-Object { $_.Value })
+    }
+    $team = if ($late.Count -ge 1) { Get-EvalNumber $late[0] } else { $null }
+    $probe = if ($late.Count -ge 2) { Get-EvalNumber $late[1] } else { $null }
     # a dump file alone is not a failure (several lanes share GAME\minidumps); the client exiting is.
-    # F5 a): in game, 0 console script errors, bots move; an objective mode needs bots scoring too.
+    # F5 a): in game, 0 console script errors, bots move. AW-BOTS a): an objective mode must also show
+    # the objective working - team score > 0, or the mode's objective is up (bots that never get a spawn
+    # stay in spectator, and on sab the bomb object never appears).
+    $objectiveok = (-not $objective) -or (($null -ne $team) -and ($team -gt 0)) -or ($probe -eq 1)
     $ok = [bool]($j -and $j.in_game -and -not $j.died -and $errors -eq 0 -and $j.bots -ge 1 -and
-        $j.moved_bots -ge 1 -and (-not $objective -or $j.bot_score -gt 0))
+        $j.moved_bots -ge 1 -and $objectiveok)
     $why = @()
     if (-not $j) { $why += 'no result json' }
     else
@@ -111,7 +142,11 @@ function New-RunRow([string]$gt, $j, [int]$secs)
         if ($errors -ne 0) { $why += ("$errors console error(s)") }
         if ($j.bots -lt 1) { $why += 'no bots' }
         elseif ($j.moved_bots -lt 1) { $why += ('bots static (0 of ' + $j.bots + ' moved)') }
-        if ($objective -and $j.bot_score -le 0) { $why += 'bots score 0' }
+        if ($objective -and -not $objectiveok)
+        {
+            $why += ('team score ' + $(if ($null -ne $team) { $team } else { '?' }) +
+                ', objective ' + $(if ($null -ne $probe) { $probe } else { '?' }))
+        }
     }
     return [pscustomobject]@{
         mode = $gt; in_game = [bool]($j -and $j.in_game); died = [bool]($j -and $j.died)
@@ -119,6 +154,7 @@ function New-RunRow([string]$gt, $j, [int]$secs)
         stayed_s = if ($j) { $j.stayed_s } else { 0 }; secs = $secs
         bots = if ($j) { $j.bots } else { 0 }; moved = if ($j) { $j.moved_bots } else { 0 }
         bot_score = if ($j) { $j.bot_score } else { 0 }; bot_kills = if ($j) { $j.bot_kills } else { 0 }
+        team_score = $team; objective_up = $probe
         missing = @($missing).Count; errors = $errors; objective = $objective
         pass = $ok; reason = ($why -join '; ')
     }
@@ -217,7 +253,15 @@ if (-not $SkipModes)
         $shotDir = if ($gt -eq 'war') { Join-Path $OutDir ("shots-{0}-{1}" -f $Map, $gt) } else { '' }
         $consoleOut = Join-Path $OutDir ("{0}-{1}-console.txt" -f $Map, $gt)
         $missingOut = Join-Path $OutDir ("{0}-{1}-missing.txt" -f $Map, $gt)
-        Say ("{0} {1}: run (stay {2}s)" -f $Map, $gt, $StayS)
+        # AW-BOTS: the objective modes run longer and read the team score + the objective probe at
+        # the end of the stay (mode-run -LateEval).
+        $stay = if ($SCORE_MODES -contains $gt) { $ObjectiveS } else { $StayS }
+        $lateEval = @()
+        if ($SCORE_MODES -contains $gt)
+        {
+            $lateEval = @('return getteamscore("allies") + getteamscore("axis");', $OBJECTIVE_PROBE[$gt])
+        }
+        Say ("{0} {1}: run (stay {2}s)" -f $Map, $gt, $stay)
         $sw = [Diagnostics.Stopwatch]::StartNew()
         # F6 rule (user, 13 Dec): a crash or silent exit gets ONE rerun before the row fails. The
         # rerun is a fresh client from this lane right away; with two lanes it is not always "solo"
@@ -228,9 +272,9 @@ if (-not $SkipModes)
             $attempts++
             try
             {
-                $null = & (Join-Path $here 'mode-run.ps1') -Map $Map -Gametype $gt -Bots $Bots -Spawn -StayS $StayS `
+                $null = & (Join-Path $here 'mode-run.ps1') -Map $Map -Gametype $gt -Bots $Bots -Spawn -StayS $stay `
                     -Port $Port -NetPort $NetPort -Out $json -ConsoleOut $consoleOut -MissingLogOut $missingOut `
-                    -ShotDir $shotDir -MoveCheck -LoadTimeoutS 300 | Select-Object -Last 1
+                    -ShotDir $shotDir -MoveCheck -LoadTimeoutS 300 -LateEval $lateEval -LateWaitS 6 | Select-Object -Last 1
             }
             catch { Say ("{0} {1}: runner error {2}" -f $Map, $gt, $_.Exception.Message) }
             $j = if (Test-Path $json) { Get-Content $json -Raw | ConvertFrom-Json } else { $null }
@@ -245,7 +289,9 @@ if (-not $SkipModes)
         if ($j) { foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } } }
         $row = New-RunRow $gt $j ([int]$sw.Elapsed.TotalSeconds)
         $report.runs += $row
-        Say ("{0} {1}: {2} ({3}s) {4}" -f $Map, $gt, $(if ($row.pass) { 'pass' } else { 'FAIL' }), $row.secs, $row.reason)
+        Say ("{0} {1}: {2} ({3}s) team {4} obj {5} {6}" -f $Map, $gt, $(if ($row.pass) { 'pass' } else { 'FAIL' }), $row.secs,
+            $(if ($null -ne $row.team_score) { $row.team_score } else { '-' }),
+            $(if ($null -ne $row.objective_up) { $row.objective_up } else { '-' }), $row.reason)
     }
     $failed = @($report.runs | Where-Object { -not $_.pass })
     $report.checks.a_modes = ($failed.Count -eq 0)
@@ -407,7 +453,11 @@ foreach ($k in @('a_modes', 'b_streaks', 'c_match_end', 'd_missing', 'e_hud'))
     if ($report.reasons.Contains($k) -and $report.reasons[$k]) { $why += ($k + ': ' + $report.reasons[$k]) }
 }
 $modeCounts = if (@($report.runs).Count) { ('{0}/{1}' -f @($report.runs | Where-Object { $_.pass }).Count, @($report.runs).Count) } else { '-' }
-$row = ('| {0} | {1} | {2} | {3} | {4} | {5} | {6} |' -f $Map, ($cell -join ' | '), $modeCounts,
+# AW-BOTS: the objective modes' team score (allies + axis) at the end of the stay, per mode
+$teamCell = @($report.runs | Where-Object { $_.objective -and $null -ne $_.team_score } |
+    ForEach-Object { '{0} {1}' -f $_.mode, $_.team_score }) -join ' '
+if (-not $teamCell) { $teamCell = '-' }
+$row = ('| {0} | {1} | {2} | {3} | {4} | {5} | {6} | {7} |' -f $Map, ($cell -join ' | '), $modeCounts, $teamCell,
     @($report.missing).Count, (@($report.missing_unaccepted).Count), ((Get-Date).ToString('HH:mm')), ($why -join '; '))
 Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
 Say ("{0}: row -> {1}" -f $Map, (Join-Path $OutDir ($Map + '.row')))
@@ -424,21 +474,31 @@ catch { Say ("{0}: json write failed: {1}" -f $Map, $_.Exception.Message) }
 $header = @(
     '# AW-FINISH e2e matrix (F5 checker: tools\test\e2e-map.ps1)',
     '',
-    'Columns: a = every checked mode loads, 60 s in game, 0 console errors, bots move (continuous objective modes: bots score > 0);',
-    'modes pass = passed / checked on that map (8 = F6 Tier 1 list, 24 = the full arena list, Tier 2);',
+    'Columns: a = every checked mode loads, in game, 0 console errors, bots move (AW-BOTS: the objective modes dom/koth/hp/sab/sd run 180 s',
+    'and need team score > 0 or the objective up; dm/war stay at 60 s);',
+    'modes pass = passed / checked on that map (8 = F6 Tier 1 list, 24 = the full arena list, Tier 2); team = the objective modes''',
+    'team score (getteamscore allies + axis) at the end of the stay, per mode;',
     'b = streaks.ps1 (13 hardpoints granted + used, no crash); c = war 1-min limit -> the match ends (end screen) and the client survives;',
     'd = missing-assets.log empty except stock-gaps.txt names; e = war HUD shot in reports\shots\awfinish\.',
     'c does NOT test the map rotation: a client-hosted private match does not rotate (sv_maprotation is a server feature).',
     '',
-    '| map | a | b | c | d | e | modes pass | missing | unaccepted | at | reason |',
-    '|---|---|---|---|---|---|---|---|---|---|---|'
+    '| map | a | b | c | d | e | modes pass | team | missing | unaccepted | at | reason |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|'
 )
 $rows = @{}
 if (Test-Path $Matrix)
 {
     foreach ($line in [IO.File]::ReadAllLines($Matrix))
     {
-        if ($line -match '^\|\s*(mp_[a-z0-9_]+)\s*\|') { $rows[$Matches[1]] = $line }
+        if ($line -match '^\|\s*(mp_[a-z0-9_]+)\s*\|')
+        {
+            $name = $Matches[1]
+            # AW-BOTS: rows written before the team column have 11 cells; pad them with '-' after
+            # "modes pass" so the whole table stays aligned
+            $cells = @($line.Trim().Trim('|').Split('|') | ForEach-Object { $_.Trim() })
+            if ($cells.Count -eq 11) { $cells = @($cells[0..6] + @('-') + $cells[7..10]) }
+            $rows[$name] = ('| ' + ($cells -join ' | ') + ' |')
+        }
     }
 }
 Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
