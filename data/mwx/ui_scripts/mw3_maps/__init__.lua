@@ -15,37 +15,38 @@ if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then
 -- The map zones of the MW3 install that are not stock HMW maps (the DLC/Face Off set). Port one at a
 -- time; a map is listed as soon as its usermap folder exists. Names are the retail map names (the
 -- zone name and the map name differ: mp_hillside_ss is "Getaway", mp_courtyard_ss is "Erosion", ...).
--- `image` must be an image asset of the map zone: MW3's own loadscreen is not in the map zone and
--- cannot be extracted without the MW3 client, so the card stays empty until the port adds
--- loadscreen_mp_<map> to the zone (TODO, see the guide).
+-- `image` is the card material preview_<map> in mwx_ui (MW3-CARDS, AFTERNOON-FIX S4: 22 cards). A port
+-- without a card in mwx_ui keeps "" (checkerboard) - add its card to mwx_ui first (tools\mw3-port\stage-cards.ps1).
+-- CLEAN-STATE M12 (14 Dec): the cards were in the zone but this list still said "", so neither the tab
+-- nor the lobby card used them.
 local mw3_all = {
-    { loadName = "mp_hillside_ss", name = "Getaway", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_aground_ss", name = "Aground", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_boardwalk", name = "Boardwalk", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_burn_ss", name = "U-Turn", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_cement", name = "Foundation", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_courtyard_ss", name = "Erosion", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_crosswalk_ss", name = "Intersection", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_italy", name = "Piazza", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_meteora", name = "Sanctuary", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_moab", name = "Gulch", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_morningwood", name = "Blackbox", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_nola", name = "Parish", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_overwatch", name = "Overwatch", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_hillside_ss", name = "Getaway", description = "Modern Warfare 3 DLC", image = "preview_mp_hillside_ss" },
+    { loadName = "mp_aground_ss", name = "Aground", description = "Modern Warfare 3 DLC", image = "preview_mp_aground_ss" },
+    { loadName = "mp_boardwalk", name = "Boardwalk", description = "Modern Warfare 3 DLC", image = "preview_mp_boardwalk" },
+    { loadName = "mp_burn_ss", name = "U-Turn", description = "Modern Warfare 3 DLC", image = "preview_mp_burn_ss" },
+    { loadName = "mp_cement", name = "Foundation", description = "Modern Warfare 3 DLC", image = "preview_mp_cement" },
+    -- mp_courtyard_ss (Erosion) is a stock HMW MW3 map (data.iw5_maps, own loadscreen card): not listed here (CLEAN-STATE M12)
+    { loadName = "mp_crosswalk_ss", name = "Intersection", description = "Modern Warfare 3 DLC", image = "preview_mp_crosswalk_ss" },
+    { loadName = "mp_italy", name = "Piazza", description = "Modern Warfare 3 DLC", image = "preview_mp_italy" },
+    { loadName = "mp_meteora", name = "Sanctuary", description = "Modern Warfare 3 DLC", image = "preview_mp_meteora" },
+    { loadName = "mp_moab", name = "Gulch", description = "Modern Warfare 3 DLC", image = "preview_mp_moab" },
+    { loadName = "mp_morningwood", name = "Blackbox", description = "Modern Warfare 3 DLC", image = "preview_mp_morningwood" },
+    { loadName = "mp_nola", name = "Parish", description = "Modern Warfare 3 DLC", image = "preview_mp_nola" },
+    { loadName = "mp_overwatch", name = "Overwatch", description = "Modern Warfare 3 DLC", image = "preview_mp_overwatch" },
     { loadName = "mp_park", name = "Liberation", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_qadeem", name = "Oasis", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_qadeem", name = "Oasis", description = "Modern Warfare 3 DLC", image = "preview_mp_qadeem" },
     { loadName = "mp_restrepo_ss", name = "Lookout", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_roughneck", name = "Offshore", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_shipbreaker", name = "Decommission", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_six_ss", name = "Vortex", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_terminal_cls", name = "Terminal", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_roughneck", name = "Offshore", description = "Modern Warfare 3 DLC", image = "preview_mp_roughneck" },
+    { loadName = "mp_shipbreaker", name = "Decommission", description = "Modern Warfare 3 DLC", image = "preview_mp_shipbreaker" },
+    { loadName = "mp_six_ss", name = "Vortex", description = "Modern Warfare 3 DLC", image = "preview_mp_six_ss" },
+    { loadName = "mp_terminal_cls", name = "Terminal", description = "Modern Warfare 3 DLC", image = "preview_mp_terminal_cls" },
     -- MW3-AFTERNOON: the four base maps + Village (HMW's own iw5_maps table has 12 stock maps;
     -- these are not among them, so a ported usermap needs an entry here to be selectable).
-    { loadName = "mp_carbon", name = "Carbon", description = "Modern Warfare 3", image = "" },
-    { loadName = "mp_exchange", name = "Downturn", description = "Modern Warfare 3", image = "" },
-    { loadName = "mp_interchange", name = "Interchange", description = "Modern Warfare 3", image = "" },
-    { loadName = "mp_radar", name = "Outpost", description = "Modern Warfare 3", image = "" },
-    { loadName = "mp_village", name = "Village", description = "Modern Warfare 3", image = "" },
+    { loadName = "mp_carbon", name = "Carbon", description = "Modern Warfare 3", image = "preview_mp_carbon" },
+    { loadName = "mp_exchange", name = "Downturn", description = "Modern Warfare 3", image = "preview_mp_exchange" },
+    { loadName = "mp_interchange", name = "Interchange", description = "Modern Warfare 3", image = "preview_mp_interchange" },
+    { loadName = "mp_radar", name = "Outpost", description = "Modern Warfare 3", image = "preview_mp_radar" },
+    { loadName = "mp_village", name = "Village", description = "Modern Warfare 3", image = "preview_mp_village" },
 }
 
 local mw3_ready = false
