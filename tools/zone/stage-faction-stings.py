@@ -22,7 +22,24 @@ import subprocess
 import zipfile
 
 GAME = r"F:\games\Call of Duty Modern Warfare Remastered"
-MW3 = r"F:\games\Call of Duty Modern Warfare 3"
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_PATHS = os.path.join(os.path.dirname(_REPO), "hmw-workspace", "paths.json")
+
+
+def _mw3_game():
+    """paths.json games.mw3Game: the F: run root (its zone/main are junctions to the read-only
+    source install). Nothing is ever written there by this script."""
+    try:
+        with io.open(_PATHS, encoding="utf-8-sig") as handle:
+            game = (json.load(handle).get("games") or {}).get("mw3Game")
+        if game:
+            return game
+    except (IOError, ValueError):
+        pass
+    return r"F:\games\mw3-run"
+
+
+MW3 = _mw3_game()
 DUMP = r"F:\hmw-workspace\work\dump"
 OUT = os.path.join(DUMP, "faction_stings")
 TMP = os.path.join(DUMP, "faction-stings-tmp")

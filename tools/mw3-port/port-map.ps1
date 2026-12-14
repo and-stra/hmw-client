@@ -13,7 +13,7 @@
 # first (mw3-dump.ps1 writes to stdin, which the tool's console does not read).
 param(
     [Parameter(Mandatory = $true)][string]$Map,
-    [string]$Mw3 = 'F:\games\Call of Duty Modern Warfare 3',
+    [string]$Mw3 = '',
     [string]$H1 = 'F:\games\Call of Duty Modern Warfare Remastered',
     [string]$X64ZT = 'F:\games\Call of Duty Modern Warfare Remastered\x64zt.exe',
     [string]$Python = 'F:\hmw-workspace\tools\python\python.exe',
@@ -29,6 +29,16 @@ param(
     [switch]$All
 )
 $ErrorActionPreference = 'Stop'
+
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$pathsFile = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'
+if (-not $Mw3 -and (Test-Path $pathsFile)) {
+    $paths = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if ($paths.games.mw3Game) { $Mw3 = $paths.games.mw3Game }
+}
+if (-not $Mw3) { throw 'no MW3 run root (paths.json games.mw3Game or -Mw3)' }
+if ((Resolve-Path $Mw3).Path -match '^[Dd]:') { throw "the MW3 run root must stay on F: (got $Mw3)" }
+$Mw3 = (Resolve-Path $Mw3).Path
 if ($All) { $Stage = $true; $Csv = $true; $Textures = $true; $Materials = $true; $Build = $true; $Deploy = $true }
 if (-not ($Stage -or $Csv -or $Textures -or $Materials -or $Bots -or $Build -or $Deploy)) {
     throw 'nothing to do: pass -Stage -Csv -Textures -Materials -Bots -Build -Deploy (or -All)'

@@ -88,3 +88,36 @@ maps\mp\_dynamic_events   # provided by the mp_urban usermap .ff
 # lives in that map's own .ff (this check only sees data\ and the H1/HMW sources).
 maps\createfx\mp_hillside_ss_fx   # provided by the mp_hillside_ss usermap .ff
 maps\mp\mp_hillside_ss_fx   # provided by the mp_hillside_ss usermap .ff
+
+# MW3 ports (PARALLEL-1 P2, L19): the loose data\mwx\maps\mp\<map>.gsc calls the map zone's own
+# createfx script; this check only sees data\ and the H1/HMW sources.
+maps\createfx\mp_aground_ss_fx   # provided by the mp_aground_ss usermap .ff
+maps\mp\mp_aground_ss_fx   # provided by the mp_aground_ss usermap .ff
+maps\createfx\mp_burn_ss_fx   # provided by the mp_burn_ss usermap .ff
+maps\mp\mp_burn_ss_fx   # provided by the mp_burn_ss usermap .ff
+maps\createfx\mp_six_ss_fx   # provided by the mp_six_ss usermap .ff
+maps\mp\mp_six_ss_fx   # provided by the mp_six_ss usermap .ff
+maps\createfx\mp_crosswalk_ss_fx   # provided by the mp_crosswalk_ss usermap .ff
+maps\mp\mp_crosswalk_ss_fx   # provided by the mp_crosswalk_ss usermap .ff
+maps\createfx\mp_moab_fx   # provided by the mp_moab usermap .ff
+maps\mp\mp_moab_fx   # provided by the mp_moab usermap .ff
+maps\createfx\mp_nola_fx   # provided by the mp_nola usermap .ff
+maps\mp\mp_nola_fx   # provided by the mp_nola usermap .ff
+maps\createfx\mp_terminal_cls_fx   # provided by the mp_terminal_cls usermap .ff
+maps\mp\mp_terminal_cls_fx   # provided by the mp_terminal_cls usermap .ff
+maps\createfx\mp_qadeem_fx   # provided by the mp_qadeem usermap .ff
+maps\mp\mp_qadeem_fx   # provided by the mp_qadeem usermap .ff
+maps\createfx\mp_roughneck_fx   # provided by the mp_roughneck usermap .ff
+maps\mp\mp_roughneck_fx   # provided by the mp_roughneck usermap .ff
+maps\createfx\mp_cement_fx   # provided by the mp_cement usermap .ff
+maps\mp\mp_cement_fx   # provided by the mp_cement usermap .ff
+maps\createfx\mp_italy_fx   # provided by the mp_italy usermap .ff
+maps\mp\mp_italy_fx   # provided by the mp_italy usermap .ff
+maps\createfx\mp_meteora_fx   # provided by the mp_meteora usermap .ff
+maps\mp\mp_meteora_fx   # provided by the mp_meteora usermap .ff
+maps\createfx\mp_morningwood_fx   # provided by the mp_morningwood usermap .ff
+maps\mp\mp_morningwood_fx   # provided by the mp_morningwood usermap .ff
+maps\createfx\mp_overwatch_fx   # provided by the mp_overwatch usermap .ff
+maps\mp\mp_overwatch_fx   # provided by the mp_overwatch usermap .ff
+maps\createfx\mp_shipbreaker_fx   # provided by the mp_shipbreaker usermap .ff
+maps\mp\mp_shipbreaker_fx   # provided by the mp_shipbreaker usermap .ff
