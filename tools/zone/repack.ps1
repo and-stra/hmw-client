@@ -372,14 +372,15 @@ $PARTS['mwx_factions'] = @(
     # The images come from the same AW map dumps. `dpad_killstreak_dam_static` exists in no AW zone:
     # a copy of dpad_killstreak_dam.
     # Staged by tools\zone\stage-aw-map-assets.py + the row list zone_source\mwx_gameplay\aw_map_ui.txt.
-    # AW-FINISH F3 (13 Dec): Claude approved the 21 rows (handoff\REPLY-A5-REVIEW.md) and they are on
-    # tools\zone\removals-approved.txt, but the removal build STOPS: dropping this part also removes 44
-    # `image,<name>` rows that Merge-Parts adds from this dump's streamed_images (all AW map images that
-    # the AW map zones ship themselves), and those 44 are not on the approved list. One name more than
-    # approved = stop (handoff\BLOCKED-AW-FINISH-F3.md). Re-enable/disable only together with that file.
-    $PARTS['mwx_gameplay'] += @{ part = 'aw_map_ui'; source = 'aw_map_assets'; filter = 'all'; include = '^$'
-       extraFile = 'zone_source\mwx_gameplay\aw_map_ui.txt'
-       note = 'the AW maps 2d UI materials (dpad killstreak icons, railgun HUD, reticles) + their images' }
+    # AW-FINISH F3 (13 Dec/14 Dec): REMOVED - AW map streaks/events stay removed (user, 12 Dec) and
+    # nothing in mwx shows these 21 rows. Claude approved the 21 (handoff\REPLY-A5-REVIEW.md) and then
+    # the 44 `image,<name>` rows that Merge-Parts adds from this dump's streamed_images (every one ships
+    # in its own AW map zone, handoff\REPLY-AW-FINISH-F3.md); all 65 are on
+    # tools\zone\removals-approved.txt, so the build's vanished set must be exactly those 65.
+    # Re-enable only if a map streak UI comes back (delete the two comment markers).
+    # $PARTS['mwx_gameplay'] += @{ part = 'aw_map_ui'; source = 'aw_map_assets'; filter = 'all'; include = '^$'
+    #    extraFile = 'zone_source\mwx_gameplay\aw_map_ui.txt'
+    #    note = 'the AW maps 2d UI materials (dpad killstreak icons, railgun HUD, reticles) + their images' }
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
 # <map>_load.ff, which is not a startup zone, so every usermap tab showed a checkerboard once
