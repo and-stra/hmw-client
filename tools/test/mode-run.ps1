@@ -31,6 +31,8 @@ param(
     [string[]]$LateEval = @(),
     [int]$LateWaitS = 6,
     [string]$ConsoleOut = '',
+    # AW-BOTS: write the raw `players` samples (spawn+MoveWaitS, +MoveWaitS, and end of stay) as JSON
+    [string]$PlayersOut = '',
     # AW-FINISH F5: bot movement + bot score, read from two `players` samples 10 s apart
     [switch]$MoveCheck,
     [int]$MoveWaitS = 10,
@@ -199,6 +201,7 @@ try {
             $result.moved_bots = $moved
             $result.bot_score = [int](@($p2 | Where-Object { $_.bot } | Measure-Object -Property score -Sum).Sum)
             $result.bot_kills = [int](@($p2 | Where-Object { $_.bot } | Measure-Object -Property kills -Sum).Sum)
+            if ($PlayersOut) { $script:playerSamples = @($p1, $p2) }
         }
         $evals = @($Eval)
         if ($EvalFile -and (Test-Path $EvalFile)) {
@@ -243,6 +246,14 @@ try {
             if ($ShotDir -and $result.stayed_s -ge 60 -and $result.stayed_s % 60 -lt 5) {
                 Shot (Join-Path $ShotDir ('{0}-stay-{1:D3}.png' -f $Map, $result.stayed_s))
             }
+        }
+        # AW-BOTS: the third players sample (end of stay) + the raw samples as JSON, for the
+        # per-bot alive/origin evidence (the GSC side cannot read level.players here).
+        if ($PlayersOut)
+        {
+            $p3 = @((Rpc 'players' @{} 30).result.players)
+            $script:playerSamples = @($script:playerSamples) + @(, $p3)
+            ($script:playerSamples | ConvertTo-Json -Depth 6) | Set-Content -Path $PlayersOut -Encoding UTF8
         }
         # AW-LAST: a second eval round after the stay (capture/move checks that need time)
         $n = 100
