@@ -265,7 +265,9 @@ try {
     Start-Sleep -Seconds 2
     $after = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' | Sort-Object Name | Select-Object -ExpandProperty Name)
     $new = @($after | Where-Object { $before -notcontains $_ })
-    if ($new.Count) { $result.crash_dump = $new[-1] }
+    # F6: with several lanes one GAME\minidumps folder is shared, so a dump that appeared during this
+    # run is only ours when our client actually exited (a first-chance dump is written while it lives).
+    if ($new.Count -and $result.died) { $result.crash_dump = $new[-1] }
     if (Test-Path $missingLog) {
         $lines = @([IO.File]::ReadAllLines($missingLog))
         # the log is per run (test mode starts it empty): a written log holds this run's names only

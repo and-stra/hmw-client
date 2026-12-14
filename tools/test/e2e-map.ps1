@@ -26,6 +26,10 @@ param(
     [Parameter(Mandatory = $true)][string]$Map,
     [string[]]$Modes = @(),
     [switch]$CoreModes,
+    # F6 stop rule: write a 'not run' row without touching the game (the deadline passed)
+    [switch]$NotRun,
+    # rebuild the row from an earlier run's per-mode JSONs / streaks CSV / match-end JSON, run nothing
+    [switch]$RowOnly,
     [int]$StayS = 45,
     [int]$Bots = 6,
     [int]$Port = 27099,
@@ -42,6 +46,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+if ($NotRun)
+{
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    $row = ('| {0} | - | - | - | - | - | - | - | - | {1} | not run (F6 stop at 05:00) |' -f $Map, (Get-Date).ToString('HH:mm'))
+    Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
+    Write-Host ("[e2e] {0}: not run" -f $Map)
+    return
+}
 $Exe = Join-Path $GameDir 'mwx.exe'
 $missingLog = Join-Path $GameDir 'mwx-logs\missing-assets.log'
 New-Item -ItemType Directory -Force $OutDir | Out-Null
@@ -71,6 +83,36 @@ function Get-ArenaModes
     $m = [regex]::Match($text, 'gametype\s+"([^"]+)"')
     if (-not $m.Success) { return @() }
     return @($m.Groups[1].Value -split '\s+' | Where-Object { $_ })
+}
+
+# One row for one mode run, from the mode-run json (live or re-read with -RowOnly).
+function New-RunRow([string]$gt, $j, [int]$secs)
+{
+    $missing = if ($j) { @($j.missing) } else { @() }
+    $errors = if ($j) { @($j.errors).Count } else { -1 }
+    $objective = $OBJECTIVE -contains $gt
+    # a dump file alone is not a failure (several lanes share GAME\minidumps); the client exiting is
+    $ok = [bool]($j -and $j.in_game -and -not $j.died -and $errors -eq 0)
+    $why = @()
+    if (-not $j) { $why += 'no result json' }
+    else
+    {
+        if (-not $j.in_game) { $why += 'not in game' }
+        if ($j.died) { $why += ('died ' + $j.crash_dump) }
+        if ($errors -ne 0) { $why += ("$errors console error(s)") }
+        if ($j.bots -lt 1) { $why += 'no bots' }
+        elseif ($j.moved_bots -lt 1) { $why += ('bots static (0 of ' + $j.bots + ' moved)') }
+        if ($objective -and $j.bot_score -le 0) { $why += 'bots score 0' }
+    }
+    return [pscustomobject]@{
+        mode = $gt; in_game = [bool]($j -and $j.in_game); died = [bool]($j -and $j.died)
+        crash = if ($j) { [string]$j.crash_dump } else { '' }
+        stayed_s = if ($j) { $j.stayed_s } else { 0 }; secs = $secs
+        bots = if ($j) { $j.bots } else { 0 }; moved = if ($j) { $j.moved_bots } else { 0 }
+        bot_score = if ($j) { $j.bot_score } else { 0 }; bot_kills = if ($j) { $j.bot_kills } else { 0 }
+        missing = @($missing).Count; errors = $errors; objective = $objective
+        pass = $ok; reason = ($why -join '; ')
+    }
 }
 
 function Get-Accepted
@@ -107,6 +149,55 @@ $report = [ordered]@{
 }
 
 # ---------------------------------------------------------------- a) modes
+if ($RowOnly)
+{
+    # rebuild the row from the per-mode JSONs / streaks CSV / match-end JSON of an earlier run (a map
+    # whose e2e-map died before writing its row, or a re-report after a checker fix). Nothing is run.
+    Say ("{0}: rebuilding the row from the existing results" -f $Map)
+    foreach ($gt in $modeList)
+    {
+        $json = Join-Path $OutDir ("{0}-{1}.json" -f $Map, $gt)
+        $j = if (Test-Path $json) { Get-Content $json -Raw | ConvertFrom-Json } else { $null }
+        if ($j) { foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } } }
+        $report.runs += (New-RunRow $gt $j 0)
+    }
+    $failed = @($report.runs | Where-Object { -not $_.pass })
+    $report.checks.a_modes = ($failed.Count -eq 0)
+    if ($failed.Count) { $report.reasons.a_modes = (($failed | ForEach-Object { $_.mode + ': ' + $_.reason }) -join ' | ') }
+    $csv = Join-Path $OutDir ("{0}-streaks.csv" -f $Map)
+    if (Test-Path $csv)
+    {
+        $s = Import-Csv $csv | Select-Object -Last 1
+        $granted = [int]$s.granted; $triggered = [int]$s.triggered
+        # Import-Csv yields strings: "False" is truthy in PowerShell, so compare explicitly
+        $okS = [bool](("$($s.in_game)" -eq "True") -and ("$($s.died)" -ne "True") -and $granted -ge 13)
+        $report.streaks = [pscustomobject]@{ in_game = [bool]$s.in_game; died = [bool]$s.died; crash = [string]$s.crash_dump
+            granted = $granted; triggered = $triggered }
+        $report.checks.b_streaks = $okS
+        if (-not $okS) { $report.reasons.b_streaks = ("granted $granted of 13, triggered $triggered, died " + $s.died) }
+    }
+    else { $report.reasons.b_streaks = 'no streaks result' }
+    $meFile = Join-Path $OutDir ("{0}-matchend.json" -f $Map)
+    if (Test-Path $meFile)
+    {
+        $me = Get-Content $meFile -Raw | ConvertFrom-Json
+        $okE = ($me.first_map_loaded -and $me.end_screen -and $me.next_map_loaded -and -not $me.died)
+        $report.match_end = $me
+        $report.checks.c_match_end = [bool]$okE
+        if (-not $okE)
+        {
+            $why2 = @()
+            if (-not $me.first_map_loaded) { $why2 += 'first map did not load' }
+            if (-not $me.end_screen) { $why2 += 'no end screen' }
+            if (-not $me.next_map_loaded) { $why2 += ('next map ' + $me.next_map + ' did not load') }
+            if ($me.died) { $why2 += 'client died' }
+            $report.reasons.c_match_end = ($why2 -join '; ')
+        }
+    }
+    else { $report.reasons.c_match_end = 'no match-end result' }
+    $SkipModes = $true; $SkipStreaks = $true; $SkipMatchEnd = $true
+}
+
 if (-not $SkipModes)
 {
     foreach ($gt in $modeList)
@@ -140,33 +231,10 @@ if (-not $SkipModes)
             }
         } while ($broken -and $attempts -lt 2)
         $sw.Stop()
-        $missing = if ($j) { @($j.missing) } else { @() }
-        foreach ($n in $missing) { if ($report.missing -notcontains $n) { $report.missing += $n } }
-        $errors = if ($j) { @($j.errors).Count } else { -1 }
-        $objective = $OBJECTIVE -contains $gt
-        $ok = ($j -and $j.in_game -and -not $j.died -and -not $j.crash_dump -and $errors -eq 0)
-        $why = @()
-        if (-not $j) { $why += 'no result json' }
-        else
-        {
-            if (-not $j.in_game) { $why += 'not in game' }
-            if ($j.died) { $why += ('died ' + $j.crash_dump) }
-            if ($errors -ne 0) { $why += ("$errors console error(s)") }
-            if ($j.bots -lt 1) { $why += 'no bots' }
-            elseif ($j.moved_bots -lt 1) { $why += ('bots static (0 of ' + $j.bots + ' moved)') }
-            if ($objective -and $j.bot_score -le 0) { $why += 'bots score 0' }
-        }
-        $row = [pscustomobject]@{
-            mode = $gt; in_game = [bool]($j -and $j.in_game); died = [bool]($j -and $j.died)
-            crash = if ($j) { [string]$j.crash_dump } else { '' }
-            stayed_s = if ($j) { $j.stayed_s } else { 0 }; secs = [int]$sw.Elapsed.TotalSeconds
-            bots = if ($j) { $j.bots } else { 0 }; moved = if ($j) { $j.moved_bots } else { 0 }
-            bot_score = if ($j) { $j.bot_score } else { 0 }; bot_kills = if ($j) { $j.bot_kills } else { 0 }
-            missing = @($missing).Count; errors = $errors; objective = $objective
-            pass = [bool]$ok; reason = ($why -join '; ')
-        }
+        if ($j) { foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } } }
+        $row = New-RunRow $gt $j ([int]$sw.Elapsed.TotalSeconds)
         $report.runs += $row
-        Say ("{0} {1}: {2} ({3}s) {4}" -f $Map, $gt, $(if ($ok) { 'pass' } else { 'FAIL' }), $row.secs, $row.reason)
+        Say ("{0} {1}: {2} ({3}s) {4}" -f $Map, $gt, $(if ($row.pass) { 'pass' } else { 'FAIL' }), $row.secs, $row.reason)
     }
     $failed = @($report.runs | Where-Object { -not $_.pass })
     $report.checks.a_modes = ($failed.Count -eq 0)
@@ -187,7 +255,7 @@ if (-not $SkipStreaks)
     $row = $lines | Select-Object -Last 1
     $granted = if ($row) { [int]$row.granted } else { 0 }
     $triggered = if ($row) { [int]$row.triggered } else { 0 }
-    $ok = [bool]($row -and $row.in_game -and -not $row.died -and $granted -ge 13)
+    $ok = [bool]($row -and ("$($row.in_game)" -eq "True") -and ("$($row.died)" -ne "True") -and $granted -ge 13)
     $report.streaks = [pscustomobject]@{ in_game = [bool]($row -and $row.in_game); died = [bool]($row -and $row.died)
         crash = if ($row) { [string]$row.crash_dump } else { '' }; granted = $granted; triggered = $triggered }
     $report.checks.b_streaks = $ok
@@ -233,20 +301,30 @@ if (-not $SkipMatchEnd)
         if ($inGame1)
         {
             $null = Rpc 'command' @{ command = "spawnBot 4" } 20
-            # the match must end (1-min limit): wait up to 150 s for the end screen, then the next map
-            $deadline = (Get-Date).AddSeconds(150)
+            # The match must end (1-min limit) and the rotation must load the next map. The engine
+            # writes "ShutdownGame" to hmw-mod\logs\games_mp.log when a match ends, which is the one
+            # signal that does not depend on the end-screen menu's name, so both are watched.
+            $gameLog = Join-Path $GameDir 'hmw-mod\logs\games_mp.log'
+            $deadline = (Get-Date).AddSeconds(180)
             while ((Get-Date) -lt $deadline -and -not $proc.HasExited)
             {
+                $s = Rpc 'status' @{} 20
+                if ($s -and $s.result -and $s.result.in_game -and $s.result.map -eq $next) { $end.end_screen = $true; $end.next_map_loaded = $true; break }
                 $snap = (Rpc 'ui_snapshot' @{} 15).result
                 if ($snap -and $snap.menu -match 'postgame|intermission|gameover|scoreboard_end|mp_main_menu') { $end.end_screen = $true; break }
-                $s = Rpc 'status' @{} 6
-                if ($s -and $s.result -and -not $s.result.in_game -and $s.result.frontend) { $end.end_screen = $true; break }
+                if ($s -and $s.result -and -not $s.result.in_game) { $end.end_screen = $true; break }
+                if (Test-Path $gameLog)
+                {
+                    $tail = [IO.File]::ReadAllText($gameLog)
+                    if ($tail.Length -gt 4000) { $tail = $tail.Substring($tail.Length - 4000) }
+                    if ($tail -match 'ShutdownGame') { $end.end_screen = $true; break }
+                }
                 Start-Sleep -Seconds 3
             }
             $deadline = (Get-Date).AddSeconds(240)
             while ((Get-Date) -lt $deadline -and -not $proc.HasExited)
             {
-                $s = Rpc 'status' @{} 6
+                $s = Rpc 'status' @{} 20
                 if ($s -and $s.result -and $s.result.in_game -and $s.result.map -eq $next) { $end.next_map_loaded = $true; break }
                 if ($s -and $s.result -and $s.result.main_menu) { break }
                 Start-Sleep -Seconds 3
@@ -262,6 +340,7 @@ if (-not $SkipMatchEnd)
         if ($proc.HasExited -and $before) { $end.crash = $before[0].Name }
         if (-not $proc.HasExited) { $null = Rpc 'command' @{ command = 'quit' } 5; if (-not $proc.WaitForExit(15000)) { try { $proc.Kill() } catch {} } }
     }
+    ($end | ConvertTo-Json -Depth 4) | Set-Content (Join-Path $OutDir ("{0}-matchend.json" -f $Map)) -Encoding UTF8
     $ok = ($end.first_map_loaded -and $end.end_screen -and $end.next_map_loaded -and -not $end.died)
     $report.match_end = [pscustomobject]$end
     $report.checks.c_match_end = $ok
@@ -286,7 +365,8 @@ if ($unaccepted.Count) { $report.reasons.d_missing = ($unaccepted -join ', ') }
 Say ("{0} missing: {1} name(s), {2} not in stock-gaps.txt" -f $Map, @($report.missing).Count, $unaccepted.Count)
 
 # ---------------------------------------------------------------- e) HUD shot
-$warShots = @(Get-ChildItem $OutDir -Filter ("shots-{0}-war\*.png" -f $Map) -ErrorAction SilentlyContinue | Sort-Object Name)
+$warShotDir = Join-Path $OutDir ("shots-{0}-war" -f $Map)
+$warShots = if (Test-Path $warShotDir) { @(Get-ChildItem $warShotDir -Filter '*.png' | Sort-Object Name) } else { @() }
 $spawned = @($warShots | Where-Object { $_.Name -match 'spawned' }) | Select-Object -First 1
 $ingame = @($warShots | Where-Object { $_.Name -match 'ingame' }) | Select-Object -First 1
 $src = if ($ingame) { $ingame } elseif ($spawned) { $spawned } else { $null }

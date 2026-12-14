@@ -18,6 +18,14 @@ param(
     [string[]]$Maps = @(),
     [int]$Lanes = 1,
     [switch]$Force,
+    # F6 tiers: the ports this run uses (one run per lane when several runs share the PC), the mode
+    # list for every map (empty = the arena's full list) and the in-game stay
+    [int]$PortBase = 27099,
+    [int]$NetPortBase = 27030,
+    [string]$ModeList = '',
+    [int]$StaySeconds = 0,
+    # F6: stop starting maps after this local time (the rest become 'not run' rows)
+    [string]$Deadline = (Get-Date -Hour 5 -Minute 0 -Second 0).AddDays(1).ToString('yyyy-MM-dd HH:mm:ss'),
     [string]$Matrix = 'F:\hmw-workspace\reports\AW-FINISH-matrix.md',
     [string]$GameDir = 'F:\games\Call of Duty Modern Warfare Remastered',
     [string]$LogDir = 'F:\hmw-workspace\logs',
@@ -59,14 +67,21 @@ for ($lane = 0; $lane -lt [Math]::Max(1, $Lanes); $lane++)
 {
     $laneMaps = @($queue | Where-Object { ([array]::IndexOf($queue, $_)) % [Math]::Max(1, $Lanes) -eq $lane })
     if ($laneMaps.Count -eq 0) { continue }
-    $log = Join-Path $LogDir ("awfinish-e2e-lane{0}-{1}.log" -f $lane, $stamp)
+    $log = Join-Path $LogDir ("awfinish-e2e-{0}-lane{1}-{2}.log" -f $PortBase, $lane, $stamp)
+    # F6 stop rule (user, 13 Dec): at the deadline the lane stops starting maps and writes a
+    # "not run" row for every map it did not reach.
     $lines = @()
     foreach ($m in $laneMaps)
     {
-        $lines += ('& "{0}" -Map {1} -Port {2} -NetPort {3} -Matrix "{4}" -GameDir "{5}" {6} *>> "{7}"' -f
-            (Join-Path $here 'e2e-map.ps1'), $m, (27099 + $lane), (27030 + $lane), $Matrix, $GameDir, ($Extra -join ' '), $log)
+        $lines += ('if ((Get-Date) -gt [datetime]"{0}") {{ & "{1}" -Map {2} -NotRun; continue }}' -f
+            $Deadline, (Join-Path $here 'e2e-map.ps1'), $m)
+        $modeArg = if ($ModeList) { '-Modes ' + $ModeList } else { '' }
+        $stayArg = if ($StaySeconds -gt 0) { '-StayS ' + $StaySeconds } else { '' }
+        $lines += ('& "{0}" -Map {1} -Port {2} -NetPort {3} -Matrix "{4}" -GameDir "{5}" {6} {7} {8} *>> "{9}"' -f
+            (Join-Path $here 'e2e-map.ps1'), $m, ($PortBase + $lane), ($NetPortBase + $lane), $Matrix, $GameDir,
+            ($Extra -join ' '), $modeArg, $stayArg, $log)
     }
-    $script = Join-Path $LogDir ("awfinish-e2e-lane{0}-{1}.ps1" -f $lane, $stamp)
+    $script = Join-Path $LogDir ("awfinish-e2e-{0}-lane{1}-{2}.ps1" -f $PortBase, $lane, $stamp)
     Set-Content -Path $script -Value ($lines -join "`r`n") -Encoding UTF8
     Write-Host ("[e2e-all] lane {0}: {1} map(s) -> {2}" -f $lane, $laneMaps.Count, $log)
     $laneProcs += Start-Process -FilePath 'powershell' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script) -PassThru
