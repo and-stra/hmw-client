@@ -93,6 +93,7 @@ $script:proc = $null
 $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $false; started = $false
     in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @()
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''
+    level = $null; level_end = $null
     evals = [ordered]@{}; missing = @(); errors = @() }
 
 try {
@@ -184,6 +185,11 @@ try {
             else { $result.spawn_menu = 'none' }
             if ($ShotDir) { Shot (Join-Path $ShotDir ("{0}-spawned.png" -f $Map)) }
         }
+        # EVENING-FIX-14DEC: the match state (team score, nodes, objective flags) from the
+        # level-loaded _debug.gsc. The gsc_eval path compiles an _eval_N script per process and
+        # answered on 1 of 4 runs, so the score is read here and not with -LateEval.
+        $lvl = Rpc 'level_info' @{} 30
+        if ($lvl -and $lvl.result) { $result.level = $lvl.result }
         # AW-FINISH F5: "bots move" + "bots score" - two players samples MoveWaitS apart
         if ($MoveCheck) {
             $p1 = @((Rpc 'players' @{} 30).result.players)
@@ -256,6 +262,9 @@ try {
             ($script:playerSamples | ConvertTo-Json -Depth 6) | Set-Content -Path $PlayersOut -Encoding UTF8
         }
         # AW-LAST: a second eval round after the stay (capture/move checks that need time)
+        # EVENING-FIX-14DEC: the end-of-stay level state, read the same way (level_info, no compile)
+        $lvl = Rpc 'level_info' @{} 30
+        if ($lvl -and $lvl.result) { $result.level_end = $lvl.result }
         $n = 100
         foreach ($code in @($LateEval)) {
             if (-not $code) { continue }
@@ -299,5 +308,6 @@ if ($Out) { $line | Set-Content $Out -Encoding utf8 }
 $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_game
     stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
+    level = if ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }
 Write-Output ($summary | ConvertTo-Json -Compress -Depth 4)
