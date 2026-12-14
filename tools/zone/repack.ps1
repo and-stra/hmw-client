@@ -1111,10 +1111,16 @@ function Stage-Source([hashtable]$part)
     {
         if (-not $types.ContainsKey($sub.Name)) { throw "stage ${from}: unsupported folder $($sub.Name)" }
         $type = $types[$sub.Name]
-        $ext = $assetExt[$sub.Name]
+        # MW3-CARDS: the MW3 ports' map cards are DXT `.iwi` files straight from the port's build
+        # source (that is what x64zt imports for those zones), so a staged images folder accepts
+        # both: `.h1Image` (the H1 dumps) and `.iwi`. Before this, every .iwi card was copied as
+        # data without an `image,<name>` row and never reached the zone (the loadscreen check
+        # stayed FAIL on all MW3 ports).
+        $ext = if ($sub.Name -eq 'images') { @('.h1Image', '.iwi') } else { @($assetExt[$sub.Name]) }
+        $ext = @($ext | Where-Object { $_ })
         foreach ($file in Get-ChildItem $sub.FullName -Recurse -File)
         {
-            if ($ext -and $file.Extension -ne $ext) { continue }
+            if ($ext.Count -gt 0 -and $file.Extension -notin $ext) { continue }
             $rel = $file.FullName.Substring($sub.FullName.Length).TrimStart('\')
             if ($type -eq 'rawfile')
             {
