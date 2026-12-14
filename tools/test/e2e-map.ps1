@@ -64,7 +64,10 @@ $mapDir = Join-Path (Join-Path $GameDir 'hmw-usermaps') $Map
 # By default EVERY mode the map's arena lists is checked (F6 rule, user 13 Dec).
 $CORE = @('war', 'dm', 'dom', 'sab', 'koth', 'hp')
 # the modes whose score comes from objectives, not from kills: the bots must score > 0
-# the continuous objective modes: their score moves inside a 60 s window, so "bots score > 0" is a fair`r`n# check. The round-based bomb modes (sd, sr, sab) cannot finish a round in 60 s, so they are only held to`r`n# "in game, no errors, bots move" - a 0 score there says nothing.`r`n$OBJECTIVE = @('dom', 'koth', 'hp', 'conf', 'oic', 'arena', 'reinforce', 'srescue', 'mugger')
+# the continuous objective modes: their score moves inside a 60 s window, so "bots score > 0" is a fair
+# check. The round-based bomb modes (sd, sr, sab) cannot finish a round in 60 s, so they are only held to
+# "in game, no errors, bots move" - a 0 score there says nothing.
+$OBJECTIVE = @('dom', 'koth', 'hp', 'conf', 'oic', 'arena', 'reinforce', 'srescue', 'mugger')
 
 function Say([string]$text) { if (-not $KeepQuiet) { Write-Host ("[e2e] " + $text) } }
 
@@ -159,8 +162,10 @@ if ($RowOnly)
     foreach ($gt in $modeList)
     {
         $json = Join-Path $OutDir ("{0}-{1}.json" -f $Map, $gt)
-        $j = if (Test-Path $json) { Get-Content $json -Raw | ConvertFrom-Json } else { $null }
-        if ($j) { foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } } }
+        # only the modes that were actually run (a Tier-1 map has the 8-mode list, a full sweep 24)
+        if (-not (Test-Path $json)) { continue }
+        $j = Get-Content $json -Raw | ConvertFrom-Json
+        foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } }
         $report.runs += (New-RunRow $gt $j 0)
     }
     $failed = @($report.runs | Where-Object { -not $_.pass })
@@ -415,9 +420,11 @@ catch { Say ("{0}: json write failed: {1}" -f $Map, $_.Exception.Message) }
 $header = @(
     '# AW-FINISH e2e matrix (F5 checker: tools\test\e2e-map.ps1)',
     '',
-    'Columns: a = every checked mode loads, 45 s in game, 0 console errors, bots move (objective modes: bots score > 0);',
-    'b = streaks.ps1 (13 hardpoints granted + used, no crash); c = war 1-min limit -> end screen -> next rotation map loads;',
+    'Columns: a = every checked mode loads, 60 s in game, 0 console errors, bots move (continuous objective modes: bots score > 0);',
+    'modes pass = passed / checked on that map (8 = F6 Tier 1 list, 24 = the full arena list, Tier 2);',
+    'b = streaks.ps1 (13 hardpoints granted + used, no crash); c = war 1-min limit -> the match ends (end screen) and the client survives;',
     'd = missing-assets.log empty except stock-gaps.txt names; e = war HUD shot in reports\shots\awfinish\.',
+    'c does NOT test the map rotation: a client-hosted private match does not rotate (sv_maprotation is a server feature).',
     '',
     '| map | a | b | c | d | e | modes pass | missing | unaccepted | at | reason |',
     '|---|---|---|---|---|---|---|---|---|---|---|'
