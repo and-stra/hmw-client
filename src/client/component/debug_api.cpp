@@ -376,17 +376,10 @@ namespace debug_api
 
 		std::unordered_map<std::string, unsigned int> gsc_scripts;
 
-		// N15: runtime loads in two different matches of one process still corrupt the script
-		// variable table (the second match's exit spins at 0x508201; one match with any number of
-		// loads is clean). Until the cause is found, only the first match with a load may load.
-		int runtime_load_matches = 0;
-		bool runtime_load_this_match = false;
-
 		void reset_gsc_state()
 		{
 			std::lock_guard _(gsc_call_mutex);
 			gsc_scripts.clear();
-			runtime_load_this_match = false;
 
 			std::lock_guard _2(gsc_result_mutex);
 			gsc_results.clear();
@@ -407,16 +400,8 @@ namespace debug_api
 				return true;
 			}
 
-			if (!runtime_load_this_match)
-			{
-				if (runtime_load_matches > 0)
-				{
-					throw std::runtime_error("gsc_eval already loaded scripts in an earlier match of this process; "
-						"restart the client (a second match with runtime loads hangs at its exit, backlog N15)");
-				}
-				runtime_load_matches++;
-				runtime_load_this_match = true;
-			}
+			// N15 stopgap (first match only) lifted 14 Dec: the cross-match corruption was the stale
+			// file-position object [0xAC87CA8] (CLEAN-STATE C3/L17, gsc::begin_runtime_compile).
 
 			// Scr_LoadScript only knows scripts from fastfiles; ProcessScript (0x50E340) is the
 			// engine path that runs our find_script hook (which compiles the file from disk) and
