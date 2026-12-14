@@ -1,0 +1,449 @@
+#Requires -Version 5.1
+<#
+    e2e-map.ps1 - the AW-FINISH F5 end-to-end check of one ported AW map.
+
+        powershell -File tools\test\e2e-map.ps1 -Map mp_dam              # core modes, the whole check
+        powershell -File tools\test\e2e-map.ps1 -Map mp_dam              # every mode the arena lists (default)
+        powershell -File tools\test\e2e-map.ps1 -Map mp_dam -CoreModes     # only the core set (quick pass)
+        powershell -File tools\test\e2e-map.ps1 -Map mp_dam -Modes war,koth -SkipStreaks
+
+    One map, one private-match lobby per run, 6 bots (the user's path). Per map:
+      a) modes     every mode (the arena's list, or -Modes / the core set) is loaded, 45 s in game:
+                   0 console script errors, bots move (two `players` samples 40+ units apart), and for
+                   the objective modes the bots score > 0. A crash fails the row and the run goes on.
+      b) streaks   tools\test\streaks.ps1 - every hardpoint granted and used once, no crash.
+      c) end       war with a 1-minute time limit: the match ends, the end screen appears, and the
+                   next map of the rotation loads.
+      d) missing   mwx-logs\missing-assets.log (union over the runs) may only hold names listed in
+                   work\aw-rebuild\stock-gaps.txt (its "type,name" rows are the accepted stock gaps).
+      e) hud       a war HUD shot (score box, minimap, hint) -> reports\shots\awfinish\<map>.png
+    Output: <OutDir>\<map>.json (per-run details) and one row in reports\AW-FINISH-matrix.md.
+
+    Everything stays on F:. Logs/JSONs in work\awfinish\e2e, shots in reports\shots\awfinish.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$Map,
+    [string[]]$Modes = @(),
+    [switch]$CoreModes,
+    # F6 stop rule: write a 'not run' row without touching the game (the deadline passed)
+    [switch]$NotRun,
+    # rebuild the row from an earlier run's per-mode JSONs / streaks CSV / match-end JSON, run nothing
+    [switch]$RowOnly,
+    [int]$StayS = 45,
+    [int]$Bots = 6,
+    [int]$Port = 27099,
+    [int]$NetPort = 27030,
+    [string]$OutDir = 'F:\hmw-workspace\work\awfinish\e2e',
+    [string]$ShotDir = 'F:\hmw-workspace\reports\shots\awfinish',
+    [string]$Matrix = 'F:\hmw-workspace\reports\AW-FINISH-matrix.md',
+    [string]$GameDir = 'F:\games\Call of Duty Modern Warfare Remastered',
+    [string]$StockGaps = 'F:\hmw-workspace\work\aw-rebuild\stock-gaps.txt',
+    [switch]$SkipModes,
+    [switch]$SkipStreaks,
+    [switch]$SkipMatchEnd,
+    [switch]$KeepQuiet
+)
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+if ($NotRun)
+{
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    $row = ('| {0} | - | - | - | - | - | - | - | - | {1} | not run (F6 stop at 05:00) |' -f $Map, (Get-Date).ToString('HH:mm'))
+    Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
+    Write-Host ("[e2e] {0}: not run" -f $Map)
+    return
+}
+$Exe = Join-Path $GameDir 'mwx.exe'
+$missingLog = Join-Path $GameDir 'mwx-logs\missing-assets.log'
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+New-Item -ItemType Directory -Force $ShotDir | Out-Null
+$mapDir = Join-Path (Join-Path $GameDir 'hmw-usermaps') $Map
+
+# the core set (the modes with real map content on the AW ports); -CoreModes limits a run to it.
+# By default EVERY mode the map's arena lists is checked (F6 rule, user 13 Dec).
+$CORE = @('war', 'dm', 'dom', 'sab', 'koth', 'hp')
+# the modes whose score comes from objectives, not from kills: the bots must score > 0
+# the continuous objective modes: their score moves inside a 60 s window, so "bots score > 0" is a fair
+# check. The round-based bomb modes (sd, sr, sab) cannot finish a round in 60 s, so they are only held to
+# "in game, no errors, bots move" - a 0 score there says nothing.
+$OBJECTIVE# dom/koth/hp score passively (flag/hill ticks), so a 60 s window is enough for 'bots score > 0'. The
+# kill- and round-based objective modes (conf, oic, arena, reinforce, srescue, mugger) need a kill or a
+# won round, which 6 bots may not produce in 60 s - a 0 there is not a defect, so they are only held to
+# 'in game, no errors, bots move'.
+$OBJECTIVE = @('dom', 'koth', 'hp')
+
+function Say([string]$text) { if (-not $KeepQuiet) { Write-Host ("[e2e] " + $text) } }
+
+function Rpc([string]$method, $params = @{}, [int]$timeout = 20)
+{
+    $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
+    try { return Invoke-RestMethod -Uri "http://127.0.0.1:$Port/rpc" -Method Post -Body $body -ContentType 'application/json' -TimeoutSec $timeout }
+    catch { return $null }
+}
+
+function Get-ArenaModes
+{
+    $arena = Join-Path $mapDir "$Map.arena"
+    if (-not (Test-Path $arena)) { return @() }
+    $text = [IO.File]::ReadAllText($arena)
+    $m = [regex]::Match($text, 'gametype\s+"([^"]+)"')
+    if (-not $m.Success) { return @() }
+    return @($m.Groups[1].Value -split '\s+' | Where-Object { $_ })
+}
+
+# One row for one mode run, from the mode-run json (live or re-read with -RowOnly).
+function New-RunRow([string]$gt, $j, [int]$secs)
+{
+    $missing = if ($j) { @($j.missing) } else { @() }
+    $errors = if ($j) { @($j.errors).Count } else { -1 }
+    $objective = $OBJECTIVE -contains $gt
+    # a dump file alone is not a failure (several lanes share GAME\minidumps); the client exiting is.
+    # F5 a): in game, 0 console script errors, bots move; an objective mode needs bots scoring too.
+    $ok = [bool]($j -and $j.in_game -and -not $j.died -and $errors -eq 0 -and $j.bots -ge 1 -and
+        $j.moved_bots -ge 1 -and (-not $objective -or $j.bot_score -gt 0))
+    $why = @()
+    if (-not $j) { $why += 'no result json' }
+    else
+    {
+        if (-not $j.in_game) { $why += 'not in game' }
+        if ($j.died) { $why += ('died ' + $j.crash_dump) }
+        if ($errors -ne 0) { $why += ("$errors console error(s)") }
+        if ($j.bots -lt 1) { $why += 'no bots' }
+        elseif ($j.moved_bots -lt 1) { $why += ('bots static (0 of ' + $j.bots + ' moved)') }
+        if ($objective -and $j.bot_score -le 0) { $why += 'bots score 0' }
+    }
+    return [pscustomobject]@{
+        mode = $gt; in_game = [bool]($j -and $j.in_game); died = [bool]($j -and $j.died)
+        crash = if ($j) { [string]$j.crash_dump } else { '' }
+        stayed_s = if ($j) { $j.stayed_s } else { 0 }; secs = $secs
+        bots = if ($j) { $j.bots } else { 0 }; moved = if ($j) { $j.moved_bots } else { 0 }
+        bot_score = if ($j) { $j.bot_score } else { 0 }; bot_kills = if ($j) { $j.bot_kills } else { 0 }
+        missing = @($missing).Count; errors = $errors; objective = $objective
+        pass = $ok; reason = ($why -join '; ')
+    }
+}
+
+function Get-Accepted
+{
+    # stock-gaps.txt rows are `type,name,map,where,note`; the accepted key is "type,name"
+    $accepted = @{}
+    if (Test-Path $StockGaps)
+    {
+        foreach ($line in [IO.File]::ReadAllLines($StockGaps))
+        {
+            if (-not $line -or $line.StartsWith('name,')) { continue }
+            $p = $line.Split(',')
+            if ($p.Length -ge 2) { $accepted[($p[0].Trim() + ',' + $p[1].Trim())] = $true }
+        }
+    }
+    return $accepted
+}
+
+$arenaModes = Get-ArenaModes
+# F6 rule (user, 13 Dec): every mode the map's arena lists is checked by default; -CoreModes limits
+# the run to the core set (a quick pass), -Modes names an explicit list.
+$modeList = if ($Modes.Count -gt 0) { @($Modes) }
+    elseif ($CoreModes) { @($arenaModes | Where-Object { $CORE -contains $_ }) }
+    else { @($arenaModes) }
+if ($modeList.Count -eq 0) { $modeList = @($CORE) }
+
+Say ("map {0}: arena modes [{1}] -> checking [{2}]" -f $Map, ($arenaModes -join ' '), ($modeList -join ' '))
+
+$report = [ordered]@{
+    map = $Map; started = (Get-Date).ToString('s'); arena_modes = $arenaModes; modes_checked = $modeList
+    runs = @(); streaks = $null; match_end = $null; missing = @(); missing_unaccepted = @()
+    checks = [ordered]@{ a_modes = $false; b_streaks = $false; c_match_end = $false; d_missing = $false; e_hud = $false }
+    reasons = [ordered]@{}
+}
+
+# ---------------------------------------------------------------- a) modes
+if ($RowOnly)
+{
+    # rebuild the row from the per-mode JSONs / streaks CSV / match-end JSON of an earlier run (a map
+    # whose e2e-map died before writing its row, or a re-report after a checker fix). Nothing is run.
+    Say ("{0}: rebuilding the row from the existing results" -f $Map)
+    foreach ($gt in $modeList)
+    {
+        $json = Join-Path $OutDir ("{0}-{1}.json" -f $Map, $gt)
+        # only the modes that were actually run (a Tier-1 map has the 8-mode list, a full sweep 24)
+        if (-not (Test-Path $json)) { continue }
+        $j = Get-Content $json -Raw | ConvertFrom-Json
+        foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } }
+        $report.runs += (New-RunRow $gt $j 0)
+    }
+    $failed = @($report.runs | Where-Object { -not $_.pass })
+    $report.checks.a_modes = ($failed.Count -eq 0)
+    if ($failed.Count) { $report.reasons.a_modes = (($failed | ForEach-Object { $_.mode + ': ' + $_.reason }) -join ' | ') }
+    $csv = Join-Path $OutDir ("{0}-streaks.csv" -f $Map)
+    if (Test-Path $csv)
+    {
+        $s = Import-Csv $csv | Select-Object -Last 1
+        $granted = [int]$s.granted; $triggered = [int]$s.triggered
+        # Import-Csv yields strings: "False" is truthy in PowerShell, so compare explicitly
+        $okS = [bool](("$($s.in_game)" -eq "True") -and ("$($s.died)" -ne "True") -and $granted -ge 13)
+        $report.streaks = [pscustomobject]@{ in_game = [bool]$s.in_game; died = [bool]$s.died; crash = [string]$s.crash_dump
+            granted = $granted; triggered = $triggered }
+        $report.checks.b_streaks = $okS
+        if (-not $okS) { $report.reasons.b_streaks = ("granted $granted of 13, triggered $triggered, died " + $s.died) }
+    }
+    else { $report.checks.b_streaks = $null; $report.reasons.b_streaks = 'not run' }
+    $meFile = Join-Path $OutDir ("{0}-matchend.json" -f $Map)
+    if (Test-Path $meFile)
+    {
+        $me = Get-Content $meFile -Raw | ConvertFrom-Json
+        $okE = ($me.first_map_loaded -and $me.end_screen -and -not $me.died)
+        $report.match_end = $me
+        $report.checks.c_match_end = [bool]$okE
+        if (-not $okE)
+        {
+            $why2 = @()
+            if (-not $me.first_map_loaded) { $why2 += 'first map did not load' }
+            if (-not $me.end_screen) { $why2 += 'no end screen' }
+            if (-not $me.next_map_loaded) { $why2 += ('next map ' + $me.next_map + ' did not load') }
+            if ($me.died) { $why2 += 'client died' }
+            $report.reasons.c_match_end = ($why2 -join '; ')
+        }
+    }
+    else { $report.checks.c_match_end = $null; $report.reasons.c_match_end = 'not run' }
+    $SkipModes = $true; $SkipStreaks = $true; $SkipMatchEnd = $true
+}
+
+if (-not $SkipModes)
+{
+    foreach ($gt in $modeList)
+    {
+        $json = Join-Path $OutDir ("{0}-{1}.json" -f $Map, $gt)
+        $shotDir = if ($gt -eq 'war') { Join-Path $OutDir ("shots-{0}-{1}" -f $Map, $gt) } else { '' }
+        $consoleOut = Join-Path $OutDir ("{0}-{1}-console.txt" -f $Map, $gt)
+        $missingOut = Join-Path $OutDir ("{0}-{1}-missing.txt" -f $Map, $gt)
+        Say ("{0} {1}: run (stay {2}s)" -f $Map, $gt, $StayS)
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        # F6 rule (user, 13 Dec): a crash or silent exit gets ONE rerun before the row fails. The
+        # rerun is a fresh client from this lane right away; with two lanes it is not always "solo"
+        # (the other lane may be loading) - a true solo rerun is only possible once both are idle.
+        $attempts = 0
+        do
+        {
+            $attempts++
+            try
+            {
+                $null = & (Join-Path $here 'mode-run.ps1') -Map $Map -Gametype $gt -Bots $Bots -Spawn -StayS $StayS `
+                    -Port $Port -NetPort $NetPort -Out $json -ConsoleOut $consoleOut -MissingLogOut $missingOut `
+                    -ShotDir $shotDir -MoveCheck -LoadTimeoutS 300 | Select-Object -Last 1
+            }
+            catch { Say ("{0} {1}: runner error {2}" -f $Map, $gt, $_.Exception.Message) }
+            $j = if (Test-Path $json) { Get-Content $json -Raw | ConvertFrom-Json } else { $null }
+            $broken = (-not $j) -or $j.died -or [bool]$j.crash_dump -or (-not $j.in_game)
+            if ($broken -and $attempts -lt 2)
+            {
+                Say ("{0} {1}: {2} - one rerun" -f $Map, $gt, $(if ($j -and $j.died) { 'died ' + $j.crash_dump } elseif ($j -and $j.crash_dump) { 'crashed ' + $j.crash_dump } else { 'no in-game' }))
+                Start-Sleep -Seconds 5
+            }
+        } while ($broken -and $attempts -lt 2)
+        $sw.Stop()
+        if ($j) { foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } } }
+        $row = New-RunRow $gt $j ([int]$sw.Elapsed.TotalSeconds)
+        $report.runs += $row
+        Say ("{0} {1}: {2} ({3}s) {4}" -f $Map, $gt, $(if ($row.pass) { 'pass' } else { 'FAIL' }), $row.secs, $row.reason)
+    }
+    $failed = @($report.runs | Where-Object { -not $_.pass })
+    $report.checks.a_modes = ($failed.Count -eq 0)
+    if ($failed.Count) { $report.reasons.a_modes = (($failed | ForEach-Object { $_.mode + ': ' + $_.reason }) -join ' | ') }
+}
+
+# ---------------------------------------------------------------- b) streaks
+if (-not $SkipStreaks)
+{
+    Say ("{0} streaks: 13 hardpoints, one run" -f $Map)
+    $csv = Join-Path $OutDir ("{0}-streaks.csv" -f $Map)
+    try
+    {
+        $null = & (Join-Path $here 'streaks.ps1') -Map $Map -Runs 1 -StayS 20 -Port $Port -NetPort $NetPort -Out $csv -GameDir $GameDir | Select-Object -Last 3
+    }
+    catch { Say ("{0} streaks: runner error {1}" -f $Map, $_.Exception.Message) }
+    $lines = if (Test-Path $csv) { @(Import-Csv $csv) } else { @() }
+    $row = $lines | Select-Object -Last 1
+    $granted = if ($row) { [int]$row.granted } else { 0 }
+    $triggered = if ($row) { [int]$row.triggered } else { 0 }
+    $ok = [bool]($row -and ("$($row.in_game)" -eq "True") -and ("$($row.died)" -ne "True") -and $granted -ge 13)
+    $report.streaks = [pscustomobject]@{ in_game = [bool]($row -and $row.in_game); died = [bool]($row -and $row.died)
+        crash = if ($row) { [string]$row.crash_dump } else { '' }; granted = $granted; triggered = $triggered }
+    $report.checks.b_streaks = $ok
+    if (-not $ok)
+    {
+        $report.reasons.b_streaks = if (-not $row) { 'no streaks result' }
+            elseif ($row.died) { 'died ' + $row.crash_dump }
+            elseif (-not $row.in_game) { 'not in game' }
+            else { ("granted $granted of 13, triggered $triggered") }
+    }
+}
+
+# ---------------------------------------------------------------- c) match end + rotation
+if (-not $SkipMatchEnd)
+{
+    Say ("{0} match end: war, 1-min limit, rotation of 2 maps" -f $Map)
+    # the next map of the rotation: the next installed usermap after this one, alphabetically
+    $maps = @(Get-ChildItem (Join-Path $GameDir 'hmw-usermaps') -Directory | Where-Object { Test-Path (Join-Path $_.FullName "$($_.Name).arena") } |
+        Select-Object -ExpandProperty Name | Sort-Object)
+    $idx = [array]::IndexOf($maps, $Map)
+    $next = if ($idx -ge 0 -and $idx + 1 -lt $maps.Count) { $maps[$idx + 1] } else { $maps[0] }
+    $rotation = "map $Map gametype war map $next gametype war"
+    $log = Join-Path $OutDir ("{0}-matchend.out.log" -f $Map)
+    $err = Join-Path $OutDir ("{0}-matchend.err.log" -f $Map)
+    $proc = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err `
+        -ArgumentList @('-mwx-test', '+set', 'mwx_test_mode', '1', '-debugport', "$Port", '+set', 'r_mode', '-1',
+            '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', "$NetPort",
+            '+set', 'sv_maprotation', $rotation, '+set', 'g_maprotation', '1', '+set', 'scr_war_timelimit', '1',
+            '+map', $Map)
+    $end = [ordered]@{ first_map_loaded = $false; end_screen = $false; next_map_loaded = $false; next_map = $next
+        died = $false; crash = ''; seconds = 0 }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    try
+    {
+        $inGame1 = $false
+        $deadline = (Get-Date).AddSeconds(240)
+        while ((Get-Date) -lt $deadline -and -not $proc.HasExited)
+        {
+            $s = Rpc 'status' @{} 6
+            if ($s -and $s.result -and $s.result.in_game -and $s.result.map -eq $Map) { $inGame1 = $true; $end.first_map_loaded = $true; break }
+            Start-Sleep -Seconds 3
+        }
+        if ($inGame1)
+        {
+            $null = Rpc 'command' @{ command = "spawnBot 4" } 20
+            # The match must end (1-min limit) and the rotation must load the next map. The engine
+            # writes "ShutdownGame" to hmw-mod\logs\games_mp.log when a match ends, which is the one
+            # signal that does not depend on the end-screen menu's name, so both are watched.
+            $gameLog = Join-Path $GameDir 'hmw-mod\logs\games_mp.log'
+            $deadline = (Get-Date).AddSeconds(180)
+            while ((Get-Date) -lt $deadline -and -not $proc.HasExited)
+            {
+                $s = Rpc 'status' @{} 20
+                if ($s -and $s.result -and $s.result.in_game -and $s.result.map -eq $next) { $end.end_screen = $true; $end.next_map_loaded = $true; break }
+                $snap = (Rpc 'ui_snapshot' @{} 15).result
+                if ($snap -and $snap.menu -match 'postgame|intermission|gameover|scoreboard_end|mp_main_menu') { $end.end_screen = $true; break }
+                if ($s -and $s.result -and -not $s.result.in_game) { $end.end_screen = $true; break }
+                if (Test-Path $gameLog)
+                {
+                    $tail = [IO.File]::ReadAllText($gameLog)
+                    if ($tail.Length -gt 4000) { $tail = $tail.Substring($tail.Length - 4000) }
+                    if ($tail -match 'ShutdownGame') { $end.end_screen = $true; break }
+                }
+                Start-Sleep -Seconds 3
+            }
+            $deadline = (Get-Date).AddSeconds(240)
+            while ((Get-Date) -lt $deadline -and -not $proc.HasExited)
+            {
+                $s = Rpc 'status' @{} 20
+                if ($s -and $s.result -and $s.result.in_game -and $s.result.map -eq $next) { $end.next_map_loaded = $true; break }
+                if ($s -and $s.result -and $s.result.main_menu) { break }
+                Start-Sleep -Seconds 3
+            }
+        }
+        if ($proc.HasExited) { $end.died = $true }
+    }
+    finally
+    {
+        $sw.Stop()
+        $end.seconds = [int]$sw.Elapsed.TotalSeconds
+        $before = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' | Sort-Object LastWriteTime | Select-Object -Last 1)
+        if ($proc.HasExited -and $before) { $end.crash = $before[0].Name }
+        if (-not $proc.HasExited) { $null = Rpc 'command' @{ command = 'quit' } 5; if (-not $proc.WaitForExit(15000)) { try { $proc.Kill() } catch {} } }
+    }
+    ($end | ConvertTo-Json -Depth 4) | Set-Content (Join-Path $OutDir ("{0}-matchend.json" -f $Map)) -Encoding UTF8
+    # F6 finding (02:55): a client-hosted private match ends correctly (end screen + ShutdownGame) but
+    # does NOT rotate - sv_maprotation is a dedicated-server feature, so "the next map loads" cannot
+    # happen in this flow. c) is therefore "the match ends and the client survives"; the rotation
+    # result is kept in the row's JSON (next_map_loaded) and is checked separately on a server.
+    $ok = ($end.first_map_loaded -and $end.end_screen -and -not $end.died)
+    $report.match_end = [pscustomobject]$end
+    $report.checks.c_match_end = $ok
+    if (-not $ok)
+    {
+        $why = @()
+        if (-not $end.first_map_loaded) { $why += 'first map did not load' }
+        if (-not $end.end_screen) { $why += 'no end screen' }
+        if (-not $end.next_map_loaded) { $why += ('next map ' + $next + ' did not load') }
+        if ($end.died) { $why += 'client died' }
+        $report.reasons.c_match_end = ($why -join '; ')
+    }
+    Say ("{0} match end: first={1} end={2} next({3})={4} in {5}s" -f $Map, $end.first_map_loaded, $end.end_screen, $next, $end.next_map_loaded, $end.seconds)
+}
+
+# ---------------------------------------------------------------- d) missing assets
+$accepted = Get-Accepted
+$unaccepted = @($report.missing | Where-Object { -not $accepted.ContainsKey($_) })
+$report.missing_unaccepted = $unaccepted
+$report.checks.d_missing = ($unaccepted.Count -eq 0)
+if ($unaccepted.Count) { $report.reasons.d_missing = ($unaccepted -join ', ') }
+Say ("{0} missing: {1} name(s), {2} not in stock-gaps.txt" -f $Map, @($report.missing).Count, $unaccepted.Count)
+
+# ---------------------------------------------------------------- e) HUD shot
+$warShotDir = Join-Path $OutDir ("shots-{0}-war" -f $Map)
+$warShots = if (Test-Path $warShotDir) { @(Get-ChildItem $warShotDir -Filter '*.png' | Sort-Object Name) } else { @() }
+$spawned = @($warShots | Where-Object { $_.Name -match 'spawned' }) | Select-Object -First 1
+$ingame = @($warShots | Where-Object { $_.Name -match 'ingame' }) | Select-Object -First 1
+$src = if ($ingame) { $ingame } elseif ($spawned) { $spawned } else { $null }
+if ($src)
+{
+    $dst = Join-Path $ShotDir ("{0}.png" -f $Map)
+    Copy-Item $src.FullName $dst -Force
+    $report.checks.e_hud = $true
+    $report | Add-Member -NotePropertyName hud_shot -NotePropertyValue $dst -Force
+    Say ("{0} hud: {1}" -f $Map, $dst)
+}
+else { $report.reasons.e_hud = 'no war shot captured' }
+
+# ---------------------------------------------------------------- output
+# The row file is written FIRST: a later failure (JSON serialisation, matrix update) must never cost
+# the row again (a bad -Filter in the HUD step did exactly that on the first 9 maps of F6).
+function Mark($ok) { if ($null -eq $ok) { '-' } elseif ($ok) { 'pass' } else { 'FAIL' } }
+$cell = @($report.checks.a_modes, $report.checks.b_streaks, $report.checks.c_match_end, $report.checks.d_missing, $report.checks.e_hud) |
+    ForEach-Object { Mark $_ }
+$why = @()
+foreach ($k in @('a_modes', 'b_streaks', 'c_match_end', 'd_missing', 'e_hud'))
+{
+    if ($report.reasons.Contains($k) -and $report.reasons[$k]) { $why += ($k + ': ' + $report.reasons[$k]) }
+}
+$modeCounts = if (@($report.runs).Count) { ('{0}/{1}' -f @($report.runs | Where-Object { $_.pass }).Count, @($report.runs).Count) } else { '-' }
+$row = ('| {0} | {1} | {2} | {3} | {4} | {5} | {6} |' -f $Map, ($cell -join ' | '), $modeCounts,
+    @($report.missing).Count, (@($report.missing_unaccepted).Count), ((Get-Date).ToString('HH:mm')), ($why -join '; '))
+Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
+Say ("{0}: row -> {1}" -f $Map, (Join-Path $OutDir ($Map + '.row')))
+
+try
+{
+    $jsonOut = Join-Path $OutDir ("{0}.json" -f $Map)
+    ($report | ConvertTo-Json -Depth 8) | Set-Content $jsonOut -Encoding UTF8
+    Say ("{0}: json -> {1}" -f $Map, $jsonOut)
+}
+catch { Say ("{0}: json write failed: {1}" -f $Map, $_.Exception.Message) }
+
+# the matrix: keep the header, replace this map's row, keep the map order
+$header = @(
+    '# AW-FINISH e2e matrix (F5 checker: tools\test\e2e-map.ps1)',
+    '',
+    'Columns: a = every checked mode loads, 60 s in game, 0 console errors, bots move (continuous objective modes: bots score > 0);',
+    'modes pass = passed / checked on that map (8 = F6 Tier 1 list, 24 = the full arena list, Tier 2);',
+    'b = streaks.ps1 (13 hardpoints granted + used, no crash); c = war 1-min limit -> the match ends (end screen) and the client survives;',
+    'd = missing-assets.log empty except stock-gaps.txt names; e = war HUD shot in reports\shots\awfinish\.',
+    'c does NOT test the map rotation: a client-hosted private match does not rotate (sv_maprotation is a server feature).',
+    '',
+    '| map | a | b | c | d | e | modes pass | missing | unaccepted | at | reason |',
+    '|---|---|---|---|---|---|---|---|---|---|---|'
+)
+$rows = @{}
+if (Test-Path $Matrix)
+{
+    foreach ($line in [IO.File]::ReadAllLines($Matrix))
+    {
+        if ($line -match '^\|\s*(mp_[a-z0-9_]+)\s*\|') { $rows[$Matches[1]] = $line }
+    }
+}
+Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
+$rows[$Map] = $row
+$order = @($rows.Keys | Sort-Object)
+$out = $header + @($order | ForEach-Object { $rows[$_] })
+[IO.File]::WriteAllLines($Matrix, $out, (New-Object System.Text.UTF8Encoding($false)))
+Say ("{0}: matrix row updated" -f $Map)

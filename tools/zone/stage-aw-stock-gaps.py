@@ -42,6 +42,28 @@ ASSETS = [
 # closure types we can dump from a zone; sound/loaded_sound are not part of this set
 CLOSURE_TYPES = ("material", "xmodelsurfs", "image", "fx", "xmodel", "techset")
 
+# AW-FINISH F2 (13 Dec): the H1 renderer crashes on AW renderer data - the sentry model with its 5
+# surfaces ALONE and the 6 AW techsets ALONE each crash it (0xC0000005 at 0x1406AE7C5, ~48 s into
+# the map load, before the first frame; bisect in handoff\DONE-EVENING-1-a4.md). The suitcase model,
+# the images and the 4 fx load green. So this part ships the green subset only: the sentry model,
+# its surfaces and every AW techset stay out until they are re-exported with H1 data (x64zt). The
+# materials stay out too - each of them names an AW techset (m/mtl_bombcase_new ->
+# m_l_sm_r0c0n0sd0p0_nfwpf_s1), so a material without its techset is not worth shipping.
+GREEN_ONLY = True
+DROP_MODELS = ("npc_sentry_energy_turret_base",)
+DROP_TYPES = ("techset", "material")
+
+
+def dropped(row):
+    """True for a row/file that belongs to the AW renderer-data half (see GREEN_ONLY)."""
+    if not GREEN_ONLY:
+        return False
+    kind, _, name = row.partition(",")
+    if kind in DROP_TYPES:
+        return True
+    return any(name == model or name.startswith(model + "_") for model in DROP_MODELS)
+
+
 
 def load_stager():
     spec = importlib.util.spec_from_file_location("stage_aw_map_assets", SCRIPT)
@@ -88,7 +110,15 @@ def dump(name, kind, zone):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
+    # AW-FINISH F2 bisect: the green subset crashed on greenband war (0xC0000005 at 0x1406AE7C5, the
+    # A4 address) when the model, the images and the fx shipped together, so the groups are tested
+    # apart; --drop-fx leaves the 4 fx out (they are the ones drawn in combat, with materials that
+    # name AW techsets and are therefore not shipped).
+    parser.add_argument("--drop-fx", action="store_true")
     args = parser.parse_args()
+    global DROP_TYPES
+    if args.drop_fx:
+        DROP_TYPES = DROP_TYPES + ("fx",)
     module = load_stager()
     # the Stager resolves techniques from its own OUT constant; point it at this part's stage dir
     module.OUT = OUT
@@ -198,6 +228,15 @@ def main():
         queue = wanted
 
     rows = stager.rows
+    if GREEN_ONLY:
+        # the green subset (see the top): drop the AW renderer-data rows and their files
+        rows = {r for r in rows if not dropped(r)}
+        for rel in list(stager.files):
+            top = rel.replace("\\", "/").split("/")[0]
+            name = os.path.splitext(os.path.basename(rel))[0]
+            if top in ("techsets", "materials") or any(name == model or name.startswith(model + "_")
+                                                        for model in DROP_MODELS):
+                del stager.files[rel]
     print("rows: %d, files: %d, missing: %d" % (len(rows), len(stager.files), len(set(stager.missing))))
     for m in sorted(set(stager.missing)):
         print("  missing %s" % m)
@@ -211,12 +250,13 @@ def main():
 
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
-    # the techniques a staged techset names must sit next to it (the build resolves them from the
-    # source folder), so the whole dump's technique set comes along
-    tech_dir = os.path.join(OUT, "techsets")
-    os.makedirs(tech_dir, exist_ok=True)
-    for path in glob.glob(os.path.join(merged, "techsets", "*.technique")):
-        shutil.copy2(path, os.path.join(tech_dir, os.path.basename(path)))
+    if not GREEN_ONLY:
+        # the techniques a staged techset names must sit next to it (the build resolves them from the
+        # source folder), so the whole dump's technique set comes along
+        tech_dir = os.path.join(OUT, "techsets")
+        os.makedirs(tech_dir, exist_ok=True)
+        for path in glob.glob(os.path.join(merged, "techsets", "*.technique")):
+            shutil.copy2(path, os.path.join(tech_dir, os.path.basename(path)))
     for rel, src in stager.files.items():
         dst = os.path.join(OUT, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -228,17 +268,9 @@ def main():
         text = text.replace(old, new)
         io.open(dst, "w", encoding="utf-8", newline="\n").write(text)
         print("rewrote %s: %s -> %s" % (rel, old, new))
-    # H1's common_bomb_gameobject (decompiled from HMW's hmw_patch_common_mp): mp_lab2_fx links
-    # `maps\mp\gametypes\common_bomb_gameobject` and the script is in no loaded zone, so the map's
-    # script failed to load on lab2 (koth then never started). A rawfile in a startup zone makes it
-    # resolvable at link time.
-    script = os.path.join(TMP, "gsc", "common_bomb_gameobject.gsc")
-    if os.path.isfile(script):
-        rel = os.path.join("maps", "mp", "gametypes", "common_bomb_gameobject.gsc")
-        dst = os.path.join(OUT, rel)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(script, dst)
-        rows.add("rawfile,maps/mp/gametypes/common_bomb_gameobject.gsc")
+    # (the loose `common_bomb_gameobject.gsc` rawfile this script used to add for mp_lab2 is gone:
+    # 9ee6b298 dropped it - lab2 is fixed in mp_lab2_fx, and a loose gametype script would shadow
+    # HMW's for every mode)
     with io.open(os.path.join(OUT, "rows.txt"), "w", encoding="utf-8", newline="\n") as handle:
         for row in sorted(rows):
             handle.write(row + "\n")

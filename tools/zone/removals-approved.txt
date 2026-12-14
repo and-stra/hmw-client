@@ -1,4 +1,4 @@
-﻿cloud_snowflake02	unreferenced material: no asset references it (tools\parity\material-closure.py) and no GSC/Lua/CSV/table names it (tools\zone\drop-refs.py); approved 9 Dec
+cloud_snowflake02	unreferenced material: no asset references it (tools\parity\material-closure.py) and no GSC/Lua/CSV/table names it (tools\zone\drop-refs.py); approved 9 Dec
 cloud_spark_rndhit_64_outdoor	unreferenced material: no asset references it (tools\parity\material-closure.py) and no GSC/Lua/CSV/table names it (tools\zone\drop-refs.py); approved 9 Dec
 cloud_spark_rndhit_64_sort_outdoor	unreferenced material: no asset references it (tools\parity\material-closure.py) and no GSC/Lua/CSV/table names it (tools\zone\drop-refs.py); approved 9 Dec
 cloud_whitesmoke	unreferenced material: no asset references it (tools\parity\material-closure.py) and no GSC/Lua/CSV/table names it (tools\zone\drop-refs.py); approved 9 Dec
