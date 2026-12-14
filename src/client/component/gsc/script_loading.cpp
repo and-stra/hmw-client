@@ -676,7 +676,10 @@ namespace gsc
 		saved_entry_pos = engine_global<std::uintptr_t>(entry_pos_global);
 		saved_compile_flag = engine_global<std::uint8_t>(compile_flag_global);
 
-		runtime_file_pos = utils::hook::invoke<unsigned int>(0x50B240_b);
+		// a plain object (type 0x13, AllocObject 0x509410) like the engine's: Scr_LoadScriptInternal gets it with
+		// GetObject (0x50D910, type 0x13) under compile array 1. An array (0x50B240, type 0x16) hashes the
+		// code-position children (0x50E080) as array keys, and freeing it then spins at 0x508201 (T1, 15 Dec).
+		runtime_file_pos = utils::hook::invoke<unsigned int>(0x509410_b);
 		runtime_entries.fill(0);
 		engine_global<unsigned int>(file_pos_global) = runtime_file_pos;
 		engine_global<std::uintptr_t>(entry_pos_global) = reinterpret_cast<std::uintptr_t>(runtime_entries.data());
