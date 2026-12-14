@@ -1,4 +1,5 @@
 #include <std_include.hpp>
+#include <array>
 #include "loader/component_loader.hpp"
 
 #include "component/console.hpp"
@@ -632,6 +633,32 @@ namespace gsc
 		{
 			return *reinterpret_cast<unsigned int*>(load_arrays[index] + game::base_address);
 		}
+
+		// CLEAN-STATE L17 (14 Dec): the engine's compile wrapper 0x5048B0 (called by the script loader
+		// 0x504FD0) sets three globals before it runs 0x50E340: the file-position object [0xAC87CA8]
+		// (Scr_SetThreadPosition 0x504870 adds one codepos child per function to it), the include-entry
+		// write pointer [0xAC87CB0] and the flag byte [0xAC835C8]. A runtime load calls 0x50E340
+		// directly, so [0xAC87CA8] still held the id of the last level-load script's position object,
+		// freed long ago and reused by the notify system: the load wrote codepos values into a live notify
+		// list and the shutdown's notify cleanup (0x50EE90) took one for an object id -> AddRefToObject
+		// 0x5090D9 (L17, 6/6 with a runtime load, 0/6 without). Give the load its own position object and
+		// entry buffer, the way the wrapper does, and put the old values back afterwards.
+		constexpr std::uintptr_t file_pos_global = 0xAC87CA8;
+		constexpr std::uintptr_t entry_pos_global = 0xAC87CB0;
+		constexpr std::uintptr_t compile_flag_global = 0xAC835C8;
+		constexpr std::size_t max_entries = 0x1000; // the wrapper's own limit (0x504918)
+
+		unsigned int runtime_file_pos = 0;
+		unsigned int saved_file_pos = 0;
+		std::uintptr_t saved_entry_pos = 0;
+		std::uint8_t saved_compile_flag = 0;
+		std::array<unsigned int, max_entries> runtime_entries{};
+
+		template <typename T>
+		T& engine_global(const std::uintptr_t rva)
+		{
+			return *reinterpret_cast<T*>(rva + game::base_address);
+		}
 	}
 
 	void begin_runtime_compile()
@@ -645,6 +672,16 @@ namespace gsc
 			}
 		}
 
+		saved_file_pos = engine_global<unsigned int>(file_pos_global);
+		saved_entry_pos = engine_global<std::uintptr_t>(entry_pos_global);
+		saved_compile_flag = engine_global<std::uint8_t>(compile_flag_global);
+
+		runtime_file_pos = utils::hook::invoke<unsigned int>(0x50B240_b);
+		runtime_entries.fill(0);
+		engine_global<unsigned int>(file_pos_global) = runtime_file_pos;
+		engine_global<std::uintptr_t>(entry_pos_global) = reinterpret_cast<std::uintptr_t>(runtime_entries.data());
+		engine_global<std::uint8_t>(compile_flag_global) = 0;
+
 		init_compiler_context();
 
 		for (const auto& callback : context_ready_callbacks)
@@ -656,6 +693,25 @@ namespace gsc
 	void end_runtime_compile()
 	{
 		gsc_ctx->cleanup();
+
+		const auto entries_used = (engine_global<std::uintptr_t>(entry_pos_global) -
+			reinterpret_cast<std::uintptr_t>(runtime_entries.data())) / sizeof(unsigned int);
+		if (entries_used > 0)
+		{
+			console::warn("[gsc] runtime load wrote %zu include entries (not loaded at runtime)\n",
+				static_cast<std::size_t>(entries_used));
+		}
+
+		if (runtime_file_pos != 0)
+		{
+			utils::hook::invoke<void>(0x5097A0_b, runtime_file_pos);
+			game::RemoveRefToObject(runtime_file_pos);
+			runtime_file_pos = 0;
+		}
+
+		engine_global<unsigned int>(file_pos_global) = saved_file_pos;
+		engine_global<std::uintptr_t>(entry_pos_global) = saved_entry_pos;
+		engine_global<std::uint8_t>(compile_flag_global) = saved_compile_flag;
 
 
 		for (auto i = 0u; i < std::size(load_arrays); ++i)
