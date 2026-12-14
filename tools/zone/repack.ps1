@@ -378,9 +378,9 @@ $PARTS['mwx_factions'] = @(
     # in its own AW map zone, handoff\REPLY-AW-FINISH-F3.md); all 65 are on
     # tools\zone\removals-approved.txt, so the build's vanished set must be exactly those 65.
     # Re-enable only if a map streak UI comes back (delete the two comment markers).
-    # $PARTS['mwx_gameplay'] += @{ part = 'aw_map_ui'; source = 'aw_map_assets'; filter = 'all'; include = '^$'
-    #    extraFile = 'zone_source\mwx_gameplay\aw_map_ui.txt'
-    #    note = 'the AW maps 2d UI materials (dpad killstreak icons, railgun HUD, reticles) + their images' }
+    $PARTS['mwx_gameplay'] += @{ part = 'aw_map_ui'; source = 'aw_map_assets'; filter = 'all'; include = '^$'
+       extraFile = 'zone_source\mwx_gameplay\aw_map_ui.txt'
+       note = 'the AW maps 2d UI materials (dpad killstreak icons, railgun HUD, reticles) + their images' }
 # N35: the private-match map selection draws each map's thumbnail from an image named after the map
 # (loadscreen_mp_<map>; the AW ports keep their s1_ name). Those images live in each usermap's
 # <map>_load.ff, which is not a startup zone, so every usermap tab showed a checkerboard once
