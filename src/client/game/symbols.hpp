@@ -436,6 +436,8 @@ namespace game
 
 	WEAK symbol<int> ui_num_arenas{0xAA55AD8};
 	WEAK symbol<int> ui_arena_buf_pos{0xAA55ADC};
+	// ARENA-LAZY: UI_BuildMapInfos (0x4DE430) rebuilds the map-info table (and reloads the arenas) when set
+	WEAK symbol<int> ui_map_infos_dirty{0xA9C44CC};
 	WEAK symbol<char*> ui_arena_infos{0xAA55AE0};
 	WEAK symbol<ui_info> ui_info_array{0x352E580};
 

@@ -392,6 +392,11 @@ namespace arena
 		{
 			std::lock_guard<arena_mutex_t> _0(arena_mutex);
 			on_demand_arenas += *game::ui_num_arenas - before;
+			// ARENA-LAZY: the map-info table (lobby name/card/faction preview, built by UI_BuildMapInfos
+			// 0x4DE430 from the arena list) does not know an arena added after its build - the lobby card
+			// drew a checkerboard. Mark it dirty: the next map-info reader rebuilds it (that rebuild
+			// reloads the arenas through load_arenas_stub, which hands ui_mapname's usermap over again).
+			*game::ui_map_infos_dirty = 1;
 		}
 		console::info("arena: usermap arena %s %s (engine %d = base %d + on-demand %d)\n", path.data(),
 			ok ? "loaded" : "missing", *game::ui_num_arenas, base_arenas, on_demand_arenas);
