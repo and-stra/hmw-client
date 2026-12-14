@@ -133,12 +133,44 @@ end
 -- for the party refs it returns false and leaves ui_gametype at "war", so the private match started
 -- as Team Deathmatch. Remember the pick (read by the C++ side when xpartygo starts) and keep the
 -- lobby label on ui_gametype. Installed lazily with the first menu read, never at load.
+-- CLEAN-STATE G2/X10 (14 Dec): "top menu is the chooser" was not enough - the chooser also calls
+-- MatchRules.SetData("gametype") outside a row click (hover updates, the menu restore after a match with
+-- the cursor still over the previous row), and the Party second start ran that row's mode (ph -> mugger).
+-- Only a pick made inside the row action (HMW mpgamemodeselectmenu GameModeChooseAction) is stored now;
+-- if that function is not found the old top-menu check stays the fallback.
+mwx_choosing_mode = mwx_choosing_mode or false
+local function hook_choose_action()
+    if mwx_choose_action_hooked then
+        return true
+    end
+    for name, mod in pairs(package.loaded) do
+        if type(mod) == "table" and type(rawget(mod, "GameModeChooseAction")) == "function" then
+            local original = rawget(mod, "GameModeChooseAction")
+            rawset(mod, "GameModeChooseAction", function(...)
+                mwx_choosing_mode = true
+                local results = { pcall(original, ...) }
+                mwx_choosing_mode = false
+                if not results[1] then
+                    error(results[2], 0)
+                end
+                return unpack(results, 2)
+            end)
+            mwx_choose_action_hooked = true
+            if type(mwx_trace) == "function" then mwx_trace("gamemodes: choose action in " .. tostring(name)) end
+            return true
+        end
+    end
+    return false
+end
+
 local hooks_done = false
 local function install_hooks()
     if hooks_done then
         return
     end
     hooks_done = true
+    -- before any chooser is built: its rows capture button_action when the menu is built
+    hook_choose_action()
 
     if not mwx_gametype_capture then
         mwx_gametype_capture = true
@@ -152,8 +184,15 @@ local function install_hooks()
             return ok and tostring(name) == "settings_recipe_choosetype"
         end
 
+        local function is_pick()
+            if hook_choose_action() then
+                return mwx_choosing_mode
+            end
+            return picking_mode()
+        end
+
         MatchRules.SetData = function(field, value)
-            if tostring(field) == "gametype" and picking_mode() then
+            if tostring(field) == "gametype" and is_pick() then
                 local wanted = tostring(value)
                 if wanted ~= "" and wanted ~= "nil" then
                     pcall(function() Engine.SetDvarString("mwx_selected_gametype", wanted) end)
@@ -161,7 +200,7 @@ local function install_hooks()
             end
 
             local ok, result = pcall(set_data, field, value)
-            if tostring(field) == "gametype" and picking_mode() then
+            if tostring(field) == "gametype" and is_pick() then
                 -- after the engine applied (or refused) the gametype: our mode's own defaults
                 apply_mode_defaults(tostring(value))
                 hook_options_feeder()
