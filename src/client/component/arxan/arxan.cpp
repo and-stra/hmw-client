@@ -13,6 +13,9 @@
 #include <utils/flags.hpp>
 #include <utils/string.hpp>
 
+#include <atomic>
+#include <chrono>
+
 #include "integrity.hpp"
 #include "breakpoints.hpp"
 #include "window_variations.hpp"
@@ -150,8 +153,94 @@ namespace arxan
 			}
 		}
 
+		// CLEAN-STATE C1 (14 Dec): the 0x14031FF13 trap is Arxan's in-place decryption (0x31FE60) on the
+		// Stream thread, in the one-time init 0x12BC40 after a zone load - it runs in every start but traps
+		// in a few. Record every code write (utils::hook observer, installed at static init on the main
+		// thread) and log the late ones (after 3 s or from another thread) with the integrity sites.
+		constexpr size_t max_patches = 8192;
+		struct patch_entry
+		{
+			std::atomic<uint64_t> place;
+			std::atomic<uint64_t> ms;
+			std::atomic<const char*> kind;
+			std::atomic<uint32_t> length;
+			std::atomic<uint32_t> thread;
+			std::atomic<uint32_t> ready;
+		};
+		patch_entry patches[max_patches]{};
+		std::atomic<uint64_t> patch_count{0};
+		std::atomic<uint64_t> patch_flushed{0};
+		std::atomic<uint64_t> patch_dropped{0};
+		const auto patch_clock_start = std::chrono::steady_clock::now();
+		DWORD patch_main_thread = 0;
+
+		void record_patch(void* place, const size_t length, const char* kind)
+		{
+			const auto index = patch_count.fetch_add(1);
+			if (index >= max_patches)
+			{
+				patch_dropped.fetch_add(1);
+				return;
+			}
+
+			auto& entry = patches[index];
+			entry.place.store(reinterpret_cast<uint64_t>(place));
+			entry.length.store(static_cast<uint32_t>(length));
+			entry.thread.store(GetCurrentThreadId());
+			entry.kind.store(kind);
+			entry.ms.store(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now() - patch_clock_start).count()));
+			entry.ready.store(1, std::memory_order_release);
+		}
+
+		[[maybe_unused]] const auto patch_observer_installed = []()
+		{
+			patch_main_thread = GetCurrentThreadId();
+			utils::hook::set_patch_observer(record_patch);
+			return true;
+		}();
+
+		void flush_patches()
+		{
+			const auto count = std::min<uint64_t>(patch_count.load(), max_patches);
+			auto index = patch_flushed.load();
+			for (; index < count; ++index)
+			{
+				auto& entry = patches[index];
+				if (!entry.ready.load(std::memory_order_acquire))
+				{
+					break;
+				}
+
+				const auto ms = entry.ms.load();
+				const auto thread = entry.thread.load();
+				if (ms < 3000 && thread == patch_main_thread)
+				{
+					continue;
+				}
+
+				const auto place = entry.place.load();
+				const auto in_game = game::base_address && place >= game::base_address &&
+					place < game::base_address + 0x20000000;
+				load_timing::log_line(utils::string::va(
+					"[patch] #%llu +%llu ms thread %u%s %s 0x%llX (game+0x%llX) len %u",
+					static_cast<unsigned long long>(index), static_cast<unsigned long long>(ms), thread,
+					thread == patch_main_thread ? " (main)" : "", entry.kind.load(),
+					static_cast<unsigned long long>(place),
+					static_cast<unsigned long long>(in_game ? place - game::base_address : 0), entry.length.load()));
+			}
+			patch_flushed.store(index);
+
+			if (const auto dropped = patch_dropped.exchange(0))
+			{
+				load_timing::log_line(utils::string::va("[patch] %llu write(s) past the %zu-entry log",
+					static_cast<unsigned long long>(dropped), max_patches));
+			}
+		}
+
 		void flush_sites()
 		{
+			flush_patches();
 			for (size_t index = 0; index < max_sites; ++index)
 			{
 				const auto address = site_address[index].load();

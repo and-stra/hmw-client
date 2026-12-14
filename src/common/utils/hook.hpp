@@ -155,6 +155,11 @@ namespace utils::hook
 	std::optional<std::pair<void*, void*>> iat(const nt::library& library, const std::string& target_library,
 		const std::string& process, void* stub);
 
+	// CLEAN-STATE C1 (14 Dec): every code write (copy/nop/set and MinHook enable/disable) is reported
+	// to this observer, so a patch that lands at runtime next to Arxan's in-place decryption shows up.
+	using patch_observer = void(*)(void* place, size_t length, const char* kind);
+	void set_patch_observer(patch_observer observer);
+
 	void nop(void* place, size_t length);
 	void nop(size_t place, size_t length);
 
