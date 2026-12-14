@@ -93,7 +93,7 @@ $script:proc = $null
 $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $false; started = $false
     in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @()
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''
-    level = $null; level_end = $null
+    level = $null; level_end = $null; level_best = $null
     evals = [ordered]@{}; missing = @(); errors = @() }
 
 try {
@@ -245,10 +245,26 @@ try {
         # stay in game: the crash gate (>= 2 min) and the shot of a late HUD state
         $stayDeadline = (Get-Date).AddSeconds($StayS)
         $t0 = Get-Date
+        $sampleAt = 15
         while ((Get-Date) -lt $stayDeadline) {
             if ($proc.HasExited) { $result.died = $true; break }
             Start-Sleep -Seconds 5
             $result.stayed_s = [int]((Get-Date) - $t0).TotalSeconds
+            # EVENING-FIX-14DEC: sample the match state during the stay. A koth match can end before
+            # the stay does (then the end-of-stay read is the lobby, mp_vlobby_room), so keep the
+            # sample with the highest team score of the map's own level.
+            if ($result.stayed_s -ge $sampleAt) {
+                $sampleAt += 15
+                $s = Rpc 'level_info' @{} 20
+                if ($s -and $s.result -and $s.result.map -eq $Map) {
+                    $score = [int]$s.result.allies + [int]$s.result.axis
+                    $best = if ($result.level_best) { [int]$result.level_best.allies + [int]$result.level_best.axis } else { -1 }
+                    if ($score -gt $best) {
+                        $s.result | Add-Member -NotePropertyName at_s -NotePropertyValue $result.stayed_s -Force
+                        $result.level_best = $s.result
+                    }
+                }
+            }
             if ($ShotDir -and $result.stayed_s -ge 60 -and $result.stayed_s % 60 -lt 5) {
                 Shot (Join-Path $ShotDir ('{0}-stay-{1:D3}.png' -f $Map, $result.stayed_s))
             }
@@ -308,6 +324,6 @@ if ($Out) { $line | Set-Content $Out -Encoding utf8 }
 $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_game
     stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
-    level = if ($result.level_end) { $result.level_end } else { $result.level }
+    level = if ($result.level_best) { $result.level_best } elseif ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }
 Write-Output ($summary | ConvertTo-Json -Compress -Depth 4)

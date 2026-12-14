@@ -132,7 +132,7 @@ function New-RunRow([string]$gt, $j, [int]$secs)
     # level_info RPC (mwx_debug_level in the level-loaded _debug.gsc); a gsc_eval compiles its
     # _eval_N script per process and answered on 1 of 4 runs (backlog: runtime gsc_eval load). The
     # late evals stay as the fallback.
-    $lvl = if ($j -and $j.level_end) { $j.level_end } elseif ($j) { $j.level } else { $null }
+    $lvl = if ($j -and $j.level_best) { $j.level_best } elseif ($j -and $j.level_end) { $j.level_end } elseif ($j) { $j.level } else { $null }
     if ($lvl -and $null -ne $lvl.allies)
     {
         $team = [int]$lvl.allies + [int]$lvl.axis
