@@ -387,10 +387,8 @@ if ($src)
 else { $report.reasons.e_hud = 'no war shot captured' }
 
 # ---------------------------------------------------------------- output
-$jsonOut = Join-Path $OutDir ("{0}.json" -f $Map)
-($report | ConvertTo-Json -Depth 8) | Set-Content $jsonOut -Encoding UTF8
-Say ("{0}: json -> {1}" -f $Map, $jsonOut)
-
+# The row file is written FIRST: a later failure (JSON serialisation, matrix update) must never cost
+# the row again (a bad -Filter in the HUD step did exactly that on the first 9 maps of F6).
 function Mark([bool]$ok) { if ($ok) { 'pass' } else { 'FAIL' } }
 $cell = @($report.checks.a_modes, $report.checks.b_streaks, $report.checks.c_match_end, $report.checks.d_missing, $report.checks.e_hud) |
     ForEach-Object { Mark $_ }
@@ -402,6 +400,16 @@ foreach ($k in @('a_modes', 'b_streaks', 'c_match_end', 'd_missing', 'e_hud'))
 $modeCounts = if (@($report.runs).Count) { ('{0}/{1}' -f @($report.runs | Where-Object { $_.pass }).Count, @($report.runs).Count) } else { '-' }
 $row = ('| {0} | {1} | {2} | {3} | {4} | {5} | {6} |' -f $Map, ($cell -join ' | '), $modeCounts,
     @($report.missing).Count, (@($report.missing_unaccepted).Count), ((Get-Date).ToString('HH:mm')), ($why -join '; '))
+Set-Content -Path (Join-Path $OutDir ($Map + '.row')) -Value $row -Encoding UTF8
+Say ("{0}: row -> {1}" -f $Map, (Join-Path $OutDir ($Map + '.row')))
+
+try
+{
+    $jsonOut = Join-Path $OutDir ("{0}.json" -f $Map)
+    ($report | ConvertTo-Json -Depth 8) | Set-Content $jsonOut -Encoding UTF8
+    Say ("{0}: json -> {1}" -f $Map, $jsonOut)
+}
+catch { Say ("{0}: json write failed: {1}" -f $Map, $_.Exception.Message) }
 
 # the matrix: keep the header, replace this map's row, keep the map order
 $header = @(
