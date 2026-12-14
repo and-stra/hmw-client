@@ -9,6 +9,7 @@
 #include "console.hpp"
 #include "load_timing.hpp"
 #include "test_mode.hpp"
+#include "arxan.hpp"
 
 #include <tlhelp32.h>
 #include <csignal>
@@ -546,6 +547,7 @@ namespace exception
 
 				if (!dumped.exchange(true) && !dump_in_progress.exchange(true))
 				{
+					arxan::flush_integrity_sites(); // C1: the check sites seen before the trap
 					write_minidump(exceptioninfo, "hmw-mod-firstchance");
 					dump_in_progress = false;
 				}

@@ -5,6 +5,7 @@
 
 #include "component/console.hpp"
 #include "component/game_module.hpp"
+#include "component/load_timing.hpp"
 #include "component/scheduler.hpp"
 
 #include <utils/hook.hpp>
@@ -118,6 +119,65 @@ namespace arxan
 			return nullptr;
 		}
 
+		// CLEAN-STATE C1 (14 Dec 2026): the 0xC0000096 trap at game+0x31FF13 is Arxan running a
+		// wrongly decrypted function (a tampered range in its key). A failed context search below
+		// used to be silent (OutputDebugString only), so record every check site: lock-free here
+		// (this runs inside Arxan's check, on any thread), written to load_times.log by flush_sites.
+		constexpr size_t max_sites = 1024;
+		constexpr uint32_t site_equal = 1, site_adjusted = 2, site_not_found = 4;
+		std::atomic<uint64_t> site_address[max_sites]{};
+		std::atomic<uint32_t> site_state[max_sites]{};
+		std::atomic<uint32_t> site_logged[max_sites]{};
+		std::atomic<uint32_t> site_values[max_sites][2]{};
+		std::atomic<uint64_t> site_calls{0};
+
+		void record_site(const uint64_t address, const uint32_t state, const uint32_t current, const uint32_t correct)
+		{
+			++site_calls;
+			for (size_t probe = 0; probe < max_sites; ++probe)
+			{
+				const auto index = (address * 0x9E3779B97F4A7C15ull >> 54) + probe & (max_sites - 1);
+				auto expected = 0ull;
+				if (site_address[index].compare_exchange_strong(expected, address) || expected == address)
+				{
+					if (!(site_state[index].fetch_or(state) & state) && state != site_equal)
+					{
+						site_values[index][0] = current;
+						site_values[index][1] = correct;
+					}
+					return;
+				}
+			}
+		}
+
+		void flush_sites()
+		{
+			for (size_t index = 0; index < max_sites; ++index)
+			{
+				const auto address = site_address[index].load();
+				if (!address)
+				{
+					continue;
+				}
+
+				const auto state = site_state[index].load();
+				const auto fresh = state & ~site_logged[index].fetch_or(state);
+				if (!fresh)
+				{
+					continue;
+				}
+
+				const auto in_game = game::base_address && address >= game::base_address;
+				load_timing::log_line(utils::string::va(
+					"[arxan] integrity check at 0x%llX (game+0x%llX): %s%s%s computed %08X original %08X (calls so far %llu)",
+					static_cast<unsigned long long>(address),
+					static_cast<unsigned long long>(in_game ? address - game::base_address : 0),
+					fresh & site_equal ? "intact " : "", fresh & site_adjusted ? "ADJUSTED " : "",
+					fresh & site_not_found ? "CONTEXT-NOT-FOUND " : "", site_values[index][0].load(),
+					site_values[index][1].load(), static_cast<unsigned long long>(site_calls.load())));
+			}
+		}
+
 		uint32_t adjust_integrity_checksum(const uint64_t return_address, uint8_t* stack_frame,
 			const uint32_t current_checksum)
 		{
@@ -126,12 +186,15 @@ namespace arxan
 
 			if (!context)
 			{
+				record_site(return_address, site_not_found, current_checksum, 0);
 				OutputDebugStringA(utils::string::va(OBF("Unable to find frame offset for: %llX"), return_address));
 				return current_checksum;
 			}
 
 			const auto correct_checksum = *context->original_checksum;
 			*context->computed_checksum = correct_checksum;
+			record_site(return_address, current_checksum == correct_checksum ? site_equal : site_adjusted,
+				current_checksum, correct_checksum);
 
 			if (current_checksum != correct_checksum)
 			{
@@ -277,6 +340,11 @@ namespace arxan
 		}
 	}
 	using namespace integrity;
+
+	void flush_integrity_sites()
+	{
+		integrity::flush_sites();
+	}
 
 	namespace anti_debug
 	{
@@ -705,6 +773,7 @@ namespace arxan
 			remove_hardware_breakpoints();
 			hide_being_debugged();
 			scheduler::loop(hide_being_debugged, scheduler::pipeline::async);
+			scheduler::loop(flush_sites, scheduler::pipeline::async, 1000ms);
 			store_debug_functions();
 
 			const utils::nt::library ntdll(OBF("ntdll.dll"));
