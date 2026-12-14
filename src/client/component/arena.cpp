@@ -32,7 +32,15 @@ namespace arena
 {
 	namespace
 	{
-		std::recursive_mutex arena_mutex;
+		// CLEAN-STATE C2 (14 Dec): one reload at a time, and no lookup during a reload. MenuSmoke run1-27201.log
+		// had two reloads interleaved ("75 after basemaps" then "76 after basemaps", "128 after usermaps"
+		// twice): load_arenas_stub reset the count to 0 outside the lock, a GetMapCustom on another thread saw 0
+		// and started a second reload (the old "dedicated server" branch ran on clients too), both wrote the
+		// shared engine arena buffer and mp_rust's envmod lookup read a neighbouring field ("Customization:
+		// Unknown environment group: loadscreen_mp_rust" / its gametype line / its description).
+		// Timed: a lookup that cannot get the lock in 2 s logs and goes on (never a lock-order hang).
+		using arena_mutex_t = std::recursive_timed_mutex;
+		arena_mutex_t arena_mutex;
 		// AWFIX: usermaps parsed since the last full arena (re)load, so a map load does not add the
 		// same arena twice
 		std::set<std::string> parsed_usermaps;
@@ -76,7 +84,7 @@ namespace arena
 
 		const char* intern_value(const std::string& value)
 		{
-			std::lock_guard<std::recursive_mutex> _0(arena_mutex);
+			std::lock_guard<arena_mutex_t> _0(arena_mutex);
 			return interned_values.insert(value).first->c_str();
 		}
 
@@ -185,7 +193,7 @@ namespace arena
 
 		bool parse_arena(const std::string& path)
 		{
-			std::lock_guard<std::recursive_mutex> _0(arena_mutex);
+			std::lock_guard<arena_mutex_t> _0(arena_mutex);
 
 			std::string buffer{};
 			if (filesystem::read_file(path, &buffer) && !buffer.empty())
@@ -226,13 +234,12 @@ namespace arena
 
 		void load_arenas_stub()
 		{
+			std::lock_guard<arena_mutex_t> _0(arena_mutex);
+			console::info("arena: reload on thread %u\n", GetCurrentThreadId());
 			*game::ui_num_arenas = 0;
 			*game::ui_arena_buf_pos = 0;
-			{
-				std::lock_guard<std::recursive_mutex> _0(arena_mutex);
-				parsed_usermaps.clear();
-				custom_values.clear();
-			}
+			parsed_usermaps.clear();
+			custom_values.clear();
 
 			parse_arena("mp/basemaps.arena");
 			console::info("arena: %d after basemaps\n", *game::ui_num_arenas);
@@ -268,18 +275,53 @@ namespace arena
 
 		// GameInfo_GetMapCustom(key, mapname): the engine's map-info list, else the arena text we
 		// parsed (dedicated servers never build the list)
+		// CLEAN-STATE C2 (14 Dec): "Customization: Unknown environment group: <mp_rust field>" survived
+		// the interning (MenuSmoke 19:53, `loadscreen_mp_rust`, no fallback line) - the engine's own
+		// map-info answer is the suspect. One line per (key, map) and one per value change.
+		std::map<std::pair<std::string, std::string>, std::string> answers_logged;
+		std::mutex answers_mutex; // not arena_mutex: also called after a timed-out try_lock
+
+		void log_answer(const char* key, const char* mapname, const char* result, const char* source)
+		{
+			if (!key || !mapname)
+			{
+				return;
+			}
+
+			std::lock_guard<std::mutex> _0(answers_mutex);
+			const auto entry = std::make_pair(std::string(key), std::string(mapname));
+			const std::string value = result ? result : "<null>";
+			const auto previous = answers_logged.find(entry);
+			if (previous != answers_logged.end() && previous->second == value)
+			{
+				return;
+			}
+
+			console::info("arena: getmapcustom %s %s -> '%s' (%s%s, thread %u, arenas %d)\n", key, mapname,
+				value.data(), source, previous != answers_logged.end() ? ", CHANGED" : "", GetCurrentThreadId(),
+				*game::ui_num_arenas);
+			answers_logged[entry] = value;
+		}
+
 		const char* get_map_custom_stub(const char* key, const char* mapname)
 		{
+			std::unique_lock<arena_mutex_t> lock(arena_mutex, std::defer_lock);
+			if (!lock.try_lock_for(2s))
+			{
+				console::warn("arena: getmapcustom %s %s waited 2 s for an arena reload (thread %u) - reading unlocked\n",
+					key ? key : "", mapname ? mapname : "", GetCurrentThreadId());
+			}
+
 			const auto* result = get_map_custom_hook.invoke<const char*>(key, mapname);
 			if ((result && *result) || !key || !*key || !mapname || !*mapname)
 			{
+				log_answer(key, mapname, result, "engine");
 				return result;
 			}
 
-			std::lock_guard<std::recursive_mutex> _0(arena_mutex);
-			if (*game::ui_num_arenas == 0)
+			if (*game::ui_num_arenas == 0 && game::environment::is_dedi())
 			{
-				// dedicated server: nothing loaded the arena list yet
+				// dedicated server: nothing loaded the arena list yet (a client loads it through the engine)
 				load_arenas_stub();
 			}
 
@@ -313,7 +355,7 @@ namespace arena
 		}
 
 		{
-			std::lock_guard<std::recursive_mutex> _0(arena_mutex);
+			std::lock_guard<arena_mutex_t> _0(arena_mutex);
 			if (parsed_usermaps.contains(map))
 			{
 				return;
