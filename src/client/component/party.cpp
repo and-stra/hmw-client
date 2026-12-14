@@ -271,7 +271,26 @@ namespace party
 				generate_hashes(map);
 			}
 
+			// CLEAN-STATE C5 (X14/S1, 106 client dumps 0x1401C7CB5): a map start from the main menu
+			// (console map, test tools) reaches Com_Restart with virtualLobby_loaded 0, and Com_Restart
+			// (0x17D216) then runs the Arxan-protected weapon re-init sub_1C7C80, which reads a null
+			// pointer. The lobby path never takes it (the flag is 1 there). Patching the call (7 Dec) or
+			// detouring Com_Restart (menu-start-fix) touches checksummed bytes, so set the flag (data only)
+			// for this spawn and put it back afterwards.
+			const auto menu_start = !game::environment::is_dedi() && !*game::virtualLobby_loaded &&
+				!game::SV_Loaded() && map != nullptr && std::string(map) != "mp_vlobby_room";
+			if (menu_start)
+			{
+				console::info("[party] main-menu map start (%s): virtual lobby flag set for the spawn\n", map);
+				*game::virtualLobby_loaded = true;
+			}
+
 			utils::hook::invoke<void>(0x54BBB0_b, map, a2, a3, a4, a5);
+
+			if (menu_start)
+			{
+				*game::virtualLobby_loaded = false;
+			}
 		}
 
 		utils::hook::detour net_out_of_band_print_hook;
