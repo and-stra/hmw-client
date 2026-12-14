@@ -426,7 +426,11 @@ namespace debug_api
 			// N15: begin/end_runtime_compile give the load its own compile arrays (script_loading.cpp);
 			// gsc_eval removes file::function links first, the arrays cannot see other files.
 			gsc::begin_runtime_compile();
-			utils::hook::invoke<void>(0x50E340_b, script.data());
+			// CLEAN-STATE L17 experiment (temporary): MWX_L17_MODE=3 skips the engine load (begin/end only)
+			if (const auto* l17 = std::getenv("MWX_L17_MODE"); !(l17 && std::string(l17) == "3"))
+			{
+				utils::hook::invoke<void>(0x50E340_b, script.data());
+			}
 			gsc::end_runtime_compile();
 
 
