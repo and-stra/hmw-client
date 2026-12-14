@@ -75,7 +75,9 @@ $CORE = @('war', 'dm', 'dom', 'sab', 'koth', 'hp')
 $SCORE_MODES = @('dom', 'koth', 'hp', 'sab', 'sd')
 $OBJECTIVE_PROBE = @{
     'hp'   = 'return isdefined(level.zone);'
-    'koth' = 'return isdefined(level.zone);'
+    # AW-BOTS-2: H1 koth has no level.zone (that is hp's); its hills are level.radios
+    # (setupradios(): hq_hardpoint + radiotrigger). The old probe read 0 on stock mp_crash too.
+    'koth' = 'return isdefined(level.radios);'
     'sab'  = 'return isdefined(level.sabbomb);'
     'sd'   = 'return isdefined(level.sdbomb) || isdefined(level.bombplanted);'
     'dom'  = 'return isdefined(level.flags) || isdefined(level.flag);'
