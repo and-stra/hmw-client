@@ -164,7 +164,22 @@ dumpzone mp_hillside_ss H1
 - Warnings such as `Could not find mapped X techset for Y techset` / `sortkey` are the normal
   first-pass output; see §6.
 
-### A dump that crashes (known case: `mp_restrepo_ss`)
+### A dump that crashes (`mp_park`, `mp_restrepo_ss`) - solved 15 Dec 2026
+
+Use `tools\mw3-port\mw3-dump-cdb.ps1 -Map <map>`: it runs the DLL under cdb with a breakpoint
+that works around the crash, and both maps dump completely (Liberation 2 735 files / 9 301 CSV
+rows, Lookout 2 580 / 9 618; one fix each). The cause, from a full dump of the crash: the
+physcollmap log line is only the last one printed. The fault is in the conversion of the weapon
+`turret_minigun_mp`. A NULL `char*` field reaches the `strlen` loop of the DLL's
+`std::string`-from-`char*` helper (`zonetool+0x1AC14`, called from `+0x18355`). The breakpoint
+swaps a NULL there for `""` (`zonetool+3`, a zero byte in the PE header). The DLL on disk is not
+changed. The weapon itself is replaced in the port anyway (misc_turret, §4).
+cdb traps: the `-cf` commands run at the first stop, so do not pass `-g` (else the first stop is
+the crash). Do not `sxi wos`: 32-bit breakpoints arrive as WOW64 breakpoints. Use forward slashes
+in `.dump` paths inside a quoted `sxd -c2` command.
+
+The old notes (before the fix):
+
 
 Joelrau's Debug DLL can die inside the H1 physcollmap conversion. `mp_restrepo_ss` (Lookout) exits
 with `0xC0000005` twice at the same place, right after
@@ -613,6 +628,17 @@ python tools\mw3-port\bw-waypoints.py --gsc wps_getaway.gsc --map mp_hillside_ss
 port-map.ps1 -Map <map> -Waypoints <wps_<name>.gsc> -Bots
 ```
 
+**Spawns far from the graph (Liberation, 15 Dec 2026).** Bot Warfare's IW5 bots start from the
+nearest waypoint at any distance. The engine does not: on `mp_park`, bots that spawned 211-454 units
+from every node stood still for the whole match (0/4 moved, 3 runs), and the same bots teleported onto
+a node walked off at once. Liberation's spawns are far out: median 159, 65 of 253 over 256, max 626;
+Getaway's worst is 168. `bw-waypoints.py --spawn-ents <map ents>` (port-map `-Bots` passes it) adds
+a node at every spawn more than 128 units from the graph. Each new node links both ways to the two
+nearest nodes at about the same height, using only nodes with a free link slot so no graph link is
+lost; spawns within 64 of an added node share it. Liberation: +40 nodes (404), worst spawn 127,
+4/4 bots move. Lookout: +6 (134). Dropping the map's 331 `node_cover_*`/`node_concealment_*`
+entities made no difference, so they stay.
+
 x64-zt builds the asset from the CSV (`parse_from_botwarfare`, branch `mw3-aipaths`). The generated
 asset copies Erosion's shape: `version 0`, every derived array empty, all nodes `NODE_PATHNODE`
 (1). Bot Warfare waypoint types are navigation stances and tactical spots, not H1 cover types.
@@ -690,6 +716,8 @@ zones have none, which is why the waypoint conversion is needed there alone.
 |---|---|
 | `port-map.ps1` | the whole port of one map: stage, CSV, textures, techsets, bot paths, build, deploy |
 | `mw3-analyze.ps1` | offline read of the MW3 zone with x64-zt: verifyzone, asset list, rawfiles, numbers |
+| `mw3-dump-cdb.ps1` | **the dump to use**: `zonetool_iw5.exe` under cdb with the NULL-string fix (§3), commands through `zt-input.py`, waits until the file count is stable |
+| `zt-input.py` | writes a command into / reads the console of the dumper (it ignores stdin) |
 | `mw3-dump.ps1` | drives `zonetool_iw5.exe` + `zonetool.dll` and waits for the H1 dump (stdin path; prefer `zt-run.ps1`) |
 | `mw3-build.ps1` | stage, `generatecsv`, script-block fix, `buildzone`, `verifyzone`, deploy to usermaps |
 | `mw3-extract-textures.py` | `.iwi` from `main\iw_*.iwd` for every image the materials and the CSV name |
@@ -732,6 +760,12 @@ Rules:
 - Keep the techset/sortkey table in one place (§6) so every MW3 map benefits.
 
 ## 14. Known issues to watch for
+
+- **MW3 `misc_turret` (`turret_minigun_mp`, Liberation 2, Lookout 3)**: the weapon is not an H1
+  weapon, and the load stops at a modal `Bad weaponinfo "turret_minigun_mp" specified for turret`
+  (it looks like a hang). Since 15 Dec, `port-map.ps1` (`-Csv`/`-Build`) swaps every MW3 turret to
+  Backlot's SAW turret, like the AW port: entity keys, the MW3 weapon row dropped, and 17 assets
+  from `mp_backlot`. Add new turret weaponinfo names to `$mw3Turrets`.
 
 - Dedicated-server abort `0xC0000409` after a converted map loads: seen once on the AW port
   (`docs/subsystems/ports/aw-maps.md`); the same fail-fast would need a cdb run with
