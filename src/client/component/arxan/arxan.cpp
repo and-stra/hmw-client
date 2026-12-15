@@ -799,29 +799,6 @@ namespace arxan
 			return std::memcmp(reinterpret_cast<const void*>(0x31FE60_b), decrypted_prologue, sizeof(decrypted_prologue)) == 0;
 		}
 
-		// C1 (15 Dec, experiment 2): 0x31FE60 has two callers - this one-time init (Stream thread) and the
-		// per-frame 0x321E70 (main thread, called at 0x33D17B). The probe showed 0x31FE60 decrypted at the
-		// init's entry and encrypted again at the trap a few ms later: Arxan's guard re-encrypts it while the
-		// other thread runs it. One lock around both call sites; every wait is logged (count + time).
-		std::mutex guard_mutex;
-		std::atomic_int frame_waits{0};
-
-		void frame_call_stub(const int arg)
-		{
-			std::unique_lock lock(guard_mutex, std::try_to_lock);
-			if (!lock.owns_lock())
-			{
-				const auto start = load_timing::elapsed_ms();
-				lock.lock();
-				if (++frame_waits <= 20)
-				{
-					load_timing::log_line(utils::string::va("[c1] frame 0x321E70 waited %.0f ms for the zone init (thread %u)",
-						load_timing::elapsed_ms() - start, GetCurrentThreadId()));
-				}
-			}
-			utils::hook::invoke<void>(0x321E70_b, arg);
-		}
-
 		void zone_init_stub()
 		{
 			const auto start = load_timing::elapsed_ms();
@@ -839,17 +816,7 @@ namespace arxan
 					load_timing::elapsed_ms() - start, is_decrypted() ? "decrypted now" : "STILL ENCRYPTED (timeout)"));
 			}
 
-			{
-				std::unique_lock lock(guard_mutex, std::try_to_lock);
-				if (!lock.owns_lock())
-				{
-					const auto wait_start = load_timing::elapsed_ms();
-					lock.lock();
-					load_timing::log_line(utils::string::va("[c1] zone init waited %.0f ms for the frame call",
-						load_timing::elapsed_ms() - wait_start));
-				}
-				utils::hook::invoke<void>(0x12BC40_b);
-			}
+			utils::hook::invoke<void>(0x12BC40_b);
 			load_timing::log_line(utils::string::va("[c1] zone init leave %.0f ms thread %u",
 				load_timing::elapsed_ms(), GetCurrentThreadId()));
 		}
@@ -952,7 +919,6 @@ namespace arxan
 			restore_debug_functions();
 
 			utils::hook::call(0x39A9CD_b, c1_trace::zone_init_stub);
-			utils::hook::call(0x33D17B_b, c1_trace::frame_call_stub);
 		}
 	};
 }
