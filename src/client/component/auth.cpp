@@ -311,7 +311,7 @@ namespace auth
 			// Don't instantly timeout the connecting client ? not sure about this
 			utils::hook::set(0x12D93C_b, 0xC3);
 
-			// proof for the LAN identity test (docs/guides/testing.md): the -guid seed goes into
+			// proof for the LAN identity test (docs/tooling/testing.md): the -guid seed goes into
 			// the key entropy, so the key hash - and with it the SteamID/xuid - changes
 			scheduler::once([]
 			{

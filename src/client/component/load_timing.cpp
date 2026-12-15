@@ -19,7 +19,7 @@
 #include <exception/minidump.hpp>
 
 // TOOLS-1: a load that makes no progress for 60 s is a hang (the zone/DB stalls of
-// docs/investigations/zone-load-stall.md). A watchdog thread writes a full dump of this
+// docs/history/zone-load-stall.md). A watchdog thread writes a full dump of this
 // process to minidumps\hang-<time>.dmp plus the load_times tail and every thread stack,
 // so the stall can be read with cdb instead of guessed. Never a debugger: the process
 // dumps itself. `mwx_hang_dump` (default 1 with mwx_test_mode, else 0) switches it on.

@@ -1,6 +1,6 @@
 # Dump a Modern Warfare 3 (IW5) map for H1 with Joelrau's zonetool DLL.
 # The DLL runs inside the game process (iw5mp.exe) and converts the assets while it dumps them;
-# x64zt.exe then builds the H1 zone (mw3-build.ps1). See docs/guides/mw3-maps.md section 1-3.
+# x64zt.exe then builds the H1 zone (mw3-build.ps1). See docs/subsystems/ports/mw3-maps.md section 1-3.
 #
 # Needs in the MW3 run root: iw5mp.exe, zonetool_iw5.exe (ZoneTool/zonetool-binaries), zonetool.dll
 # (Joelrau/zonetool, tag latest, branch x64). The run root is F:\games\mw3-run (paths.json
@@ -36,7 +36,7 @@ $launcher = Join-Path $Game 'zonetool_iw5.exe'
 $dll = Join-Path $Game 'zonetool.dll'
 $exe = Join-Path $Game 'iw5mp.exe'
 foreach ($file in @($launcher, $dll, $exe)) {
-    if (-not (Test-Path $file)) { throw "missing: $file (see docs/guides/mw3-maps.md section 1)" }
+    if (-not (Test-Path $file)) { throw "missing: $file (see docs/subsystems/ports/mw3-maps.md section 1)" }
 }
 
 $dump = Join-Path $Game "dump\$Map"

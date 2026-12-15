@@ -36,10 +36,10 @@ The game install is `F:\games\Call of Duty Modern Warfare Remastered` (`GAME`, `
 
 `tools/test/run-tests.ps1` (suite from `data/mwx/tests/tests.json`), `menu-smoke.ps1` (frontend
 flows), `cac-smoke.ps1` (weapon class matrix), `cac-warnings.ps1`. Details in
-[guides/testing.md](../guides/testing.md).
+[guides/testing.md](../tooling/testing.md).
 
 ## Documentation
 
-- Branch model and merge rules: [branches.md](branches.md)
-- Building: [../guides/building.md](../guides/building.md)
+- Branch model and merge rules: [branches.md](../architecture/branches.md)
+- Building: [../guides/building.md](building.md)
 - Todo list: [../backlog.md](../backlog.md)

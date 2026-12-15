@@ -1,6 +1,6 @@
 # Port one Modern Warfare 3 (IW5) map to H1/MWX in one run: stage the dump, generate and fix the
 # CSV, pull the streamed textures out of the iwds, apply the techset tables, build, verify, deploy.
-# See docs/guides/mw3-maps.md (sections 3-8) for what each step does and why.
+# See docs/subsystems/ports/mw3-maps.md (sections 3-8) for what each step does and why.
 #
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -All
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -Stage -Csv     # first part

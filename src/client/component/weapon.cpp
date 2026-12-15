@@ -134,7 +134,7 @@ namespace weapon
 		}
 
 		// WCAP-1: the table G_GetWeaponForName fills has 256 entries and is indexed by a byte, so
-		// at count 255 a miss can never exit (docs/investigations/zone-load-stall.md, RP-B).
+		// at count 255 a miss can never exit (docs/history/zone-load-stall.md, RP-B).
 		// Written to a file, not the console: a quit loses the tail of the redirected stdout.
 		void weapon_log(const char* fmt, ...)
 		{
@@ -213,7 +213,7 @@ namespace weapon
 		// Q20 2b (7 Dec): W1-W3 attachment tags. The tags (heartbeat, thermal scope, silencer, the
 		// M40A3's tag_scope) are added to copies of the stock models under an `mwx_` name, because a
 		// model with the stock name is always replaced by the streamed transient zone - a same-name
-		// asset never wins (docs/guides/zones.md), and our resident copy lost to the stock transient
+		// asset never wins (docs/subsystems/zones.md), and our resident copy lost to the stock transient
 		// (load_times.log: `start mp_wm_aprast_base_tr`, never our file). The defs still name the
 		// stock models, so swap the def's model pointers to the `mwx_` copies: the def is what the
 		// viewmodel/NPC code draws, so the streamed stock model is no longer used. `mwx_weapons`

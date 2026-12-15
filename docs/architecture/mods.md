@@ -1,7 +1,7 @@
 # MWX mod support
 
 A mod is a folder `GAME\mods\<name>\`. Repo copies live in `data/mods/<name>/`.
-Weapons, perks and loadouts for new modes: see [hmw-reference.md](../weapons/hmw-reference.md).
+Weapons, perks and loadouts for new modes: see [hmw-reference.md](../subsystems/weapons/hmw-reference.md).
 
 | file | purpose |
 |---|---|

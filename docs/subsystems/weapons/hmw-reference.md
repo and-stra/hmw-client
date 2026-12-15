@@ -799,7 +799,7 @@ Rules that keep ports correct:
 10. Run `tools\gsc-check\check-all.ps1` (0 problems) and `run_test <mode>` (or
     `tools\test\run-tests.ps1 -Name <mode>`) before committing.
 
-See also: [mods.md](../guides/mods.md) for packaging the mode as a mod, [testing.md](../guides/testing.md) for the test
+See also: [mods.md](../../architecture/mods.md) for packaging the mode as a mod, [testing.md](../../tooling/testing.md) for the test
 harness.
 
 

@@ -9,7 +9,7 @@ fixed before the map is built.
 This script does not guess: it reports the unmapped techsets with their material counts, and applies
 a hand-written override table (one "iw5_name,h1_name" pair per line, '#' comments) to the material
 JSON files. Pick the H1 name from GAME/asset_listing/h1/*.zone (a stock H1 material of the same kind
-is the best reference, see docs/guides/mw3-maps.md section 6).
+is the best reference, see docs/subsystems/ports/mw3-maps.md section 6).
 
 Usage:
     python fix-materials.py --self-test <dump>/<map>.csv --listing <GAME>/asset_listing/h1

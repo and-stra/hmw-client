@@ -11,7 +11,7 @@
 
 #include <utils/io.hpp>
 
-// MWX: settings for automated runs (see docs/guides/testing.md).
+// MWX: settings for automated runs (see docs/tooling/testing.md).
 //
 //   mwx_test_mode 1  - windowed 960x540, muted, no mouse capture, never paused
 //   -mwx-test        - the dev tools (debug HTTP server, Present screenshot hook, hang watchdog,

@@ -37,7 +37,7 @@ On this PC the normal build is `F:\hmw-workspace\bin\build-client.ps1 -Configura
   operation, e.g. when only a ui_script changed.
 - The PDB for each commit is in `<refs>\pdb\<sha>\mwx.pdb` (`paths.json` → `pdb`); the crash
   dumps symbolise against it.
-- Run the tests per [testing.md](../guides/testing.md) — never two full suites back to back, and no
+- Run the tests per [testing.md](../tooling/testing.md) — never two full suites back to back, and no
   heavy I/O while a client loads (it causes false zone-load stalls).
 
 ## Removing build output

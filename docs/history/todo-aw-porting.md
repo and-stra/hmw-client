@@ -1,8 +1,8 @@
 # TODO: Advanced Warfare porting (paused)
 
 Paused on 2026-11-24, to be continued on the new, stronger machine with more disk space. Everything below is the
-state at that point. Related docs: `docs/guides/aw-weapon-porting.md` (full weapon process and error list),
-`tools/aw-weapon-port/README.md` (converter + zone CSV), `docs/guides/aw-maps.md`, `docs/guides/mods.md`.
+state at that point. Related docs: `docs/history/aw-weapon-porting.md` (full weapon process and error list),
+`tools/aw-weapon-port/README.md` (converter + zone CSV), `docs/subsystems/ports/aw-maps.md`, `docs/architecture/mods.md`.
 
 ## Setup on the new machine
 
@@ -43,7 +43,7 @@ Open:
       (fits on the new machine), keep the 11 images, delete the rest.
 - [ ] Re-test after both: arms in idle/ADS/reload/sprint/melee, other weapons (hatchet, M4) keep MWR arms, unload.
 - [ ] Final cleanup: list what `GAME\zonetool_paths` needs for the next weapon port, delete the rest.
-- [ ] Merge the findings of `docs/guides/aw-weapon-porting.md` into `tools/aw-weapon-port/README.md` (opencode keeps the
+- [ ] Merge the findings of `docs/history/aw-weapon-porting.md` into `tools/aw-weapon-port/README.md` (opencode keeps the
       long doc; README = short quick start).
 
 ## AW maps
@@ -76,7 +76,7 @@ Open:
 
 ## AW weapons (beyond the crossbow)
 
-- [ ] `docs/weapons/aw-plan.md` (untracked in the repo, written earlier): candidate list of AW guns for MWX.
+- [ ] `docs/history/aw-plan.md` (untracked in the repo, written earlier): candidate list of AW guns for MWX.
       After the crossbow works end to end, use the same pipeline (`tools/aw-weapon-port`) for those weapons and
       register them natively (statstable rows via stock_weapons.cpp, HMW class whitelists via replacefunc).
 - [ ] Sticks and Stones natively (not as a mod) once the crossbow is final.

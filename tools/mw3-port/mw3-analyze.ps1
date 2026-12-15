@@ -1,6 +1,6 @@
 # Offline analysis of a Modern Warfare 3 (IW5) map zone with x64-zt - no game process needed.
 # Reads and verifies the zone, writes the asset list, dumps the rawfiles (map GSC, vision, entities)
-# and prints the numbers the port report needs. See docs/guides/mw3-maps.md section 2 and 7.
+# and prints the numbers the port report needs. See docs/subsystems/ports/mw3-maps.md section 2 and 7.
 #
 # x64-zt must be built with the iw5 module: tools\build.bat h1+iw5 in F:\x64-zt
 param(

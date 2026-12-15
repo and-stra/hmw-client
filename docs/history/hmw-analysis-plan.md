@@ -28,5 +28,5 @@ code. We do not copy their code, and nothing from the binary goes into the repo.
    b) new or changed components vs. the open-source version;
    c) crash fixes (quit crash in Com_Shutdown, emblem Create2DTexture failure);
    d) anything else useful for LAN play.
-4. **Result**: a list in `docs/investigations/hmw-diff.md` with a recommendation per item; the user decides what we
+4. **Result**: a list in `docs/history/hmw-diff.md` with a recommendation per item; the user decides what we
    re-implement; implementation goes through the normal spec -> opencode -> review loop.

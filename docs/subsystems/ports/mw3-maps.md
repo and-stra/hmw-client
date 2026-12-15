@@ -2,7 +2,7 @@
 
 Worked example: `mp_hillside_ss`. Written 9 Dec 2026. State: the zone is read and analysed, the
 build/deploy/menu steps are scripted and documented; the IW5 -> H1 asset conversion is the open
-part (see §1). Everything else is in [`tools/mw3-port/`](../../tools/mw3-port/).
+part (see §1). Everything else is in [`tools/mw3-port/`](../../../tools/mw3-port).
 
 Paths used below:
 
@@ -283,7 +283,7 @@ CSV rules that decide whether the map loads at all:
 MW3 map scripts are bytecode in the zone; the decompiled sources of MW3 are in
 `F:\refs\source\iw5-scripts\` (`maps\mp\mp_dome.gsc` is a good MP example). The MW3 script calls
 MW3-only helpers (`_precache`, `createart/_art`, `setdvar r_lightGrid*`, `_audio::add_reverb`).
-Write the H1 version instead - same shape as the AW port (`docs/guides/aw-maps.md` step 4):
+Write the H1 version instead - same shape as the AW port (`docs/subsystems/ports/aw-maps.md` step 4):
 
 ```gsc
 main()
@@ -733,7 +733,7 @@ Rules:
 ## 14. Known issues to watch for
 
 - Dedicated-server abort `0xC0000409` after a converted map loads: seen once on the AW port
-  (`docs/guides/aw-maps.md`); the same fail-fast would need a cdb run with
+  (`docs/subsystems/ports/aw-maps.md`); the same fail-fast would need a cdb run with
   `sxe -c "kv; ~*k; .dump /ma ...; q" 0xC0000409`.
 - Match-end `0xC0000005` in `AddRefToObject` <- `Scr_CancelNotifyList` <- `Scr_FreeEntityList` <-
   `Scr_ShutdownSystem` <- `G_ShutdownGame` when a match ends and the map restarts with an empty

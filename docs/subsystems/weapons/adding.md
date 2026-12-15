@@ -2,7 +2,7 @@
 
 The short version: a weapon in this client needs **six** things â€” a statstable row, a name, a whitelist
 entry, the zone content, a CAC row (icon/attachments/camos) and a test. The MWR port
-(`docs\weapons\mwr.md`) is the reference implementation; this guide is the order that works and the
+(`docs\subsystems\weapons\mwr.md`) is the reference implementation; this guide is the order that works and the
 places that bite.
 
 Examples below use the MWR stock gun `h1_xmlar` (XM-LAR) and the melee `h1_meleejun6` (Sarsaparilla).
@@ -86,7 +86,7 @@ pixels -> flat red or a D3D crash. After adding streamed images, delete the zone
 mwx_mw2_smg_lmg_sniper, mwx_mw2_secondaries, mwx_weapons, mwx_factions` (`patches.cpp`), then the
 lobby. An asset in `mwx_weapons` may *reference* anything loaded before it, never the other way round.
 Budget: 8 `mwx_*` zones + the loaded mod = 9 fastfiles; a 10th stalls the next `imagefile48` map
-(`docs\guides\zones.md:3-17`). New content goes into a new *part*, not a new zone.
+(`docs\subsystems\zones.md:3-17`). New content goes into a new *part*, not a new zone.
 
 ## 5. The CAC row â€” `data\mwx\ui_scripts\cac_weapons\__init__.lua`
 
@@ -98,7 +98,7 @@ non-empty class and type in the csv or it never renders (the type is derived fro
 `stock_weapons.cpp`).
 
 Icons: column 6 of the statstable row is the CAC image; the icon must exist in the zone (usually
-`hmw_dlc_ui` for HMW's, the weapon asset itself for ours). `docs\guides\weapon-icons.md` covers the
+`hmw_dlc_ui` for HMW's, the weapon asset itself for ours). `docs\subsystems\weapons\icons.md` covers the
 renderer.
 
 ## 6. Camos and attachments
@@ -164,7 +164,7 @@ with a partial kit.
 - [ ] icons: `tools\weapon-icons\make-icons.ps1` / `hmw-workbench -icon` (CAC + header + HUD,TGA), never a HUD silhouette
 - [ ] attachments: the weapon asset's `attachments` names match kits in `mp/attachkits.csv`; camo-ready material
 - [ ] `tests.json` entry (`mwr_variants_primary`/`_hmwdlc`/`_melee`, or `mwr_melee`) pass 3x, gsc-check clean
-- [ ] docs: `docs\weapons\mwr.md` scope table and this guide's pitfalls
+- [ ] docs: `docs\subsystems\weapons\mwr.md` scope table and this guide's pitfalls
 
 ## Findings and pitfalls
 

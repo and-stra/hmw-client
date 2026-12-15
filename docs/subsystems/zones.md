@@ -60,7 +60,7 @@ so the whole zone is not a buildable part; add the missing content as a smaller 
 The engine loads our zones (`mwx_ui` ... `mwx_factions`, in the order of `patches.cpp`) **after**
 the stock MWR zones. An asset with the same name as one of theirs replaces it for
 the whole game, not only for our weapons. The AW port did exactly that with generic materials,
-techsets and images and broke Create-a-Class previews (docs/weapons/aw-plan.md, the regression
+techsets and images and broke Create-a-Class previews (docs/history/aw-plan.md, the regression
 section; the AW weapons are gone except the crossbow, which ships as `mwx_`-named parts).
 
 Rule, from now on:

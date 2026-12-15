@@ -1,4 +1,4 @@
-# generate docs/features/cac.md - moved from _migration\archive\mwx-debug\cac-bisect\gen_enum_doc.py on 27 Nov 2026.
+# generate docs/subsystems/weapons/cac.md - moved from _migration\archive\mwx-debug\cac-bisect\gen_enum_doc.py on 27 Nov 2026.
 import json
 import re
 
@@ -51,6 +51,6 @@ lines.append("The mapping is identical on every client of the same build; a clas
 lines.append("weapon is not readable by an older client. Re-check this table in the release-prep content check.")
 lines.append("")
 
-open(r"F:\hmw-client\docs/features/cac.md", "w", encoding="utf-8", newline="\n").write("\n".join(lines))
+open(r"F:\hmw-client\docs/subsystems/weapons/cac.md", "w", encoding="utf-8", newline="\n").write("\n".join(lines))
 print("added rows:", len(pairs), "| present:", len(present))
 

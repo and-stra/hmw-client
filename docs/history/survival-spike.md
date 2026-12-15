@@ -139,7 +139,7 @@ is a content-pipeline task (zonetool + a new zone), not a GSC task.
 3. **Maps (3-5 days)**: port the 7 `so_survival_*` entity scripts; verify spawn points, barriers and
    the map-specific doors/clips. Estate and favela_escape are the layout mismatches.
 4. **Armory/upgrades (2-3 days)**: reuse `_so_survival_armory` data with HMW weapons
-   (`docs/weapons/hmw-reference.md`); a wall-buy interaction is the main new UI.
+   (`docs/subsystems/weapons/hmw-reference.md`); a wall-buy interaction is the main new UI.
 5. **Bosses/special enemies (3-5 days, optional)**: chopper/juggernaut/dogs; asset work.
 6. **HUD/UX (1-2 days)**: wave counter, money, armory prompt in the H1 HUD style.
 7. **Tests + polish (2-3 days)**: a dedicated test per milestone (wave spawn, money, armory,

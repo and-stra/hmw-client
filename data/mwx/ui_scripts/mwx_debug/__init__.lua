@@ -541,7 +541,7 @@ end
 
 
 -- PT-FIX-3 item 5: drive the CAC camo screen from the debug RPC (bin/camo-tabs.ps1 uses it, and
--- docs/guides/mcp.md lists it): list/select a tab, list the items of the current tab, pick one.
+-- docs/tooling/mcp.md lists it): list/select a tab, list the items of the current tab, pick one.
 -- The tab bar is a row of MFTabHeader elements; the manager is the parent of that row and keeps
 -- tabsList[i].tabHeader/.tabCreatorFn plus tabSelected, and refreshTab(controllerIndex) rebuilds
 -- the list for the selected tab (that is also what the game calls when the menu opens).

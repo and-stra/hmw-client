@@ -51,7 +51,7 @@ if ((Test-Path $checker) -and (Test-Path $index)) {
     $py = Get-Command py -ErrorAction SilentlyContinue
     if ($py) { & py -3 $checker check --zone-source $src --index $index } else { & python $checker check --zone-source $src --index $index }
     if ($LASTEXITCODE -ne 0) {
-        throw ("zone-check failed for {0} (exit {1}); see docs/guides/zones.md" -f $Zone, $LASTEXITCODE)
+        throw ("zone-check failed for {0} (exit {1}); see docs/subsystems/zones.md" -f $Zone, $LASTEXITCODE)
     }
 } else {
     Write-Warning "zone-check skipped: $index missing (run cod-mwx\tools\zone-check\build-index.ps1)"

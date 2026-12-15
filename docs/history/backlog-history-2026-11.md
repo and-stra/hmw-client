@@ -11,7 +11,7 @@ Branch stack: see "Rules for today" in the THEN section.
 **DONE (27 Nov, aw-weapons).** Root cause narrowed and fixed by shrinking the startup list:
 - 9 startup zones load `mp_crash`; 10 hang at `imagefile48.pak` (2,138 MB) regardless of the
   10th zone's content/size (172 B rawfile, 1.9 KB xanim, 19.8 MB / 56 MB weapon zones all the
-  same) and regardless of load order (experiments a-c in `docs/investigations/zone-load-stall.md`).
+  same) and regardless of load order (experiments a-c in `docs/history/zone-load-stall.md`).
 - The hang is not a lock: the main thread pumps messages, a DB worker thread retries in a
   `SleepEx` loop (`h1_mp64_ship+0x3A1F42`), `g_zoneCount` stops at 43, no thread is in the pak
   reader. `h1_mp64_ship.exe` is Arxan-packed, so the exact counter is not visible statically.
@@ -89,7 +89,7 @@ Branch stack: see "Rules for today" in the THEN section.
    with `h*31+tolower(c)`). Extending it in memory works but crashed on picking the mode, so the
    wrapper is used: record the pick made in the mode menu (`mwx_selected_gametype`), keep
    `ui_gametype` at it while `xblive_privatematch`, re-apply before `xpartygo`; label from
-   `ui_gametype`. Details: `docs/features/private-match.md`.
+   `ui_gametype`. Details: `docs/architecture/private-match.md`.
 3. **Menu smoke test** in the normal suite. **DONE** (`573afae4`): `tools\test\menu-smoke.ps1`.
    Every Party mode + Domination/TDM, start, loading screen name, back/start again, main menu,
    Play Online, Mods. **5/5 green** on the final build (plus a 10/10 cold-start loop).
@@ -110,7 +110,7 @@ Branch stack: see "Rules for today" in the THEN section.
    - Fix: `stock_objectives` in `gamemodes.cpp` registers the stock modes' base/`_SCORE`/`_HINT`
      texts for both cases (the engine text, `&&1` score-limit placeholder kept - verified
      "First team to 75 wins."), and sas/infect/dz register both cases. Details:
-     `cod-mwx/docs/guides/localization.md`.
+     `cod-mwx/docs/architecture/localization.md`.
    - Test: `menu-smoke.ps1` checks every Party/Standard/`infect`/`dz`/`sas`
      `OBJECTIVES_<ref>[_SCORE|_HINT]` right after the lobby opens (frontend, before any map zone);
      a key returned unchanged fails the run.
@@ -134,7 +134,7 @@ Branch stack: see "Rules for today" in the THEN section.
      `mwx_debug_gamemodes 1` (B7).
    - AGENTS.md: the `applyloadout` case, `scr_<ref>_*` + restore, `giveperk(perk, 0)` and the
      parallel-test rule are documented (B8).
-8. **Menu load times (U3).** **DONE** (`87cc433b`, `docs/investigations/menu-load-times.md`): startup ~55 s (the
+8. **Menu load times (U3).** **DONE** (`87cc433b`, `docs/history/menu-load-times.md`): startup ~55 s (the
    HMW content zones; parked), Play Online ~4-9 s of vlobby zones on the first visit (cached later,
    ~1.3 s), private lobby/Game Setup/Mode no zone loads, menu-to-menu 130-200 ms. The old "3.5-14 s"
    private lobby number was the debug click's own wait, not loading. Target (<2 s per step without a
@@ -144,7 +144,7 @@ Branch stack: see "Rules for today" in the THEN section.
    loads, `spawnBot 1` creates a bot that `players` lists; 785 MB zone in ~6 s warm). The old
    "hang" was the completion check: the console log is buffered, and `gsc_eval` after a `map`
    switch fails to compile (`couldn't determine function call type` for `mwx_result`), which the
-   script read as "no completion". Trace, hook split and b6 script: `docs/features/usermap-map-command.md`.
+   script read as "no completion". Trace, hook split and b6 script: `docs/history/usermap-map-command.md`.
    The runtime-compile failure after `map` is the same `gsc::load_custom_script` class as the
    t1-build listen-host issue; it moves to item 13 (AW integration) and is the verification there.
 10. **Clean state check.** **DONE (26 Nov, after items 6-9)**.
@@ -208,7 +208,7 @@ Branch stack: see "Rules for today" in the THEN section.
       `_migration\archive\mwx-debug\mwr-weapons\`.
     - Party modes that pick weapons (Gun Game, Sharpshooter, OIC, AON, Arena, Infected): document whether they
       now pick MWR weapons, and keep them working.
-    - Docs: `docs/weapons/mwr.md` (list, attachment matrix, how to add more).
+    - Docs: `docs/subsystems/weapons/mwr.md` (list, attachment matrix, how to add more).
     - **Status 26 Nov (D0):** 27/66 `h1_*_mp` assets exist. The 8 CoD4 guns work end to end
       (`mwr_h1_g3/mp44/m60e4/saw/dragunov/remington700` green 4/4; `m14`/`skorpion` hit the silent
       startup exit, rerun later), pushed `b4ffd1d0` + `392a019c`; the
@@ -232,7 +232,7 @@ Branch stack: see "Rules for today" in the THEN section.
       were removed from the manifest. Next ideas: trace the stream/pool with
       mwx_debug_fastfiles 1; load the zone after the map starts (or unload before map and
       reload after); try the original MWR patch; direct per-weapon _tr loading. Details in
-      docs/weapons/mwr.md.
+      docs/subsystems/weapons/mwr.md.
 
 13. **Part C - AW weapons integration (I1)** (branch `aw-weapons`, rebased onto `mwr-weapons`).
     - Bring the AW commits over from `cod-hmw-aw` (aw-weapons), apply the converter patch, and build/verify
@@ -307,7 +307,7 @@ Branch stack: see "Rules for today" in the THEN section.
 
 15. **Player cards over LAN (R7 rest)** (branch `release-prep` from `aw-weapons`): every player's card is visible
     to everyone in the lobby and the scoreboard, not only the host's. Per-player wire format, a visual check with
-    host plus a second client, and `docs/features/callsigns.md` -> `docs/callsigns.md`.
+    host plus a second client, and `docs/subsystems/callsigns.md` -> `docs/callsigns.md`.
 
 16. **Release prep** (branch `release-prep`).
     - **LAN test** with two clients on this PC (separate data and log dirs and debug ports):
@@ -333,7 +333,7 @@ Branch stack: see "Rules for today" in the THEN section.
     classes plausible), and fix bad entries.
 
 19. **MCP:** a numeric input check with a connected client while unfocused (R5 gap), documented in
-    `docs/guides/mcp.md`.
+    `docs/tooling/mcp.md`.
 
 20. **More party modes - list only.** An updated list of the not-yet-ported modes with effort estimates in
     `docs/party-modes-todo.md`. Do not port any; the user picks.
@@ -341,7 +341,7 @@ Branch stack: see "Rules for today" in the THEN section.
 ## LATER (each needs the user's go)
 
 20. **Survival with real agents, no bots** (skipped for now, user decision). The spike state is in
-    `docs/archive/survival-spike.md`.
+    `docs/history/survival-spike.md`.
     - **B5c finding (26 Nov):** the slots are allocated (`getmaxagents()`/`level.agentarray` = 24),
       `add_humanoid_agent` returns 5 entities (`team=axis`, `isactive=1`, `isagent=1`, `isai=1`), but
       they are `isplayer=0` and never enter `level.players`. A manual `spawnagent((0,0,0),(0,0,0))`
@@ -349,9 +349,9 @@ Branch stack: see "Rules for today" in the THEN section.
     - The next step is a decision: hook the engine behind `spawnagent`, or use `spawnBot` + a GSC think layer.
 21. **AW W3+:** the remaining AW weapons in batches, after Claude's review of the W2 pilot.
 22. **Porting more party modes** from the list in item 19, once the user has picked them.
-23. **Startup load time, about 55 s** (parked by the user; `docs/investigations/menu-load-times.md`,
-    `docs/investigations/m5-background-zones.md`, `docs/investigations/m5b-zone-compression.md`).
-24. **AW map porting** (paused; `docs/archive/todo-aw-porting.md`).
+23. **Startup load time, about 55 s** (parked by the user; `docs/history/menu-load-times.md`,
+    `docs/history/m5-background-zones.md`, `docs/history/m5b-zone-compression.md`).
+24. **AW map porting** (paused; `docs/history/todo-aw-porting.md`).
 25. **Disk cleanup** (ask the user first):
     - old exes (`mwx.exe.old`, `mwx-prev-*.exe`);
     - the `cod-hmw-aw` clone once part C is merged (its `build` folder alone is 1.8 GB);
@@ -374,7 +374,7 @@ Branch stack: see "Rules for today" in the THEN section.
     map. Verified in a match: level.disableweaponstats = 1, level.rankedmatch = 0; after a 40 s
     match with 5 bots every players2 file is byte-identical to the backup. The combat record /
     barracks read weaponStats and are hidden in Part 2 (2.2).
-1.4 **DONE** (`d85fc004`): docs/features/cac.md with the 68 added names and their indices (51
+1.4 **DONE** (`d85fc004`): docs/subsystems/weapons/cac.md with the 68 added names and their indices (51
     reused duplicate-name indices, 17 appended, 8 bit ceiling 256). The table is byte-identical on
     3 cold starts and on 2 concurrent clients (`_migration/archive/mwx-debug/cac-bisect/enum/run1..5.json`); no class
     field outside the two weapon slots holds a ported name (20 slots, camo/reticle/perk/equipment,
@@ -389,7 +389,7 @@ Branch stack: see "Rules for today" in the THEN section.
     4/4 picks + 3 screen checks PASS. `cac-match-smoke.ps1` (class -> map -> loadout) and
     `cac-warnings.ps1` (warning count e vs a) written, to run.
     Vlobby "stall": bisected to I/O starvation from concurrent dump/index jobs - 10/10 cold on the
-    d85fc004 build without them, 5/5 on the fixed-list build. See docs/investigations/zone-load-stall.md.
+    d85fc004 build without them, 5/5 on the fixed-list build. See docs/history/zone-load-stall.md.
     The 1.5 filter was replaced by a fixed list (`8d79fac8`) so the table patch does no DB work
     while the vlobby zones load.
 1.7 **in progress**: AW `common_mp` has the knife def (`iw5_combatknife_mp`: vm/npc
@@ -490,7 +490,7 @@ F4 **measured and documented (27 Nov)**: with `cac-rebuild-stress.ps1` (open/clo
         are actually loaded (not nightshade/dlc_factions/dlc_killstreaks); explain the yellow striped
         MAC-10 row (missing image vs restriction marker);
     (3) tools/weapon-icons: MWR-style icon renderer (style measured from MWR icons, hmw-workbench render,
-        convert + add to the zone + CSV + statstable, batch command, contact sheet, docs/guides/weapon-icons.md),
+        convert + add to the zone + CSV + statstable, batch command, contact sheet, docs/subsystems/weapons/icons.md),
         run for crossbow/M1/MP40/knife and screenshot CAC list/header, kill feed and HUD next to an MWR
         weapon.
 F4 **result (27 Nov)**: the list budget **resets at a map load**: 40 open/close cycles in the frontend
@@ -508,7 +508,7 @@ F4 **result (27 Nov)**: the list budget **resets at a map load**: 40 open/close 
     the current-zone CAC screenshots; the static model audit is inconclusive because the MWR models
     live in the game's mp_vm_*_tr zones (not dumped) - do a runtime sset_exists pass per weapon
     + a preview screenshot of every tab after Part 2's fresh profile. **(3) renderer works, conversion
-    BLOCKED** (4d9932f2, docs/guides/weapon-icons.md): hmw-workbench renders our four weapons' world
+    BLOCKED** (4d9932f2, docs/subsystems/weapons/icons.md): hmw-workbench renders our four weapons' world
     models via MCP, but (a) the orbit grid/axes cannot be hidden through the MCP screenshot tool,
     (b) its asset roots do not include GAME\zonetool\hmw_aw_weapons (untextured), (c) there is no
     PNG -> .h1Image writer (zonetool only reads IWI). Each is a workbench repo milestone (its AGENTS

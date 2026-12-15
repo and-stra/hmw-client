@@ -102,7 +102,7 @@ namespace stock_weapons
 				!game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.data());
 		}
 
-		// WEAPONS-1 (3 Dec): the Create-a-Class scope (docs/weapons/mwr.md, D1): the 11 MWR DLC
+		// WEAPONS-1 (3 Dec): the Create-a-Class scope (docs/subsystems/weapons/mwr.md, D1): the 11 MWR DLC
 		// guns, the 8 CoD4 guns HMW does not offer and the MWR melee weapons. Every other header
 		// row (h1_ak47, h1_ak74u, h1_rpg, ... - guns HMW already offers as h2_*) stays in the
 		// statstable but gets no customweapons row: it was listed next to HMW's own copy (the

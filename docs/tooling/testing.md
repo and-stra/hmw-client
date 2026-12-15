@@ -204,7 +204,7 @@ attacker the gametypes treat the death as a suicide.
 Weapon ports have one more gate than the suite: **full attachment support** - an in-game sheet of
 every attachment of the class plus the runtime tags of the model the game draws (`_wet_camo`
 included). The rule and the two proofs are in
-[weapons.md](weapons.md#6b-porting-rule-full-attachment-support-user-7-dec-2026).
+[weapons.md](../subsystems/weapons/adding.md#6b-porting-rule-full-attachment-support-user-7-dec-2026).
 
 A single test result: `{test, script, map, gametype, mod, passed, failed, failures, steps,
 script_errors, done, kills, kill_weapons, duration_s, total_s}`. `kills` / `kill_weapons` come from
@@ -290,7 +290,7 @@ CoD.GetStatsGroupForGameMode(), "customClasses", <slot>, "weaponSetups", 0, "wea
 `lua_eval`; `Engine.SetPlayerData` with the same path writes it and returns false when the
 weapon name is not a member of the playerdata `Weapon` DDL enum (that is the "picking does
 nothing" failure). `rpc ddl_dump` dumps that enum; `rpc ddl_extend` adds the ported names
-(see docs/weapons/aw-plan.md).
+(see docs/history/aw-plan.md).
 
 ## Shortening timers
 

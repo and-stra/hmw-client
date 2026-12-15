@@ -1,5 +1,5 @@
 -- MWX: "MW3 ports" tab in the Private Match map selection, for Modern Warfare 3 (2011) maps ported
--- to H1 with zonetool + x64-zt (docs/guides/mw3-maps.md).
+-- to H1 with zonetool + x64-zt (docs/subsystems/ports/mw3-maps.md).
 --
 -- HMW already has its own "MW3 (2011)" tab for the stock maps it ships. Its map data lives in
 -- package.loaded["data.iw5_maps"] and its feeder marks every map that ControllerHasMap() does not

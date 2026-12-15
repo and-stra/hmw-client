@@ -111,7 +111,7 @@ ruled out:
   dependency set from the game's zones, so the asset base stayed 15,464).
 
 The hang is engine-side, not a build error: the zone load itself completes, then the map's
-imagefile48 load stalls. **Solved 27 Nov by the zone-load-stall fix** (`docs/investigations/zone-load-stall.md`):
+imagefile48 load stalls. **Solved 27 Nov by the zone-load-stall fix** (`docs/history/zone-load-stall.md`):
 the engine hangs when the startup zone list has 10 entries, and HMW's three extra menu zones
 (`hmw_nightshade`, `hmw_dlc_factions`, `hmw_dlc_killstreaks`) are no longer loaded at startup. Since
 Z3 (6 Dec) the content lives in the 8 `mwx_*` zones (`guides/zones.md`), `mwx_weapons` among them,

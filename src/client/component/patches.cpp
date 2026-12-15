@@ -487,7 +487,7 @@ namespace patches
 			// resolves to the same copy as today: our hmw_weapons content (the Q19 fixes) stays in
 			// mwx_weapons, the last weapon zone. HMW's zones stay in hmw-mod\zone but are not
 			// loaded. 8 zones + the mod = 9, the limit at which a map that streams imagefile48
-			// still loads (docs/investigations/zone-load-stall.md, ZL-5) - never add a tenth.
+			// still loads (docs/history/zone-load-stall.md, ZL-5) - never add a tenth.
 			std::vector<std::string> zones
 			{
 				"mwx_ui",

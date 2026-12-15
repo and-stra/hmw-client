@@ -1,4 +1,4 @@
-# PT-FIX-2: splitscreen start check (docs\guides\splitscreen.md). Starts a client in the frontend,
+# PT-FIX-2: splitscreen start check (docs\architecture\splitscreen.md). Starts a client in the frontend,
 # reads the memory gate (mwx_ss_min_commit, default 12 GB), clicks SPLITSCREEN and reports whether the
 # guest process starts; repeats with mwx_ss_min_commit 0 and the synthetic pad (mwx_ss_test_pad2 1).
 param([int]$Port = 27099, [string]$GameDir = "F:\games\Call of Duty Modern Warfare Remastered",

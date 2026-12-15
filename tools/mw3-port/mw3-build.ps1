@@ -1,5 +1,5 @@
 ﻿# Stage an H1 dump of an MW3 map, generate and fix its CSV, build the zone, verify it, deploy it
-# as an MWX usermap. See docs/guides/mw3-maps.md sections 4 and 8.
+# as an MWX usermap. See docs/subsystems/ports/mw3-maps.md sections 4 and 8.
 #
 # Run mw3-dump.ps1 first (needs the 32-bit MW3 + ZoneTool's zonetool_iw5.exe and zonetool.dll).
 param(

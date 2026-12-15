@@ -66,7 +66,7 @@ Then wait for `AW\dump\mp_greenband` to exist and stop growing (the driver used 
 - Non-fatal: 72 Ã— `Unable to map code constant 84 for technique 'postfx_*'` (converter limitation).
 - `dumpmap` already dumps the dependencies (common zones included unless you pass `_ true`).
 
-The reusable drivers are in [`tools\aw-port\`](../../tools/aw-port/) (`legacy\` holds the one-off
+The reusable drivers are in [`tools\aw-port\`](../../../tools/aw-port) (`legacy\` holds the one-off
 pilot scripts): `aw-dumpmap.ps1` (dumpmap + stable-folder wait), `aw-dumpzone.ps1` (dumpzone),
 `h1-command.ps1` (generatecsv in GAME), `server-test.ps1` and `client-test.ps1`.
 
