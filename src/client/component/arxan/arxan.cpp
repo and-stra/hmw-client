@@ -785,6 +785,25 @@ namespace arxan
 	}
 	using namespace anti_debug;
 
+	namespace c1_trace
+	{
+		// CLEAN-STATE C1 (15 Dec): the trap is the Stream thread executing Arxan's decrypt-on-the-fly
+		// function 0x31FE60 (zone-load finish 0x39A9CD -> one-time init 0x12BC40 -> 0x30AD10 -> 0x311933).
+		// The only other caller is the client-state reset 0x321E70 (0x321F5B), which the main thread runs
+		// from the disconnect path 0x33D100 (call site 0x33D17B). Candidate cause: both threads in the
+		// same self-decrypting code, one re-encrypts on exit while the other still runs it. Log every
+		// main-thread reset with ms and thread (load_times.log is written per line, so it survives the
+		// trap) to match against the next trap before changing anything.
+		void client_reset_stub(const int local_client)
+		{
+			load_timing::log_line(utils::string::va("[c1] client reset enter %.0f ms thread %u",
+				load_timing::elapsed_ms(), GetCurrentThreadId()));
+			utils::hook::invoke<void>(0x321E70_b, local_client);
+			load_timing::log_line(utils::string::va("[c1] client reset leave %.0f ms thread %u",
+				load_timing::elapsed_ms(), GetCurrentThreadId()));
+		}
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -880,6 +899,8 @@ namespace arxan
 			remove_hardware_breakpoints();
 			search_and_patch_integrity_checks();
 			restore_debug_functions();
+
+			utils::hook::call(0x33D17B_b, c1_trace::client_reset_stub);
 		}
 	};
 }
