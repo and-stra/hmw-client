@@ -18,6 +18,8 @@
 
 #include <exception/minidump.hpp>
 
+#include <tlhelp32.h>
+
 // TOOLS-1: a load that makes no progress for 60 s is a hang (the zone/DB stalls of
 // docs/history/zone-load-stall.md). A watchdog thread writes a full dump of this
 // process to minidumps\hang-<time>.dmp plus the load_times tail and every thread stack,
@@ -483,8 +485,68 @@ namespace load_timing
 		return load_in_progress.load();
 	}
 
+	namespace
+	{
+		bool only_mwx_process()
+		{
+			const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+			if (snapshot == INVALID_HANDLE_VALUE)
+			{
+				return false;
+			}
+
+			PROCESSENTRY32W entry{};
+			entry.dwSize = sizeof(entry);
+			auto others = 0;
+			for (auto ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry))
+			{
+				if (entry.th32ProcessID != GetCurrentProcessId() && _wcsicmp(entry.szExeFile, L"mwx.exe") == 0)
+				{
+					others++;
+				}
+			}
+
+			CloseHandle(snapshot);
+			return others == 0;
+		}
+
+		// 15 Dec (CLEAN-STATE): the appended logs grew without bound (weapon-precache 165 MB,
+		// ui_script_load 145 MB, load_times 139 MB) and load_times.log is read whole for the
+		// latest start (hang report, RPC load_times). At a start with no other mwx.exe running
+		// (parallel test clients share the files) a log over 32 MB moves to <name>.1, replacing
+		// the previous .1; a file still open elsewhere just stays.
+		void rotate_logs()
+		{
+			if (!only_mwx_process())
+			{
+				return;
+			}
+
+			WIN32_FIND_DATAA data{};
+			const auto find = FindFirstFileA("mwx-logs\\*.log", &data);
+			if (find == INVALID_HANDLE_VALUE)
+			{
+				return;
+			}
+
+			do
+			{
+				const auto size = (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+				if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && size > 32ull * 1024 * 1024)
+				{
+					const std::string from = std::string("mwx-logs\\") + data.cFileName;
+					MoveFileExA(from.data(), (from + ".1").data(), MOVEFILE_REPLACE_EXISTING);
+				}
+			} while (FindNextFileA(find, &data));
+
+			FindClose(find);
+		}
+	}
+
 	void begin(const bool dedicated)
 	{
+		rotate_logs();
+
 		// QUEUE-19 12: the pid + main thread id let start-rate.ps1 attribute a STAB-16/STAB-0
 		// line to this start when 4 clients start at once (the log is shared).
 		utils::io::write_file("mwx-logs/load_times.log",
