@@ -537,15 +537,9 @@ namespace experimental
 			dvars::override::register_float("r_lodBiasSkinned", 0, -2000, 0, game::DVAR_FLAG_REPLICATED);
 			dvars::override::register_int("legacySpawningEnabled", 0, 0, 0, game::DVAR_FLAG_READ);
 
-			// stop game from outputting once per frame warnings
-			//utils::hook::call(0x6BBB81_b, empty_func);
-			utils::hook::copy(0x6BBB81_b, "\xC2\x00\x00", 3); // equivalent
-
-			utils::hook::nop(0x26D99F_b, 5); // stop unk call (probably for server host?)
-			utils::hook::copy_string(0x8E31D8_b, "h2_loading_animation"); // swap loading icon
+			// CLEAN-STATE D10: 0x6BBB81, 0x26D99F, 0x8E31D8, 0x8FBA04 are patched by patches.cpp (patch_mp, runs later)
 			utils::hook::set<uint8_t>(0xC393F_b, 11); // increment persistent player data clcState check
 
-			utils::hook::set<float>(0x8FBA04_b, 350.f); // modify position of loading information
 			utils::hook::set<uint8_t>(0x53C9FA_b, 0xEB); // Patoke @todo: what is this?
 
 			dvars::override::register_bool("dynent_active", false, game::DVAR_FLAG_READ);

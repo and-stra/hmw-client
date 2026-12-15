@@ -114,11 +114,6 @@ namespace logger
 			console::info("%s", buffer);
 		}
 
-		void r_warn_once_per_frame_vsnprintf_stub(char* buffer, size_t buffer_length, char* msg, va_list va)
-		{
-			vsnprintf(buffer, buffer_length, msg, va);
-			console::warn(buffer);
-		}
 	}
 
 	class component final : public component_interface
@@ -135,8 +130,7 @@ namespace logger
 
 				if (game::environment::is_mp())
 				{
-					utils::hook::call(0x6BBB81_b, r_warn_once_per_frame_vsnprintf_stub);
-
+					// CLEAN-STATE D10: 0x6BBB81 belongs to patches.cpp (warn_once_per_frame_stub, written last)
 					utils::hook::jump(0x498BD0_b, print_warning); // dmWarn
 					utils::hook::jump(0x498AD0_b, print); // dmLog
 				}
