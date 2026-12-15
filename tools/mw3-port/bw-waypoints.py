@@ -23,6 +23,7 @@ Usage:
         --name mp_hillside_ss
 """
 import argparse
+import math
 import re
 import sys
 from pathlib import Path
@@ -121,6 +122,45 @@ def parse(text: str):
     return nodes
 
 
+SPAWN_CLASS = re.compile(r'"classname" "(mp_[a-z0-9_]*spawn[a-z0-9_]*)"')
+SPAWN_ORIGIN = re.compile(r'"origin" "([-0-9.e]+) ([-0-9.e]+) ([-0-9.e]+)"')
+
+
+def add_spawn_nodes(nodes: dict, indices: list, ents: Path, gap: float, max_links: int) -> int:
+    """Liberation (CLEAN-STATE M7, 15 Dec 2026): Bot Warfare's IW5 bots path from the nearest
+    waypoint at any distance, the engine does not: a bot that spawns 211-626 units from every node
+    stands still (65 of mp_park's 253 spawns are > 256 units out; Getaway's worst is 168). Teleported
+    onto a node the same bots walk. So every spawn farther than `gap` from the graph gets a node of
+    its own, linked both ways to its two nearest nodes on about the same height (|dz| < 80, else the
+    nearest at all), skipping nodes whose links are full (the CSV caps them at --max-links and would
+    drop a graph link). Spawns closer than 64 to an added node share it."""
+    text = ents.read_text(encoding="utf-8", errors="replace")
+    spawns = []
+    for block in re.findall(r"\{[^{}]*\}", text):
+        c, o = SPAWN_CLASS.search(block), SPAWN_ORIGIN.search(block)
+        if c and o:
+            spawns.append(tuple(float(v) for v in o.groups()))
+    base = [(i, tuple(float(v) for v in nodes[i]["origin"])) for i in indices]
+    added: list[tuple[int, tuple]] = []
+    next_index = max(nodes) + 1
+    for s in spawns:
+        if min(math.dist(s, p) for _, p in base + added) <= gap:
+            continue
+        if added and min(math.dist(s, p) for _, p in added) < 64:
+            continue
+        ranked = sorted((e for e in base if len(nodes[e[0]]["children"]) < max_links),
+                        key=lambda e: math.dist(s, e[1]))
+        level = [e for e in ranked if abs(e[1][2] - s[2]) < 80][:2] or ranked[:1]
+        idx = next_index
+        next_index += 1
+        nodes[idx] = {"origin": [f"{v:g}" for v in s], "type": "stand",
+                      "children": [e[0] for e in level], "angles": None}
+        for e in level:
+            nodes[e[0]]["children"].append(idx)
+        added.append((idx, s))
+    return len(added)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gsc", type=Path, required=True, help="Bot Warfare wps_*.gsc")
@@ -128,6 +168,10 @@ def main() -> int:
     parser.add_argument("--csv-out", type=Path, help="write the x64-zt aipaths CSV here")
     parser.add_argument("--map", required=True, help="map/zone name, e.g. mp_hillside_ss")
     parser.add_argument("--max-links", type=int, default=8, help="cap the links per node (CSV only)")
+    parser.add_argument("--spawn-ents", type=Path,
+                        help="map .ents: add a linked node at every spawn point far from the graph (CSV only)")
+    parser.add_argument("--spawn-gap", type=float, default=128.0,
+                        help="a spawn this far (units) from every node gets its own node (default 128)")
     args = parser.parse_args()
 
     nodes = parse(args.gsc.read_text(encoding="utf-8", errors="replace"))
@@ -155,6 +199,11 @@ def main() -> int:
         args.gsc_out.parent.mkdir(parents=True, exist_ok=True)
         args.gsc_out.write_text(text, encoding="utf-8")
         print(f"{args.gsc.name}: {len(indices)} waypoints -> {args.gsc_out}")
+
+    if args.csv_out and args.spawn_ents:
+        added = add_spawn_nodes(nodes, indices, args.spawn_ents, args.spawn_gap, args.max_links)
+        indices = sorted(i for i in nodes if nodes[i]["origin"])
+        print(f"{args.spawn_ents.name}: {added} spawn nodes added (spawns > {args.spawn_gap:g} units from the graph)")
 
     if args.csv_out:
         remap = {old: new for new, old in enumerate(indices)}

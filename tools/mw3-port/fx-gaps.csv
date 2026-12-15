@@ -23,6 +23,9 @@ mp_interchange,fx/misc/lighthaze_oilrig,map:misc/lighthaze_oilrig,
 mp_interchange,fx/misc/power_tower_light_red_blink,stage,zone/mp_broadcast
 mp_interchange,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_interchange,misc/spark_death,stage,hmw-usermaps/mp_afghan
+mp_park,fx/misc/light_glow_walllight_white,map:misc/light_glow_walllight_white,
+mp_park,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
+mp_park,misc/spark_death,stage,hmw-usermaps/mp_afghan
 mp_radar,explosions/grenade_flash_aerial,stage,hmw-usermaps/mp_alpha
 mp_radar,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
 mp_radar,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct
