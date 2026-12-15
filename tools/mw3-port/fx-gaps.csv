@@ -2,6 +2,7 @@
 # mw3-build -Csv stages each into zonetool\<map>\effects and adds the fx row (generatecsv never lists them).
 # source: stage   = <zones.stage>\mw3_fx_gaps\effects\<fx>.fxe (x64zt dumpasset from an H1/HMW zone, see from)
 #         map:<n> = the map's own MW3 effect <n> (effects\<n>.json), stored under the requested name
+#         mw3:<zone> = the effect from the H1 dump of an MW3 shared zone (<mw3Game>\dump\<zone>), with its materials
 # misc/spark_death = effectOnDeath child of explosions/generator_sparks_d (and the MW3 light_blowout_*).
 # The fx/... names are H1 names (asked for by the H1 destructible/fx scripts the ports run).
 # map,fx,source,from
@@ -23,9 +24,12 @@ mp_interchange,fx/misc/lighthaze_oilrig,map:misc/lighthaze_oilrig,
 mp_interchange,fx/misc/power_tower_light_red_blink,stage,zone/mp_broadcast
 mp_interchange,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_interchange,misc/spark_death,stage,hmw-usermaps/mp_afghan
+mp_park,explosions/aa_explosion_night,mw3:common_mp,
 mp_park,fx/misc/light_glow_walllight_white,map:misc/light_glow_walllight_white,
 mp_park,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_park,misc/spark_death,stage,hmw-usermaps/mp_afghan
+mp_restrepo_ss,explosions/generator_sparks_d,stage,hmw-usermaps/mp_alpha
+mp_restrepo_ss,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
 mp_radar,explosions/grenade_flash_aerial,stage,hmw-usermaps/mp_alpha
 mp_radar,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
 mp_radar,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct

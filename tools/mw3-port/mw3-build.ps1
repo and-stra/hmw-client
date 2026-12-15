@@ -121,6 +121,23 @@ if ($Csv) {
             $needle = '"name": "' + $own + '"'
             if (-not $text.Contains($needle)) { throw "fx gap $fx`: $from has no $needle" }
             [IO.File]::WriteAllText($to, $text.Replace($needle, '"name": "' + $fx + '"'))
+        } elseif ($src.StartsWith('mw3:')) {
+            # an MW3 shared-zone effect, from its H1 dump (mw3-dump-cdb.ps1 -Map <zone>): the json and
+            # the materials it names (their images come from the iwds in the -Textures step)
+            $zoneDump = Join-Path $Mw3 ('dump\' + $src.Substring(4))
+            $from = Join-Path $zoneDump ('effects\' + ($fx -replace '/', '\') + '.json')
+            if (-not (Test-Path $from)) { throw "fx gap $fx`: no $from (mw3-dump-cdb.ps1 -Map $($src.Substring(4)))" }
+            $to = Join-Path $tree ('effects\' + ($fx -replace '/', '\') + '.json')
+            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+            Copy-Item $from $to -Force
+            foreach ($mm in [regex]::Matches([IO.File]::ReadAllText($from), '"material": "([^"]+)"')) {
+                $mat = $mm.Groups[1].Value
+                $mTo = Join-Path $tree "materials\$mat.json"
+                if (Test-Path $mTo) { continue }
+                $mFrom = Join-Path $zoneDump "materials\$mat.json"
+                if (-not (Test-Path $mFrom)) { throw "fx gap $fx`: material $mat not in $zoneDump" }
+                Copy-Item $mFrom $mTo -Force
+            }
         } else { throw "fx gap $fx`: unknown source '$src'" }
         $rows = Get-Content $csvPath
         if ($rows -contains "fx,$fx") { continue }
