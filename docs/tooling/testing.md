@@ -391,7 +391,7 @@ Starts a test-mode client, goes through the private-match lobby, sets map and ga
 
 ### Test tiers
 
-From `F:\hmw-workspace\docs\workflow.md` ("How much to test"):
+From `F:\hmw-workspace\docs\workflow\workflow.md` ("How much to test"):
 - T0 targeted (default, per fix): build and deploy, then only the tests that cover the change (1-3). Add MenuSmoke only for startup, menu, UI or LUI changes.
 - T1 quick (end of a queue, if client code changed): one test per area (`war`, `sd`, `infect`, `ph`, `mwr_variants_primary`, `mwr_melee`) plus MenuSmoke.
 - T2 full (only as the gate of a merge into `mwx`, or for shared code such as the scheduler, renderer hooks, network, script loader or weapon tables): `-Parallel 4` plus MenuSmoke, failures rerun alone up to 2x. Never two full suites back to back.
