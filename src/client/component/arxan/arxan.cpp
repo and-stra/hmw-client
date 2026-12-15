@@ -787,13 +787,35 @@ namespace arxan
 
 	namespace c1_trace
 	{
-		// CLEAN-STATE C1 (15 Dec, temporary): the trap is Arxan's 0x31FE60 inside the one-time init 0x12BC40,
-		// which the zone load runs for the first zone with flags & 0x104 (0x39A9CD). Log which thread runs it
-		// and when (load_times.log is written per line, so a trap shows an enter without a leave).
+		// CLEAN-STATE C1 (15 Dec, experiment): the zone init 0x12BC40 (run once on the Stream thread for the first
+		// zone with flags & 0x104, 0x39A9CD) calls 0x31FE60, which Arxan decrypts in place some time after start.
+		// Trap dumps show 0x31FE60 still encrypted when called (the `in eax,49h` at 0x31FF13 is noise it runs
+		// into), and an immediate rerun traps again. Probe: check its first bytes against the decrypted
+		// prologue; if they are still encrypted, wait (5 ms steps, max 20 s) and log how long it took.
+		constexpr std::uint8_t decrypted_prologue[] = {0x89, 0x4C, 0x24, 0x08, 0x48, 0x83, 0xEC, 0x58};
+
+		bool is_decrypted()
+		{
+			return std::memcmp(reinterpret_cast<const void*>(0x31FE60_b), decrypted_prologue, sizeof(decrypted_prologue)) == 0;
+		}
+
 		void zone_init_stub()
 		{
-			load_timing::log_line(utils::string::va("[c1] zone init enter %.0f ms thread %u",
-				load_timing::elapsed_ms(), GetCurrentThreadId()));
+			const auto start = load_timing::elapsed_ms();
+			const auto* bytes = reinterpret_cast<const std::uint8_t*>(0x31FE60_b);
+			load_timing::log_line(utils::string::va("[c1] zone init enter %.0f ms thread %u, 0x31FE60 %s (%02X %02X %02X %02X)",
+				start, GetCurrentThreadId(), is_decrypted() ? "decrypted" : "ENCRYPTED", bytes[0], bytes[1], bytes[2], bytes[3]));
+
+			if (!is_decrypted())
+			{
+				for (auto i = 0; i < 4000 && !is_decrypted(); ++i)
+				{
+					Sleep(5);
+				}
+				load_timing::log_line(utils::string::va("[c1] zone init waited %.0f ms for 0x31FE60: %s",
+					load_timing::elapsed_ms() - start, is_decrypted() ? "decrypted now" : "STILL ENCRYPTED (timeout)"));
+			}
+
 			utils::hook::invoke<void>(0x12BC40_b);
 			load_timing::log_line(utils::string::va("[c1] zone init leave %.0f ms thread %u",
 				load_timing::elapsed_ms(), GetCurrentThreadId()));
