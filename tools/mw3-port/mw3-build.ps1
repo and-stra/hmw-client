@@ -73,13 +73,20 @@ if ($Csv) {
     # CLEAN-STATE M2 (15 Dec): mp_village never got in game - "script link error ... unknown script
     # 'common_scripts/_destructible_types_anim_chicken'" from its precache. generatecsv only pulls such a
     # script in through a model that names it (six_ss: xmodel chicken; village has chicken_black_white),
-    # so list every staged common_scripts\*.gsc and maps\animated_models\*.gsc (the precache calls both;
-    # village: hanging_sheet_wind_medium) by name and let the build compile them.
+    # so list each staged common_scripts\*.gsc / maps\animated_models\*.gsc that the map's own scripts call
+    # (village precache: the chicken + hanging_sheet_wind_medium) and let the build compile it.
+    $callers = ''
+    foreach ($own in @("maps\mp\$Map.gsc", "maps\mp\${Map}_precache.gsc", "maps\mp\${Map}_fx.gsc")) {
+        $ownPath = Join-Path $tree $own
+        if (Test-Path $ownPath) { $callers += [IO.File]::ReadAllText($ownPath).ToLowerInvariant() }
+    }
     foreach ($sub in @('common_scripts', 'maps/animated_models')) {
     $common = Join-Path $tree ($sub -replace '/', '\')
     if (Test-Path $common) {
         foreach ($gsc in Get-ChildItem $common -Filter '*.gsc') {
             $name = "$sub/$($gsc.Name)"
+            $call = (($sub -replace '/', '\') + '\' + $gsc.BaseName + '::').ToLowerInvariant()
+            if (-not $callers.Contains($call)) { continue }
             $rows = Get-Content $csvPath
             if ($rows -contains "rawfile,$name") { continue }
             Add-Content $csvPath "rawfile,$name"
@@ -88,6 +95,39 @@ if ($Csv) {
     }
     }
     if ($added.Count -gt 0) { "added rawfile rows: $($added -join ', ')" } else { 'script block already complete' }
+    # CLEAN-STATE G9 (15 Dec): runtime fx gaps (tools\mw3-port\fx-gaps.csv) - stage the effect into the tree
+    # and list it; generatecsv never names them (the H1 scripts ask for them by name).
+    $gapTable = Join-Path $PSScriptRoot 'fx-gaps.csv'
+    $stageRoot = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\work\stage'
+    if (Test-Path $pathsFile) { $pj = Get-Content $pathsFile -Raw | ConvertFrom-Json; if ($pj.zones -and $pj.zones.stage) { $stageRoot = $pj.zones.stage } }
+    $fxAdded = @()
+    foreach ($line in (Get-Content $gapTable | Where-Object { $_ -and -not $_.StartsWith('#') })) {
+        $f = $line.Split(',')
+        if ($f[0] -ne $Map) { continue }
+        $fx = $f[1]; $src = $f[2]
+        if ($src -eq 'stage') {
+            $from = Join-Path $stageRoot ("mw3_fx_gaps\effects\" + ($fx -replace '/', '\') + '.fxe')
+            $to = Join-Path $tree ('effects\' + ($fx -replace '/', '\') + '.fxe')
+            if (-not (Test-Path $from)) { throw "fx gap $fx`: no staged $from (x64zt dumpasset fx $fx $($f[3]))" }
+            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+            Copy-Item $from $to -Force
+        } elseif ($src.StartsWith('map:')) {
+            $own = $src.Substring(4)
+            $from = Join-Path $tree ('effects\' + ($own -replace '/', '\') + '.json')
+            $to = Join-Path $tree ('effects\' + ($fx -replace '/', '\') + '.json')
+            if (-not (Test-Path $from)) { throw "fx gap $fx`: the map has no $from" }
+            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+            $text = [IO.File]::ReadAllText($from)
+            $needle = '"name": "' + $own + '"'
+            if (-not $text.Contains($needle)) { throw "fx gap $fx`: $from has no $needle" }
+            [IO.File]::WriteAllText($to, $text.Replace($needle, '"name": "' + $fx + '"'))
+        } else { throw "fx gap $fx`: unknown source '$src'" }
+        $rows = Get-Content $csvPath
+        if ($rows -contains "fx,$fx") { continue }
+        Add-Content $csvPath "fx,$fx"
+        $fxAdded += $fx
+    }
+    if ($fxAdded.Count -gt 0) { "added fx gap rows: $($fxAdded -join ', ')" }
     "rows=$((Get-Content $csvPath).Count) (backup: $csvPath.bak)"
 }
 
