@@ -500,12 +500,6 @@ namespace exception
 		{
 			const auto* record = exceptioninfo->ExceptionRecord;
 
-			// CLEAN-STATE C1: Arxan's trap inside the zone init 0x12BC40 - rerun the init (arxan.cpp)
-			if (arxan::try_recover_zone_init(exceptioninfo))
-			{
-				return EXCEPTION_CONTINUE_EXECUTION;
-			}
-
 			if (fault_recovery_enabled &&
 				(try_recover_null_hash_pointer(exceptioninfo) || try_skip_bad_hash_store(exceptioninfo)))
 			{

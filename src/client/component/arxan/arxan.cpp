@@ -787,53 +787,17 @@ namespace arxan
 
 	namespace c1_trace
 	{
-		// CLEAN-STATE C1 (15 Dec): the trap (0xC0000096 `in eax,49h` @0x14031FF13) is Arxan's in-place
-		// decrypted 0x31FE60 inside the one-time init 0x12BC40, which the zone load runs on the Stream
-		// thread for the first zone with flags & 0x104 (0x39A9CD; trace: 29 good starts + 1 trap, the trap
-		// always between enter and leave). Experiment: snapshot the context on entry; if the init traps on a
-		// privileged instruction, the VEH (try_recover_zone_init) resumes at the snapshot - no unwinding
-		// through Arxan frames - and the init runs again (max 2 retries, each logged).
-		thread_local CONTEXT* armed_context = nullptr;
-
+		// CLEAN-STATE C1 (15 Dec, temporary): the trap is Arxan's 0x31FE60 inside the one-time init 0x12BC40,
+		// which the zone load runs for the first zone with flags & 0x104 (0x39A9CD). Log which thread runs it
+		// and when (load_times.log is written per line, so a trap shows an enter without a leave).
 		void zone_init_stub()
 		{
-			CONTEXT context{};
-			volatile int pass = 0;
 			load_timing::log_line(utils::string::va("[c1] zone init enter %.0f ms thread %u",
 				load_timing::elapsed_ms(), GetCurrentThreadId()));
-
-			RtlCaptureContext(&context);
-			// a recovered trap resumes here with pass > 0
-			if (pass > 0)
-			{
-				load_timing::log_line(utils::string::va("[c1] zone init trapped, retry %d at %.0f ms thread %u",
-					pass, load_timing::elapsed_ms(), GetCurrentThreadId()));
-				Sleep(20);
-			}
-			pass = pass + 1;
-			armed_context = pass <= 2 ? &context : nullptr;
 			utils::hook::invoke<void>(0x12BC40_b);
-			armed_context = nullptr;
-
 			load_timing::log_line(utils::string::va("[c1] zone init leave %.0f ms thread %u",
 				load_timing::elapsed_ms(), GetCurrentThreadId()));
 		}
-	}
-
-	bool try_recover_zone_init(LPEXCEPTION_POINTERS info)
-	{
-		auto* context = c1_trace::armed_context;
-		if (!context || info->ExceptionRecord->ExceptionCode != STATUS_PRIVILEGED_INSTRUCTION)
-		{
-			return false;
-		}
-
-		c1_trace::armed_context = nullptr;
-		const auto address = reinterpret_cast<std::uint64_t>(info->ExceptionRecord->ExceptionAddress);
-		load_timing::log_line(utils::string::va("[c1] zone init trap at 0x%llX (game+0x%llX) - resuming at the snapshot",
-			static_cast<unsigned long long>(address), static_cast<unsigned long long>(address - game::base_address)));
-		*info->ContextRecord = *context;
-		return true;
 	}
 
 	class component final : public component_interface
