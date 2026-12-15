@@ -22,8 +22,7 @@ A reference for where the client patches the engine and where scripts wrap each 
 - 0x26D99F, 0x8E31D8, 0x8FBA04 (and 0xC393F, 0x53C9FA): `experimental.cpp` repeats `patches.cpp` byte for byte (HMW upstream duplication). Harmless, removable.
 - 0x1D8710: split by `is_dedi()`, no conflict.
 - 0x6BBB81: three different patches, one survives, two stubs are dead. Only the warning print path is affected, no crash or gameplay risk.
-- open: read the live bytes at game+0x6BBB81 (`cdb -pv`) to see which patch wins, keep that one, drop the others (cleanup, no behaviour change).
-- open: remove the byte-for-byte duplicates from `experimental.cpp`.
+- Resolved 15 Dec (0ec1ce3d): the `[patch]` log in `load_times.log` shows the write order experimental -> logger -> patches; patches.cpp (`warn_once_per_frame_stub`) wins at 0x6BBB81. The duplicate writes in experimental.cpp and logger.cpp's overwritten hook were removed.
 
 ## Command-line flags (`utils::flags::has_flag`)
 
