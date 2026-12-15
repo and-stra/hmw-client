@@ -185,6 +185,92 @@ local function clean_card(menu)
     walk(card, 0)
 end
 
+-- U3 (15 Dec): HMW's LUI.Playercard.FeedContent (hmw zone, mp/main_menu) forces background = 0 and
+-- emblem = 0 whenever xblive_privatematch is set, so every card in a private match shows the default dog
+-- tags + FNG card whatever the player picked under PERSONALIZATION. The engine already answers
+-- Lobby.GetMemberPatch/Background with the pick (live: 12/3 while the card showed 0/0). Re-apply the real
+-- ids after HMW's feed: the local player's from Common player data, other LAN players' from the X3 table.
+local function own_card()
+    local ok_bg, background = pcall(function() return Cao.GetCallingCard(0) end)
+    local ok_em, emblem = pcall(function() return Cao.GetEmblemPatch(0) end)
+    return ok_bg and tonumber(background) or nil, ok_em and tonumber(emblem) or nil
+end
+
+-- the X3 exchange sends mwx_card_* to the other players: mirror the PERSONALIZATION picks into them
+local function sync_card_dvars()
+    local background, emblem = own_card()
+    for name, value in pairs({ mwx_card_patch = emblem, mwx_card_background = background }) do
+        if value ~= nil and dvar_int(name) ~= value then
+            pcall(function() Engine.Exec("set " .. name .. " " .. tostring(value)) end)
+        end
+    end
+end
+
+local function is_own(gamertag)
+    if gamertag == nil then return true end -- tag/name refresh events and the PERSONALIZATION card
+    local name = local_name()
+    if name == nil or name == "" then return true end
+    local plain = string.gsub(tostring(gamertag), "%^%d", "")
+    return plain == name or string.sub(plain, -string.len(name) - 1) == "]" .. name
+end
+
+local function card_ids(card, data)
+    if data.gamertag ~= nil then card.mwx_owner = data.gamertag end
+    local owner = card.mwx_owner
+    if is_own(owner) then return own_card() end
+    local plain = string.gsub(tostring(owner), "%^%d", "")
+    plain = string.gsub(plain, "^%[[^%]]*%]", "")
+    local entry = cards_table()[plain]
+    if entry == nil and data.xuid ~= nil then entry = cards_table()[tostring(data.xuid)] end
+    if entry == nil then return nil, nil end
+    return entry.background, entry.patch
+end
+
+local function apply_ids(card, background, emblem)
+    if background ~= nil and card.background ~= nil and CallingCardTable ~= nil then
+        card.backgroundImage = background
+        pcall(function() card.background:closeChildren() end)
+        local animated = Engine.TableLookupByRow(CallingCardTable.File, background, CallingCardTable.Cols.AnimatedTable)
+        if animated ~= nil and animated ~= "" and LUI.Playercard.CreateAnimatedCallingCard ~= nil then
+            local element = LUI.Playercard.CreateAnimatedCallingCard(animated)
+            if element then
+                card.background:addElement(element)
+                card.background:setImage(RegisterMaterial("black"))
+            end
+        else
+            local image = Engine.TableLookupByRow(CallingCardTable.File, background, CallingCardTable.Cols.Image)
+            if image ~= nil and image ~= "" then
+                card.background:animateToState("default")
+                local material = RegisterMaterial(image)
+                Engine.CacheMaterial(material)
+                card.background:setImage(material)
+            end
+        end
+    end
+    if emblem ~= nil and card.emblem ~= nil and EmblemIconTable ~= nil then
+        local image = Engine.TableLookupByRow(EmblemIconTable.File, emblem, EmblemIconTable.Cols.Image)
+        if image ~= nil and image ~= "" then
+            local material = RegisterMaterial(image)
+            Engine.CacheMaterial(material)
+            card.emblem:setImage(material)
+        end
+    end
+end
+
+if LUI.Playercard ~= nil and type(LUI.Playercard.FeedContent) == "function" and not LUI.Playercard.mwx_u3 then
+    local feed = LUI.Playercard.FeedContent
+    LUI.Playercard.mwx_u3 = true
+    -- cards bind feedContent when they are built (mainElement.feedContent = LUI.Playercard.FeedContent)
+    LUI.Playercard.FeedContent = function(card, data)
+        feed(card, data)
+        if data == nil or Engine.GetDvarBool("xblive_privatematch") ~= true then return end
+        local ok, background, emblem = pcall(card_ids, card, data)
+        if ok and (background ~= nil or emblem ~= nil) then
+            pcall(apply_ids, card, background, emblem)
+        end
+    end
+end
+
 local build = LUI.MenuBuilder.m_types_build["menu_xboxlive_privatelobby"]
 if type(build) == "function" then
     LUI.MenuBuilder.m_types_build["menu_xboxlive_privatelobby"] = function(menu, event)
@@ -192,6 +278,7 @@ if type(build) == "function" then
 
         -- the card is filled by a feeder after the build; check it on a slow timer
         result:registerEventHandler("mwx_lobby_card", function(element, _)
+            sync_card_dvars()
             clean_card(element)
         end)
         result:addElement(LUI.UITimer.new(500, "mwx_lobby_card", nil, true))
