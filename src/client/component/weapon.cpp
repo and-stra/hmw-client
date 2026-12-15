@@ -220,13 +220,6 @@ namespace weapon
 		// ships the copies resident (repack part `mwr_w1w3_models`), so they are always loaded.
 		void use_mwx_models()
 		{
-			// TEMP G10 diagnostic (15 Dec): +set mwx_g10_noswap 1 keeps the stock models
-			if (const auto* d = game::Dvar_FindVar("mwx_g10_noswap"); d && d->current.enabled)
-			{
-				weapon_log("[weapon] G10: mwx_ model swap skipped");
-				return;
-			}
-
 			std::unordered_map<std::string, game::XModel*> cache;
 			auto swapped = 0u;
 
@@ -797,7 +790,6 @@ namespace weapon
 			// fix akimbo pistol ownerdraw not working on left hand
 			draw_clip_ammo_hook.create(0x2F15A0_b, draw_clip_ammo_stub);
 
-			dvars::register_bool("mwx_g10_noswap", false, game::DVAR_FLAG_NONE, "TEMP G10: skip the mwx_ model swap");
 			dvars::register_bool("sv_disableCustomClasses", false, game::DVAR_FLAG_REPLICATED, "Disable custom classes on server");
 			dvars::register_bool("mwx_debug_weapons", false, game::DVAR_FLAG_NONE,
 				"Log every weapon name the precache registers and the weapon assets per zone");
