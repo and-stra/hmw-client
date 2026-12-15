@@ -293,6 +293,34 @@ namespace weapon
 				}
 			}, true);
 
+			// G10 (15 Dec): attachments too. A swapped gun model keeps drawing its attachments' stock models,
+			// and a stock attachment model that only streams with the gun's transient zone (the S-Tac
+			// scope, attach_h1_scope_tac330_*) drew a grey full-screen slab next to the resident mwx_ gun.
+			// Every attachment model with an mwx_ copy (work\dump\q20_mwx) is pointed at the copy.
+			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&](game::XAssetHeader header)
+			{
+				auto* attachment = header.attachment;
+				if (!attachment)
+				{
+					return;
+				}
+
+				for (auto* models : {attachment->viewModels, attachment->worldModels})
+				{
+					for (auto i = 0; models && i < 2; i++)
+					{
+						auto* replacement = replacement_for(models[i]);
+						if (replacement != models[i])
+						{
+							weapon_log("[weapon] attachment %s: %s -> %s", attachment->name ? attachment->name : "(unnamed)",
+								models[i]->name, replacement->name);
+							models[i] = replacement;
+							swapped++;
+						}
+					}
+				}
+			}, true);
+
 			if (swapped)
 			{
 				weapon_log("[weapon] mwx models: %u weapon model pointer(s) -> the tagged mwx_ copies", swapped);
