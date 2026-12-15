@@ -345,3 +345,54 @@ eturn <expr>; is the way to read a value (the wrapper turns it into mwx_result(<
   values (e.g. the stats group as a number).
 - Do not call _persistence::writebufferedstats() from eval code: it stalled the test client
   (main thread busy, debug port stopped answering).
+
+## Game-run tools
+
+Scripts in `tools\test\` that start the real client. All use the debug RPC (127.0.0.1:27099 and up) and stay on F:. Do not run two at once on the same ports; two game processes must not start at the same time (`AGENTS.md`).
+
+| script | what it does |
+|---|---|
+| `mode-run.ps1` | one private-match run of one map + gametype; the worker of the e2e checker |
+| `e2e-map.ps1` | the end-to-end check of one ported map (checks a-e), see [../subsystems/ports/common.md](../subsystems/ports/common.md) |
+| `e2e-all.ps1` | `e2e-map.ps1` over several maps (`-Maps`, `-Lanes`, `-Deadline`, writes the AW-FINISH matrix) |
+| `cac-smoke.ps1` | picks every ported weapon in Create-a-Class and reads the saved class back |
+| `start-rate.ps1` | cold-start reliability of one build |
+| `run-tests.ps1` | the mode tests of `tests.json` through the RPC, no MCP |
+
+### mode-run.ps1
+
+`powershell -File tools\test\mode-run.ps1 -Map mp_greenband -Gametype war -Bots 6 -Spawn -StayS 45`
+Starts a test-mode client, goes through the private-match lobby, sets map and gametype, waits in game, adds bots, spawns the player and stays N seconds (the crash gate).
+- `-Map`, `-Gametype`, `-Bots` (default 0), `-Spawn` (spawn the player), `-StayS` (seconds in game), `-LoadTimeoutS` (240).
+- `-MoveCheck`: two `players` samples `-MoveWaitS` (10) apart give bots that moved and the bot score.
+- `-ShotDir` with `-ShotEveryS` (3): screenshots during the stay. Also `-Eval`/`-EvalFile`/`-LateEval` (gsc_eval before/after), `-UseStreaks`, `-Out` (full JSON), `-MissingLogOut`, `-ConsoleOut`, `-PlayersOut`, `-NoQuit`, `-Port`/`-NetPort`.
+- Last stdout line is a one-line JSON summary: `map`, `gametype`, `in_game`, `stayed_s`, `died`, `crash_dump`, `new_dumps` (every minidump that appeared during the run, commit de1a0c05), `bots`, `moved_bots`, `bot_score`, `bot_kills`, `level`, `missing` (count of missing-asset lines), `errors`, `evals`.
+
+### e2e-map.ps1 and e2e-all.ps1
+
+`powershell -File tools\test\e2e-map.ps1 -Map mp_dam` (every mode of the arena), `-CoreModes`, `-Modes war,koth`, `-SkipStreaks`, `-StayS 45`, `-ObjectiveS 180`, `-Bots 6`, `-NotRun` (write a "not run" row), `-RowOnly` (rebuild the row from earlier JSONs).
+- Output `work\awfinish\e2e\<map>.json`, one row in `F:\hmw-workspace\reports\AW-FINISH-matrix.md`, shots in `reports\shots\awfinish`.
+- A crash fails that mode's row and the run goes on.
+
+### cac-smoke.ps1
+
+`powershell -File tools\test\cac-smoke.ps1 [-Port 27260] [-Limit N] [-Skip N] [-KeepOpen] [-NoShots]`
+- The weapon list is `tools\test\gen_cac_manifest.py` (every row we add to `mp/customweapons.csv`). Per weapon: open Primary/Secondary, switch tab, click the row by position, compare the stored class value with the ref. Then one HMW weapon preview, attachments and camo screens, and a console scan for Lua errors.
+- `cac-smoke-all.ps1 -Slice 8` runs it in slices with a fresh client each: the CAC LUI errors after about 12 list rebuilds in one session.
+- Also `-ExternalShots` (window capture from outside, the in-game readback crashed the driver), `-Exe` to test another build.
+
+### start-rate.ps1
+
+`start-rate.ps1 -Exe mwx.exe -Runs 40 [-Parallel 4] [-ExtraArgs "..."] [-Label x] [-NoRpc]` - details in "Startup reliability" above. Refuses to start when free commit is under 15 GB. Prints `SUMMARY <label>: runs clean crash silent hang exit restarted avg` and writes `start-rate-<label>-<time>.json` next to the script.
+
+### run-tests.ps1
+
+`.\run-tests.ps1 [-Name <test>|all] [-Match <regex>] [-Parallel 4] [-KeepServer] [-Exe <build>]`. One dedicated server per test (own debug and net port); `-Parallel N` splits over N child runners with `-ChildTimeoutSec` 360. Writes `test-results-<time>.json` next to the script. T1 weapon tests: `-Match "^(mwr_|hmw_)"`.
+
+### Test tiers
+
+From `F:\hmw-workspace\docs\workflow.md` ("How much to test"):
+- T0 targeted (default, per fix): build and deploy, then only the tests that cover the change (1-3). Add MenuSmoke only for startup, menu, UI or LUI changes.
+- T1 quick (end of a queue, if client code changed): one test per area (`war`, `sd`, `infect`, `ph`, `mwr_variants_primary`, `mwr_melee`) plus MenuSmoke.
+- T2 full (only as the gate of a merge into `mwx`, or for shared code such as the scheduler, renderer hooks, network, script loader or weapon tables): `-Parallel 4` plus MenuSmoke, failures rerun alone up to 2x. Never two full suites back to back.
+- open: `tools\test` collects hundreds of `test-results-*.json` and `start-rate-*.json` files from past runs; archive them (move, not delete).

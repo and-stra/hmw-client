@@ -28,6 +28,10 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [subsystems/usermap-size.md](subsystems/usermap-size.md) | usermap disk size: the 62 GB breakdown, image duplication, 1024 px cap (L14) |
 | [subsystems/modes.md](subsystems/modes.md) | the game modes and party modes (prop hunt, cranked, arena, ...) |
 | [subsystems/callsigns.md](subsystems/callsigns.md) | player card / emblem on LAN |
+| [subsystems/arena.md](subsystems/arena.md) | the 128-entry arena limit and on-demand usermap arenas (ARENA-LAZY) |
+| [subsystems/usermaps.md](subsystems/usermaps.md) | usermap layout, UI tabs, loading, map cards |
+| [subsystems/factions.md](subsystems/factions.md) | AW/MW3 factions, emblems, environment |
+| [subsystems/bots.md](subsystems/bots.md) | bot scripts per mode, our own bot think, waypoints and aipaths |
 
 ## Weapons
 
@@ -39,11 +43,13 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [subsystems/weapons/cac.md](subsystems/weapons/cac.md) | Create-a-Class: the ported rows and the weapon enum mapping |
 | [subsystems/weapons/icons.md](subsystems/weapons/icons.md) | the MWR-style weapon icon renderer |
 | [subsystems/weapons/hmw-reference.md](subsystems/weapons/hmw-reference.md) | HMW weapon/perk reference tables |
+| [subsystems/weapons/scope.md](subsystems/weapons/scope.md) | weapon scope rules: what is in CAC, attachments, icons |
 
 ## Map ports
 
 | doc | what it is |
 |---|---|
+| [subsystems/ports/common.md](subsystems/ports/common.md) | shared port toolchain (x64-zt, scripts), stock gaps, the compat gate, e2e checker |
 | [subsystems/ports/aw-maps.md](subsystems/ports/aw-maps.md) | AW (S1) map porting |
 | [subsystems/ports/mw3-maps.md](subsystems/ports/mw3-maps.md) | MW3 (IW5) map porting: toolchain, dump, CSV, techsets, usermap, menu, checklist |
 
@@ -54,6 +60,7 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [tooling/testing.md](tooling/testing.md) | the test runner, test manifest, menu-smoke, CAC smoke |
 | [tooling/mcp.md](tooling/mcp.md) | the debug MCP server and the RPC bridge |
 | [tooling/lint.md](tooling/lint.md) | the reference lint: strings, assets, transients, MAP SELECT |
+| [tooling/hooks.md](tooling/hooks.md) | hooked addresses and collisions, flags, `-mwx-test` tools, Lua wrappers |
 
 ## History (kept, not maintained)
 

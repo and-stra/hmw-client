@@ -262,7 +262,8 @@ found instead of 1 037).
 The map is registered like the AW maps: a `<map>.arena` next to the zone in the usermap folder
 (`tools\mw3-port\templates\<map>.arena` -> `-Deploy`). `arena.cpp` resets the arena list, parses
 HMW's `mp/basemaps.arena`, then parses `hmw-usermaps/<ui_mapname>/<ui_mapname>.arena`; the client
-caps the list at `MAX_ARENAS` 64 entries. HMW's own list (18 entries in `mp/basemaps.arena`, 24 in
+caps the engine list at 128 entries; since ARENA-LAZY the engine only gets the base list plus the
+current usermap ([../arena.md](../arena.md)). HMW's own list (75 entries in `mp/basemaps.arena`, in
 `hmw_patch_code_post_gfx_mp`) does not contain `mp_hillside_ss`, and it lives inside HMW's zones
 (never edited), which is why the per-map arena file is the route - the same one the AW maps use.
 
