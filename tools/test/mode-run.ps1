@@ -91,7 +91,7 @@ $err = Join-Path 'F:\hmw-workspace\tmp' "aw-run-$Port.err.log"
 $proc = $null
 $script:proc = $null
 $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $false; started = $false
-    in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @()
+    in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @(); new_dumps = @()
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''
     level = $null; level_end = $null; level_best = $null
     evals = [ordered]@{}; missing = @(); errors = @() }
@@ -304,6 +304,10 @@ try {
     # F6: with several lanes one GAME\minidumps folder is shared, so a dump that appeared during this
     # run is only ours when our client actually exited (a first-chance dump is written while it lives).
     if ($new.Count -and $result.died) { $result.crash_dump = $new[-1] }
+    # CLEAN-STATE (15 Dec): list every dump that appeared during the run too - a C1 trap at PLAY ONLINE
+    # writes a first-chance dump and the client may live on stalled (died stays false), so a failed
+    # start was reported with no dump at all. Single-lane runs: these are this client's.
+    $result.new_dumps = $new
     if (Test-Path $missingLog) {
         $lines = @([IO.File]::ReadAllLines($missingLog))
         # the log is per run (test mode starts it empty): a written log holds this run's names only
@@ -322,7 +326,7 @@ try {
 $line = $result | ConvertTo-Json -Compress -Depth 5
 if ($Out) { $line | Set-Content $Out -Encoding utf8 }
 $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_game
-    stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump
+    stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump; new_dumps = @($result.new_dumps)
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
     level = if ($result.level_best) { $result.level_best } elseif ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }
