@@ -448,13 +448,14 @@ State of the build (10 Dec 2026):
 | `mp_six_ss` | Vortex | 199 614 185 B | - | farm map with a tornado in the sky; the dumper's `mc/` table dropped the feature names (`mc_effect_zf_add_nofog_ndw`, the tornado's `m_unlit_blend_lin_ndw_ua_cltrans`), new rows in `techset-overrides.txt`; the only port with a completely empty missing-asset log; engine bot paths: 120 nodes (§10c, tested on a dedicated server: client `devmap` stalls, L16) |
 | `mp_crosswalk_ss` | Intersection | 259 083 974 B | - | city alley map; building its marquee/track-light materials crashes the client at `0x1406ADAF4` (deterministic, before the first frame), the build that leaves them as references plays fine with an empty missing-asset log; engine bot paths: 161 nodes (§10c); client `devmap` loops in the frontend (DS loads in 5.6 s, L16 class); the DS **crashed at match end** (`0xC0000005` `0x140509F09`, same `G_ShutdownGame` stack as L17) |
 | `mp_moab` | Gulch | 305 768 554 B | - | desert village and oil field; ported before MW3-BOTS-3 (no row until now); engine bot paths: 173 nodes (§10c); client `devmap` freezes the bots after ~4 min (same frontend loop as Intersection), the DS runs a full match cleanly |
+| `mp_park` | Liberation | 310 339 975 B | 4 567 | Central Park at night (15 Dec 2026). Dump only under cdb (§3, turret NULL string); 2 `misc_turret` swapped to the Backlot SAW (§14); bots stood still until the spawn nodes (§10c: 364 + 40 nodes); `explosions/aa_explosion_night` (the AA tracers' death effect) from MW3 `common_mp` (`fx-gaps.csv` source `mw3:common_mp`); card `preview_mp_park` from `main\iw_23.iwd`. war: 4/4 bots move, 0 missing assets, check-map 9/9 |
+| `mp_restrepo_ss` | Lookout | 208 750 178 B | 3 798 | Afghan hilltop outpost (15 Dec 2026). Same dumper fix; 3 turrets swapped; 128 + 6 spawn nodes; 2 staged fx gaps; card from `iw_23.iwd`. war: 4/4 bots move, 0 missing assets, check-map 9/9 |
 
 All five load on a dedicated server with `spawnBot 4`, run `dm`/`war`/`dom`/`hp` with bots alive on
 both teams, and pass `verifyzone`. Bots **walk** on `mp_hillside_ss` (engine path data, §10c); the
 other four still need the `-Bots` step (waypoint files exist for all MW3 maps, §7). `check-map.ps1`
 reports the same three AW-parity gaps for all of them (no `.pak`, no `_load.ff`, card material not
-in `mwx_ui`, no `MPUI_*` strings). `mp_restrepo_ss` (Lookout) is blocked on a dumper crash (see the
-dump section).
+in `mwx_ui`, no `MPUI_*` strings). Liberation and Lookout were the last two (15 Dec 2026), see their rows.
 
 ## 8. Deploy as an MWX usermap
 
