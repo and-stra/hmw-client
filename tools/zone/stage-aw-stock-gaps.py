@@ -108,14 +108,17 @@ def dump(name, kind, zone):
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--out", default=OUT, help="stage folder (default work\\stage\\aw_stock_gaps)")
     # AW-FINISH F2 bisect: the green subset crashed on greenband war (0xC0000005 at 0x1406AE7C5, the
     # A4 address) when the model, the images and the fx shipped together, so the groups are tested
     # apart; --drop-fx leaves the 4 fx out (they are the ones drawn in combat, with materials that
     # name AW techsets and are therefore not shipped).
     parser.add_argument("--drop-fx", action="store_true")
     args = parser.parse_args()
+    OUT = args.out
     global DROP_TYPES
     if args.drop_fx:
         DROP_TYPES = DROP_TYPES + ("fx",)
