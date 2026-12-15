@@ -70,6 +70,23 @@ if ($Csv) {
         Add-Content $csvPath "rawfile,$name"
         $added += $name
     }
+    # CLEAN-STATE M2 (15 Dec): mp_village never got in game - "script link error ... unknown script
+    # 'common_scripts/_destructible_types_anim_chicken'" from its precache. generatecsv only pulls such a
+    # script in through a model that names it (six_ss: xmodel chicken; village has chicken_black_white),
+    # so list every staged common_scripts\*.gsc and maps\animated_models\*.gsc (the precache calls both;
+    # village: hanging_sheet_wind_medium) by name and let the build compile them.
+    foreach ($sub in @('common_scripts', 'maps/animated_models')) {
+    $common = Join-Path $tree ($sub -replace '/', '\')
+    if (Test-Path $common) {
+        foreach ($gsc in Get-ChildItem $common -Filter '*.gsc') {
+            $name = "$sub/$($gsc.Name)"
+            $rows = Get-Content $csvPath
+            if ($rows -contains "rawfile,$name") { continue }
+            Add-Content $csvPath "rawfile,$name"
+            $added += $name
+        }
+    }
+    }
     if ($added.Count -gt 0) { "added rawfile rows: $($added -join ', ')" } else { 'script block already complete' }
     "rows=$((Get-Content $csvPath).Count) (backup: $csvPath.bak)"
 }
