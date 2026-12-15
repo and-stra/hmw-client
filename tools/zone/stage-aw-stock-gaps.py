@@ -49,7 +49,10 @@ CLOSURE_TYPES = ("material", "xmodelsurfs", "image", "fx", "xmodel", "techset")
 # its surfaces and every AW techset stay out until they are re-exported with H1 data (x64zt). The
 # materials stay out too - each of them names an AW techset (m/mtl_bombcase_new ->
 # m_l_sm_r0c0n0sd0p0_nfwpf_s1), so a material without its techset is not worth shipping.
-GREEN_ONLY = True
+# CLEAN-STATE C4 (15 Dec): the crash was the techniques' vertexDecls (pp.7_s1, ...) that no stage
+# carried (vertex_decl::parse -> nullptr, R_UpdateVertexDecl deref). The stager now stages them
+# (a4-vertexdecl 25a2ae2c, 7 decls, 0 missing), so the full set ships again.
+GREEN_ONLY = False
 DROP_MODELS = ("npc_sentry_energy_turret_base",)
 DROP_TYPES = ("techset", "material")
 

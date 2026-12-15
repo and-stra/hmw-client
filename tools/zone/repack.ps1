@@ -219,8 +219,9 @@ $PARTS['mwx_gameplay'] = @(
     # is the crash: its materials are the ones that name the AW techsets, and a model whose materials
     # do not resolve kills the load-complete walk. Re-enable only after a re-export with H1 data
     # (x64zt); handoff\BLOCKED-AW-FINISH-F2.md has the two dumps.
-    # @{ part = 'aw_stock_gaps'; source = 'aw_stock_gaps'; stage = 'aw_stock_gaps'; filter = 'all'
-    #    note = 'AW stock gaps that exist in AW common_mp (4 fx + the suitcase model + 27 images): green subset only' }
+    # C4 (15 Dec): re-enabled with the staged vertexdecls (full set: models, surfaces, materials, techsets).
+    @{ part = 'aw_stock_gaps'; source = 'aw_stock_gaps'; stage = 'aw_stock_gaps'; filter = 'all'
+       note = 'AW stock gaps that exist in AW common_mp (4 fx, suitcase + sentry models, 27 images, AW techsets + vertexdecls)' }
     # PT-FIX item E (10 Dec): PARKED - the AW maps' own models/materials need the AW techsets
     # (m_l_sm_..._s1), which the H1 renderer crashes on (mp_dam 0xC0000005 at 0x1406DC397, the
     # first build that shipped them). tools\zone\stage-aw-map-assets.py + the dumps stay for a
