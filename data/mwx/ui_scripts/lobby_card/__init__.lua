@@ -103,6 +103,13 @@ wrap_card("background", "GetMemberBackground")
 local function has_patch()
     local card = local_card("patch")
     if card ~= nil then return true end
+    -- U3 (15 Dec): the local card is drawn from the player's own PERSONALIZATION choice
+    -- (Common player data emblemPatchIndex / callingCardIndex, 0 = dog tags + FNG is valid). Hiding
+    -- the images whenever the LAN ids were 0 blanked a card that renders fine (live: a0c4d703).
+    local ok_pd, index = pcall(function()
+        return Engine.GetPlayerData(0, CoD.StatsGroup.Common, "emblemPatchIndex")
+    end)
+    if ok_pd and type(index) == "number" and index >= 0 then return true end
     local ok, patch = pcall(function() return Lobby.GetMemberPatch(0) end)
     if not ok then return false end -- the call is not available here: treat it as "no patch"
     return patch ~= nil and patch ~= 0 and patch ~= ""
