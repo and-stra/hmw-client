@@ -51,6 +51,9 @@ namespace mwr_weapons
 			{"WEAPON_MP7", "MP7"},
 			{"WEAPON_FMG9", "FMG9"},
 			{"WEAPON_PM9", "PM-9"},
+			// CLEAN-STATE U4 (15 Dec): the CAC equipment row specialty_tacticalinsertion shows the raw key
+			// (no string in any loaded zone; every other CAC name resolves - live probe over Cac.Weapons)
+			{"WEAPON_TACTICALINSERTION", "Tactical Insertion"},
 		};
 
 		constexpr std::pair<const char*, const char*> melee_names[] =
