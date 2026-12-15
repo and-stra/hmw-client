@@ -637,7 +637,7 @@ Getaway's worst is 168. `bw-waypoints.py --spawn-ents <map ents>` (port-map `-Bo
 a node at every spawn more than 128 units from the graph. Each new node links both ways to the two
 nearest nodes at about the same height, using only nodes with a free link slot so no graph link is
 lost; spawns within 64 of an added node share it. Liberation: +40 nodes (404), worst spawn 127,
-4/4 bots move. Lookout: +6 (134). Dropping the map's 331 `node_cover_*`/`node_concealment_*`
+4/4 bots move. Lookout: +6 (134). **Mode objectives too (B5, 15 Dec):** the same pass adds a node at every hp/koth radio (`hq_hardpoint`), dom flag and bomb/ctf/dd zone more than 64 units (`--goal-gap`) from the graph: on `mp_aground_ss` hp zone 3 sat 120 units from the nearest node (none within 100) and the hp bots stood. Aground +12 nodes (201), Boardwalk +33 (235). Dropping the map's 331 `node_cover_*`/`node_concealment_*`
 entities made no difference, so they stay.
 
 x64-zt builds the asset from the CSV (`parse_from_botwarfare`, branch `mw3-aipaths`). The generated
@@ -787,3 +787,6 @@ Rules:
   spawn tables; HMW's gametypes do not read them. Spawns come from the entity string, so check
   each mode's spawns in game.
 
+## Inlined helpers go stale (B5, 15 Dec 2026)
+
+The map scripts carry their own copy of `mode_tags.gsc` (and, for AW, `heli_path.gsc`), so a fix to the shared helper does not reach a map that is already ported. On 15 Dec only mp_radar had L21's hp spawn selector: on every other port each hp respawn went to `mp_global_intermission` (on mp_aground_ss bots dropped off the map from there: 0 kills, 0 score). After any change to `data\mwx\scripts\mode_tags.gsc` or `heli_path.gsc` run `python -I tools\mw3-port\gen-map-scripts.py --write` and `python -I tools\aw-port\refresh-helpers.py --write`, then the client build (it mirrors `data\mwx`). The loose `data\mwx\maps\mp\<map>.gsc` wins over the zone's rawfile at load time, so no zone rebuild is needed; both dry runs must report nothing to update before a merge.

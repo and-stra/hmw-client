@@ -124,27 +124,37 @@ def parse(text: str):
 
 SPAWN_CLASS = re.compile(r'"classname" "(mp_[a-z0-9_]*spawn[a-z0-9_]*)"')
 SPAWN_ORIGIN = re.compile(r'"origin" "([-0-9.e]+) ([-0-9.e]+) ([-0-9.e]+)"')
+# B5 (15 Dec): mode objectives bots walk to - hp/koth radios, dom flags, bomb/ctf/dd zones. mp_aground_ss
+# hp zone 3 sat 120 units from the nearest node (0 within 100) and the hp bots stood still.
+GOAL_TARGET = re.compile(r'"targetname" "(hq_hardpoint|flag_primary|flag_secondary|bombzone|dd_bombzone|'
+                         r'sab_bomb_[a-z]+|ctf_zone_[a-z]+|ctf_flag_[a-z]+)"')
 
 
-def add_spawn_nodes(nodes: dict, indices: list, ents: Path, gap: float, max_links: int) -> int:
+def add_spawn_nodes(nodes: dict, indices: list, ents: Path, gap: float, max_links: int,
+                    goal_gap: float = 64.0) -> int:
     """Liberation (CLEAN-STATE M7, 15 Dec 2026): Bot Warfare's IW5 bots path from the nearest
     waypoint at any distance, the engine does not: a bot that spawns 211-626 units from every node
     stands still (65 of mp_park's 253 spawns are > 256 units out; Getaway's worst is 168). Teleported
     onto a node the same bots walk. So every spawn farther than `gap` from the graph gets a node of
     its own, linked both ways to its two nearest nodes on about the same height (|dz| < 80, else the
     nearest at all), skipping nodes whose links are full (the CSV caps them at --max-links and would
-    drop a graph link). Spawns closer than 64 to an added node share it."""
+    drop a graph link). Spawns closer than 64 to an added node share it. Mode objectives (GOAL_TARGET)
+    get the same treatment with the tighter `goal_gap`: a bot ordered to a goal must reach it on foot."""
     text = ents.read_text(encoding="utf-8", errors="replace")
     spawns = []
     for block in re.findall(r"\{[^{}]*\}", text):
-        c, o = SPAWN_CLASS.search(block), SPAWN_ORIGIN.search(block)
-        if c and o:
-            spawns.append(tuple(float(v) for v in o.groups()))
+        o = SPAWN_ORIGIN.search(block)
+        if not o:
+            continue
+        if SPAWN_CLASS.search(block):
+            spawns.append((tuple(float(v) for v in o.groups()), gap))
+        elif GOAL_TARGET.search(block):
+            spawns.append((tuple(float(v) for v in o.groups()), goal_gap))
     base = [(i, tuple(float(v) for v in nodes[i]["origin"])) for i in indices]
     added: list[tuple[int, tuple]] = []
     next_index = max(nodes) + 1
-    for s in spawns:
-        if min(math.dist(s, p) for _, p in base + added) <= gap:
+    for s, limit in spawns:
+        if min(math.dist(s, p) for _, p in base + added) <= limit:
             continue
         if added and min(math.dist(s, p) for _, p in added) < 64:
             continue
@@ -172,6 +182,8 @@ def main() -> int:
                         help="map .ents: add a linked node at every spawn point far from the graph (CSV only)")
     parser.add_argument("--spawn-gap", type=float, default=128.0,
                         help="a spawn this far (units) from every node gets its own node (default 128)")
+    parser.add_argument("--goal-gap", type=float, default=64.0,
+                        help="a mode objective (radio, flag, bomb/ctf zone) this far from every node gets its own node")
     args = parser.parse_args()
 
     nodes = parse(args.gsc.read_text(encoding="utf-8", errors="replace"))
@@ -201,7 +213,7 @@ def main() -> int:
         print(f"{args.gsc.name}: {len(indices)} waypoints -> {args.gsc_out}")
 
     if args.csv_out and args.spawn_ents:
-        added = add_spawn_nodes(nodes, indices, args.spawn_ents, args.spawn_gap, args.max_links)
+        added = add_spawn_nodes(nodes, indices, args.spawn_ents, args.spawn_gap, args.max_links, args.goal_gap)
         indices = sorted(i for i in nodes if nodes[i]["origin"])
         print(f"{args.spawn_ents.name}: {added} spawn nodes added (spawns > {args.spawn_gap:g} units from the graph)")
 

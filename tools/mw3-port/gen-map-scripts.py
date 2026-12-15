@@ -31,6 +31,8 @@ MAPS = [
     "mp_italy", "mp_meteora", "mp_morningwood", "mp_overwatch", "mp_shipbreaker",
     # MW3-AFTERNOON: the four base maps (english\mp_*.ff, no DLC)
     "mp_carbon", "mp_exchange", "mp_interchange", "mp_radar", "mp_boardwalk",
+    # CLEAN-STATE M7 (15 Dec): Liberation, Lookout
+    "mp_park", "mp_restrepo_ss",
 ]
 CALL = "mwx_mode_tags();"
 LOAD = "maps\\mp\\_load::main();"

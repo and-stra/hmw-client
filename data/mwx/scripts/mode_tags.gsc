@@ -402,11 +402,16 @@ mwx_mode_tags()
 }
 
 // L21: see the call in mwx_mode_tags(). _load::main() sets the gametype up (and overwrites
-// level.getspawnpoint) after this script has returned, so keep the port's selector in place for the
-// first seconds - the first host/bot spawns happen inside that window.
+// level.getspawnpoint) after this script has returned, so keep the port's selector in place.
+// B5 (15 Dec): a 10 s window was not enough - something sets level.getspawnpoint back to a selector
+// that returns undefined later in the match, so every RESPAWN went to mp_global_intermission
+// (mp_aground_ss: bots dropped off the map from there, 0 kills / 0 score in 3 min). Hold it for the
+// whole match.
 mwx_hp_spawnpoint()
 {
-	for ( i = 0; i < 200; i++ )
+	level endon( "game_ended" );
+
+	for ( ;; )
 	{
 		level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
 		wait 0.05;
