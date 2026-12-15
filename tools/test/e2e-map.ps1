@@ -339,6 +339,7 @@ if (-not $SkipStreaks)
             else { ("granted $granted of 13, triggered $triggered") }
     }
 }
+else { $report.checks.b_streaks = $null; $report.reasons.b_streaks = 'not run' }   # -SkipStreaks showed FAIL (15 Dec)
 
 # ---------------------------------------------------------------- c) match end + rotation
 if (-not $SkipMatchEnd)
@@ -431,6 +432,7 @@ if (-not $SkipMatchEnd)
     }
     Say ("{0} match end: first={1} end={2} next({3})={4} in {5}s" -f $Map, $end.first_map_loaded, $end.end_screen, $next, $end.next_map_loaded, $end.seconds)
 }
+else { $report.checks.c_match_end = $null; $report.reasons.c_match_end = 'not run' }
 
 # ---------------------------------------------------------------- d) missing assets
 $accepted = Get-Accepted
