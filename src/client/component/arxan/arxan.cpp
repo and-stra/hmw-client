@@ -785,6 +785,21 @@ namespace arxan
 	}
 	using namespace anti_debug;
 
+	namespace c1_trace
+	{
+		// CLEAN-STATE C1 (15 Dec, temporary): the trap is Arxan's 0x31FE60 inside the one-time init 0x12BC40,
+		// which the zone load runs for the first zone with flags & 0x104 (0x39A9CD). Log which thread runs it
+		// and when (load_times.log is written per line, so a trap shows an enter without a leave).
+		void zone_init_stub()
+		{
+			load_timing::log_line(utils::string::va("[c1] zone init enter %.0f ms thread %u",
+				load_timing::elapsed_ms(), GetCurrentThreadId()));
+			utils::hook::invoke<void>(0x12BC40_b);
+			load_timing::log_line(utils::string::va("[c1] zone init leave %.0f ms thread %u",
+				load_timing::elapsed_ms(), GetCurrentThreadId()));
+		}
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -880,6 +895,8 @@ namespace arxan
 			remove_hardware_breakpoints();
 			search_and_patch_integrity_checks();
 			restore_debug_functions();
+
+			utils::hook::call(0x39A9CD_b, c1_trace::zone_init_stub);
 		}
 	};
 }
