@@ -344,7 +344,7 @@ local function queue_action(root, action)
             result.error = tostring(error)
         end
         pending_actions[#pending_actions + 1] = result
-        if #pending_actions > 32 then table.remove(pending_actions, 1) end
+        -- no cap: debug_server's wait_action counts this array (a tiny {ok} per click)
     end
 
     local registered = safe(function()
