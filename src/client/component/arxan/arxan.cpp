@@ -435,6 +435,189 @@ namespace arxan
 		integrity::flush_sites();
 	}
 
+	// ARXAN-HEAL A (16 Dec 2026): port S2x's al/eax self-heal interception. H1 has only the al
+	// ("88 02 83 45 20 FF" = mov [rdx],al; add [rbp+20h],-1) and eax ("89 02 8B 45 20" = mov [rdx],eax;
+	// mov eax,[rbp+20h]) heal-stub variants - S2x's eax_split / eax_obfuscated are WWII-only and absent
+	// here (ARXAN-RESEARCH-15DEC.md: 66 al + 83 eax in the menu dump, 0 of the other two). Each stub is an
+	// Arxan repair guard that restores original bytes over a region; left alone it can revert OUR patches
+	// mid-run (the shape of the S2x-CR ~1/10-launch 0xC0000409 fix). We hook each and skip the write when
+	// its destination overlaps a region WE patched, reusing integrity::record_patch's observed-write list
+	// (every utils::hook write in the client) as the protected set - built lazily on the first heal, by
+	// which point all our integrity/int2d/anti-debug patches are applied and recorded.
+	namespace code_healing
+	{
+		struct patch_range
+		{
+			uint64_t start;
+			uint64_t end;
+		};
+
+		std::vector<patch_range> build_protected_ranges()
+		{
+			std::vector<patch_range> ranges;
+			const auto count = std::min<uint64_t>(integrity::patch_count.load(), integrity::max_patches);
+			ranges.reserve(static_cast<size_t>(count));
+			for (uint64_t i = 0; i < count; ++i)
+			{
+				auto& entry = integrity::patches[i];
+				if (!entry.ready.load(std::memory_order_acquire))
+				{
+					continue;
+				}
+
+				const auto place = entry.place.load();
+				const auto length = entry.length.load();
+				if (!place || !length)
+				{
+					continue;
+				}
+
+				ranges.push_back({place, place + length});
+			}
+
+			std::sort(ranges.begin(), ranges.end(), [](const patch_range& a, const patch_range& b)
+			{
+				return a.start < b.start;
+			});
+
+			// Merge overlapping/adjacent ranges so a single upper_bound answers an overlap query.
+			size_t merged = 0;
+			for (const auto range : ranges)
+			{
+				if (merged != 0 && range.start <= ranges[merged - 1].end)
+				{
+					ranges[merged - 1].end = std::max(ranges[merged - 1].end, range.end);
+				}
+				else
+				{
+					ranges[merged++] = range;
+				}
+			}
+			ranges.resize(merged);
+			return ranges;
+		}
+
+		const std::vector<patch_range>& get_protected_ranges()
+		{
+			// Built once on the first heal. new'd and never freed: game hooks can run during static
+			// destruction, so a destroyed vector here would be a use-after-free (same reason as S2x).
+			static const auto* ranges = new std::vector<patch_range>(build_protected_ranges());
+			return *ranges;
+		}
+
+		// Win64 ABI: rcx = heal destination, edx = write length. Called from the asm stubs below.
+		bool allow_code_healing(void* heal_location, const uint32_t patch_length)
+		{
+			const auto heal_start = reinterpret_cast<uint64_t>(heal_location);
+			const auto heal_end = heal_start + patch_length;
+
+			const auto& ranges = get_protected_ranges();
+			const auto range = std::upper_bound(ranges.begin(), ranges.end(), heal_start,
+				[](const uint64_t address, const patch_range& candidate)
+			{
+				return address < candidate.end;
+			});
+
+			if (range != ranges.end() && range->start < heal_end)
+			{
+				return false; // the heal would overwrite one of our patches: skip it
+			}
+
+			return true;
+		}
+
+		void patch_healing_al(void* address)
+		{
+			static const auto stub = utils::hook::assemble([](utils::hook::assembler& a)
+			{
+				a.pushad64();
+
+				const auto skip_update = a.newLabel();
+
+				a.mov(rcx, rdx); // rdx = heal destination
+				a.mov(edx, 1);   // al = 1 byte
+				a.call_aligned(allow_code_healing);
+
+				a.test(al, al);
+				a.jz(skip_update);
+
+				a.popad64();
+				// original: mov [rdx], al ; add dword [rbp+20h], -1
+				a.mov(byte_ptr(rdx), al);
+				a.add(dword_ptr(rbp, 0x20), -1);
+				a.ret();
+
+				a.bind(skip_update);
+				a.popad64();
+				// blocked: drop the write, keep the loop counter decrement
+				a.add(dword_ptr(rbp, 0x20), -1);
+				a.ret();
+			});
+
+			// the call overwrites 5 bytes; nop the 6th (the sig is 6) and mimic both insns in the stub
+			utils::hook::nop(reinterpret_cast<uint64_t>(address), 6);
+			utils::hook::call(reinterpret_cast<uint64_t>(address), stub);
+		}
+
+		void patch_healing_eax(void* address)
+		{
+			static const auto stub = utils::hook::assemble([](utils::hook::assembler& a)
+			{
+				a.pushad64();
+
+				const auto skip_update = a.newLabel();
+
+				a.mov(rcx, rdx); // rdx = heal destination
+				a.mov(edx, 4);   // eax = 4 bytes
+				a.call_aligned(allow_code_healing);
+
+				a.test(al, al);
+				a.jz(skip_update);
+
+				a.popad64();
+				// original: mov [rdx], eax ; mov eax, [rbp+20h]
+				a.mov(dword_ptr(rdx), eax);
+				a.mov(eax, dword_ptr(rbp, 0x20));
+				a.ret();
+
+				a.bind(skip_update);
+				a.popad64();
+				// blocked: skip the write but still reload eax as the original did
+				a.mov(eax, dword_ptr(rbp, 0x20));
+				a.ret();
+			});
+
+			// the call overwrites exactly the 5-byte "89 02 8B 45 20" store+reload; the stub mimics both
+			utils::hook::call(reinterpret_cast<uint64_t>(address), stub);
+		}
+
+		void patch_code_healing()
+		{
+			const auto mod = game_module::get_game_module();
+
+			size_t al_count = 0;
+			for (auto* i : utils::hook::signature("88 02 83 45 20 FF", mod).process())
+			{
+				patch_healing_al(i);
+				++al_count;
+			}
+
+			size_t eax_count = 0;
+			for (auto* i : utils::hook::signature("89 02 8B 45 20", mod).process())
+			{
+				patch_healing_eax(i);
+				++eax_count;
+			}
+
+			// VERIFY on the first build: the menu dump holds 66 al + 83 eax. A live count far below that
+			// means the Arxan-appended section was still encrypted at post_unpack and the scan must move
+			// later (scheduler) until Arxan decrypts it. Safe either way: a sig only matches decrypted
+			// stub bytes, so we never patch garbage - an undercount is missed hardening, not a crash.
+			load_timing::log_line(utils::string::va(
+				"[arxan] code_healing: intercepted %zu al + %zu eax self-heal stub(s)", al_count, eax_count));
+		}
+	}
+
 	namespace anti_debug
 	{
 		utils::hook::detour nt_close_hook;
@@ -879,6 +1062,14 @@ namespace arxan
 		{
 			remove_hardware_breakpoints();
 			search_and_patch_integrity_checks();
+
+			// ARXAN-HEAL A: stop Arxan's al/eax repair guards from reverting our patches (opt-out with
+			// -no-code-healing while A/B testing the cold-start death rate).
+			if (!utils::flags::has_flag("no-code-healing"))
+			{
+				code_healing::patch_code_healing();
+			}
+
 			restore_debug_functions();
 		}
 	};
