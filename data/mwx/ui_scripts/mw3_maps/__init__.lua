@@ -84,26 +84,15 @@ local function ensure_mw3_maps()
     return count > 0
 end
 
--- HMW's MW3 tab: hide the ported entries while it builds its own buttons, then put every entry
--- back at its exact index (indices are what the select events carry).
+-- CLEAN-FIX-3 C1 (16 Dec): one MW3 tab. ensure_mw3_maps() appends the installed ports to
+-- data.iw5_maps, so HMW's own "MW3 (2011)" / iw5 tab now lists them alongside the stock MW3 maps.
+-- We no longer hide the mw3_port entries from the iw5 feeder; this wrapper just guarantees the
+-- append has run before the feeder builds. The aw wrapper this chains into still removes aw_port
+-- entries, so AW maps do NOT leak into the MW3 tab. The separate MW3 ports tab is dropped (AddTabs).
 local iw5_feeder = LUI.IW5Maps.MapFeeder
 LUI.IW5Maps.MapFeeder = function(...)
-    if not ensure_mw3_maps() then
-        return iw5_feeder(...)
-    end
-
-    local iw5_maps = package.loaded["data.iw5_maps"]
-    local removed = {}
-    for i = #iw5_maps, 1, -1 do
-        if type(iw5_maps[i]) == "table" and iw5_maps[i].mw3_port then
-            table.insert(removed, 1, { index = i, entry = table.remove(iw5_maps, i) })
-        end
-    end
-    local ok, err = pcall(iw5_feeder, ...)
-    for _, item in ipairs(removed) do
-        table.insert(iw5_maps, item.index, item.entry)
-    end
-    if not ok then error(err) end
+    ensure_mw3_maps()
+    return iw5_feeder(...)
 end
 
 LUI.MW3Ports = InheritFrom(LUI.UIElement)
@@ -172,9 +161,10 @@ LUI.MapSetup.AddTabs = function(menu)
         return base_add_tabs(menu)
     end
 
-    local tabs = { "h1_tab", "iw4_tab", "iw5_tab", "mw3_ports_tab" }
+    -- CLEAN-FIX-3 C1: no separate MW3 ports tab; the ports live in the iw5 ("MW3 (2011)") tab.
+    local tabs = { "h1_tab", "iw4_tab", "iw5_tab" }
     if LUI.AWMaps and LUI.AWMaps.MapFeeder then
-        tabs = { "h1_tab", "iw4_tab", "iw5_tab", "aw_tab", "mw3_ports_tab" }
+        tabs = { "h1_tab", "iw4_tab", "iw5_tab", "aw_tab" }
     end
 
     local tabManager = LUI.MenuBuilder.BuildRegisteredType("MFTabManager", {
