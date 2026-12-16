@@ -37,3 +37,6 @@ mp_hillside_ss,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_six_ss,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_qadeem,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
 mp_qadeem,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct
+mp_radar,explosions/generator_sparks_d,stage,hmw-usermaps/mp_alpha
+mp_radar,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
+mp_radar,fx/misc/lighthaze_oilrig,map:misc/lighthaze_oilrig,
