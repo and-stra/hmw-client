@@ -231,6 +231,6 @@ Full detail: `F:\hmw-workspace\reports\CLEAN-FIX-3-BACKLOG.md`; relay-one-at-a-t
 | CF3-C10 | pink/magenta water + black blobs + big red blob = present-but-wrong materials | Claude triage -> OpenCode | open (vision pass) |
 | CF3-D1 | Predator black-screen after missile (MW3 only), thermal/overlay restore stuck | Claude | RE done, needs live repro |
 | CF3-D2 | crossbow scope untextured + ADS aim off-centre | Claude | open |
-| CF3-C5 | factions: wrong models/stings (icons OK) | Claude/OpenCode | decision + fix |
+| CF3-C5 | factions: MW3 ports use retail-MW3 factions (models already in HMW); AW ports use marines/SAS models + correct AW stings; see C5 detail | Claude+OpenCode | spec'd, not started |
 | CF3-C4 | mp_terminal_cls duplicates MW2 Terminal | User decision | open (asset-removal proofs) |
 | CF3-F1 | Arxan plan B (decrypt-race), own branch `arxan-decrypt`, needs unicorn | Claude (own session) | postponed |
