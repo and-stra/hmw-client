@@ -27,6 +27,8 @@ param(
     # F6: stop starting maps after this local time (the rest become 'not run' rows)
     [string]$Deadline = (Get-Date -Hour 5 -Minute 0 -Second 0).AddDays(1).ToString('yyyy-MM-dd HH:mm:ss'),
     [string]$Matrix = 'F:\hmw-workspace\reports\AW-FINISH-matrix.md',
+    # CLEAN-FIX-1 F1h: one output folder per run (JSONs, .row, shots); passed on to e2e-map
+    [string]$OutDir = 'F:\hmw-workspace\work\awfinish\e2e',
     [string]$GameDir = 'F:\games\Call of Duty Modern Warfare Remastered',
     [string]$LogDir = 'F:\hmw-workspace\logs',
     [string[]]$Extra = @()
@@ -61,6 +63,8 @@ Write-Host ("[e2e-all] {0} map(s) installed, {1} already in the matrix, {2} to r
 if ($queue.Count -eq 0) { return }
 
 New-Item -ItemType Directory -Force $LogDir | Out-Null
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$runStart = (Get-Date).AddSeconds(-1)
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $laneProcs = @()
 for ($lane = 0; $lane -lt [Math]::Max(1, $Lanes); $lane++)
@@ -77,8 +81,8 @@ for ($lane = 0; $lane -lt [Math]::Max(1, $Lanes); $lane++)
             $Deadline, (Join-Path $here 'e2e-map.ps1'), $m)
         $modeArg = if ($ModeList) { '-Modes ' + $ModeList } else { '' }
         $stayArg = if ($StaySeconds -gt 0) { '-StayS ' + $StaySeconds } else { '' }
-        $lines += ('& "{0}" -Map {1} -Port {2} -NetPort {3} -Matrix "{4}" -GameDir "{5}" {6} {7} {8} *>> "{9}"' -f
-            (Join-Path $here 'e2e-map.ps1'), $m, ($PortBase + $lane), ($NetPortBase + $lane), $Matrix, $GameDir,
+        $lines += ('& "{0}" -Map {1} -Port {2} -NetPort {3} -Matrix "{4}" -GameDir "{5}" -OutDir "{6}" {7} {8} {9} *>> "{10}"' -f
+            (Join-Path $here 'e2e-map.ps1'), $m, ($PortBase + $lane), ($NetPortBase + $lane), $Matrix, $GameDir, $OutDir,
             ($Extra -join ' '), $modeArg, $stayArg, $log)
     }
     $script = Join-Path $LogDir ("awfinish-e2e-{0}-lane{1}-{2}.ps1" -f $PortBase, $lane, $stamp)
@@ -90,9 +94,10 @@ for ($lane = 0; $lane -lt [Math]::Max(1, $Lanes); $lane++)
 foreach ($p in $laneProcs) { $p.WaitForExit() }
 
 # summary: the matrix is rebuilt from the per-map .row files (two lanes must not clobber each other's
-# row in the shared file), then the rows are counted
-$outDir = 'F:\hmw-workspace\work\awfinish\e2e'
-$rowFiles = @(Get-ChildItem $outDir -Filter '*.row' -ErrorAction SilentlyContinue)
+# row in the shared file), then the rows are counted. CLEAN-FIX-1 F1h: only the .row files written
+# since this run started - an old row from an earlier run must not count as this run's result.
+$rowFiles = @(Get-ChildItem $OutDir -Filter '*.row' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -gt $runStart })
 if ($rowFiles.Count -gt 0)
 {
     $header = @(
