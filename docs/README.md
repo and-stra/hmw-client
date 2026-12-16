@@ -60,6 +60,7 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [tooling/testing.md](tooling/testing.md) | the test runner, test manifest, menu-smoke, CAC smoke |
 | [tooling/mcp.md](tooling/mcp.md) | the debug MCP server and the RPC bridge |
 | [tooling/lint.md](tooling/lint.md) | the reference lint: strings, assets, transients, MAP SELECT |
+| [tooling/static-checks.md](tooling/static-checks.md) | map-doctor: per-map material/techset/ents/table checks + screenshot fallback scan |
 | [tooling/hooks.md](tooling/hooks.md) | hooked addresses and collisions, flags, `-mwx-test` tools, Lua wrappers |
 
 ## History (kept, not maintained)
