@@ -69,15 +69,32 @@ mwx_koth_bots_install()
 
 	if ( isdefined( level.bot_gametype_radios_precached ) )
 	{
-		mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radios " + level.radios.size + ", setup was already installed" );
+		// CLEAN-FIX-1 F2 (16 Dec 2026): the radios are precached, but a bot that was already in the
+		// game when the koth think was installed still carries the default bot_war_think from its
+		// spawn (maps\mp\bots\_bots.gsc::bot_think_gametype starts the think once, on spawn). Those
+		// bots roam and fight and never walk into a hill, so the team never scores -
+		// mp_nola/mp_climate_3/mp_instinct scored 0 with the bots fighting. Restarting here does not
+		// re-run main() (the precache guard is respected), it only re-threads the installed koth
+		// think on the current bots, which is a no-op on a bot that already has it.
+		mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radios " + level.radios.size + ", setup was already installed, restarting koth think on current bots" );
+		mwx_koth_restart_think_on_bots();
 		return;
 	}
 
 	maps\mp\bots\_bots_gametype_koth::main();
+	mwx_koth_restart_think_on_bots();
 
-	// a bot starts its gametype think once, when it spawns (maps\mp\bots\_bots.gsc::
-	// bot_think_gametype), so the bots that are already in the game carry the default
-	// bot_war_think and would keep roaming until they die: end it and start the koth think on them
+	mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radios " + level.radios.size + ", setup installed here" );
+}
+
+// A bot starts its gametype think once, when it spawns (maps\mp\bots\_bots.gsc::bot_think_gametype),
+// so a bot already in the game when koth is set up keeps the default bot_war_think: end it and start
+// the koth think on every ai. Re-threading the think a bot already runs is harmless.
+mwx_koth_restart_think_on_bots()
+{
+	if ( !isdefined( level.bot_funcs ) || !isdefined( level.bot_funcs["gametype_think"] ) )
+		return;
+
 	foreach ( player in level.players )
 	{
 		if ( !isai( player ) )
@@ -87,8 +104,6 @@ mwx_koth_bots_install()
 		wait 0.05;
 		player thread[[level.bot_funcs["gametype_think"]]]();
 	}
-
-	mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radios " + level.radios.size + ", setup installed here" );
 }
 
 // Stock maps\mp\bots\_bots_gametype_common::bot_cache_entrances_to_zones, with one change: a zone
