@@ -210,3 +210,27 @@ MW3-AFTERNOON, 14 Dec 2026 (the four base maps + Boardwalk; hp = L19 fixed by mw
 
 
 
+
+## CLEAN-FIX-3 (16 Dec 2026) - playtest triage + matrix finish
+
+Full detail: `F:\hmw-workspace\reports\CLEAN-FIX-3-BACKLOG.md`; relay-one-at-a-time OpenCode prompts: `F:\hmw-workspace\reports\CLEAN-FIX-3-OPENCODE.md`.
+**Why visual bugs reach playtest:** the build checker and the e2e matrix verify asset *references*, console errors and `missing-assets.log` - not rendered pixels. Present-but-wrong materials/techsets draw the red/magenta/black default and pass every automated check. Finishing the matrix fills the gameplay backlog with data but does NOT name the visual fallbacks (those need a vision pass).
+
+| ID | item | owner | state |
+|---|---|---|---|
+| CF3-A | Finish the AW-FINISH matrix (`reports\CLEAN-MATRIX-2`), remaining port maps | OpenCode | in progress (paused for playtest) |
+| CF3-B1 | hp (hardpoint) team score 0 though bots kill (interchange, qadeem, six_ss, terminal_cls+) | OpenCode | open (needs matrix list) |
+| CF3-B2 | mp_burn_ss koth score 0 + war bots don't load | OpenCode | open |
+| CF3-B3 | mp_boardwalk killstreak (b_streaks) crash | OpenCode capture -> Claude if engine | open |
+| CF3-B4 | bots-static / 0-bots on several maps (CLEAN-MATRIX run 1); re-confirm vs run 2 | OpenCode | open |
+| CF3-C1 | MW3 ports want MW3 (2011) tab/label | OpenCode | open |
+| CF3-C2 | checkerboard loadscreens on MW3 ports (no `<map>_load` zone) | OpenCode | open |
+| CF3-C3 | blurry previews (preview_ vs loadscreen_) | OpenCode | open |
+| CF3-C7 | red mode-preview panel (SnD) = missing/wrong UI image | OpenCode | open |
+| CF3-C6 | red wall light (Carbon) = present-but-wrong material | Claude triage -> OpenCode | open (vision pass) |
+| CF3-C10 | pink/magenta water + black blobs + big red blob = present-but-wrong materials | Claude triage -> OpenCode | open (vision pass) |
+| CF3-D1 | Predator black-screen after missile (MW3 only), thermal/overlay restore stuck | Claude | RE done, needs live repro |
+| CF3-D2 | crossbow scope untextured + ADS aim off-centre | Claude | open |
+| CF3-C5 | factions: wrong models/stings (icons OK) | Claude/OpenCode | decision + fix |
+| CF3-C4 | mp_terminal_cls duplicates MW2 Terminal | User decision | open (asset-removal proofs) |
+| CF3-F1 | Arxan plan B (decrypt-race), own branch `arxan-decrypt`, needs unicorn | Claude (own session) | postponed |
