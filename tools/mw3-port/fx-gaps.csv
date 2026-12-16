@@ -57,3 +57,7 @@ mp_restrepo_ss,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_restrepo_ss,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct
 mp_restrepo_ss,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_restrepo_ss,misc/light_dust,mw3:mp_park,
+mp_nola,explosions/generator_sparks_d,stage,hmw-usermaps/mp_alpha
+mp_nola,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
+mp_nola,fx/misc/lighthaze_oilrig,mw3:mp_carbon,
+mp_nola,misc/light_dust,mw3:mp_carbon,
