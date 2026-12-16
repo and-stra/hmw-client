@@ -48,3 +48,8 @@ mp_burn_ss,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
 mp_burn_ss,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct
 mp_burn_ss,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_burn_ss,misc/light_dust,mw3:mp_park,
+mp_meteora,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
+mp_meteora,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
+mp_meteora,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct
+mp_meteora,fx/misc/light_glow_industrial,mw3:mp_park,
+mp_meteora,misc/light_dust,mw3:mp_park,
