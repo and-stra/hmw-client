@@ -90,3 +90,12 @@ mp_carbon,explosions/powerlines_f,stage,hmw-usermaps/mp_abandon
 mp_carbon,explosions/powerlines_g,stage,hmw-usermaps/mp_abandon
 mp_carbon,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_carbon,misc/light_dust,mw3:mp_carbon,
+mp_roughneck,explosions/powerlines_c,stage,hmw-usermaps/mp_abandon
+mp_roughneck,explosions/powerlines_a,stage,hmw-usermaps/mp_abandon
+mp_roughneck,explosions/powerlines_b,stage,hmw-usermaps/mp_abandon
+mp_roughneck,explosions/powerlines_f,stage,hmw-usermaps/mp_abandon
+mp_roughneck,explosions/powerlines_g,stage,hmw-usermaps/mp_abandon
+mp_roughneck,misc/spark_death,stage,hmw-usermaps/mp_afghan
+mp_roughneck,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
+mp_roughneck,fx/misc/light_glow_industrial,mw3:mp_park,
+mp_roughneck,misc/light_dust,mw3:mp_park,
