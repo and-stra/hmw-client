@@ -83,3 +83,10 @@ mp_boardwalk,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_boardwalk,fx/misc/lighthaze_oilrig,mw3:mp_carbon,
 mp_boardwalk,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_boardwalk,misc/light_dust,mw3:mp_carbon,
+mp_carbon,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct
+mp_carbon,explosions/powerlines_a,stage,hmw-usermaps/mp_abandon
+mp_carbon,explosions/powerlines_b,stage,hmw-usermaps/mp_abandon
+mp_carbon,explosions/powerlines_f,stage,hmw-usermaps/mp_abandon
+mp_carbon,explosions/powerlines_g,stage,hmw-usermaps/mp_abandon
+mp_carbon,fx/misc/light_glow_industrial,mw3:mp_park,
+mp_carbon,misc/light_dust,mw3:mp_carbon,
