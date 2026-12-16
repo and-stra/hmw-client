@@ -42,6 +42,8 @@ Test gate for an objective mode: team-score column > 0 in a 180 s `e2e-map.ps1` 
 - x64-zt (`F:\x64-zt`, github `and-stra/x64-zt`), branch `mw3-aipaths`: `path_data::parse_from_botwarfare` in `src/games/h1/assets/aipaths.cpp`; commits f89aa5dc (fill vis/exposure/zones/state arrays) and 9b6a372a (write the Erosion path-data shape). See [ports/common.md](ports/common.md).
 - Fallback without native paths: `bw-waypoints.py --gsc-out` writes a GSC module with `level.teleportgetactivenodesfunc` and `level.bot_random_path_function` that walk the waypoint graph by origin goals.
 - open: which MW3 ports are on native aipaths and which on the GSC fallback; `mw3-maps.md` says waypoint files exist for all MW3 maps, with `-Bots` still pending for some.
+- Upstream waypoint sets are still maintained (`ineedbots/iw4_bot_warfare` for MW2, `iw5_bot_warfare` for MW3): a better path graph for one of our ports is a `-Bots -Waypoints wps_<retail>.gsc -Build -Deploy` rerun, no re-dump (the `zonetool\<map>` tree is the build source). Check `parse_from_botwarfare` in x64-zt first if the `.gsc` format moved.
+- HMW's own usermaps (`mp_afghan`, `mp_dome`, `mp_hardhat`, ... - shipped in `hmw-usermaps`, no `.arena`) keep their path data inside HMW's `.ff`, so changing their paths needs our own zone, i.e. a full re-port; measure their bot quality first (`e2e-map` bots move/score once they have arenas, backlog X23).
 
 ## Related
 
