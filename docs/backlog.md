@@ -223,7 +223,7 @@ Full detail: `F:\hmw-workspace\reports\CLEAN-FIX-3-BACKLOG.md`; relay-one-at-a-t
 | CF3-B2 | mp_burn_ss koth score 0 + war bots don't load | OpenCode | open |
 | CF3-B3 | mp_boardwalk killstreak (b_streaks) crash | OpenCode capture -> Claude if engine | open |
 | CF3-B4 | bots-static / 0-bots on several maps (CLEAN-MATRIX run 1); re-confirm vs run 2 | OpenCode | open |
-| CF3-C1 | MW3 ports want MW3 (2011) tab/label | OpenCode | open |
+| CF3-C1 | one MW3 tab, all MW3 maps (ports folded into iw5 tab) | Claude (coded) | coded 58b779a6, verify pending |
 | CF3-C2 | checkerboard loadscreens on MW3 ports (no `<map>_load` zone) | OpenCode | open |
 | CF3-C3 | blurry previews (preview_ vs loadscreen_) | OpenCode | open |
 | CF3-C7 | red mode-preview panel (SnD) = missing/wrong UI image | OpenCode | open |
