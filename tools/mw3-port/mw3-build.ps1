@@ -126,6 +126,12 @@ if ($Csv) {
             # the materials it names (their images come from the iwds in the -Textures step)
             $zoneDump = Join-Path $Mw3 ('dump\' + $src.Substring(4))
             $from = Join-Path $zoneDump ('effects\' + ($fx -replace '/', '\') + '.json')
+            # H1 asks for some effects under an fx/ prefix (fx/misc/light_glow_industrial) while the MW3
+            # dump stores the same effect without it (effects\misc\light_glow_industrial.json): the fx/
+            # is H1's folder namespace, not part of the MW3 asset name.
+            if (-not (Test-Path $from) -and $fx.StartsWith('fx/')) {
+                $from = Join-Path $zoneDump ('effects\' + ($fx.Substring(3) -replace '/', '\') + '.json')
+            }
             if (-not (Test-Path $from)) { throw "fx gap $fx`: no $from (mw3-dump-cdb.ps1 -Map $($src.Substring(4)))" }
             $to = Join-Path $tree ('effects\' + ($fx -replace '/', '\') + '.json')
             New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
