@@ -108,3 +108,5 @@ mp_terminal_cls,misc/spark_death,stage,hmw-usermaps/mp_afghan
 mp_terminal_cls,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
 mp_terminal_cls,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_terminal_cls,misc/light_dust,mw3:mp_park,
+mp_sector17,misc/spark_death,stage,hmw-usermaps/mp_afghan
+mp_sector17,explosions/aa_explosion_night,mw3:common_mp,
