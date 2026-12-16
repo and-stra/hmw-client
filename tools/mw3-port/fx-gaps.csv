@@ -99,3 +99,12 @@ mp_roughneck,misc/spark_death,stage,hmw-usermaps/mp_afghan
 mp_roughneck,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
 mp_roughneck,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_roughneck,misc/light_dust,mw3:mp_park,
+mp_terminal_cls,explosions/powerlines_c,stage,hmw-usermaps/mp_abandon
+mp_terminal_cls,explosions/powerlines_a,stage,hmw-usermaps/mp_abandon
+mp_terminal_cls,explosions/powerlines_b,stage,hmw-usermaps/mp_abandon
+mp_terminal_cls,explosions/powerlines_f,stage,hmw-usermaps/mp_abandon
+mp_terminal_cls,explosions/powerlines_g,stage,hmw-usermaps/mp_abandon
+mp_terminal_cls,misc/spark_death,stage,hmw-usermaps/mp_afghan
+mp_terminal_cls,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
+mp_terminal_cls,fx/misc/light_glow_industrial,mw3:mp_park,
+mp_terminal_cls,misc/light_dust,mw3:mp_park,
