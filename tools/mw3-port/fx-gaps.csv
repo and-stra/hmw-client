@@ -43,3 +43,8 @@ mp_radar,fx/misc/lighthaze_oilrig,map:misc/lighthaze_oilrig,
 mp_aground_ss,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
 mp_aground_ss,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_aground_ss,misc/light_dust,mw3:mp_park,
+mp_burn_ss,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
+mp_burn_ss,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
+mp_burn_ss,fx/misc/tower_light_red_steady,stage,hmw-usermaps/mp_instinct
+mp_burn_ss,fx/misc/light_glow_industrial,mw3:mp_park,
+mp_burn_ss,misc/light_dust,mw3:mp_park,
