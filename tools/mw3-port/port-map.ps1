@@ -124,6 +124,9 @@ if ($Materials) {
     Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
         '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree,
         '--apply', (Join-Path $PSScriptRoot 'techset-forced.txt'), '--force', '--write')
+    Step 'texture slots: envbrdf LUT for lmpb materials (F3, crosswalk marquee crash)'
+    Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
+        '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree, '--fix-texture-slots', '--write')
 }
 
 if ($Bots) {
