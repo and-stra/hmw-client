@@ -71,3 +71,15 @@ mp_overwatch,explosions/aa_explosion_night,mw3:common_mp,
 mp_overwatch,fx/misc/lighthaze_oilrig,mw3:mp_carbon,
 mp_overwatch,misc/light_dust,mw3:mp_carbon,
 mp_park,impacts/distant_conc_large,stage,hmw-usermaps/mp_abandon
+mp_boardwalk,explosions/powerlines_c,stage,hmw-usermaps/mp_abandon
+mp_boardwalk,explosions/powerlines_a,stage,hmw-usermaps/mp_abandon
+mp_boardwalk,explosions/powerlines_b,stage,hmw-usermaps/mp_abandon
+mp_boardwalk,explosions/powerlines_f,stage,hmw-usermaps/mp_abandon
+mp_boardwalk,explosions/powerlines_g,stage,hmw-usermaps/mp_abandon
+mp_boardwalk,misc/spark_death,stage,hmw-usermaps/mp_afghan
+mp_boardwalk,explosions/generator_sparks_d,stage,hmw-usermaps/mp_alpha
+mp_boardwalk,fx/misc/fluorescent_glow,stage,hmw-usermaps/mp_afghan
+mp_boardwalk,misc/insects_carcass_flies,stage,hmw-usermaps/mp_alpha
+mp_boardwalk,fx/misc/lighthaze_oilrig,mw3:mp_carbon,
+mp_boardwalk,fx/misc/light_glow_industrial,mw3:mp_park,
+mp_boardwalk,misc/light_dust,mw3:mp_carbon,
