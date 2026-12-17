@@ -33,6 +33,9 @@ MAPS = [
     "mp_carbon", "mp_exchange", "mp_interchange", "mp_radar", "mp_boardwalk",
     # CLEAN-STATE M7 (15 Dec): Liberation, Lookout
     "mp_park", "mp_restrepo_ss",
+    # CF3-CRASH (17 Dec): Village had no template so its zone script never called mwx_mode_tags()
+    # (hp crashed at 0x14050D195, L19 class)
+    "mp_village",
 ]
 CALL = "mwx_mode_tags();"
 LOAD = "maps\\mp\\_load::main();"
