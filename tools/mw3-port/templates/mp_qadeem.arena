@@ -5,8 +5,8 @@
     description "Modern Warfare 3 DLC"
     mapimage    "loadscreen_mp_qadeem"
     mapoverlay  "compass_overlay_map_blank"
-    allieschar  "marines"
-    axischar    "opfor"
+    allieschar  "ic"
+    axischar    "delta"
     environment "desert"
     mappack     "0"
 }

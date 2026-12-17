@@ -5,8 +5,8 @@
     description "Modern Warfare 3"
     mapimage    "loadscreen_mp_carbon"
     mapoverlay  "compass_overlay_map_blank"
-    allieschar  "marines"
-    axischar    "opfor"
+    allieschar  "pmcmw3"
+    axischar    "africa"
     environment "urban"
     mappack     "0"
 }

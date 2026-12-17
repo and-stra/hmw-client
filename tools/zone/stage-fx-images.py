@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Stage shared map fx/water/blood/impact images that only sit in unloaded HMW map zones.
+"""Stage shared map fx/water/blood/impact and MW3 faction emblem/icon images that only sit in
+unloaded HMW map zones (the faction ones: faction_128_delta/_ussr, headicon_*, objpoint_flag_*).
 
 The ported maps carry materials (gfx_fire_patch_ember_bg, gfx_blood_*_atlas, gfx_spotlight_beam,
 gfx_distortion_nuke, gfx_water_splash, mc/gfx_impact_black01/02, ...) whose images exist only in the
@@ -47,6 +48,9 @@ furniture_waterbottle01_nml fxt_env_dust_falling impact_mud_splash01 impact_mud_
 impact_mud_splash02 impact_mud_splash02_nml smokpuff_atlased sparks_rndhit_atlas test01
 ~decal_wires_ratnest01_spc-rg~d3f3ac46 ~furniture_waterbottle01_spc-~a31f7271
 ~impact_mud_splash01_spc-r18g~ae8a1397 ~impact_mud_splash02_spc-r18g~cc4d62b9
+faction_128_delta faction_128_delta_fade faction_128_ussr faction_128_ussr_fade
+headicon_ussr objpoint_flag_ussr faction_128_ic_fade headicon_ic objpoint_flag_ic
+faction_128_pmc faction_128_seals faction_128_seals_fade faction_128_sas_crate
 """.split()
 
 
@@ -85,6 +89,15 @@ def main():
                 src_zone = z
                 break
         if not src_zone:
+            # the MW3 map material of the PMC emblem names `faction_128_pmc`; no installed zone
+            # ships that image, the loaded MW3 body set has the same emblem as Faction_128_pmc_1.
+            alt = os.path.join(WORK, "dump", "hmw_dlc_factions", "images", "Faction_128_pmc_1.h1Image")
+            if name == "faction_128_pmc" and os.path.isfile(alt):
+                if args.write:
+                    os.makedirs(os.path.join(OUT, "images"), exist_ok=True)
+                    shutil.copyfile(alt, os.path.join(OUT, "images", name + ".h1Image"))
+                staged[name] = "hmw_dlc_factions(renamed)"
+                continue
             failed.append((name, "no installed zone"))
             continue
         if not args.write:
@@ -114,6 +127,15 @@ def main():
 
     if args.write:
         rows = ["image," + n for n in IMAGES if n in staged]
+        # The engine asks the soft twin of a table emblem; HMW's DLC set has no sas_soft.
+        sas = os.path.join(WORK, "dump", "hmw_dlc_factions", "materials", "faction_128_sas.json")
+        if os.path.isfile(sas):
+            text = io.open(sas, encoding="utf-8-sig").read().replace(
+                '"name": "faction_128_sas"', '"name": "faction_128_sas_soft"')
+            os.makedirs(os.path.join(OUT, "materials"), exist_ok=True)
+            io.open(os.path.join(OUT, "materials", "faction_128_sas_soft.json"), "w",
+                    encoding="utf-8", newline="\n").write(text)
+            rows.append("material,faction_128_sas_soft")
         with io.open(os.path.join(OUT, "stock_fx_images.csv"), "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(rows) + "\n")
         streamed_n = len([n for n in staged if os.path.isfile(os.path.join(OUT, "streamed_images", n + ".h1Image"))])
