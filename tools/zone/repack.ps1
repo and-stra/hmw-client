@@ -194,6 +194,11 @@ $PARTS['mwx_gameplay'] = @(
     # dumps each alias and its audio (loaded_sound) plus the fx, into work\dump\stock_gameplay.
     @{ part = 'stock_gameplay'; source = 'stock_gameplay'; filter = 'all'
        note = 'stock melee sounds (alias + loaded_sound) and 3 fx from patch_common_mp' }
+    # CF3-VISUAL (17 Dec): shared map fx/water/blood/impact images that exist only in the unloaded
+    # HMW usermap zones (map materials name them; the engine drew its default red/black texture on
+    # fx sprites, flares, decals and water splashes). Stage: tools\zone\stage-fx-images.py --write.
+    @{ part = 'stock_fx_images'; source = 'stock_fx_images'; filter = 'all'
+       note = 'shared map fx/water/blood/impact images from HMW usermaps (CLEAN-FIX-2 image-6/11/12/13/14)' }
     # PT-FIX round 2 (10 Dec): the missing-asset names that exist in no zone of this install (the
     # referencing content is HMW's or the engine's). Stand-ins staged by
     # tools\zone\stage-baseline-assets.py into work\dump\baseline_assets (adding only): two are the
