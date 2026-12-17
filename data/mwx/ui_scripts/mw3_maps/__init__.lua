@@ -39,7 +39,7 @@ local mw3_all = {
     { loadName = "mp_roughneck", name = "Offshore", description = "Modern Warfare 3 DLC", image = "preview_mp_roughneck" },
     { loadName = "mp_shipbreaker", name = "Decommission", description = "Modern Warfare 3 DLC", image = "preview_mp_shipbreaker" },
     { loadName = "mp_six_ss", name = "Vortex", description = "Modern Warfare 3 DLC", image = "preview_mp_six_ss" },
-    { loadName = "mp_terminal_cls", name = "Terminal", description = "Modern Warfare 3 DLC", image = "preview_mp_terminal_cls" },
+    -- E1 (17 Dec, user): mp_terminal_cls removed (duplicate of MW2 Terminal; archived).
     -- MW3-AFTERNOON: the four base maps + Village (HMW's own iw5_maps table has 12 stock maps;
     -- these are not among them, so a ported usermap needs an entry here to be selectable).
     { loadName = "mp_carbon", name = "Carbon", description = "Modern Warfare 3", image = "preview_mp_carbon" },

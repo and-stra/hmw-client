@@ -30,7 +30,7 @@ $allMaps = @(
     'mp_hillside_ss', 'mp_aground_ss', 'mp_boardwalk', 'mp_burn_ss', 'mp_cement',
     'mp_crosswalk_ss', 'mp_italy', 'mp_meteora', 'mp_moab', 'mp_morningwood',
     'mp_nola', 'mp_overwatch', 'mp_park', 'mp_qadeem', 'mp_restrepo_ss',
-    'mp_roughneck', 'mp_shipbreaker', 'mp_six_ss', 'mp_terminal_cls',
+    'mp_roughneck', 'mp_shipbreaker', 'mp_six_ss',
     'mp_carbon', 'mp_exchange', 'mp_interchange', 'mp_radar', 'mp_village'
 )
 $list = @($Maps | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })

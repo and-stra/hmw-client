@@ -103,8 +103,6 @@ maps\createfx\mp_moab_fx   # provided by the mp_moab usermap .ff
 maps\mp\mp_moab_fx   # provided by the mp_moab usermap .ff
 maps\createfx\mp_nola_fx   # provided by the mp_nola usermap .ff
 maps\mp\mp_nola_fx   # provided by the mp_nola usermap .ff
-maps\createfx\mp_terminal_cls_fx   # provided by the mp_terminal_cls usermap .ff
-maps\mp\mp_terminal_cls_fx   # provided by the mp_terminal_cls usermap .ff
 maps\createfx\mp_qadeem_fx   # provided by the mp_qadeem usermap .ff
 maps\mp\mp_qadeem_fx   # provided by the mp_qadeem usermap .ff
 maps\createfx\mp_roughneck_fx   # provided by the mp_roughneck usermap .ff
