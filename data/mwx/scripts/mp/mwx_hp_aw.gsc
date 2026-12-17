@@ -144,6 +144,14 @@ mwx_hp_initspawns()
 // suit either, so the AW ports keep only the reachable ones. Stock H1 maps run the stock body.
 mwx_hp_setupzones()
 {
+	// IW4/MW3 port: mwx_mode_tags() already built level.zones from the map's hq_hardpoint radios
+	// with hp::matchzonestotriggers(); keep them (this copy only holds the H1 hp_zone branch).
+	if ( !mwx_hp_ish1map() )
+	{
+		level.all_hp_zones = level.zones;
+		return 1;
+	}
+
 	zoneorigins = maps\mp\gametypes\hp::getzonearray( "hp_zone_center" );
 	zonetrigs = getEntArray( "hp_zone_trigger", "targetname" );
 	level.zones = maps\mp\gametypes\hp::matchzonestotriggers( zoneorigins, zonetrigs );
