@@ -135,9 +135,12 @@ if ($Bots) {
     if (-not (Test-Path $Waypoints)) { throw "waypoint file not found: $Waypoints" }
     $aipathsDir = Join-Path $tree 'aipaths'
     New-Item -ItemType Directory -Force $aipathsDir | Out-Null
-    # --spawn-ents: spawns far from the waypoint graph get a linked node (Liberation, 15 Dec)
+    # --spawn-ents: spawns and mode goals far from the waypoint graph get a linked node
+    # (Liberation, 15 Dec); --goal-gap 16 puts the node inside every koth radio / flag / bomb trigger
+    # (CF3-OBJ 17 Dec: radios with no trigger node left bots walking to a node outside the trigger).
     Invoke-Python @((Join-Path $PSScriptRoot 'bw-waypoints.py'), '--gsc', $Waypoints, '--map', $Map,
-        '--csv-out', (Join-Path $aipathsDir "$Map.csv"), '--spawn-ents', (Join-Path $tree "maps\mp\$Map.d3dbsp.ents"))
+        '--csv-out', (Join-Path $aipathsDir "$Map.csv"), '--spawn-ents', (Join-Path $tree "maps\mp\$Map.d3dbsp.ents"),
+        '--goal-gap', '16')
     Set-AipathsRow
     # MW3 maps carry their own node_pathnode entities (moab 364). The engine pairs the FIRST
     # entities with the aipaths nodes, so the appended waypoint entities never get used and
