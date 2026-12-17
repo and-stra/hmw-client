@@ -110,3 +110,6 @@ mp_terminal_cls,fx/misc/light_glow_industrial,mw3:mp_park,
 mp_terminal_cls,misc/light_dust,mw3:mp_park,
 mp_sector17,misc/spark_death,stage,hmw-usermaps/mp_afghan
 mp_sector17,explosions/aa_explosion_night,mw3:common_mp,
+# CF3-FX (17 Dec): the 4 missing-asset names left in the 54-map matrix
+mp_cement,fx/misc/lighthaze_oilrig,map:misc/lighthaze_oilrig,
+mp_morningwood,impacts/distant_conc_large,stage,hmw-usermaps/mp_abandon
