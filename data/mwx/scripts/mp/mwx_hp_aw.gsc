@@ -31,6 +31,7 @@ init()
 
 	replacefunc( maps\mp\gametypes\hp::ish1map, ::mwx_hp_ish1map );
 	replacefunc( maps\mp\gametypes\hp::initspawns, ::mwx_hp_initspawns );
+	replacefunc( maps\mp\gametypes\hp::setupzones, ::mwx_hp_setupzones );
 }
 
 // hp::ish1map, plus the AW ports (recognised by the H1 hp entities they carry).
@@ -133,4 +134,189 @@ mwx_hp_initspawns()
 	line = "[mwx-hp] " + getdvar( "mapname" ) + ": h1 path " + mwx_hp_ish1map() + ", zones " + zonecount + ", spawns " + spawns;
 	print( line );
 	logprint( line );
+}
+
+// CF3-OBJ: stock hp::setupzones(), plus a reachability filter for the AW ports. AW's hp zones sit
+// on exo-suit-only spots (rooftops / cliff tops); the H1 path graph has no link to those nodes, so
+// a bot ordered to the zone gets no path (getpathdist -1) and, since a hardpoint lasts 60 s before
+// it moves, a first zone like that leaves the team score at 0. A zone whose nearest path node is
+// not reachable from the map's own spawn points cannot be walked into by anyone without an exo
+// suit either, so the AW ports keep only the reachable ones. Stock H1 maps run the stock body.
+mwx_hp_setupzones()
+{
+	zoneorigins = maps\mp\gametypes\hp::getzonearray( "hp_zone_center" );
+	zonetrigs = getEntArray( "hp_zone_trigger", "targetname" );
+	level.zones = maps\mp\gametypes\hp::matchzonestotriggers( zoneorigins, zonetrigs );
+	augorigins = maps\mp\gametypes\hp::getzonearray( "hp_zone_center_augmented" );
+	augtrigs = getEntArray( "hp_zone_trigger_augmented", "targetname" );
+
+	if ( isDefined( augorigins ) && isDefined( augtrigs ) )
+	{
+		augorigins = maps\mp\gametypes\hp::matchzonestotriggers( augorigins, augtrigs );
+
+		if ( maps\mp\_utility::isaugmentedgamemode() )
+		{
+			foreach ( azone in augorigins )
+			{
+				for ( i = 0; i < level.zones.size; i++ )
+				{
+					if ( level.zones[i].script_index == azone.script_index )
+					{
+						level.zones[i] = azone;
+					}
+				}
+			}
+		}
+	}
+
+
+	if ( level.mwx_hp_aw && isdefined( level.zones ) && level.zones.size > 1 )
+	{
+		totalzones = level.zones.size;
+		walkable = mwx_hp_walkable_zones( level.zones );
+		if ( isdefined( walkable ) && walkable.size > 0 )
+			level.zones = walkable;
+		line = "[mwx-hp] " + getdvar( "mapname" ) + ": hp zones " + level.zones.size + "/" + totalzones;
+		print( line );
+		logprint( line );
+	}
+
+	level.all_hp_zones = level.zones;
+	return 1;
+}
+
+// CF3-OBJ: the AW ports keep AW's own hardpoint spots, and AW's path graph joins its cliff-top /
+// rooftop hardpoints to the ground only through NEGOTIATION_BEGIN/END links (AW exo-suit boosts:
+// a 136-155 unit vertical step). H1 bots cannot climb those links, so a bot ordered there walks to
+// the cliff base and never touches the trigger; with hp's 60 s zone duration the team score stays 0
+// (mp_climate_3, mp_lair, mp_liberty, mp_sector17). The table lists, per AW map, the
+// hp_zone_center origins whose nearest path nodes are outside the map's largest walkable path
+// component (built from the map's aipaths asset: links with negotiationLink == 0 only).
+// setupzones() drops those zones on the AW ports; stock H1 and IW4/MW3 maps never reach this code.
+mwx_hp_walkable_zones( zones )
+{
+	mapname = getdvar( "mapname" );
+	out = [];
+
+	for ( i = 0; i < zones.size; i++ )
+	{
+		z = zones[i];
+		if ( mwx_hp_zone_walkable( mapname, z.origin ) )
+		{
+			out[out.size] = z;
+		}
+		else
+		{
+			line = "[mwx-hp] " + mapname + ": drop elevated hp zone " + z.script_index + " at " + z.origin;
+			print( line );
+			logprint( line );
+		}
+	}
+
+	return out;
+}
+
+mwx_hp_zone_walkable( mapname, origin )
+{
+	switch ( mapname )
+	{
+	case "mp_blackbox":
+		if ( distance( origin, (-1060, -456, 1148) ) < 64 )
+			return 0;
+		if ( distance( origin, (-1600, 1332, 852) ) < 64 )
+			return 0;
+		break;
+	case "mp_climate_3":
+		if ( distance( origin, (42, 1260, 216) ) < 64 )
+			return 0;
+		if ( distance( origin, (288, -1361, 272) ) < 64 )
+			return 0;
+		break;
+	case "mp_clowntown3":
+		if ( distance( origin, (-1040, -1128, 256) ) < 64 )
+			return 0;
+		break;
+	case "mp_dam":
+		if ( distance( origin, (824, 2308, 44) ) < 64 )
+			return 0;
+		break;
+	case "mp_greenband":
+		if ( distance( origin, (-92, 636, 71) ) < 64 )
+			return 0;
+		if ( distance( origin, (-488, -572, 51) ) < 64 )
+			return 0;
+		break;
+	case "mp_highrise2":
+		if ( distance( origin, (588, 6400, 2892) ) < 64 )
+			return 0;
+		break;
+	case "mp_lab2":
+		if ( distance( origin, (-1548, -615, 460) ) < 64 )
+			return 0;
+		if ( distance( origin, (-1020, 222, 383) ) < 64 )
+			return 0;
+		break;
+	case "mp_lair":
+		if ( distance( origin, (-434, -1236, 880) ) < 64 )
+			return 0;
+		if ( distance( origin, (-1600, 32, 792) ) < 64 )
+			return 0;
+		break;
+	case "mp_laser2":
+		if ( distance( origin, (1664, 448, 378) ) < 64 )
+			return 0;
+		if ( distance( origin, (-8, 400, 312) ) < 64 )
+			return 0;
+		break;
+	case "mp_levity":
+		if ( distance( origin, (1371, -2558, 1521) ) < 64 )
+			return 0;
+		if ( distance( origin, (-2024, -1863, 1457) ) < 64 )
+			return 0;
+		break;
+	case "mp_liberty":
+		if ( distance( origin, (-1188, 224, 212) ) < 64 )
+			return 0;
+		if ( distance( origin, (584, 2076, 204) ) < 64 )
+			return 0;
+		break;
+	case "mp_perplex_1":
+		if ( distance( origin, (448, 368, 264) ) < 64 )
+			return 0;
+		if ( distance( origin, (-568, -408, 712) ) < 64 )
+			return 0;
+		if ( distance( origin, (744, 392, 712) ) < 64 )
+			return 0;
+		break;
+	case "mp_recovery":
+		if ( distance( origin, (-64, 604, 193) ) < 64 )
+			return 0;
+		break;
+	case "mp_sector17":
+		if ( distance( origin, (1030, 1765, 1262) ) < 64 )
+			return 0;
+		if ( distance( origin, (-1344, 258, 1470) ) < 64 )
+			return 0;
+		if ( distance( origin, (-400, 1256, 1408) ) < 64 )
+			return 0;
+		if ( distance( origin, (-1272, 2322, 1403) ) < 64 )
+			return 0;
+		break;
+	case "mp_seoul2":
+		if ( distance( origin, (-420, 2164, 263) ) < 64 )
+			return 0;
+		if ( distance( origin, (-1242, 1267, 404) ) < 64 )
+			return 0;
+		break;
+	case "mp_torqued":
+		if ( distance( origin, (-188, -954, 1082) ) < 64 )
+			return 0;
+		break;
+	case "mp_venus":
+		if ( distance( origin, (-1736, 744, 624) ) < 64 )
+			return 0;
+		break;
+	}
+
+	return 1;
 }

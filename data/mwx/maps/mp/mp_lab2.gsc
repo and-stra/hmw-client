@@ -167,6 +167,50 @@ mwx_mode_tags()
 	if ( gametype == "koth" )
 	{
 		radios = getentarray( "hq_hardpoint", "targetname" );
+		// CF3-OBJ: 13 AW maps ship one prefab `hq_hardpoint` + `radiotrigger` far outside the
+		// playable map (-8507 9342.5 30, >10k units from every hp zone centre; mp_dam/mp_prison
+		// real radios sit <200 from one). It has no path node and no player can reach it, yet
+		// koth counts it as a radio, bots log `no path node near radio_0` and koth rotates to it.
+		// Drop radios far from the map's own hp zones before counting/spawning.
+		if ( isdefined( radios ) && radios.size > 0 )
+		{
+			centres = getentarray( "hp_zone_center", "targetname" );
+			if ( isdefined( centres ) && centres.size > 0 )
+			{
+				alltrigs = getentarray( "radiotrigger", "targetname" );
+				keep = [];
+				foreach ( radio in radios )
+				{
+					dummy = 1;
+					foreach ( centre in centres )
+					{
+						if ( distance( radio.origin, centre.origin ) < 4096 )
+						{
+							dummy = 0;
+						}
+					}
+					if ( dummy )
+					{
+						if ( isdefined( alltrigs ) )
+						{
+							foreach ( rtrig in alltrigs )
+							{
+								if ( radio istouching( rtrig ) )
+								{
+									rtrig delete();
+								}
+							}
+						}
+						radio delete();
+					}
+					else
+					{
+						keep[keep.size] = radio;
+					}
+				}
+				radios = keep;
+			}
+		}
 		count = 0;
 		model = "";
 		if ( isdefined( radios ) )
