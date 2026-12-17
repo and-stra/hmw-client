@@ -80,6 +80,10 @@ def loaded_zones(game, zones_file=None):
         return zones
 
     log = os.path.join(game, "mwx-logs", "load_times.log")
+    maps = set()
+    root = os.path.join(game, "hmw-usermaps")
+    if os.path.isdir(root):
+        maps = {d.lower() for d in os.listdir(root) if os.path.isdir(os.path.join(root, d))}
     found = []
     if os.path.isfile(log):
         with open(log, "rb") as handle:
@@ -91,8 +95,10 @@ def loaded_zones(game, zones_file=None):
             match = _LINE.match(line)
             if match and match.group(2) == "start":
                 zone = match.group(3)
-                if not _TRANSIENT.match(zone) and zone not in found:
-                    found.append(zone)
+                # a map zone of the last session is not part of the set every map loads
+                if _TRANSIENT.match(zone) or zone.lower() in maps or zone in found:
+                    continue
+                found.append(zone)
 
     zones = found or list(DEFAULT_ZONES)
     for zone in DEFAULT_ZONES:

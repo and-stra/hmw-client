@@ -32,8 +32,8 @@ Output goes to `F:\hmw-workspace\reports\map-doctor\<stamp>\` (never into the re
 `all.tsv`, `<map>.tsv`, `cards.tsv`, `name-lint.tsv`, `shot-scan.tsv`.
 
 The loaded zone set is taken from the running client's own log (`mwx-logs\load_times.log`, the
-zones of the last session, transients filtered). `--zones <file>` (one zone per line) overrides it,
-e.g. for a zone-list experiment.
+zones of the last session, with transient/imagefile zones and the session's own map zones
+filtered out). `--zones <file>` (one zone per line) overrides it, e.g. for a zone-list experiment.
 
 ## Reading the output
 
