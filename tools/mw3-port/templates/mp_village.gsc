@@ -348,8 +348,11 @@ mwx_mode_tags()
 	}
 	if ( gametype == "sab" && !isdefined( getent( "sab_bomb_allies", "targetname" ) ) )
 	{
+		// CF3-OBJ: mp_bigben2 ships sab_bomb + sab_bomb_pickup_trig but none of the plant zones;
+		// renaming its SD bomb/pickup as well created two entities of each name and H1's
+		// sabotage() aborted (level.sabbomb stayed undefined). Keep a native sab_bomb/pickup.
 		bomb = getent( "sd_bomb", "targetname" );
-		if ( isdefined( bomb ) )
+		if ( isdefined( bomb ) && !isdefined( getent( "sab_bomb", "targetname" ) ) )
 		{
 			bomb.targetname = "sab_bomb";
 		}
@@ -367,11 +370,11 @@ mwx_mode_tags()
 		}
 
 		pickup = getent( "sd_bomb_pickup_trig", "targetname" );
-		if ( isdefined( pickup ) )
+		if ( isdefined( pickup ) && !isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
 		{
 			pickup.targetname = "sab_bomb_pickup_trig";
 		}
-		else if ( isdefined( bomb ) )
+		else if ( isdefined( bomb ) && !isdefined( getent( "sab_bomb_pickup_trig", "targetname" ) ) )
 		{
 			pickup = spawn( "trigger_radius", bomb.origin, ( 0, 0, 0 ) );
 			pickup.radius = 128;

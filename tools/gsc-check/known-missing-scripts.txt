@@ -131,3 +131,13 @@ maps\createfx\mp_radar_fx   # provided by the mp_radar usermap .ff
 maps\mp\mp_radar_fx   # provided by the mp_radar usermap .ff
 maps\createfx\mp_boardwalk_fx   # provided by the mp_boardwalk usermap .ff
 maps\mp\mp_boardwalk_fx   # provided by the mp_boardwalk usermap .ff
+
+# CF3-OBJ/CF3-CRASH (17 Dec): Liberation, Lookout and Village loose map scripts call their map-zone
+# createfx/fx (and Village's original precache/art) scripts; this check only sees data\.
+maps\createfx\mp_park_fx   # provided by the mp_park usermap .ff
+maps\mp\mp_park_fx   # provided by the mp_park usermap .ff
+maps\createfx\mp_restrepo_ss_fx   # provided by the mp_restrepo_ss usermap .ff
+maps\mp\mp_restrepo_ss_fx   # provided by the mp_restrepo_ss usermap .ff
+maps\mp\mp_village_precache   # provided by the mp_village usermap .ff
+maps\createart\mp_village_art   # provided by the mp_village usermap .ff
+maps\mp\mp_village_fx   # provided by the mp_village usermap .ff

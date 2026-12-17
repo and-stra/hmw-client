@@ -40,6 +40,55 @@ init()
 
 	if ( gametype == "koth" )
 		level thread mwx_koth_bots_install();
+
+	if ( gametype == "hp" )
+		level thread mwx_hp_bots_install();
+}
+
+// CF3-OBJ: hp's shipped bot setup runs early, but _bots.gsc::setup_callbacks() installs the default
+// (war) think and the hp callbacks do not stay installed - the bots kept bot_war_think and never
+// contested the zone (team score 0 on the failing port maps, current_zone never set). Re-install
+// hp's callbacks after bots exist and restart the think on the current bots, same as koth.
+mwx_hp_bots_install()
+{
+	level endon( "game_ended" );
+
+	while ( !isdefined( level.bot_funcs ) )
+	{
+		wait 0.5;
+	}
+
+	maps\mp\bots\_bots_util::bot_waittill_bots_enabled();
+	wait 1.0;
+
+	if ( !isdefined( level.bot_gametype_precaching_done ) && isdefined( level.all_hp_zones ) )
+	{
+		maps\mp\bots\_bots_gametype_hp::main();
+	}
+	else
+	{
+		maps\mp\bots\_bots_gametype_hp::setup_callbacks();
+	}
+
+	mwx_bots_log( "[mwx-hp] " + getdvar( "mapname" ) + ": hp think installed, restarting on current bots" );
+	mwx_hp_restart_think_on_bots();
+}
+
+mwx_hp_restart_think_on_bots()
+{
+	if ( !isdefined( level.bot_funcs ) || !isdefined( level.bot_funcs["gametype_think"] ) )
+		return;
+
+	foreach ( player in level.players )
+	{
+		if ( !isai( player ) )
+			continue;
+
+		player notify( "bot_hp_think" );
+		player notify( "bot_war_think" );
+		wait 0.05;
+		player thread[[level.bot_funcs["gametype_think"]]]();
+	}
 }
 
 // The shipped koth bot setup, run here when nothing else ran it. Guards, in order:
