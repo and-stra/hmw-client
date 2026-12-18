@@ -646,6 +646,72 @@ namespace map_patches
 			r_load_world_hook.invoke<void>(name);
 			fix_static_model_skins();
 		}
+
+		// CF4 (18 Dec): the loader of maps/createart/<map>_lightsets_hdr.csv. The MW3 ports have no
+		// such table, so the engine stays in tone mapping mode 3, where everything with a brightness of
+		// its own goes dark (the red dot of every gun was black). Give such a map one set in mode 2.
+		// A straight curve (no toe, shoulder or black) at a fixed exposure of 12.5 is what mode 3 draws:
+		// measured on mp_carbon, the picture is the same to 1-2 of 255 steps.
+		constexpr auto light_set_size = 0x228u;
+		constexpr auto light_set_name_size = 0x40u;
+		constexpr auto max_light_sets = 0x80;
+		utils::hook::detour load_light_sets_hook;
+
+		void load_light_sets_stub(const char* map_name)
+		{
+			load_light_sets_hook.invoke<void>(map_name);
+
+			const auto common_count = *reinterpret_cast<int*>(0x353604C_b);
+			auto& count = *reinterpret_cast<int*>(0x3536854_b);
+			auto* sets = reinterpret_cast<std::uint8_t*>(0x3542060_b);
+			if (!map_name || !*map_name || count != common_count || count <= 0 || count >= max_light_sets)
+			{
+				return;
+			}
+
+			const std::uint8_t* base = nullptr;
+			for (auto i = 0; i < count; ++i)
+			{
+				const auto* set = sets + static_cast<std::size_t>(i) * light_set_size;
+				if (!std::strncmp(reinterpret_cast<const char*>(set), "nightvision", light_set_name_size))
+				{
+					base = set;
+				}
+			}
+
+			if (!base)
+			{
+				return;
+			}
+
+			auto* set = sets + static_cast<std::size_t>(count) * light_set_size;
+			std::memcpy(set, base, light_set_size);
+			std::memset(set, 0, light_set_name_size);
+			strncpy_s(reinterpret_cast<char*>(set), light_set_name_size, map_name, _TRUNCATE);
+
+			const auto set_float = [&](const std::size_t offset, const float value)
+			{
+				*reinterpret_cast<float*>(set + offset) = value;
+			};
+
+			set[0x80] = 0; // veil
+			set_float(0x84, 0.087f); // veilstrength
+			*reinterpret_cast<int*>(set + 0x94) = 2; // tonemap
+			set[0x98] = 0; // tonemapauto
+			set[0x9A] = 0; // tonemaplockautoexposureadjust
+			set_float(0x9C, 0.0f); // tonemapautoexposureadjust
+			set_float(0xA4, 12.5f); // tonemapexposure
+			set_float(0xAC, 0.0f); // tonemapexposureadjust
+			set_float(0xB4, -10.0f); // tonemapmaxexposure
+			set_float(0x104, 512.0f); // tonemapwhite
+			set_float(0x10C, 1.0f); // tonemapshoulder
+			set_float(0x114, 1.0f); // tonemapcrossover
+			set_float(0x11C, 0.0f); // tonemaptoe
+			set_float(0x124, 0.0f); // tonemapblack
+			++count;
+
+			console::info("map \"%s\" has no light set, using the neutral one\n", map_name);
+		}
 	}
 
 	class component final : public component_interface
@@ -667,6 +733,8 @@ namespace map_patches
 			r_lightgrid_lookup_hook.create(0x6D8120_b, r_lightgrid_lookup_stub);
 
 			sub_6D66A0_hook.create(0x6D66A0_b, sub_6D66A0_stub);
+
+			load_light_sets_hook.create(0x1090B0_b, load_light_sets_stub);
 
 			if (!game::environment::is_dedi())
 			{
