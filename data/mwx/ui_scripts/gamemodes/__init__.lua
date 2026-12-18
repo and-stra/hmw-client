@@ -95,6 +95,40 @@ local function apply_mode_defaults(ref)
     end)
 end
 
+-- KNOWN-OPEN 1 (18 Dec): MatchRules keeps the previously picked mode for a ref it does not know, so the options
+-- page showed that mode's title (and its categories: Gun Game has no killstreak page). Returns the picked mode
+-- when it differs from the engine's one; ui_gametype is checked too, so an old pick does not count.
+local function picked_unknown_mode(current)
+    local ok, ref = pcall(function()
+        local picked = Engine.GetDvarString("mwx_selected_gametype")
+        return picked == Engine.GetDvarString("ui_gametype") and picked or nil
+    end)
+    if ok and ref and ref ~= "" and ref ~= current then
+        return ref
+    end
+    return nil
+end
+
+local function hook_options_title(mod)
+    local current = GetCurrentGameType
+    local original = rawget(mod, "GetCurrentGameTypeLocalizedInfo")
+    if type(current) ~= "function" or type(original) ~= "function" then
+        return
+    end
+    rawset(mod, "GetCurrentGameType", function()
+        local ref = current()
+        return picked_unknown_mode(ref) and "war" or ref
+    end)
+    rawset(mod, "GetCurrentGameTypeLocalizedInfo", function(column, ...)
+        local ref = picked_unknown_mode(current())
+        local key = ref and Engine.TableLookup(GameTypesTable.File, GameTypesTable.Cols.Ref, ref, column)
+        if not key or key == "" then
+            return original(column, ...)
+        end
+        return Engine.Localize("@" .. key .. (column == GameTypesTable.Cols.Name and "_CAPS" or ""))
+    end)
+end
+
 -- the options menu module (module(..., package.seeall) + LockTable): replace its GameOptionsFeeder
 -- with rawset (LockTable only blocks normal assignment); OptionsFeeder looks the name up at call time
 local function hook_options_feeder()
@@ -122,6 +156,7 @@ local function hook_options_feeder()
                 end
                 return list
             end)
+            hook_options_title(mod)
             mwx_options_feeder_hooked = true
             if type(mwx_trace) == "function" then mwx_trace("gamemodes: options feeder in " .. tostring(name)) end
             return
