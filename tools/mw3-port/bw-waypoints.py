@@ -141,22 +141,41 @@ def add_spawn_nodes(nodes: dict, indices: list, ents: Path, gap: float, max_link
     drop a graph link). Spawns closer than 64 to an added node share it. Mode objectives (GOAL_TARGET)
     get the same treatment with the tighter `goal_gap`: a bot ordered to a goal must reach it on foot."""
     text = ents.read_text(encoding="utf-8", errors="replace")
+    blocks = re.findall(r"\{[^{}]*\}", text)
+    base = [(i, tuple(float(v) for v in nodes[i]["origin"])) for i in indices]
+    triggers = []
+    for block in blocks:
+        if '"targetname" "radiotrigger"' not in block:
+            continue
+        o = SPAWN_ORIGIN.search(block)
+        if o:
+            triggers.append(tuple(float(v) for v in o.groups()))
     spawns = []
-    for block in re.findall(r"\{[^{}]*\}", text):
+    for block in blocks:
         o = SPAWN_ORIGIN.search(block)
         if not o:
             continue
         if SPAWN_CLASS.search(block):
             spawns.append((tuple(float(v) for v in o.groups()), gap))
         elif GOAL_TARGET.search(block):
-            spawns.append((tuple(float(v) for v in o.groups()), goal_gap))
-    base = [(i, tuple(float(v) for v in nodes[i]["origin"])) for i in indices]
+            origin = tuple(float(v) for v in o.groups())
+            if '"targetname" "hq_hardpoint"' in block and triggers:
+                # the capture volume is the radiotrigger brush: a node at the radio model
+                # origin can sit outside it. Use the trigger origin xy and the floor height
+                # of the nearest waypoint at that xy.
+                trig = min(triggers, key=lambda p: (p[0] - origin[0]) ** 2 + (p[1] - origin[1]) ** 2)
+                near = min(base, key=lambda e: (e[1][0] - trig[0]) ** 2 + (e[1][1] - trig[1]) ** 2)
+                if (near[1][0] - trig[0]) ** 2 + (near[1][1] - trig[1]) ** 2 < 512 ** 2:
+                    origin = (trig[0], trig[1], near[1][2])
+                else:
+                    origin = trig
+            spawns.append((origin, goal_gap))
     added: list[tuple[int, tuple]] = []
     next_index = max(nodes) + 1
     for s, limit in spawns:
         if min(math.dist(s, p) for _, p in base + added) <= limit:
             continue
-        if added and min(math.dist(s, p) for _, p in added) < 64:
+        if added and min(math.dist(s, p) for _, p in added) < min(64.0, limit):
             continue
         ranked = sorted((e for e in base if len(nodes[e[0]]["children"]) < max_links),
                         key=lambda e: math.dist(s, e[1]))
