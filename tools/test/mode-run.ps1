@@ -104,7 +104,7 @@ $proc = $null
 $script:proc = $null
 $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $false; started = $false
     in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @(); new_dumps = @()
-    # CF4-A: outcome = ok | start-fail (never reached the main menu: the Arxan cold start, C1) |
+    # CF4-A: outcome = ok | start-fail (no main menu, or the Arxan crash C1/C5 before the map) |
     # load-fail | crash | quit-crash (the match was fine, the client died while closing)
     rules = ''; outcome = ''; crash_address = ''; crash_assets = @(); quit_crash = $null; start_fails = @(); end_match = ''
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''; players_error = ''
@@ -455,7 +455,17 @@ try {
         }
         if (-not $proc.HasExited) { try { $proc.Kill() } catch {} }
     }
-    $result.outcome = if (-not $result.menu) { 'start-fail' } elseif ($result.died) { 'crash' }
+    # C1/C5, the known Arxan start crashes, also hit after the menu (PLAY ONLINE, lobby). Before the map is
+    # loaded they say nothing about the map; any other address stays a crash.
+    # They often leave only a first-chance dump, so those count here too.
+    $arxanDump = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { $_.address -match '^0x0*(14031FF13|1401C7CB5)$' })
+    $otherDump = $result.crash_address -and $result.crash_address -notmatch '^0x0*(14031FF13|1401C7CB5)$'
+    $arxanStart = $result.died -and -not $result.in_game -and $arxanDump.Count -gt 0 -and -not $otherDump
+    if ($arxanStart -and -not $result.crash_address) {
+        $result.crash_address = $arxanDump[0].address
+        $result.crash_dump = $arxanDump[0].name
+    }
+    $result.outcome = if (-not $result.menu -or $arxanStart) { 'start-fail' } elseif ($result.died) { 'crash' }
         elseif (-not $result.in_game) { 'load-fail' } elseif ($result.quit_crash) { 'quit-crash' } else { 'ok' }
 }
 
