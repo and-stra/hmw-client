@@ -6,7 +6,7 @@
 arg 1 = the guarded game function (prologue + jmp into the Arxan section), arg 2 = the real body it
 calls (skipped, so only the guards run). Needs `unicorn` + `capstone` and the decrypted module dump
 (F:\\refs, never in a repo). Output: the stores that decrypt, and after the body the stores that
-scramble the code again (the ones code_guard in arxan.cpp removes). See docs/subsystems/arxan.md.
+scramble the code again (the scramble stores). See docs/subsystems/arxan.md.
 """
 import collections
 import struct

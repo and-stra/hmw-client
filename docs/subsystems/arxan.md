@@ -18,6 +18,8 @@ Proof:
   `0x14031FE60`, with the key `0xC2EC5BBE`. The key was computed from the dump first and then found in the guard.
 - Writing the raw form into the tables of a healthy client gives the same crash, address and bytes.
 - With the write blocked, a start in which the guard did run went on to the lobby.
+- Calling the real guard in a healthy client at the menu: with the fix 0 of 8 tables change and the lobby opens; with
+  `-no-table-guard` all 8 are raw and PLAY ONLINE crashes at `0x14031FF13` with the same bytes.
 
 Not the cause: one thread scrambling the group while another runs it. Keeping the group decrypted did not help
 (5 crashes in 32 starts with it, 1 in 33 without; branch `arxan-decrypt`).
