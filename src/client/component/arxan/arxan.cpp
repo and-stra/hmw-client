@@ -435,6 +435,106 @@ namespace arxan
 		integrity::flush_sites();
 	}
 
+	// C1 (0xC0000096 at 0x14031FF13) and C5 (0x1401C7CB5), 18 Dec 2026: eight game functions are stored encrypted as one
+	// group. Each has a source table it decrypts the group from. The repair guard 0x151692BAB fills all eight tables from a
+	// master copy, but only with their raw form (master XOR 0xC2EC5BBE), not the form the functions need. If one of them
+	// runs after that, it decrypts garbage. Healthy starts never write these tables after the unpack, so the repair is
+	// blocked. docs/subsystems/arxan.md has the proof.
+	namespace table_guard
+	{
+		struct source_table
+		{
+			uint64_t address;
+			uint64_t hash; // FNV-1a over its dwords in the valid state
+		};
+
+		constexpr uint64_t table_size = 0x1EC00;
+		constexpr source_table tables[] =
+		{
+			{0x1515C0814, 0x0A611F2DC2A6D976},
+			{0x151697B32, 0x3BE92A2ADE2C152F},
+			{0x1516E584C, 0x29C23A6012EBFEEF},
+			{0x151714EB5, 0x9E4C2DE31C56B22F},
+			{0x151843F19, 0x8B6DA2ADDA6A271E},
+			{0x15186B2A5, 0xAC5D844D471D6EE6},
+			{0x1518C61B1, 0x35AD643DE07CB56E},
+			{0x151A8A0FD, 0x8E9C6655911DD013},
+		};
+
+		std::atomic<bool> active{false};
+		std::atomic<uint32_t> blocked{0};
+
+		uint64_t hash_table(const uint64_t address)
+		{
+			auto hash = 0xCBF29CE484222325ull;
+			const auto* words = reinterpret_cast<const uint32_t*>(address);
+			for (size_t i = 0; i < table_size / sizeof(uint32_t); ++i)
+			{
+				hash = (hash ^ words[i]) * 0x100000001B3ull;
+			}
+			return hash;
+		}
+
+		bool is_valid()
+		{
+			return std::ranges::all_of(tables, [](const source_table& table)
+			{
+				return hash_table(table.address) == table.hash;
+			});
+		}
+
+		void start()
+		{
+			if (utils::flags::has_flag("no-table-guard"))
+			{
+				return;
+			}
+
+			active = is_valid();
+			load_timing::log_line(active
+				? "[arxan] table_guard: source tables valid, protected"
+				: "[arxan] table_guard: source tables are not in the valid state, NOT protected");
+		}
+
+		// true: the write would damage a table and must be skipped
+		bool block(const uint64_t address, const uint64_t* stack)
+		{
+			if (!active)
+			{
+				return false;
+			}
+
+			const auto in_table = std::ranges::any_of(tables, [address](const source_table& table)
+			{
+				return address >= table.address && address < table.address + table_size;
+			});
+
+			if (!in_table)
+			{
+				return false;
+			}
+
+			if (blocked.fetch_add(1) == 0)
+			{
+				std::string line = utils::string::va("[arxan] table_guard: repair write to 0x%llX BLOCKED (thread %lu), callers:",
+					static_cast<unsigned long long>(address), GetCurrentThreadId());
+				const auto* end = reinterpret_cast<const uint64_t*>(reinterpret_cast<const NT_TIB*>(NtCurrentTeb())->StackBase);
+				auto count = 0;
+				for (const auto* entry = stack; entry < end && count < 40; ++entry)
+				{
+					if (*entry > game::base_address + 0x1000 && *entry < game::base_address + 0x8C0000)
+					{
+						line.append(utils::string::va(" %llX", static_cast<unsigned long long>(*entry)));
+						++count;
+					}
+				}
+				load_timing::log_line(line);
+			}
+
+			return true;
+		}
+	}
+
 	// ARXAN-HEAL A (16 Dec 2026): port S2x's al/eax self-heal interception. H1 has only the al
 	// ("88 02 83 45 20 FF" = mov [rdx],al; add [rbp+20h],-1) and eax ("89 02 8B 45 20" = mov [rdx],eax;
 	// mov eax,[rbp+20h]) heal-stub variants - S2x's eax_split / eax_obfuscated are WWII-only and absent
@@ -505,10 +605,15 @@ namespace arxan
 			return *ranges;
 		}
 
-		// Win64 ABI: rcx = heal destination, edx = write length. Called from the asm stubs below.
-		bool allow_code_healing(void* heal_location, const uint32_t patch_length)
+		// Win64 ABI: rcx = heal destination, edx = write length, r8 = stack (for the log). Called from the asm stubs below.
+		bool allow_code_healing(void* heal_location, const uint32_t patch_length, const uint64_t* stack)
 		{
 			const auto heal_start = reinterpret_cast<uint64_t>(heal_location);
+			if (table_guard::block(heal_start, stack))
+			{
+				return false;
+			}
+
 			const auto heal_end = heal_start + patch_length;
 
 			const auto& ranges = get_protected_ranges();
@@ -536,6 +641,7 @@ namespace arxan
 
 				a.mov(rcx, rdx); // rdx = heal destination
 				a.mov(edx, 1);   // al = 1 byte
+				a.mov(r8, rsp);
 				a.call_aligned(allow_code_healing);
 
 				a.test(al, al);
@@ -569,6 +675,7 @@ namespace arxan
 
 				a.mov(rcx, rdx); // rdx = heal destination
 				a.mov(edx, 4);   // eax = 4 bytes
+				a.mov(r8, rsp);
 				a.call_aligned(allow_code_healing);
 
 				a.test(al, al);
@@ -1067,6 +1174,7 @@ namespace arxan
 			// -no-code-healing while A/B testing the cold-start death rate).
 			if (!utils::flags::has_flag("no-code-healing"))
 			{
+				table_guard::start();
 				code_healing::patch_code_healing();
 			}
 
