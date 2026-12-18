@@ -473,7 +473,7 @@ namespace patches
 			return true;
 		}
 		
-		void* ui_init_stub()
+		void load_startup_zones()
 		{
 			// (hmw_launcher is HMW's own launcher art: a 64-byte stub in the
 			// game folder, and its read fails the load; we have our own launcher.)
@@ -541,6 +541,12 @@ namespace patches
 			}
 
 			try_load_all_zones(zones);
+		}
+
+		void* ui_init_stub()
+		{
+			load_startup_zones();
+			fastfiles::set_startup_zone_loader(load_startup_zones);
 
 			return utils::hook::invoke<void*>(0x2A5540_b);
 		}

@@ -33,6 +33,7 @@ namespace stock_weapons
 
 		std::mutex tables_mutex;
 		std::unordered_map<std::string, cached> tables;
+		game::StringTable* patched_stats = nullptr;
 		utils::memory::allocator allocator;
 
 		unsigned int hash_djb2(const char* s)
@@ -773,6 +774,13 @@ namespace stock_weapons
 		return table;
 	}
 
+	void invalidate()
+	{
+		std::lock_guard<std::mutex> lock(tables_mutex);
+		tables.clear();
+		patched_stats = nullptr;
+	}
+
 	game::StringTable* patch(game::StringTable* original)
 	{
 		if (!original || !original->name)
@@ -811,10 +819,9 @@ namespace stock_weapons
 		// the loaded row once per table object; a rebuilt table copies the cleared cells.
 		if (name == "mp/statstable.csv")
 		{
-			static game::StringTable* patched = nullptr;
-			if (patched != original)
+			if (patched_stats != original)
 			{
-				patched = original;
+				patched_stats = original;
 				clear_attachment_columns(original, "h2_m320", 11, 24);
 				assign_camo_guids(original);
 				use_mwx_icons(original);

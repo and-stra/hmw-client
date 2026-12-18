@@ -225,6 +225,12 @@ namespace attach_kits
 		return cache.result ? cache.result : original;
 	}
 
+	void invalidate()
+	{
+		std::lock_guard<std::mutex> lock(cache_mutex);
+		cache = {};
+	}
+
 	class component final : public component_interface
 	{
 	public:

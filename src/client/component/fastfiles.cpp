@@ -34,6 +34,7 @@ namespace fastfiles
 	{
 		utils::hook::detour db_init_load_x_file_hook;
 		utils::hook::detour db_try_load_x_file_internal_hook;
+		game::WeaponAttachment* heartbeat_attachment = nullptr; // from mwx_attachments, reset when the zones reload
 		utils::hook::detour db_find_xasset_header_hook;
 
 		game::dvar_t* g_dump_scripts;
@@ -199,15 +200,14 @@ namespace fastfiles
 				if (type == game::XAssetType::ASSET_TYPE_WEAPON && result.weapon && name &&
 					stock_weapons::is_primary_weapon(name))
 				{
-					static game::WeaponAttachment* heartbeat = nullptr;
-					if (!heartbeat)
+					if (!heartbeat_attachment)
 					{
-						heartbeat = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
+						heartbeat_attachment = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
 							game::XAssetType::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
 					}
-					if (heartbeat)
+					if (heartbeat_attachment)
 					{
-						result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat);
+						result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat_attachment);
 					}
 				}
 
@@ -547,9 +547,32 @@ namespace fastfiles
 			}
 		}
 
+		// KNOWN-OPEN 2b (18 Dec): a vid_restart frees every zone and reloads only the engine's list. Our startup zones
+		// stayed out (no mwx_* weapons, models or icons), and the heartbeat attachment cached from the first load went
+		// into the reloaded weapon defs: PLAY ONLINE after any vid_restart crashed at 0x1403911ED (4 of 4).
+		std::function<void()> startup_zone_loader;
+		std::atomic_bool primaries_patched = false;
+		std::atomic_int primaries_attempts = 0;
+
+		void forget_loaded_assets()
+		{
+			heartbeat_attachment = nullptr;
+			primaries_patched = false;
+			primaries_attempts = 0;
+			stock_weapons::invalidate();
+			gamemodes::invalidate();
+			factions::invalidate();
+			attach_kits::invalidate();
+		}
+
 		void load_pre_gfx_zones(game::XZoneInfo* zoneInfo, unsigned int zoneCount, game::DBSyncMode syncMode)
 		{
 			imagefiles::close_custom_handles();
+
+			if (startup_zone_loader)
+			{
+				forget_loaded_assets();
+			}
 
 			std::vector<game::XZoneInfo> data;
 			merge(&data, zoneInfo, zoneCount);
@@ -583,6 +606,12 @@ namespace fastfiles
 			// docs/subsystems/weapons/mwr.md). No zone load here until then.
 
 			game::DB_LoadXAssets(data.data(), static_cast<std::uint32_t>(data.size()), syncMode);
+
+			if (startup_zone_loader)
+			{
+				console::info("[zones] vid_restart: loading the startup zones again\n");
+				startup_zone_loader();
+			}
 		}
 
 		void load_ui_zones(game::XZoneInfo* zoneInfo, unsigned int zoneCount, game::DBSyncMode syncMode)
@@ -1403,6 +1432,11 @@ namespace fastfiles
 		return false;
 	}
 
+	void set_startup_zone_loader(std::function<void()> loader)
+	{
+		startup_zone_loader = std::move(loader);
+	}
+
 	void set_usermap(const std::string& usermap)
 	{
 		current_usermap.access([&](std::optional<std::string>& current_usermap_)
@@ -1510,13 +1544,11 @@ namespace fastfiles
 			// def until the weapon zone is loaded; the lookup detour appends the heartbeat kit.
 			scheduler::loop([]()
 			{
-				static auto attempts = 0;
-				static auto done = false;
-				if (done || ++attempts > 120)
+				if (primaries_patched || ++primaries_attempts > 120)
 				{
 					return;
 				}
-				done = stock_weapons::patch_primary_attachments();
+				primaries_patched = stock_weapons::patch_primary_attachments();
 			}, scheduler::pipeline::main, 1s);
 
 			db_unload_x_zones_hook.create(0x39B3C0_b, db_unload_x_zones_stub);
