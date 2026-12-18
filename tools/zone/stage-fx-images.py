@@ -56,6 +56,10 @@ waterline_emerge_01_iw waterline_plunge_01_iw distortion_water_splat_blurry dist
 h1_og_debris_concrete spotlight_lensflare_02 fx_smk_puff_c_2x1_a water_splash_02_col
 water_splash_top_2_add_atlas_tip_dist rain_soft_atlas_cloudtype_col rain_soft_atlas_cloudtype_nml
 ~rain_soft_atlas_cloudtype_sp~5d1f46c2
+us_army_glove_col us_army_glove_nml ~us_army_glove_spc-rgb&us_arm~ffb6930b
+us_army_alpha_col us_army_alpha_nml ~us_army_alpha_spc-rgb&us_arm~8def6c18
+us_army_sleeve_gps_col us_army_sleeve_gps_nml ~us_army_sleeve_gps_spc-rgb&u~71231169
+sniper_head_nrml
 """.split()
 
 
@@ -88,12 +92,8 @@ def main():
     staged = {}
     failed = []
     for name in IMAGES:
-        src_zone = None
-        for z in candidates[name]:
-            if zone_ff(z):
-                src_zone = z
-                break
-        if not src_zone:
+        sources = [z for z in candidates[name] if zone_ff(z)]
+        if not sources:
             # the MW3 map material of the PMC emblem names `faction_128_pmc`; no installed zone
             # ships that image, the loaded MW3 body set has the same emblem as Faction_128_pmc_1.
             alt = os.path.join(WORK, "dump", "hmw_dlc_factions", "images", "Faction_128_pmc_1.h1Image")
@@ -106,29 +106,40 @@ def main():
             failed.append((name, "no installed zone"))
             continue
         if not args.write:
-            staged[name] = src_zone
+            staged[name] = sources[0]
             continue
-        shutil.rmtree(TMP, ignore_errors=True)
-        os.makedirs(TMP, exist_ok=True)
-        p = subprocess.run([TOOL, "-game", "h1", "-path", GAME, "-dump_streamed_image",
-                            "dumpasset", "image", name, zone_ff(src_zone)],
-                           cwd=TMP, capture_output=True, text=True)
-        assets = os.path.join(TMP, "dump", "assets")
-        plain = os.path.join(assets, "images", name + ".h1Image")
-        streamed = os.path.join(assets, "streamed_images", name + ".h1Image")
-        if os.path.isfile(plain) and not os.path.isfile(streamed):
+        why = "?"
+        for src_zone in sources:
+            shutil.rmtree(TMP, ignore_errors=True)
+            os.makedirs(TMP, exist_ok=True)
+            p = subprocess.run([TOOL, "-game", "h1", "-path", GAME, "-dump_streamed_image",
+                                "dumpasset", "image", name, zone_ff(src_zone)],
+                               cwd=TMP, capture_output=True, text=True)
+            assets = os.path.join(TMP, "dump", "assets")
+            plain = os.path.join(assets, "images", name + ".h1Image")
+            streamed = os.path.join(assets, "streamed_images", name + ".h1Image")
+            if os.path.isfile(streamed):
+                os.makedirs(os.path.join(OUT, "streamed_images"), exist_ok=True)
+                for fn in os.listdir(os.path.dirname(streamed)):
+                    if fn == name + ".h1Image" or fn.startswith(name + "_stream"):
+                        shutil.copyfile(os.path.join(os.path.dirname(streamed), fn),
+                                        os.path.join(OUT, "streamed_images", fn))
+                staged[name] = src_zone
+                break
+            if not os.path.isfile(plain):
+                why = "dumpasset wrote no image (%s)" % ((p.stdout + p.stderr).strip().splitlines() or ["?"])[-1]
+                continue
+            # a bare header (123 bytes + name, no pixels) = the zone only references the image:
+            # repack.ps1 would turn it into a reference row and the engine draws its default
+            if os.path.getsize(plain) == 123 + len(name):
+                why = "only bare headers (%s)" % ", ".join(sources)
+                continue
             os.makedirs(os.path.join(OUT, "images"), exist_ok=True)
             shutil.copyfile(plain, os.path.join(OUT, "images", name + ".h1Image"))
             staged[name] = src_zone
-        elif os.path.isfile(streamed):
-            os.makedirs(os.path.join(OUT, "streamed_images"), exist_ok=True)
-            for fn in os.listdir(os.path.dirname(streamed)):
-                if fn == name + ".h1Image" or fn.startswith(name + "_stream"):
-                    shutil.copyfile(os.path.join(os.path.dirname(streamed), fn),
-                                    os.path.join(OUT, "streamed_images", fn))
-            staged[name] = src_zone
+            break
         else:
-            failed.append((name, "dumpasset wrote no image (%s)" % ((p.stdout + p.stderr).strip().splitlines() or ["?"])[-1]))
+            failed.append((name, why))
 
     if args.write:
         rows = ["image," + n for n in IMAGES if n in staged]
