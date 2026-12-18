@@ -755,6 +755,11 @@ namespace debug_server
 				return on_pipeline(scheduler::pipeline::server, [] { return json{{"result", debug_api::players()}}; }, 10000ms);
 			}
 
+			if (method == "end_match")
+			{
+				return on_pipeline(scheduler::pipeline::server, [] { return json{{"result", debug_api::end_match()}}; }, 10000ms);
+			}
+
 			// EVENING-FIX-14DEC: team score + objective probes without a runtime gsc_eval compile
 			if (method == "level_info")
 			{

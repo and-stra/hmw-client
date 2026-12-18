@@ -819,6 +819,20 @@ namespace debug_api
 		return parsed;
 	}
 
+	// CF4: end the match through the gametype's own time-limit handler (winner, end flow and
+	// postgame are the real ones). scr_<mode>_timelimit does not work for this: the gametype
+	// scripts overwrite it.
+	json end_match()
+	{
+		std::vector<std::string> results;
+		if (!run_gsc_function("mwx/tests/_debug", "mwx_debug_end_match", &results) || results.empty())
+		{
+			return json{{"error", get_gsc_error().empty() ? "could not end the match (is a map loaded?)" : get_gsc_error()}};
+		}
+
+		return json{{"answer", results[0]}, {"ok", results[0] == "ending"}};
+	}
+
 	// item 12: does an asset exist and is it not the empty default? (manifest runtime checks)
 	json asset_pool(const json& params)
 	{

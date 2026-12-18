@@ -283,3 +283,27 @@ mwx_debug_bots()
         mwx_result("error: unknown bot action " + action);
     }
 }
+
+// CF4: end the match through the gametype's own time-limit handler (see docs/tooling/mcp.md, end_match)
+mwx_debug_end_match()
+{
+    if (!isdefined(level.ontimelimit) || !isdefined(level.gameended))
+    {
+        mwx_result("no match is running");
+        return;
+    }
+
+    if (level.gameended)
+    {
+        mwx_result("already ended");
+        return;
+    }
+
+    level thread mwx_debug_end_match_run();
+    mwx_result("ending");
+}
+
+mwx_debug_end_match_run()
+{
+    [[level.ontimelimit]]();
+}
