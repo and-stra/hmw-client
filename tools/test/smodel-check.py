@@ -15,6 +15,8 @@ import sys
 import urllib.request
 
 WORLD = 0x14E973AE0
+# instances that already point at the default model in the Advanced Warfare map itself (nothing of ours is missing)
+KNOWN = {('mp_torqued', 3252)}
 DPVS = 1864
 
 
@@ -46,6 +48,7 @@ def main():
     world = struct.unpack('<Q', read(WORLD, 8))[0]
     if not world:
         sys.exit('no world loaded')
+    map_name = cstr(struct.unpack('<Q', read(world, 8))[0]).split('/')[-1].split('.')[0]
     count = struct.unpack('<I', read(world + DPVS, 4))[0]
     insts = struct.unpack('<Q', read(world + DPVS + 680, 8))[0]
     raw = read(insts, count * 80)
@@ -70,7 +73,7 @@ def main():
             models[model] = (name, m[10], struct.unpack_from('<Q', m, 120)[0], lods)
         name, numsurfs, mats, lods = models[model]
         why = []
-        if name == 'tag_origin':
+        if name == 'tag_origin' and any((map_name, item[0]) not in KNOWN for item in items):
             why.append('default model')
         first = lods[0][2] if lods else 0
         if first + skin >= numsurfs:

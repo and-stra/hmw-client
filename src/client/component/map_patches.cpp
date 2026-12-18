@@ -596,7 +596,7 @@ namespace map_patches
 		// CF4 (18 Dec): the static-model draw loop (0x64A640 / 0x64DED0) reads
 		// model->materialHandles[lod0.surfIndex + instance.firstMtlSkinIndex] without a bound check.
 		// When a map's model is missing, the instance falls back to tag_origin (one surface) but keeps
-		// its skin, so the read runs past the array: mp_torqued (pod model, skin 2) died at
+		// its skin, so the read runs past the array: mp_torqued (instance 3252, skin 2) died at
 		// 0x14064DF31 as soon as the instance was on screen. Use the first skin for such instances.
 		void fix_static_model_skins()
 		{
