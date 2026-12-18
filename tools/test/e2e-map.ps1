@@ -364,21 +364,22 @@ if (-not $SkipStreaks)
         $row = $lines | Select-Object -Last 1
         $inGame = [bool]($row -and ("$($row.in_game)" -eq "True"))
         $died = [bool]($row -and ("$($row.died)" -eq "True"))
-        if (($inGame -and -not $died) -or $attempt -ge 2) { break }
-        Say ("{0} streaks: not in game - one rerun" -f $Map)
+        # CF4-A: only a failed start is rerun; a crash in the match is the result
+        if ($inGame -or $attempt -ge 2) { break }
+        Say ("{0} streaks: not in game ({1}) - one rerun" -f $Map, $(if ($died) { 'the start crashed ' + $row.crash_dump } else { 'no crash' }))
         Start-Sleep -Seconds 5
     }
     $granted = if ($row) { [int]$row.granted } else { 0 }
     $triggered = if ($row) { [int]$row.triggered } else { 0 }
     $ok = [bool]($row -and ("$($row.in_game)" -eq "True") -and ("$($row.died)" -ne "True") -and $granted -ge 13)
-    $report.streaks = [pscustomobject]@{ in_game = [bool]($row -and $row.in_game); died = [bool]($row -and $row.died)
+    $report.streaks = [pscustomobject]@{ in_game = $inGame; died = $died
         crash = if ($row) { [string]$row.crash_dump } else { '' }; granted = $granted; triggered = $triggered }
     $report.checks.b_streaks = $ok
     if (-not $ok)
     {
         $report.reasons.b_streaks = if (-not $row) { 'no streaks result' }
-            elseif ($row.died) { 'died ' + $row.crash_dump }
-            elseif (-not $row.in_game) { 'not in game' }
+            elseif ($died) { 'died ' + $row.crash_dump }
+            elseif (-not $inGame) { 'not in game' }
             else { ("granted $granted of 13, triggered $triggered") }
     }
 }
