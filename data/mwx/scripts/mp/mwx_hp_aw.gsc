@@ -184,7 +184,14 @@ mwx_hp_setupzones()
 		walkable = mwx_hp_walkable_zones( level.zones );
 		if ( isdefined( walkable ) && walkable.size > 0 )
 			level.zones = walkable;
-		line = "[mwx-hp] " + getdvar( "mapname" ) + ": hp zones " + level.zones.size + "/" + totalzones;
+		// CF3-KOTH: hp's getnextzonefromqueue -> shufflezones does
+		// randomintrange(1, level.zonespawnqueue.size) and swap(0, index); with one zone
+		// (mp_sector17: 4 of 5 dropped) the index is out of bounds and the match crashes
+		// when the first hill expires (~120 s, dump 0x14013325C). Fixed order uses
+		// getnextzone(), whose modulo-1 index is safe.
+		if ( level.zones.size == 1 )
+			level.randomzonespawn = 0;
+		line = "[mwx-hp] " + getdvar( "mapname" ) + ": hp zones " + level.zones.size + "/" + totalzones + " random " + level.randomzonespawn;
 		print( line );
 		logprint( line );
 	}
