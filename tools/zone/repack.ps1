@@ -440,8 +440,22 @@ $ATTACH_RENAMES = @{
 # as a mirror in the CAC preview. Copy it into our zone with the XM-LAR's camo techset
 # (m_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf, no reflectionRa). Key: zone -> part ->
 # material -> @{ techset = ...; drop_constants = @(...) }.
+$SENTRY_RED_FIXES = @{}
+foreach ($piece in @('ammo_base', 'ammo_decal_base', 'barrel_base', 'feeder_base', 'main_base', 'stand_base'))
+{
+    $SENTRY_RED_FIXES["m/mtl_h2_mg_sentry_minigun_${piece}_obj_red"] = @{
+        techset = 'm_l_sm_a0c0_cltrans_objective_h2'
+        drop_constants = @('envMapParms')
+        state_from = 'mc/mtl_weapon_remote_turret_iw5_obj_red'
+    }
+}
 $MATERIAL_FIXES = @{
     hmw_weapons = @{
+        # CF4 (18 Dec): an lmpb material without the env-BRDF slot reads past its texture table when
+        # drawn (same class as CLEAN-FIX-1 F3, mp_crosswalk_ss).
+        nightshade_rest = @{
+            'm/mtl_weapon_l115a3_rangefinder_alpha' = @{ add_envbrdf = $true }
+        }
         mwr_fixes = @{
             'm/mtl_wpn_h1_smg_mac10_patch_camo' = @{
                 techset = 'm_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf'
@@ -457,6 +471,18 @@ $MATERIAL_FIXES = @{
                 techset = 'm_l_sm_lmpb_dc1dn1ds1dg1dna1_r0c0n0sd0om0_nfwpf'
                 drop_constants = @('reflectionRa')
             }
+            # CF3-D2 (18 Dec): scope body and lens kept AW's technique sets: body flat grey, lens black.
+            # Same as H1's own optics now.
+            'm/mtl_crossbow_scope_base' = @{
+                techset = 'm_l_sm_lmpb_r0c0n0sd0om0_nfwpf'
+                drop_constants = @('reflectionRa')
+                state_from = 'm/mtl_attach_h1_acog_base'
+            }
+            'm/mtl_crossbow_glass_base' = @{
+                techset = 'm_l_sm_lmpb_ndw_b0c0n0sd0_cltrans'
+                drop_constants = @('reflectionRa')
+                state_from = 'm/mtl_attach_h1_optic_red_dot_glass'
+            }
         }
     }
     # AW-FIX-2-2 (11 Dec): the AW maps' 2d UI materials (part aw_map_ui) came from the maps' zones on
@@ -467,6 +493,12 @@ $MATERIAL_FIXES = @{
     # JSONs with `2d` and stages no 2d_s1, but Copy-Source keeps an existing material JSON (Q20 2g),
     # so a rebuilt zone would keep the old name; this redoes the swap on every rebuild.
     mwx_gameplay = @{
+        # CF4 (18 Dec): the sentry's red "cannot place here" materials name a techset that wants a
+        # specular map they do not have; the renderer then reads past their texture table and crashes
+        # (0x1406B33F4, any map, whenever a sentry is held at a bad spot). Their green twins and the red
+        # remote turret use the colour-only techset: same here, with the red turret's state/colour data.
+        # tools\test\material-check.py finds this class on a running client.
+        killstreaks_base = $SENTRY_RED_FIXES
         aw_map_ui = @{
             'charged_shot_reticle' = @{ techset = '2d' }
             'dpad_killstreak_blackbox' = @{ techset = '2d' }
@@ -582,6 +614,19 @@ $DEF_ATTACH_ADD = @{
 # but these fix tables stayed keyed by 'hmw_weapons' - so since Z3 none of them reached the deployed
 # zone (crossbow icons + ammo name -> the HUD printed UI_MP/SCRIPTMENUS/.MENU, the heartbeat kit hid
 # on the HMW DLC guns, the MAC-10 mirror camo, the Sarsaparilla model). Same parts, same fixes.
+# CF3-D2 (18 Dec): height of tag_ads in the crossbow's ADS animations, zone -> xanim -> the z minimum
+# and z step of its quantised translation track (floats at `offset` and `offset + 12`). The built-in
+# scope's pair had been raised by 0.72 (a Nov experiment), which put the scope above the screen centre;
+# the red dot's pair was never raised when the sight moved down onto the rail on 7 Dec.
+$ANIM_HEIGHTS = @{
+    mwx_weapons = @{
+        vm_crossbow_ads_up          = @{ offset = 0x131; min = 0.0 }
+        vm_crossbow_ads_down        = @{ offset = 0x134; min = -0.077 }
+        vm_crossbow_reddot_ads_up   = @{ offset = 0x137; step = 0.004914 }
+        vm_crossbow_reddot_ads_down = @{ offset = 0x13a; step = 0.004867 }
+    }
+}
+
 foreach ($table in @($ATTACH_RENAMES, $MATERIAL_FIXES, $DEF_RENAMES, $DEF_ATTACH_ADD))
 {
     if ($table.ContainsKey('hmw_weapons') -and -not $table.ContainsKey('mwx_weapons')) { $table['mwx_weapons'] = $table['hmw_weapons'] }
@@ -1567,6 +1612,22 @@ function Edit-PartSource([string]$zoneName, $parts)
         }
         if ($changed -gt 0) { Say ("post transient: {0} def(s) flagged hasTransientModels ({1})" -f $changed, $zoneName) }
     }
+    if ($ANIM_HEIGHTS.ContainsKey($zoneName))
+    {
+        foreach ($anim in $ANIM_HEIGHTS[$zoneName].Keys)
+        {
+            $file = Join-Path (Join-Path $target 'xanim') ($anim + '.xab')
+            if (-not (Test-Path $file)) { throw "xanim $anim is missing in $target" }
+            $fix = $ANIM_HEIGHTS[$zoneName][$anim]
+            $bytes = [IO.File]::ReadAllBytes($file)
+            # the track: 08 01 06 00 00 00, then min x/y/z and step x/y/z
+            if ([BitConverter]::ToString($bytes, $fix.offset - 14, 6) -ne '08-01-06-00-00-00') { throw "${anim}: unexpected layout" }
+            if ($fix.ContainsKey('min')) { [BitConverter]::GetBytes([single]$fix.min).CopyTo($bytes, $fix.offset) }
+            if ($fix.ContainsKey('step')) { [BitConverter]::GetBytes([single]$fix.step).CopyTo($bytes, $fix.offset + 12) }
+            if (-not $DryRun) { [IO.File]::WriteAllBytes($file, $bytes) }
+            Say ("post anim: {0} ADS height set" -f $anim)
+        }
+    }
     foreach ($p in $parts)
     {
         $partName = [IO.Path]::GetFileNameWithoutExtension($p.path)
@@ -1588,6 +1649,26 @@ function Edit-PartSource([string]$zoneName, $parts)
                 if ($fix.drop_constants -and $json.constantTable)
                 {
                     $json.constantTable = @($json.constantTable | Where-Object { $_.name -notin $fix.drop_constants })
+                }
+                if ($fix.add_envbrdf -and -not (@($json.textureTable) | Where-Object { $_.typeHash -eq 3447584578 }))
+                {
+                    $slot = [pscustomobject]@{ image = '~envbrdflut_ggx_16-rg'; semantic = 15; samplerState = 226
+                        lastCharacter = 116; firstCharacter = 101; typeHash = 3447584578 }
+                    $json.textureTable = @(@($json.textureTable) + $slot | Sort-Object { [uint32]$_.typeHash })
+                }
+                if ($fix.state_from)
+                {
+                    # the new techset has no state/constant files for this material: take the donor's
+                    foreach ($kind in @('state', 'constantbuffer'))
+                    {
+                        $dir = Join-Path $target "techsets\$kind\$($fix.techset)"
+                        $donor = Join-Path $dir ($fix.state_from -replace '/', '\')
+                        foreach ($src in @(Get-ChildItem (Split-Path -Parent $donor) -Filter ((Split-Path -Leaf $donor) + '.*')))
+                        {
+                            $dst = Join-Path $dir (($name -replace '/', '\') + $src.Extension)
+                            if (-not $DryRun) { Copy-Item $src.FullName $dst -Force }
+                        }
+                    }
                 }
                 if (-not $DryRun)
                 {
