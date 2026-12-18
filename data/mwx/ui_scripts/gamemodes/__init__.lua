@@ -155,6 +155,17 @@ local function hook_choose_action()
                 end
                 return unpack(results, 2)
             end)
+            -- CF4-PRE (18 Dec): the recipe load sets the gametype and then loads the stock rules again
+            -- (MLG.SetMLGRulesEnabled -> LoadMatchRules), so our mode's defaults have to go in after it.
+            local load_recipe = rawget(mod, "LoadGameTypeRecipe")
+            if type(load_recipe) == "function" then
+                rawset(mod, "LoadGameTypeRecipe", function(mode, ...)
+                    load_recipe(mode, ...)
+                    if mwx_choosing_mode then
+                        apply_mode_defaults(tostring(mode))
+                    end
+                end)
+            end
             mwx_choose_action_hooked = true
             if type(mwx_trace) == "function" then mwx_trace("gamemodes: choose action in " .. tostring(name)) end
             return true
@@ -191,7 +202,10 @@ local function install_hooks()
             return picking_mode()
         end
 
-        MatchRules.SetData = function(field, value)
+        -- CF4-PRE (18 Dec): options are written with three or more arguments ("commonOption", "timeLimit", 10).
+        -- The wrapper passed on only two, so every option change was lost: the Game options page did nothing and
+        -- the party modes kept the limits of the mode picked before them.
+        MatchRules.SetData = function(field, value, ...)
             if tostring(field) == "gametype" and is_pick() then
                 local wanted = tostring(value)
                 if wanted ~= "" and wanted ~= "nil" then
@@ -199,10 +213,8 @@ local function install_hooks()
                 end
             end
 
-            local ok, result = pcall(set_data, field, value)
+            local ok, result = pcall(set_data, field, value, ...)
             if tostring(field) == "gametype" and is_pick() then
-                -- after the engine applied (or refused) the gametype: our mode's own defaults
-                apply_mode_defaults(tostring(value))
                 hook_options_feeder()
             end
             return ok and result or false

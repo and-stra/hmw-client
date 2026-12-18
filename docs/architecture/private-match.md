@@ -52,6 +52,10 @@ The tests are in the history of `src/client/component/gamemodes.cpp` (`patch_ddl
   pick back;
 - C++ `cbuf_add_text_stub` sets `ui_gametype` from `mwx_selected_gametype` right before
   `xpartygo` runs;
+- the `SetData` wrapper has to pass on every argument: options are written as `SetData(path, field, value)`,
+  and a two-argument wrapper silently dropped them (18 Dec: the Game options page did nothing);
+- the limits of a party mode are set after `LoadGameTypeRecipe` has finished. It loads the match rules
+  again at its end, so anything set earlier is lost (the mode then kept the previous mode's limits);
 - the lobby panel and the loadscreen read `ui_gametype`, so both show the picked mode; the party
   state itself still reports the base gametype (the match rules cannot hold the party ref).
 
