@@ -229,8 +229,13 @@ Full detail: `F:\hmw-workspace\reports\CLEAN-FIX-3-BACKLOG.md`; relay-one-at-a-t
 | CF3-C7 | red mode-preview panel (SnD) = missing/wrong UI image | OpenCode | done (CF3-MODEPANEL d6c75f28; real gametype icons staged, live shot clean) |
 | CF3-C6 | red wall light (Carbon) = present-but-wrong material | Claude triage -> OpenCode | fixed in CF3-VISUAL (shared fx images staged, 84 images; pending playtest) |
 | CF3-C10 | pink/magenta water + black blobs + big red blob = present-but-wrong materials | Claude triage -> OpenCode | fixed in CF3-VISUAL (shared fx/water/blood/decal/faction images staged; pending playtest) |
-| CF3-D1 | Predator black-screen after missile (MW3 only), thermal/overlay restore stuck | Claude | RE done, needs live repro |
-| CF3-D2 | crossbow scope untextured + ADS aim off-centre | Claude | open |
+| CF3-D1 | Predator black-screen after missile (MW3 only), thermal/overlay restore stuck | Claude | fixed 18 Dec (`mwx_mw3_vision.gsc`: the map's vision is set again after a remote streak); checked on carbon and village, rest in CF4-VERIFY |
+| CF3-D2 | crossbow scope untextured + ADS aim off-centre | Claude | fixed 18 Dec (scope + lens kept AW techsets, ADS animation 0.72 too high, red dot 100 px low; all in `repack.ps1`). The light rim is AW's sight paint, by design |
+| CF4-1 | sentry held at a bad spot crashes any map (0x1406B33F4, "burn_ss war") | Claude | fixed 18 Dec (6 red placement materials, `mwx_gameplay`); `material-check.py` finds the class. Rest: the outline stays green at a bad spot (cosmetic, open) |
+| CF4-2 | torqued ph/dm crash 0x14064DF31 | Claude | fixed 18 Dec (client uses the first skin when the skin does not exist). Open: the pod model `orbital_carepackage_pod_01_ai` is not in the zone, so that prop is missing |
+| CF4-3 | crash on quit 0x1407D8E33 (Demonware task list) | Claude | guard added 18 Dec; not reproduced live, so watch for the "[demonware] task list is empty" warning |
+| CF4-4 | red dots black on all 25 MW3 ports | Claude | fixed 18 Dec (those maps have no light set; the client adds a neutral one, picture unchanged on carbon) |
+| CF4-5 | checker hid crashes, never saw a match end, never used a streak (wrong slot) | Claude | fixed 18 Dec; "pass" rows from before then prove little. One full run on torqued: all columns pass |
 | CF3-C5 | factions: MW3 ports use retail-MW3 factions (models already in HMW); AW ports use marines/SAS models + correct AW stings; see C5 detail | Claude+OpenCode | implemented (COD Wiki per-map arenas, custom_teams sas/atlas/sentinel, faction emblems+names); live check pending |
 | CF3-C4 | mp_terminal_cls duplicates MW2 Terminal | User decision | removed (E1, user 17 Dec; usermap archived, list/templates removed) |
 | CF3-F1 | Arxan plan B (decrypt-race), own branch `arxan-decrypt`, needs unicorn | Claude (own session) | postponed |

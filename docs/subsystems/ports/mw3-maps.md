@@ -790,3 +790,10 @@ Rules:
 ## Inlined helpers go stale (B5, 15 Dec 2026)
 
 The map scripts carry their own copy of `mode_tags.gsc` (and, for AW, `heli_path.gsc`), so a fix to the shared helper does not reach a map that is already ported. On 15 Dec only mp_radar had L21's hp spawn selector: on every other port each hp respawn went to `mp_global_intermission` (on mp_aground_ss bots dropped off the map from there: 0 kills, 0 score). After any change to `data\mwx\scripts\mode_tags.gsc` or `heli_path.gsc` run `python -I tools\mw3-port\gen-map-scripts.py --write` and `python -I tools\aw-port\refresh-helpers.py --write`, then the client build (it mirrors `data\mwx`). The loose `data\mwx\maps\mp\<map>.gsc` wins over the zone's rawfile at load time, so no zone rebuild is needed; both dry runs must report nothing to update before a merge.
+
+## Light sets (18 Dec 2026)
+
+The engine reads `maps/createart/<map>_lightsets_hdr.csv` (loader 0x1401090B0). The MW3 ports have none; without a
+set the engine stays in tone mapping mode 3 and things with their own brightness (red dots) draw black. The client
+(`map_patches.cpp`, `load_light_sets_stub`) gives such a map one set: mode 2, straight curve, fixed exposure 12.5,
+which draws the same picture as mode 3. A map that ships its own table is not touched.

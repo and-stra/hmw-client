@@ -97,7 +97,7 @@ stock model references) go into the same `work\dump\mwx_fixes` source with a row
   `["acog","reflex"]` (HMW's h2 optics); the engine composes `iw5_exocrossbow_mp_acog/_reflex` and
   mounts the optic on the `tag_acog`/`tag_reflex` added to the crossbow models (6 Dec refit); the ADS
   view comes from the crossbow's own `vm_crossbow_reddot/acog_ads_up` anims, so the optic height is
-  tied to them. The camo is applied to the base model (`m/mtl_crossbow_camo`). The AW zones are
+  tied to them (heights: `$ANIM_HEIGHTS` in `repack.ps1`; change them with the tag, 18 Dec). The camo is applied to the base model (`m/mtl_crossbow_camo`). The AW zones are
   parked (content freeze) - only the crossbow is in scope, as a sniper.
 - **MWR DLC**: the attachments are MWR kits (`acogmwr`, `reflexmwr`, ...) and the engine resolves
   the `_<kit>` suffix, so the row's attachment columns must list every kit the class should offer.
