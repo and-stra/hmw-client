@@ -1334,10 +1334,70 @@ namespace fastfiles
 		}
 
 		utils::hook::detour db_link_x_asset_entry_hook;
+
+		game::XAssetEntry* find_image_entry(const char* name)
+		{
+			// the hash loop of DB_LinkXAssetEntry: seed = type, '\\' counts as '/'
+			std::uint32_t hash = game::ASSET_TYPE_IMAGE;
+			for (auto c = name; *c; ++c)
+			{
+				hash = hash * 31 + (*c == '\\' ? '/' : utils::hook::invoke<int>(0x82FFB0_b, static_cast<int>(*c)));
+			}
+
+			return utils::hook::invoke<game::XAssetEntry*>(0x394E60_b, game::ASSET_TYPE_IMAGE, name, hash % 0x25D78);
+		}
+
+		// CF4-9: hmw_post_gfx loads before the stock zones and carries a red 1x1 stand-in for the
+		// environment BRDF table (~envbrdflut_ggx_16-rg, 64x64 in code_post_gfx_mp). The first copy
+		// wins among the startup zones, so every material sampled the stand-in (wrong reflections at grazing angles).
+		// Give the linked entry the real pixels; the duplicate that the engine frees is then the
+		// stand-in. Only for zones of the same kind, which are also unloaded together.
+		void replace_image_stand_in(game::GfxImage* image)
+		{
+			if (image == nullptr || image->name == nullptr || image->name[0] == ',' || image->streamed
+				|| image->dataLen1 <= 4 || (image->width <= 1 && image->height <= 1))
+			{
+				return;
+			}
+
+			const auto* entry = find_image_entry(image->name);
+			if (entry == nullptr || entry->zoneIndex == 0)
+			{
+				return;
+			}
+
+			auto* linked = reinterpret_cast<game::GfxImage*>(entry->asset.header.data);
+			if (linked == image || linked->streamed || linked->dataLen1 != 4 || linked->width != 1 || linked->height != 1)
+			{
+				return;
+			}
+
+			const auto alloc_flags = [](const int zone)
+			{
+				return *reinterpret_cast<std::uint32_t*>(0x5F29328_b + zone * sizeof(game::XZone));
+			};
+
+			const auto loading_zone = *reinterpret_cast<std::uint16_t*>(0x3D1008C_b);
+			if (alloc_flags(loading_zone) != alloc_flags(entry->zoneIndex))
+			{
+				return;
+			}
+
+			std::swap(*linked, *image);
+			std::swap(linked->name, image->name);
+			console::info("[zones] image \"%s\": 1x1 stand-in of %s replaced by the %dx%d one of %s\n", linked->name,
+				get_zone_name(entry->zoneIndex), linked->width, linked->height, get_zone_name(loading_zone));
+		}
+
 		game::XAssetEntry* db_link_x_asset_entry_stub(game::XAssetType type, game::XAssetHeader* header)
 		{
 			if (!is_mod_pre_gfx)
 			{
+				if (type == game::ASSET_TYPE_IMAGE)
+				{
+					replace_image_stand_in(reinterpret_cast<game::GfxImage*>(header->data));
+				}
+
 				return db_link_x_asset_entry_hook.invoke<game::XAssetEntry*>(type, header);
 			}
 
