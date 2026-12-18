@@ -106,7 +106,7 @@ $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $fal
     in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @(); new_dumps = @()
     # CF4-A: outcome = ok | start-fail (never reached the main menu: the Arxan cold start, C1) |
     # load-fail | crash | quit-crash (the match was fine, the client died while closing)
-    outcome = ''; crash_address = ''; crash_assets = @(); quit_crash = $null; start_fails = @(); end_match = ''
+    rules = ''; outcome = ''; crash_address = ''; crash_assets = @(); quit_crash = $null; start_fails = @(); end_match = ''
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''; players_error = ''
     player_samples = @(); match_ended = $false; match_end_s = 0; match_end_menu = ''
     level = $null; level_end = $null; level_best = $null
@@ -138,6 +138,15 @@ try {
 
         $null = Rpc 'set_dvar' @{ name = 'ui_mapname'; value = $Map }
         if ($Gametype) {
+            # CF4-PRE (18 Dec): pick the mode like the mode menu does. The dvars alone left Team Deathmatch's match
+            # rules in place, so sab ran with a 1 s bomb, no plant time and a score limit of 75.
+            # The menu's own loader: gametype + the mode's default rules (+ our party mode defaults).
+            $lua = "local label = Cac.GameModes.Data.Party.Label; mwx_choosing_mode = true; " +
+                "local ok, err = pcall(LUI.mp_menus.MPGameModeSelectMenu.LoadGameTypeRecipe, '$Gametype', Cac.GameModes.Group.Standard); mwx_choosing_mode = false; " +
+                "if not ok then return 'error: ' .. tostring(err) end; local s = '$Gametype'; " +
+                "for _, k in ipairs({'timeLimit', 'scoreLimit', 'numLives'}) do s = s .. ' ' .. k .. '=' .. tostring(MatchRules.GetData('commonOption', k)) end; return s"
+            $rules = Rpc 'lua_eval' @{ code = $lua } 20
+            $result.rules = if ($rules -and $rules.result) { [string]$rules.result.result } else { '' }
             $null = Rpc 'set_dvar' @{ name = 'ui_gametype'; value = $Gametype }
             $null = Rpc 'set_dvar' @{ name = 'g_gametype'; value = $Gametype }
         }
@@ -456,7 +465,7 @@ $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_ga
     stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump; new_dumps = @($result.new_dumps)
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
     players_error = $result.players_error; match_ended = $result.match_ended; match_end_s = $result.match_end_s
-    match_end_menu = $result.match_end_menu; outcome = $result.outcome; crash_address = $result.crash_address
+    match_end_menu = $result.match_end_menu; rules = $result.rules; outcome = $result.outcome; crash_address = $result.crash_address
     crash_assets = @($result.crash_assets); quit_crash = $result.quit_crash; start_fails = @($result.start_fails).Count; end_match = $result.end_match
     level = if ($result.level_best) { $result.level_best } elseif ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }

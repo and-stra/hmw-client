@@ -357,6 +357,8 @@ Scripts in `tools\test\` that start the real client. All use the debug RPC (127.
 | `e2e-all.ps1` | `e2e-map.ps1` over several maps (`-Maps`, `-Lanes`, `-Deadline`, writes the AW-FINISH matrix) |
 | `cac-smoke.ps1` | picks every ported weapon in Create-a-Class and reads the saved class back |
 | `start-rate.ps1` | cold-start reliability of one build |
+| `streaks.ps1` | gives the player every killstreak and uses it, see below |
+| `material-check.py`, `smodel-check.py`, `image-check.py` | read a running match: materials without a texture their shader needs (crash), static models that fell back to the default model, images that are a 1x1 stand-in (red or flat squares). `--port N` |
 | `run-tests.ps1` | the mode tests of `tests.json` through the RPC, no MCP |
 
 ### mode-run.ps1
@@ -367,6 +369,12 @@ Starts a test-mode client, goes through the private-match lobby, sets map and ga
 - `-MoveCheck`: two `players` samples `-MoveWaitS` (10) apart give bots that moved and the bot score.
 - `-ShotDir` with `-ShotEveryS` (3): screenshots during the stay. Also `-Eval`/`-EvalFile`/`-LateEval` (gsc_eval before/after), `-UseStreaks`, `-Out` (full JSON), `-MissingLogOut`, `-ConsoleOut`, `-PlayersOut`, `-NoQuit`, `-Port`/`-NetPort`.
 - Last stdout line is a one-line JSON summary: `map`, `gametype`, `in_game`, `stayed_s`, `died`, `crash_dump`, `new_dumps` (every minidump that appeared during the run, commit de1a0c05), `bots`, `moved_bots`, `bot_score`, `bot_kills`, `level`, `missing` (count of missing-asset lines), `errors`, `evals`.
+
+- `rules` (18 Dec): time limit, score limit and lives of the match. The script picks the mode through the menu's own `LoadGameTypeRecipe`; before that every mode ran on Team Deathmatch's rules, so older objective results prove less.
+
+### streaks.ps1
+
+Gives the host (100,000 health) all 13 streaks one after the other and presses the keys a player would. `triggered` counts a streak only when it left the player's list. One second try, written to `notes` (a helicopter waits for free airspace); `problems` names streaks that were never used or a remote view that did not end. The e2e gate wants 13 of 13.
 
 ### e2e-map.ps1 and e2e-all.ps1
 

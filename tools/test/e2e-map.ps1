@@ -246,11 +246,11 @@ if ($RowOnly)
         $s = Import-Csv $csv | Select-Object -Last 1
         $granted = [int]$s.granted; $triggered = [int]$s.triggered
         # Import-Csv yields strings: "False" is truthy in PowerShell, so compare explicitly
-        $okS = [bool](("$($s.in_game)" -eq "True") -and ("$($s.died)" -ne "True") -and $granted -ge 13)
+        $okS = [bool](("$($s.in_game)" -eq "True") -and ("$($s.died)" -ne "True") -and $granted -ge 13 -and $triggered -ge 13)
         $report.streaks = [pscustomobject]@{ in_game = [bool]$s.in_game; died = [bool]$s.died; crash = [string]$s.crash_dump
             granted = $granted; triggered = $triggered }
         $report.checks.b_streaks = $okS
-        if (-not $okS) { $report.reasons.b_streaks = ("granted $granted of 13, triggered $triggered, died " + $s.died) }
+        if (-not $okS) { $report.reasons.b_streaks = ("granted $granted of 13, used $triggered, died " + $s.died + " " + $s.problems) }
     }
     else { $report.checks.b_streaks = $null; $report.reasons.b_streaks = 'not run' }
     $meFile = Join-Path $OutDir ("{0}-matchend.json" -f $Map)
@@ -371,7 +371,7 @@ if (-not $SkipStreaks)
     }
     $granted = if ($row) { [int]$row.granted } else { 0 }
     $triggered = if ($row) { [int]$row.triggered } else { 0 }
-    $ok = [bool]($row -and ("$($row.in_game)" -eq "True") -and ("$($row.died)" -ne "True") -and $granted -ge 13)
+    $ok = [bool]($row -and ("$($row.in_game)" -eq "True") -and ("$($row.died)" -ne "True") -and $granted -ge 13 -and $triggered -ge 13)
     $report.streaks = [pscustomobject]@{ in_game = $inGame; died = $died
         crash = if ($row) { [string]$row.crash_dump } else { '' }; granted = $granted; triggered = $triggered }
     $report.checks.b_streaks = $ok
@@ -380,7 +380,7 @@ if (-not $SkipStreaks)
         $report.reasons.b_streaks = if (-not $row) { 'no streaks result' }
             elseif ($died) { 'died ' + $row.crash_dump }
             elseif (-not $inGame) { 'not in game' }
-            else { ("granted $granted of 13, triggered $triggered") }
+            else { ("granted $granted of 13, used $triggered " + $row.problems) }
     }
 }
 else { $report.checks.b_streaks = $null; $report.reasons.b_streaks = 'not run' }   # -SkipStreaks showed FAIL (15 Dec)
@@ -497,7 +497,7 @@ $header = @(
     'and need team score > 0 or the objective up; dm/war stay at 60 s);',
     'modes pass = passed / checked on that map (8 = F6 Tier 1 list, 24 = the full arena list, Tier 2); team = the objective modes''',
     'team score (getteamscore allies + axis) at the end of the stay, per mode;',
-    'b = streaks.ps1 (13 hardpoints granted + used, no crash); c = war 1-min limit -> the match ends (end screen) and the client survives;',
+    'b = streaks.ps1 (13 hardpoints granted + really used, no crash); c = war 1-min limit -> the match ends (end screen) and the client survives;',
     'd = missing-assets.log empty except stock-gaps.txt names; e = war HUD shot in reports\shots\awfinish\.',
     'c does NOT test the map rotation: a client-hosted private match does not rotate (sv_maprotation is a server feature).',
     '',
