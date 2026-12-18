@@ -61,6 +61,10 @@ mwx_hp_bots_install()
 	maps\mp\bots\_bots_util::bot_waittill_bots_enabled();
 	wait 1.0;
 
+	// CF3-KOTH: same respawn watchdog as koth: keep hp's callbacks installed and re-thread the
+	// hp think on every bot so a respawned bot never falls back to the war think.
+	level thread mwx_hp_think_watch();
+
 	if ( !isdefined( level.bot_gametype_precaching_done ) && isdefined( level.all_hp_zones ) )
 	{
 		maps\mp\bots\_bots_gametype_hp::main();
@@ -91,6 +95,53 @@ mwx_hp_restart_think_on_bots()
 	}
 }
 
+// CF3-KOTH: keep the koth callbacks installed and the koth think alive on every bot.
+mwx_koth_think_watch()
+{
+	level endon( "game_ended" );
+
+	for ( ;; )
+	{
+		wait 2.0;
+		if ( !isdefined( level.bot_funcs ) || !isdefined( level.radios ) || level.radios.size == 0 )
+			continue;
+
+		maps\mp\bots\_bots_gametype_koth::setup_callbacks();
+		foreach ( player in level.players )
+		{
+			if ( !isai( player ) )
+				continue;
+
+			player notify( "bot_war_think" );
+			player thread[[level.bot_funcs["gametype_think"]]]();
+		}
+	}
+}
+
+// CF3-KOTH: keep the hp callbacks installed and the hp think alive on every bot.
+mwx_hp_think_watch()
+{
+	level endon( "game_ended" );
+
+	for ( ;; )
+	{
+		wait 2.0;
+		if ( !isdefined( level.bot_funcs ) || !isdefined( level.all_hp_zones ) )
+			continue;
+
+		maps\mp\bots\_bots_gametype_hp::setup_callbacks();
+		foreach ( player in level.players )
+		{
+			if ( !isai( player ) )
+				continue;
+
+			player notify( "bot_hp_think" );
+			player notify( "bot_war_think" );
+			player thread[[level.bot_funcs["gametype_think"]]]();
+		}
+	}
+}
+
 // The shipped koth bot setup, run here when nothing else ran it. Guards, in order:
 //   - the bot system must have loaded (_bots.gsc main() creates level.bot_funcs at map load);
 //   - bots must exist (bot_waittill_bots_enabled; the setup's own first line waits for the same);
@@ -116,6 +167,14 @@ mwx_koth_bots_install()
 		return;
 	}
 
+	// CF3-KOTH: a bot that respawns re-enters bot_think_gametype, and when the callbacks
+	// were overwritten (or the think ended on death) only a few bots kept the koth think:
+	// live probes showed alive bots with current_zone set but bot_defending=0, scattered
+	// and fighting outside the hill. Keep the koth callbacks installed and re-thread the
+	// koth think on every bot every 2 s; re-threading is safe (the think ends its previous
+	// copy on "bot_koth_think" and only starts capture when not already capturing).
+	level thread mwx_koth_think_watch();
+
 	if ( isdefined( level.bot_gametype_radios_precached ) )
 	{
 		// CLEAN-FIX-1 F2 (16 Dec 2026): the radios are precached, but a bot that was already in the
@@ -125,6 +184,10 @@ mwx_koth_bots_install()
 		// mp_nola/mp_climate_3/mp_instinct scored 0 with the bots fighting. Restarting here does not
 		// re-run main() (the precache guard is respected), it only re-threads the installed koth
 		// think on the current bots, which is a no-op on a bot that already has it.
+		// CF3-KOTH: _bots.gsc::setup_callbacks() may run after koth's main() and overwrite
+		// gametype_think with default_gametype_think / war; re-install the koth callbacks
+		// every time before restarting, otherwise bots stand in the trigger with def=0.
+		maps\mp\bots\_bots_gametype_koth::setup_callbacks();
 		mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radios " + level.radios.size + ", setup was already installed, restarting koth think on current bots" );
 		mwx_koth_restart_think_on_bots();
 		return;

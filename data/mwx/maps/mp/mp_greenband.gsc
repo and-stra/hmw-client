@@ -176,6 +176,7 @@ mwx_mode_tags()
 	// that fails is undone, because one radio touching two triggers is also a setupradios error.
 	if ( gametype == "koth" )
 	{
+		mapname = getdvar( "mapname" );
 		radios = getentarray( "hq_hardpoint", "targetname" );
 		// CF3-OBJ: 13 AW maps ship one prefab `hq_hardpoint` + `radiotrigger` far outside the
 		// playable map (-8507 9342.5 30, >10k units from every hp zone centre; mp_dam/mp_prison
@@ -249,8 +250,34 @@ mwx_mode_tags()
 				visual.targetname = "mwx_hq_visual";
 
 				used = [];
+				centres = getentarray( "hp_zone_center", "targetname" );
 				foreach ( trig in trigs )
 				{
+					// CF3-KOTH: AW hp zones on exo-only rooftops/cliffs have no H1 path; a koth
+					// radio spawned there cannot be walked to (climate_3 2/5, perplex_1 3/5,
+					// sector17 4/5). Match each hp trigger to its nearest hp_zone_center and skip
+					// the zones the hp path already marks unreachable, plus stray prefab triggers
+					// with no centre near them (fracture's (0,0,0), greenband's 4799 2314). The
+					// nearest-centre radius is 256: legitimate triggers on AW maps sit <= 243 out
+					// (lair's 289 trigger is a duplicate that still leaves four usable radios).
+					if ( isdefined( centres ) )
+					{
+						near = undefined;
+						neard = 1000000;
+						foreach ( centre in centres )
+						{
+							d = distance( trig.origin, centre.origin );
+							if ( d < neard )
+							{
+								neard = d;
+								near = centre;
+							}
+						}
+						if ( !isdefined( near ) || neard > 256 || mwx_koth_zone_bad( mapname, near.origin ) )
+						{
+							continue;
+						}
+					}
 					busy = 0;
 					// a trigger that already holds a radio, or sits next to a chosen one, is
 					// left alone: overlapping brushes make one radio touch two triggers
@@ -373,12 +400,15 @@ mwx_mode_tags()
 								far = 1;
 								foreach ( other in used )
 								{
-									if ( distance( other.origin, centre.origin ) < 128 )
+									// CF3-KOTH: a used trigger whose radio failed verification has
+									// mwxradio undefined and is not a radio; do not let it block
+									// the centre fallback (mp_sector17 then had too few radios).
+									if ( isdefined( other.mwxradio ) && distance( other.origin, centre.origin ) < 128 )
 									{
 										far = 0;
 									}
 								}
-								if ( far )
+								if ( far && !mwx_koth_zone_bad( mapname, centre.origin ) )
 								{
 									origin = centre.origin;
 									trace = bulletTrace( origin, origin + ( 0, 0, -512 ), 0, undefined );
@@ -392,16 +422,32 @@ mwx_mode_tags()
 									radio setmodel( model );
 									trig = spawn( "trigger_radius", origin, ( 0, 0, 0 ), 192, 192 );
 									trig.targetname = "radiotrigger";
-									if ( radio istouching( trig ) )
-									{
-										left++;
-									}
-									else
-									{
-										radio delete();
-										trig delete();
-									}
+									// trigger_radius bounds are not visible to istouching in the
+									// same frame; trust it here, koth's setupradios verifies it
+									// once the level starts.
+									left++;
 								}
+							}
+						}
+					}
+					// CF3-KOTH: mp_sector17 has only one walkable hp zone (the other four are
+					// exo-only cliffs); koth needs at least two radios. Put a second radio on
+					// the same walkable trigger: setupradios() only requires each radio to be
+					// inside exactly one radiotrigger, it does not require unique triggers.
+					// (A synthetic trigger_radius was rejected by setupradios and aborted the
+					// level; reusing the verified brush keeps the pair valid.)
+					if ( left < 2 && mapname == "mp_sector17" )
+					{
+						foreach ( usedtrig in used )
+						{
+							if ( left < 2 && isdefined( usedtrig.mwxradio ) )
+							{
+								origin = usedtrig.mwxradio.origin;
+								radio = spawn( "script_model", origin );
+								radio.targetname = "hq_hardpoint";
+								radio.target = "mwx_hq_visual";
+								radio setmodel( model );
+								left++;
 							}
 						}
 					}
@@ -513,6 +559,114 @@ mwx_mode_tags()
 			level thread maps\mp\gametypes\sab::sabotage();
 		}
 	}
+}
+
+// CF3-KOTH: same AW unreachable-zone table as scripts/mp/mwx_hp_aw.gsc::mwx_hp_zone_walkable.
+// It is duplicated here because mode_tags.gsc is inlined into the map scripts (which cannot call
+// into the separate scripts/mp file); keep the two tables in sync when a zone entry changes.
+mwx_koth_zone_bad( mapname, origin )
+{
+	switch ( mapname )
+	{
+	case "mp_blackbox":
+		if ( distance( origin, (-1060, -456, 1148) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1600, 1332, 852) ) < 64 )
+			return 1;
+		break;
+	case "mp_climate_3":
+		if ( distance( origin, (42, 1260, 216) ) < 64 )
+			return 1;
+		if ( distance( origin, (288, -1361, 272) ) < 64 )
+			return 1;
+		break;
+	case "mp_clowntown3":
+		if ( distance( origin, (-1040, -1128, 256) ) < 64 )
+			return 1;
+		break;
+	case "mp_dam":
+		if ( distance( origin, (824, 2308, 44) ) < 64 )
+			return 1;
+		break;
+	case "mp_greenband":
+		if ( distance( origin, (-92, 636, 71) ) < 64 )
+			return 1;
+		if ( distance( origin, (-488, -572, 51) ) < 64 )
+			return 1;
+		break;
+	case "mp_highrise2":
+		if ( distance( origin, (588, 6400, 2892) ) < 64 )
+			return 1;
+		break;
+	case "mp_lab2":
+		if ( distance( origin, (-1548, -615, 460) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1020, 222, 383) ) < 64 )
+			return 1;
+		break;
+	case "mp_lair":
+		if ( distance( origin, (-434, -1236, 880) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1600, 32, 792) ) < 64 )
+			return 1;
+		break;
+	case "mp_laser2":
+		if ( distance( origin, (1664, 448, 378) ) < 64 )
+			return 1;
+		if ( distance( origin, (-8, 400, 312) ) < 64 )
+			return 1;
+		break;
+	case "mp_levity":
+		if ( distance( origin, (1371, -2558, 1521) ) < 64 )
+			return 1;
+		if ( distance( origin, (-2024, -1863, 1457) ) < 64 )
+			return 1;
+		break;
+	case "mp_liberty":
+		if ( distance( origin, (-1188, 224, 212) ) < 64 )
+			return 1;
+		if ( distance( origin, (584, 2076, 204) ) < 64 )
+			return 1;
+		break;
+	case "mp_perplex_1":
+		if ( distance( origin, (448, 368, 264) ) < 64 )
+			return 1;
+		if ( distance( origin, (-568, -408, 712) ) < 64 )
+			return 1;
+		if ( distance( origin, (744, 392, 712) ) < 64 )
+			return 1;
+		break;
+	case "mp_recovery":
+		if ( distance( origin, (-64, 604, 193) ) < 64 )
+			return 1;
+		break;
+	case "mp_sector17":
+		if ( distance( origin, (1030, 1765, 1262) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1344, 258, 1470) ) < 64 )
+			return 1;
+		if ( distance( origin, (-400, 1256, 1408) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1272, 2322, 1403) ) < 64 )
+			return 1;
+		break;
+	case "mp_seoul2":
+		if ( distance( origin, (-420, 2164, 263) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1242, 1267, 404) ) < 64 )
+			return 1;
+		break;
+	case "mp_torqued":
+		if ( distance( origin, (-188, -954, 1082) ) < 64 )
+			return 1;
+		break;
+	case "mp_venus":
+		if ( distance( origin, (-1736, 744, 624) ) < 64 )
+			return 1;
+		break;
+	}
+
+	return 0;
 }
 
 // L21: see the call in mwx_mode_tags(). _load::main() sets the gametype up (and overwrites
