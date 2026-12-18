@@ -32,6 +32,7 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [subsystems/usermaps.md](subsystems/usermaps.md) | usermap layout, UI tabs, loading, map cards |
 | [subsystems/factions.md](subsystems/factions.md) | AW/MW3 factions, emblems, environment |
 | [subsystems/bots.md](subsystems/bots.md) | bot scripts per mode, our own bot think, waypoints and aipaths |
+| [subsystems/arxan.md](subsystems/arxan.md) | the Arxan start crashes C1/C5: cause, fix, emulator tool |
 
 ## Weapons
 
