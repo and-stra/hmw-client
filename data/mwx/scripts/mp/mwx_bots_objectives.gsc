@@ -43,6 +43,87 @@ init()
 
 	if ( gametype == "hp" )
 		level thread mwx_hp_bots_install();
+
+	if ( gametype == "dom" || gametype == "sd" || gametype == "sab" || gametype == "conf" )
+		level thread mwx_mode_bots_install( gametype );
+}
+
+// CF4-PRE (18 Dec): dom, sd, sab and conf had the hp/koth fault too. The mode's main() runs, but
+// _bots.gsc::setup_callbacks() comes later and puts bot_war_think back, so bots played Team Deathmatch
+// on every map, stock ones included: in dom no bot had a flag as its goal. The tests missed it because
+// they ran with Team Deathmatch's rules, where walking past a flag captured it at once.
+// Unlike hp/koth the think is started once per life, not every 2 s: bot_dom_think picks a new flag
+// every time it starts. A respawned bot falls back to the war think, so each life needs the start.
+mwx_mode_bots_install( gametype )
+{
+	level endon( "game_ended" );
+
+	while ( !isdefined( level.bot_funcs ) )
+		wait 0.5;
+
+	maps\mp\bots\_bots_util::bot_waittill_bots_enabled();
+	maps\mp\_utility::gameflagwait( "prematch_done" );
+	wait 1.0;
+
+	// sabotage's tie break is played as Team Deathmatch
+	if ( gametype == "sab" && maps\mp\_utility::is_true( game["tiebreaker"] ) )
+		return;
+
+	// the think of dom, sd and sab waits for this flag; without it the bots would stand still
+	if ( gametype != "conf" )
+	{
+		while ( !isdefined( level.bot_gametype_precaching_done ) )
+			wait 0.5;
+	}
+
+	mwx_bots_log( "[mwx-bots] " + getdvar( "mapname" ) + ": " + gametype + " think installed" );
+
+	for ( ;; )
+	{
+		mwx_mode_bots_callbacks( gametype );
+
+		foreach ( player in level.players )
+		{
+			if ( isai( player ) && isalive( player ) && !isdefined( player.mwx_mode_think ) )
+				player thread mwx_mode_bot_start_think();
+		}
+
+		wait 1.0;
+	}
+}
+
+mwx_mode_bot_start_think()
+{
+	self.mwx_mode_think = 1;
+	self thread mwx_mode_bot_clear_on_death();
+	self notify( "bot_war_think" );
+	self thread[[level.bot_funcs["gametype_think"]]]();
+}
+
+mwx_mode_bot_clear_on_death()
+{
+	self endon( "disconnect" );
+	self waittill( "death" );
+	self.mwx_mode_think = undefined;
+}
+
+mwx_mode_bots_callbacks( gametype )
+{
+	switch ( gametype )
+	{
+		case "dom":
+			maps\mp\bots\_bots_gametype_dom::setup_callbacks();
+			break;
+		case "sd":
+			maps\mp\bots\_bots_gametype_sd::setup_callbacks();
+			break;
+		case "sab":
+			maps\mp\bots\_bots_gametype_sab::setup_callbacks();
+			break;
+		case "conf":
+			maps\mp\bots\_bots_gametype_conf::setup_callbacks();
+			break;
+	}
 }
 
 // CF3-OBJ: hp's shipped bot setup runs early, but _bots.gsc::setup_callbacks() installs the default

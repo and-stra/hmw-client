@@ -11,7 +11,7 @@ How bots get into a match, which modes have an H1 bot script, how objective mode
 
 Source: `F:\hmw-workspace\docs\tools\hmw-game-notes.md`, section "Bot objective logic per gametype" (14 Dec, PARALLEL-6 / AW-BOTS).
 - A bot plays an objective only when a gametype bot script sets `level.bot_funcs["gametype_think"]`. Without one it keeps `bot_war_think`: roam and fight, never capture, plant or carry. The team score stays 0 although the bots "work".
-- H1 ships bot scripts only for: conf, dd, dm, dom, gun, hp, koth, oldschool, sab, sd, war (`maps\mp\bots\_bots_gametype_<gt>.gsc`). No GSC calls their `main()`; the engine starts them per gametype. Verified: hp and dom (team score > 0). open: sd, sab, conf, gun not measured.
+- H1 ships bot scripts only for: conf, dd, dm, dom, gun, hp, koth, oldschool, sab, sd, war (`maps\mp\bots\_bots_gametype_<gt>.gsc`). No GSC calls their `main()`; the engine starts them per gametype. But `_bots.gsc::setup_callbacks()` runs later and puts `bot_war_think` back, so `mwx_bots_objectives.gsc` installs the mode's own callbacks again: hp and koth every 2 s, dom/sd/sab/conf once per life (18 Dec; before that their bots played Team Deathmatch on every map). Checked 18 Dec on mp_greenband and mp_village: dom captures and defends flags, sd and sab plant, conf scores. open: gun, dd, oldschool not measured.
 - Every mode without an H1 bot script (our ball mode `ball`/Gridiron, ctf, infect, Gunfight, Hunted, ph/mprops, other party modes with an objective) needs our own bot think as an mwx `scripts\mp\*.gsc`: `init()` sets `level.bot_funcs["gametype_think"]` plus any setup it needs, and restarts the think on bots already in the game (notify the old think, thread the new one).
 
 ## The koth pattern
