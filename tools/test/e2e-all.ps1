@@ -104,7 +104,7 @@ if ($rowFiles.Count -gt 0)
         '# AW-FINISH e2e matrix (F5 checker: tools\test\e2e-map.ps1)',
         '',
         'Columns: a = every checked mode loads, 45 s in game, 0 console errors, bots move (objective modes: bots score > 0);',
-        'b = streaks.ps1 (13 hardpoints granted + used, no crash); c = war 1-min limit -> end screen -> next rotation map loads;',
+        'b = streaks.ps1 (13 hardpoints granted + used, no crash); c = war, ended by the end_match RPC after 45 s -> real end screen, no crash, clean quit; a crash in any try = FAIL;',
         'd = missing-assets.log empty except stock-gaps.txt names; e = war HUD shot in reports\shots\awfinish\.',
         '',
         '| map | a | b | c | d | e | modes pass | missing | unaccepted | at | reason |',

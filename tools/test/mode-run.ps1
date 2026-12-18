@@ -41,11 +41,18 @@ param(
     # start click (scr_war_timelimit=1), -MatchEnd watches for the end from this client's own RPC only.
     [string[]]$Dvars = @(),
     [switch]$MatchEnd,
+    # CF4-A: end the match with the end_match RPC after this many seconds of the stay (with -MatchEnd)
+    [int]$EndMatchAtS = 45,
     [switch]$NoQuit
 )
 $ErrorActionPreference = 'Stop'
 $GameDir = 'F:\games\Call of Duty Modern Warfare Remastered'
 $Exe = Join-Path $GameDir 'mwx.exe'
+. (Join-Path $PSScriptRoot 'crash-lib.ps1')
+# CF4-A: a client that still owns the debug port would answer for the new one
+if (@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).Count) {
+    throw "debug port $Port is already in use (another client is running): close it or pass -Port"
+}
 $missingLog = Join-Path $GameDir 'mwx-logs\missing-assets.log'
 $before = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' | Sort-Object Name | Select-Object -ExpandProperty Name)
 $missingBefore = if (Test-Path $missingLog) { (Get-Content $missingLog | Measure-Object -Line).Lines } else { 0 }
@@ -97,6 +104,9 @@ $proc = $null
 $script:proc = $null
 $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $false; started = $false
     in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @(); new_dumps = @()
+    # CF4-A: outcome = ok | start-fail (never reached the main menu: the Arxan cold start, C1) |
+    # load-fail | crash | quit-crash (the match was fine, the client died while closing)
+    outcome = ''; crash_address = ''; crash_assets = @(); quit_crash = $null; start_fails = @(); end_match = ''
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''; players_error = ''
     player_samples = @(); match_ended = $false; match_end_s = 0; match_end_menu = ''
     level = $null; level_end = $null; level_best = $null
@@ -113,6 +123,9 @@ try {
         $result.menu = Wait-MainMenu 180
         if ($result.menu) { break }
         $result.errors += "no main menu (attempt $attempt)"
+        $own = @(Get-OwnDumps $GameDir $proc.Id $before)
+        $result.start_fails += [pscustomobject]@{ pid = $proc.Id; exit_code = if ($proc.HasExited) { $proc.ExitCode } else { $null }
+            dumps = @($own | ForEach-Object { $_.name + ' ' + $_.address }) }
         if (-not $proc.HasExited) { $null = Rpc 'command' @{ command = 'quit' } 5; if (-not $proc.WaitForExit(10000)) { try { $proc.Kill() } catch {} } }
         Start-Sleep -Seconds 5
     }
@@ -291,6 +304,12 @@ try {
                 # script errors come from this client, not from the shared missing-assets.log.
                 $cl = @((Rpc 'console' @{ lines = 400 } 25).result)
                 foreach ($l in $cl) { if ($l -and -not $consoleSeen.Contains([string]$l)) { $consoleSeen.Add([string]$l) } }
+                # CF4-A: end the match for real (the gametype's own time-limit handler)
+                if ($MatchEnd -and -not $result.end_match -and $result.stayed_s -ge $EndMatchAtS) {
+                    $em = Rpc 'end_match' @{} 20
+                    $result.end_match = if ($em -and $em.result -and $em.result.answer) { [string]$em.result.answer }
+                        elseif ($em -and $em.result) { 'error: ' + $em.result.error } else { '' }
+                }
                 # CLEAN-FIX-1 F1f: the match end, from this client's own RPC only
                 if ($MatchEnd -and -not $result.match_ended) {
                     $st = Rpc 'status' @{} 20
@@ -370,6 +389,11 @@ try {
     }
 } finally {
     if (-not $proc.HasExited) { $proc.Refresh() }
+    # CF4-A: a client that is busy writing its crash dump has not exited yet - matrix 3 counted those as ok
+    if ($result.menu -and (Test-ClientCrashed $proc $GameDir $before { [bool](Rpc 'status' @{} 10) })) {
+        $result.died = $true
+        $null = $proc.WaitForExit(30000)
+    }
     if ($ConsoleOut -and $consoleSeen) { $consoleSeen | Set-Content $ConsoleOut -Encoding utf8 }
     $result.exit_code = if ($proc.HasExited) { $proc.ExitCode } else { $null }
     Start-Sleep -Seconds 2
@@ -377,7 +401,14 @@ try {
     $new = @($after | Where-Object { $before -notcontains $_ })
     # F6: with several lanes one GAME\minidumps folder is shared, so a dump that appeared during this
     # run is only ours when our client actually exited (a first-chance dump is written while it lives).
-    if ($new.Count -and $result.died) { $result.crash_dump = $new[-1] }
+    # CF4-A: matched by the process id inside the dump.
+    $own = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { -not $_.first_chance })
+    if ($own.Count) {
+        $result.died = $true
+        $result.crash_dump = $own[0].name
+        $result.crash_address = $own[0].address
+        $result.crash_assets = @($own[0].assets)
+    }
     # CLEAN-STATE (15 Dec): list every dump that appeared during the run too - a C1 trap at PLAY ONLINE
     # writes a first-chance dump and the client may live on stalled (died stays false), so a failed
     # start was reported with no dump at all. Single-lane runs: these are this client's.
@@ -407,8 +438,16 @@ try {
     if ($MissingLogOut -and $missingNames.Count) { $missingNames | Set-Content -Path $MissingLogOut -Encoding UTF8 }
     if (-not $NoQuit -and -not $proc.HasExited) {
         $null = Rpc 'command' @{ command = 'quit' } 5
-        if (-not $proc.WaitForExit(15000)) { try { $proc.Kill() } catch {} }
+        $closed = $proc.WaitForExit(15000)
+        if (-not $closed) { Start-Sleep -Seconds 5 }
+        $own = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { -not $_.first_chance })
+        if ($own.Count -and -not $result.died) {
+            $result.quit_crash = $own[0].name + ' ' + $own[0].address
+        }
+        if (-not $proc.HasExited) { try { $proc.Kill() } catch {} }
     }
+    $result.outcome = if (-not $result.menu) { 'start-fail' } elseif ($result.died) { 'crash' }
+        elseif (-not $result.in_game) { 'load-fail' } elseif ($result.quit_crash) { 'quit-crash' } else { 'ok' }
 }
 
 $line = $result | ConvertTo-Json -Compress -Depth 5
@@ -417,7 +456,8 @@ $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_ga
     stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump; new_dumps = @($result.new_dumps)
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
     players_error = $result.players_error; match_ended = $result.match_ended; match_end_s = $result.match_end_s
-    match_end_menu = $result.match_end_menu
+    match_end_menu = $result.match_end_menu; outcome = $result.outcome; crash_address = $result.crash_address
+    crash_assets = @($result.crash_assets); quit_crash = $result.quit_crash; start_fails = @($result.start_fails).Count; end_match = $result.end_match
     level = if ($result.level_best) { $result.level_best } elseif ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }
 Write-Output ($summary | ConvertTo-Json -Compress -Depth 4)

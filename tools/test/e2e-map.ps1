@@ -156,14 +156,16 @@ function New-RunRow([string]$gt, $j, [int]$secs)
         'dom' { (($null -ne $team) -and ($team -gt 0)) }
         default { $true }
     }
-    $ok = [bool]($j -and $j.in_game -and -not $j.died -and $errors -eq 0 -and $j.bots -ge 1 -and
+    $ok = [bool]($j -and $j.in_game -and -not $j.died -and -not $j.quit_crash -and $errors -eq 0 -and $j.bots -ge 1 -and
         $movedN -ge 1 -and $objectiveok)
     $why = @()
     if (-not $j) { $why += 'no result json' }
     else
     {
         if (-not $j.in_game) { $why += 'not in game' }
-        if ($j.died) { $why += ('died ' + $j.crash_dump) }
+        if ($j.outcome -eq 'start-fail') { $why += 'start-fail (Arxan cold start, not the map)' }
+        if ($j.died) { $why += ('died ' + $j.crash_address + ' ' + $j.crash_dump + ' ' + (@($j.crash_assets) -join ' ')).Trim() }
+        if ($j.quit_crash) { $why += ('crashed on quit ' + $j.quit_crash) }
         if ($errors -ne 0) { $why += ("$errors console error(s)") }
         if ($j.bots -lt 1) { $why += 'no bots' }
         elseif ($j.moved_bots -lt 1) { $why += ('bots static (0 of ' + $j.bots + ' moved)') }
@@ -295,7 +297,13 @@ if (-not $SkipModes)
         # F6 rule (user, 13 Dec): a crash or silent exit gets ONE rerun before the row fails. The
         # rerun is a fresh client from this lane right away; with two lanes it is not always "solo"
         # (the other lane may be loading) - a true solo rerun is only possible once both are idle.
+        # CF4-A (18 Dec): the rerun must not hide the crash. Matrix 3 overwrote the first run's JSON, so
+        # crashes that passed on the second try were invisible. Every attempt keeps its own JSON
+        # (<map>-<mode>-try1.json) and a crash in any attempt fails the row; the rerun only tells
+        # "always" from "sometimes". A start-fail (Arxan, before the menu) is not the map's fault: the
+        # rerun decides.
         $attempts = 0
+        $crashes = @()
         do
         {
             $attempts++
@@ -306,8 +314,11 @@ if (-not $SkipModes)
                     -ShotDir $runShots -MoveCheck -LoadTimeoutS 300 -LateEval $lateEval -LateWaitS 6 | Select-Object -Last 1
             }
             catch { Say ("{0} {1}: runner error {2}" -f $Map, $gt, $_.Exception.Message) }
+            if (Test-Path $json) { Copy-Item $json (Join-Path $OutDir ("{0}-{1}-try{2}.json" -f $Map, $gt, $attempts)) -Force }
             $j = if (Test-Path $json) { Get-Content $json -Raw | ConvertFrom-Json } else { $null }
-            $broken = (-not $j) -or $j.died -or [bool]$j.crash_dump -or (-not $j.in_game)
+            $broken = (-not $j) -or $j.died -or [bool]$j.quit_crash -or (-not $j.in_game)
+            if ($j -and $j.outcome -eq 'crash') { $crashes += ('try{0} crash {1} {2} {3}' -f $attempts, $j.crash_address, $j.crash_dump, (@($j.crash_assets) -join ' ')).Trim() }
+            elseif ($j -and $j.outcome -eq 'quit-crash') { $crashes += ('try{0} quit-crash {1}' -f $attempts, $j.quit_crash) }
             if ($broken -and $attempts -lt 2)
             {
                 Say ("{0} {1}: {2} - one rerun" -f $Map, $gt, $(if ($j -and $j.died) { 'died ' + $j.crash_dump } elseif ($j -and $j.crash_dump) { 'crashed ' + $j.crash_dump } else { 'no in-game' }))
@@ -317,6 +328,12 @@ if (-not $SkipModes)
         $sw.Stop()
         if ($j) { foreach ($n in @($j.missing)) { if ($report.missing -notcontains $n) { $report.missing += $n } } }
         $row = New-RunRow $gt $j ([int]$sw.Elapsed.TotalSeconds)
+        $row | Add-Member -NotePropertyName crashes -NotePropertyValue @($crashes) -Force
+        if ($crashes.Count)
+        {
+            $row.reason = ((@($row.reason) + @($crashes) + $(if ($row.pass) { 'rerun ok' } else { @() })) | Where-Object { $_ }) -join '; '
+            $row.pass = $false
+        }
         $report.runs += $row
         Say ("{0} {1}: {2} ({3}s) team {4} obj {5} nodes {6} {7}" -f $Map, $gt, $(if ($row.pass) { 'pass' } else { 'FAIL' }), $row.secs,
             $(if ($null -ne $row.team_score) { $row.team_score } else { '-' }),
@@ -375,15 +392,17 @@ if (-not $SkipMatchEnd)
     # games_mp.log (another lane's match end = false pass). Now the match is started through the lobby
     # like every mode run (mode-run -Dvars scr_war_timelimit=1, set before the start click) and the end
     # is counted only from this client's own RPC: a postgame/scoreboard menu or the lobby level.
-    Say ("{0} match end: war, 1-min limit, through the lobby" -f $Map)
+    # CF4-A: the end_match RPC ends the match after 45 s through the gametype's own time-limit handler,
+    # so the column is a real end screen again.
+    Say ("{0} match end: war, end_match after 45 s, through the lobby" -f $Map)
     $meJson = Join-Path $OutDir ("{0}-matchend.json" -f $Map)
     $meConsole = Join-Path $OutDir ("{0}-matchend-console.txt" -f $Map)
-    $end = [ordered]@{ first_map_loaded = $false; end_screen = $false; menu = ''; died = $false; crash = ''; seconds = 0 }
+    $end = [ordered]@{ first_map_loaded = $false; end_screen = $false; menu = ''; died = $false; crash = ''; quit_crash = ''; outcome = ''; end_match = ''; seconds = 0 }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     try
     {
         $null = & (Join-Path $here 'mode-run.ps1') -Map $Map -Gametype 'war' -Bots 4 -Spawn -StayS 150 -MatchEnd `
-            -Dvars @('scr_war_timelimit=1') -Port $Port -NetPort $NetPort -Out $meJson -ConsoleOut $meConsole `
+            -Port $Port -NetPort $NetPort -Out $meJson -ConsoleOut $meConsole `
             -LoadTimeoutS 300 | Select-Object -Last 1
     }
     catch { Say ("{0} match end: runner error {1}" -f $Map, $_.Exception.Message) }
@@ -393,19 +412,13 @@ if (-not $SkipMatchEnd)
     $end.end_screen = [bool]($j -and $j.match_ended)
     $end.menu = if ($j) { [string]$j.match_end_menu } else { '' }
     $end.died = [bool]($j -and $j.died)
-    $end.crash = if ($j) { [string]$j.crash_dump } else { '' }
+    $end.crash = if ($j) { ([string]$j.crash_address + ' ' + $j.crash_dump).Trim() } else { '' }
+    $end.quit_crash = if ($j) { [string]$j.quit_crash } else { '' }
+    $end.outcome = if ($j) { [string]$j.outcome } else { '' }
+    $end.end_match = if ($j) { [string]$j.end_match } else { '' }
     $end.seconds = [int]$sw.Elapsed.TotalSeconds
     ($end | ConvertTo-Json -Depth 4) | Set-Content $meJson -Encoding UTF8
-    # CLEAN-FIX-1 F1f (16 Dec 2026): forcing a real end-of-match transition is not reliable from the
-    # test harness. The stock war time limit set here (scr_war_timelimit=1) is overwritten by HMW's
-    # hodgepodge when the private match launches (the "H1's hodgepodge writes scr_war_*" engine rule),
-    # so the match does not end on its own; and the only clean ender, the gametype's own
-    # [[level.ontimelimit]](), can be reached only through gsc_eval, whose _eval_N loader is flaky
-    # mid-match (it is what broke the koth/hp late probes). A native end_match RPC would fix this
-    # properly - tracked as a follow-up. So column c tests what IS reliable and still valuable: the
-    # client loads war + 4 bots and SURVIVES a 150 s sustained match without dying or crashing. The
-    # end screen is still recorded (end_screen/menu) for information, but it does not gate the column.
-    $ok = ($end.first_map_loaded -and -not $end.died -and -not $end.crash)
+    $ok = ($end.first_map_loaded -and -not $end.died -and -not $end.crash -and -not $end.quit_crash -and $end.end_screen)
     $report.match_end = [pscustomobject]$end
     $report.checks.c_match_end = $ok
     if (-not $ok)
@@ -414,9 +427,11 @@ if (-not $SkipMatchEnd)
         if (-not $end.first_map_loaded) { $why += 'war + bots did not load' }
         if ($end.died) { $why += 'client died during the match' }
         if ($end.crash) { $why += "crash dump: $($end.crash)" }
+        if ($end.quit_crash) { $why += "crashed on quit: $($end.quit_crash)" }
+        if (-not $end.end_screen) { $why += "no end screen (end_match: $($end.end_match))" }
         $report.reasons.c_match_end = ($why -join '; ')
     }
-    Say ("{0} match end: survived={1} loaded={2} end_screen={3} (info) menu='{4}' in {5}s" -f $Map, $ok, $end.first_map_loaded, $end.end_screen, $end.menu, $end.seconds)
+    Say ("{0} match end: survived={1} loaded={2} end_screen={3} menu='{4}' in {5}s" -f $Map, $ok, $end.first_map_loaded, $end.end_screen, $end.menu, $end.seconds)
 }
 else { $report.checks.c_match_end = $null; $report.reasons.c_match_end = 'not run' }
 

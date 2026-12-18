@@ -57,6 +57,11 @@ function Wait-Menu([string]$name, [int]$seconds = 60) {
     return $false
 }
 
+. (Join-Path $PSScriptRoot 'crash-lib.ps1')
+# CF4-A: a client that still owns the debug port would answer for the new one
+if (@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).Count) {
+    throw "debug port $Port is already in use (another client is running): close it or pass -Port"
+}
 $rows = @()
 foreach ($run in 1..$Runs) {
     $log = Join-Path $tmp "streaks-$Map-$run.out.log"
@@ -115,7 +120,7 @@ foreach ($run in 1..$Runs) {
                 $a = Rpc 'gsc_eval' @{ code = $code } 30
                 if ($a -and $a.result -and $a.result.ok) { $result.granted++ } else { $result.errors += "give ${hp}: $($a.result.error)" }
                 Start-Sleep -Seconds 2
-                $null = Rpc 'input' @{ action = 'press'; command = '+actionslot 2'; ms = 200 } 10
+                $null = Rpc 'input' @{ action = 'press'; command = '+actionslot 4'; ms = 200 } 10
                 Start-Sleep -Seconds $WaitS
                 $result.triggered++
                 $level++
@@ -124,12 +129,19 @@ foreach ($run in 1..$Runs) {
             if ($proc.HasExited) { $result.died = $true }
         }
     } finally {
+        # CF4-A: a client that is writing its dump has not exited yet
+        if ($menu -and (Test-ClientCrashed $proc $GameDir $before { [bool](Rpc 'status' @{} 10) })) {
+            $result.died = $true
+            $null = $proc.WaitForExit(30000)
+        }
         if (-not $proc.HasExited) { $null = Rpc 'command' @{ command = 'quit' } 5; if (-not $proc.WaitForExit(15000)) { try { $proc.Kill() } catch {} } }
         $result.exit_code = if ($proc.HasExited) { $proc.ExitCode } else { $null }
         Start-Sleep -Seconds 2
-        $after = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
-        $new = @($after | Where-Object { $before -notcontains $_ })
-        if ($new.Count) { $result.crash_dump = $new[-1] }
+        $own = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { -not $_.first_chance })
+        if ($own.Count) {
+            $result.died = $true
+            $result.crash_dump = ($own[0].address + ' ' + $own[0].name + ' ' + (@($own[0].assets) -join ' ')).Trim()
+        }
     }
     $row = [pscustomobject]$result
     $rows += $row
