@@ -9,6 +9,8 @@
 #include "game/demonware/server_registry.hpp"
 #include "game/dvars.hpp"
 
+#include "console.hpp"
+
 #include <utils/hook.hpp>
 #include <utils/thread.hpp>
 
@@ -493,6 +495,32 @@ namespace demonware
 			return handle_auth_reply_hook.invoke<bool>(a1, a2, a3);
 		}
 
+		// CF4 (18 Dec): quit crash 0x1407D8E33 (4 dumps, same registers). The remote task manager's
+		// destructor cancels every pending task until its count is 0 and then clears the list, but the
+		// head is 0x00000000FFFFFFFF instead of null. The value is what a reference release (lock xadd
+		// [object+8], -1) leaves on memory that was already freed and reused as the last list node
+		// (next = node+8). The stale release itself is not located (about 1 in 250 quits). A list
+		// with count 0 has no nodes, so nothing is lost by emptying it here.
+		struct bd_list
+		{
+			void* head;
+			void* tail;
+			unsigned int count;
+		};
+
+		utils::hook::detour bd_list_clear_hook;
+		void bd_list_clear_stub(bd_list* list)
+		{
+			if (list->count == 0 && list->head)
+			{
+				console::warn("[demonware] task list is empty but its head is %p, cleared\n", list->head);
+				list->head = nullptr;
+				list->tail = nullptr;
+			}
+
+			bd_list_clear_hook.invoke<void>(list);
+		}
+
 		void* allocate_somewhere_near(uint8_t* base_address)
 		{
 			const size_t PAGE_SIZE = 0x1000;
@@ -591,6 +619,7 @@ namespace demonware
 			utils::hook::nop(0x625555_b, 5);
 
 			handle_auth_reply_hook.create(0x7AC600_b, handle_auth_reply_stub);
+			bd_list_clear_hook.create(0x7D8E00_b, bd_list_clear_stub);
 
 			// Skip update check in Live_SyncOnlineDataFlags
 			utils::hook::set(0x47A6D0_b, 0xC301B0);

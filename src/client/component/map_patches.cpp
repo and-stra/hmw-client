@@ -4,6 +4,8 @@
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
+#include "console.hpp"
+
 #include <utils/hook.hpp>
 
 namespace map_patches
@@ -587,6 +589,65 @@ namespace map_patches
 		}
 	}
 
+	namespace
+	{
+		utils::hook::detour r_load_world_hook;
+
+		// CF4 (18 Dec): the static-model draw loop (0x64A640 / 0x64DED0) reads
+		// model->materialHandles[lod0.surfIndex + instance.firstMtlSkinIndex] without a bound check.
+		// When a map's model is missing, the instance falls back to tag_origin (one surface) but keeps
+		// its skin, so the read runs past the array: mp_torqued (pod model, skin 2) died at
+		// 0x14064DF31 as soon as the instance was on screen. Use the first skin for such instances.
+		void fix_static_model_skins()
+		{
+			constexpr auto dpvs_offset = 1864;
+			constexpr auto draw_insts_offset = 680;
+			constexpr auto draw_inst_size = 80;
+
+			const auto* world = reinterpret_cast<const std::uint8_t*>(*s_world);
+			if (!world)
+			{
+				return;
+			}
+
+			const auto count = *reinterpret_cast<const std::uint32_t*>(world + dpvs_offset);
+			auto* insts = *reinterpret_cast<std::uint8_t* const*>(world + dpvs_offset + draw_insts_offset);
+			if (!insts)
+			{
+				return;
+			}
+
+			for (std::uint32_t i = 0; i < count; ++i)
+			{
+				auto* inst = insts + static_cast<std::size_t>(i) * draw_inst_size;
+				const auto* model = *reinterpret_cast<const std::uint8_t* const*>(inst + 56);
+				if (!model)
+				{
+					continue;
+				}
+
+				const auto surf_count = model[10];
+				const auto first_surf = *reinterpret_cast<const std::uint16_t*>(model + 134);
+				auto& skin = inst[78];
+				if (skin == 0 || first_surf + skin < surf_count)
+				{
+					continue;
+				}
+
+				const auto* origin = reinterpret_cast<const float*>(inst);
+				console::warn("static model %u \"%s\" at %.0f %.0f %.0f: skin %u does not exist (%u surfaces), using the first\n",
+					i, *reinterpret_cast<const char* const*>(model), origin[0], origin[1], origin[2], skin, surf_count);
+				skin = 0;
+			}
+		}
+
+		void r_load_world_stub(const char* name)
+		{
+			r_load_world_hook.invoke<void>(name);
+			fix_static_model_skins();
+		}
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -606,6 +667,11 @@ namespace map_patches
 			r_lightgrid_lookup_hook.create(0x6D8120_b, r_lightgrid_lookup_stub);
 
 			sub_6D66A0_hook.create(0x6D66A0_b, sub_6D66A0_stub);
+
+			if (!game::environment::is_dedi())
+			{
+				r_load_world_hook.create(0x650D00_b, r_load_world_stub);
+			}
 		}
 	};
 }
