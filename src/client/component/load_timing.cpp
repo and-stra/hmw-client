@@ -345,15 +345,15 @@ namespace load_timing
 			if (!hang_dump_budget(directory, budget_reason))
 			{
 				utils::io::write_file("mwx-logs/hang.log", utils::string::va(
-					"%s  %s, dump skipped (%s), text %s.txt\n",
-					stamp.data(), reason.data(), budget_reason.data(), base.data()), true);
+					"%s  pid %lu: %s, dump skipped (%s), text %s.txt\n",
+					stamp.data(), GetCurrentProcessId(), reason.data(), budget_reason.data(), base.data()), true);
 				console::error("[hang] dump skipped (%s)\n", budget_reason.data());
 				return;
 			}
 
 			utils::io::write_file("mwx-logs/hang.log", utils::string::va(
-				"%s  %s, writing %s.dmp%s\n",
-				stamp.data(), reason.data(), base.data(),
+				"%s  pid %lu: %s, writing %s.dmp%s\n",
+				stamp.data(), GetCurrentProcessId(), reason.data(), base.data(),
 				full_memory ? " (full memory)" : ""), true);
 
 			const auto written = exception::create_hang_dump_file((base + ".dmp").data(), full_memory);
