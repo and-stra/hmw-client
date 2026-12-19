@@ -521,6 +521,169 @@ namespace demonware
 			bd_list_clear_hook.invoke<void>(list);
 		}
 
+		// CLEAN-FIX-5 item 2 (19 Dec): where that damage comes from. A match leaves one or two of the
+		// game's 32 task slots (0x1404E8320, cleared at session end by 0x14019BD00) holding a remote task
+		// that was already freed: the slot's reference raises the dead object's count from 0 to 1. The
+		// release at the end of the session then lowers it to 0 and frees the block a second time. All
+		// Demonware memory is one static 512 KB heap that reuses a freed block at once, so this broke
+		// whatever lived there by then: 0x1407D8A57 and 0x1407D8E33, or the heap's own free list,
+		// 0x1405A2A3A and 0x1405A2871.
+		// Freed blocks wait here before the heap gets them back. One that gets a late reference is held
+		// until that reference is released, and the second free ends here.
+		struct bd_block
+		{
+			std::uint8_t* data;
+			std::size_t size;
+			void* allocated_by;
+			void* freed_by;
+			std::array<std::uint32_t, 4> words;
+		};
+
+		constexpr std::size_t bd_quarantine_bytes = 64 * 1024; // the heap has ~300 KB free in a match
+		std::mutex bd_memory_mutex;
+		std::unordered_map<void*, std::pair<std::size_t, void*>> bd_allocations;
+		std::deque<bd_block> bd_quarantine;
+		std::size_t bd_quarantine_size = 0;
+		std::vector<bd_block> bd_held_blocks;
+		utils::hook::detour bd_allocate_hook;
+		utils::hook::detour bd_deallocate_hook;
+
+		void check_bd_quarantine()
+		{
+			for (auto block = bd_quarantine.begin(); block != bd_quarantine.end();)
+			{
+				std::array<std::uint32_t, 4> now{};
+				std::memcpy(now.data(), block->data, sizeof(now));
+				if (now == block->words)
+				{
+					++block;
+					continue;
+				}
+
+				console::info("[demonware] freed block %p (%zu bytes, allocated by 0x%llX, freed by 0x%llX) was changed: "
+					"%08X %08X %08X %08X -> %08X %08X %08X %08X, held\n", block->data, block->size,
+					reinterpret_cast<std::size_t>(block->allocated_by), reinterpret_cast<std::size_t>(block->freed_by),
+					block->words[0], block->words[1], block->words[2], block->words[3], now[0], now[1], now[2], now[3]);
+				bd_quarantine_size -= block->size;
+				bd_held_blocks.push_back(*block);
+				block = bd_quarantine.erase(block);
+			}
+		}
+
+		void quarantine_bd_block(bd_block block)
+		{
+			std::memcpy(block.words.data(), block.data, sizeof(block.words));
+			bd_quarantine_size += block.size;
+			bd_quarantine.push_back(block);
+		}
+
+		void* bd_allocate_stub(const std::size_t size)
+		{
+			auto* const data = bd_allocate_hook.invoke<void*>(size);
+			std::lock_guard lock{bd_memory_mutex};
+			check_bd_quarantine();
+			bd_allocations[data] = {size, _ReturnAddress()};
+			return data;
+		}
+
+		void bd_deallocate_stub(void* data)
+		{
+			std::vector<void*> expired{};
+			{
+				std::lock_guard lock{bd_memory_mutex};
+				check_bd_quarantine();
+				const auto held = std::find_if(bd_held_blocks.begin(), bd_held_blocks.end(),
+					[data](const bd_block& block) { return block.data == data; });
+				if (held != bd_held_blocks.end())
+				{
+					console::info("[demonware] block %p (allocated by 0x%llX) was freed twice, second time ignored\n",
+						data, reinterpret_cast<std::size_t>(held->allocated_by));
+					quarantine_bd_block(*held);
+					bd_held_blocks.erase(held);
+					return;
+				}
+
+				// the same, but reference and release came so close together that no check saw them
+				if (std::any_of(bd_quarantine.begin(), bd_quarantine.end(),
+					[data](const bd_block& block) { return block.data == data; }))
+				{
+					console::info("[demonware] block %p was freed twice, second time ignored\n", data);
+					return;
+				}
+
+				const auto entry = bd_allocations.find(data);
+				if (data && entry != bd_allocations.end() && entry->second.first >= sizeof(bd_block::words))
+				{
+					quarantine_bd_block({static_cast<std::uint8_t*>(data), entry->second.first, entry->second.second, _ReturnAddress(), {}});
+					bd_allocations.erase(entry);
+					data = nullptr;
+				}
+				else if (entry != bd_allocations.end())
+				{
+					bd_allocations.erase(entry);
+				}
+
+				while (bd_quarantine_size > bd_quarantine_bytes)
+				{
+					expired.push_back(bd_quarantine.front().data);
+					bd_quarantine_size -= bd_quarantine.front().size;
+					bd_quarantine.pop_front();
+				}
+			}
+
+			for (auto* const block : expired)
+			{
+				bd_deallocate_hook.invoke<void>(block);
+			}
+
+			if (data)
+			{
+				bd_deallocate_hook.invoke<void>(data);
+			}
+		}
+
+		// The destructor takes `count` tasks off the list. Count only the nodes that are still valid
+		// and leave the rest of the (dying) list alone.
+		struct bd_list_node
+		{
+			void* task;
+			bd_list_node* next;
+			bd_list_node* prev;
+		};
+
+		struct bd_task_manager
+		{
+			void* vtable;
+			bd_list tasks;
+		};
+
+		bool is_bd_heap_pointer(const void* pointer)
+		{
+			const auto address = reinterpret_cast<std::size_t>(pointer);
+			return address >= 0xCB1D9E0_b && address < 0xCB9D9E0_b && (address & 3) == 0;
+		}
+
+		utils::hook::detour bd_task_manager_dtor_hook;
+		void bd_task_manager_dtor_stub(bd_task_manager* manager)
+		{
+			auto valid = 0u;
+			const auto* node = static_cast<const bd_list_node*>(manager->tasks.head);
+			while (valid < manager->tasks.count && is_bd_heap_pointer(node) && is_bd_heap_pointer(node->task))
+			{
+				++valid;
+				node = node->next;
+			}
+
+			if (valid != manager->tasks.count)
+			{
+				console::warn("[demonware] task list is damaged after %u of %u tasks (node %p), cut there\n",
+					valid, manager->tasks.count, node);
+				manager->tasks.count = valid;
+			}
+
+			bd_task_manager_dtor_hook.invoke<void>(manager);
+		}
+
 		void* allocate_somewhere_near(uint8_t* base_address)
 		{
 			const size_t PAGE_SIZE = 0x1000;
@@ -620,6 +783,9 @@ namespace demonware
 
 			handle_auth_reply_hook.create(0x7AC600_b, handle_auth_reply_stub);
 			bd_list_clear_hook.create(0x7D8E00_b, bd_list_clear_stub);
+			bd_allocate_hook.create(0x7A7360_b, bd_allocate_stub);
+			bd_deallocate_hook.create(0x7A7390_b, bd_deallocate_stub);
+			bd_task_manager_dtor_hook.create(0x7D8A10_b, bd_task_manager_dtor_stub);
 
 			// Skip update check in Live_SyncOnlineDataFlags
 			utils::hook::set(0x47A6D0_b, 0xC301B0);
