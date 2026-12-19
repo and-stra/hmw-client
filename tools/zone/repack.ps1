@@ -1830,6 +1830,16 @@ function Build-Zone([string]$zoneName)
         $newNames | Set-Content $snapshot -Encoding UTF8
     }
 
+    # CLEAN-FIX-5 item 1: a ported techset without its shaders wins over the map's own copy and draws
+    # that map's props flat. Stop before the build.
+    if (-not $DryRun)
+    {
+        $pythonExe = if ($env:PYTHON) { $env:PYTHON } else { 'F:\hmw-workspace\tools\python\python.exe' }
+        $overlap = & $pythonExe (Join-Path $PSScriptRoot 'check-techset-overlap.py') $zoneName
+        if ($LASTEXITCODE -ne 0) { throw ("zone {0}: techsets without shaders:`n{1}" -f $zoneName, ($overlap -join "`n")) }
+        Say ("techsets: {0}" -f ($overlap | Select-Object -Last 1))
+    }
+
     # the backup is a copy, so the old .ff is still in place when x64zt starts: a build that dies
     # (or a killed process) used to leave it there and the old Test-Path check called that a
     # success with the old size. Keep the timestamp and require the build to rewrite the file.
