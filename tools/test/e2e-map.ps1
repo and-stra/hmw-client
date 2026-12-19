@@ -165,6 +165,7 @@ function New-RunRow([string]$gt, $j, [int]$secs)
         if (-not $j.in_game) { $why += 'not in game' }
         if ($j.outcome -eq 'start-fail') { $why += 'start-fail (Arxan cold start, not the map)' }
         if ($j.died) { $why += ('died ' + $j.crash_address + ' ' + $j.crash_dump + ' ' + (@($j.crash_assets) -join ' ')).Trim() }
+        if ($j.com_error) { $why += $j.com_error }
         if ($j.quit_crash) { $why += ('crashed on quit ' + $j.quit_crash) }
         if ($errors -ne 0) { $why += ("$errors console error(s)") }
         if ($j.bots -lt 1) { $why += 'no bots' }
@@ -317,7 +318,7 @@ if (-not $SkipModes)
             if (Test-Path $json) { Copy-Item $json (Join-Path $OutDir ("{0}-{1}-try{2}.json" -f $Map, $gt, $attempts)) -Force }
             $j = if (Test-Path $json) { Get-Content $json -Raw | ConvertFrom-Json } else { $null }
             $broken = (-not $j) -or $j.died -or [bool]$j.quit_crash -or (-not $j.in_game)
-            if ($j -and $j.outcome -eq 'crash') { $crashes += ('try{0} crash {1} {2} {3}' -f $attempts, $j.crash_address, $j.crash_dump, (@($j.crash_assets) -join ' ')).Trim() }
+            if ($j -and $j.outcome -eq 'crash') { $crashes += ('try{0} crash {1} {2} {3} {4}' -f $attempts, $j.crash_address, $j.crash_dump, (@($j.crash_assets) -join ' '), $j.com_error).Trim() }
             elseif ($j -and $j.outcome -eq 'quit-crash') { $crashes += ('try{0} quit-crash {1}' -f $attempts, $j.quit_crash) }
             if ($broken -and $attempts -lt 2)
             {
@@ -457,6 +458,16 @@ if ($src)
     $report.checks.e_hud = $true
     $report | Add-Member -NotePropertyName hud_shot -NotePropertyValue $dst -Force
     Say ("{0} hud: {1}" -f $Map, $dst)
+    # CLEAN-FIX-5 item 8: one-colour areas in the war shots = props without textures. A hint, no gate.
+    $flat = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'flat-scan.ps1') -Path $src.FullName 6>&1 |
+        ForEach-Object { [string]$_ } | Where-Object { $_ -match ' cells ' })
+    $report | Add-Member -NotePropertyName flat_areas -NotePropertyValue $flat -Force
+    foreach ($line in $flat) { Say ("{0} flat area, look at the shot: {1}" -f $Map, $line) }
+}
+elseif ($SkipModes -or $modeList -notcontains 'war')
+{
+    # CLEAN-FIX-5 item 8: the shot comes from the war run, so without war there is nothing to judge
+    $report.checks.e_hud = $null
 }
 else { $report.reasons.e_hud = 'no war shot captured' }
 

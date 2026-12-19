@@ -16,7 +16,7 @@ import urllib.request
 
 WORLD = 0x14E973AE0
 # instances that already point at the default model in the Advanced Warfare map itself (nothing of ours is missing)
-KNOWN = {('mp_torqued', 3252)}
+KNOWN = {('mp_torqued', 3252), ('mp_kremlin', 2402)}
 DPVS = 1864
 
 

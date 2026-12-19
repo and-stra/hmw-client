@@ -106,7 +106,7 @@ $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $fal
     in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @(); new_dumps = @()
     # CF4-A: outcome = ok | start-fail (no main menu, or the Arxan crash C1/C5 before the map) |
     # load-fail | crash | quit-crash (the match was fine, the client died while closing)
-    rules = ''; outcome = ''; crash_address = ''; crash_assets = @(); quit_crash = $null; start_fails = @(); end_match = ''
+    com_error = ''; rules = ''; outcome = ''; crash_address = ''; crash_assets = @(); quit_crash = $null; start_fails = @(); end_match = ''
     bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''; players_error = ''
     player_samples = @(); match_ended = $false; match_end_s = 0; match_end_menu = ''
     level = $null; level_end = $null; level_best = $null
@@ -458,6 +458,16 @@ try {
     # C1/C5, the known Arxan start crashes, also hit after the menu (PLAY ONLINE, lobby). Before the map is
     # loaded they say nothing about the map; any other address stays a crash.
     # They often leave only a first-chance dump, so those count here too.
+    # CLEAN-FIX-5 item 8: a Com_Error closes the client without a crash dump ("silent exit" in matrix 4);
+    # the client writes the reason with its pid into hang.log.
+    $hangLog = Join-Path $GameDir 'mwx-logs\hang.log'
+    if (Test-Path $hangLog) {
+        $mine = @([IO.File]::ReadAllText($hangLog) -split '(?m)^(?=\d{4}(?:-\d\d){5}  )' |
+            Where-Object { $_ -match ("^\S+  pid {0}: " -f $proc.Id) })
+        if ($mine.Count) {
+            $result.com_error = (($mine[-1] -replace ('^\S+  pid {0}: ' -f $proc.Id), '') -replace '\s+', ' ' -replace ', (dump skipped|writing) .*$', '').Trim()
+        }
+    }
     $arxanDump = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { $_.address -match '^0x0*(14031FF13|1401C7CB5)$' })
     $otherDump = $result.crash_address -and $result.crash_address -notmatch '^0x0*(14031FF13|1401C7CB5)$'
     $arxanStart = $result.died -and -not $result.in_game -and $arxanDump.Count -gt 0 -and -not $otherDump
@@ -475,7 +485,7 @@ $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_ga
     stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump; new_dumps = @($result.new_dumps)
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
     players_error = $result.players_error; match_ended = $result.match_ended; match_end_s = $result.match_end_s
-    match_end_menu = $result.match_end_menu; rules = $result.rules; outcome = $result.outcome; crash_address = $result.crash_address
+    match_end_menu = $result.match_end_menu; rules = $result.rules; outcome = $result.outcome; crash_address = $result.crash_address; com_error = $result.com_error
     crash_assets = @($result.crash_assets); quit_crash = $result.quit_crash; start_fails = @($result.start_fails).Count; end_match = $result.end_match
     level = if ($result.level_best) { $result.level_best } elseif ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }
