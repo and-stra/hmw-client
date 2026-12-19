@@ -19,6 +19,8 @@ Source: `F:\hmw-workspace\docs\tools\hmw-game-notes.md`, section "Bot objective 
 `data/mwx/scripts/mp/mwx_bots_objectives.gsc` (commit 3bdd101e, PARALLEL-6):
 - Koth bots never captured, stock mp_crash included, because nothing runs the shipped `_bots_gametype_koth::main()`. The script calls it once when the shipped setup did not run (checked through the level flag `setup_bot_koth` writes), then restarts the think on the bots already spawned. Log line `[mwx-koth] ... installed here | already installed`.
 - `mwx_bot_cache_entrances_to_zones` replaces the stock hp/koth function with the same body plus a nearest-node fallback: a zone trigger holding no path node (mp_aground_ss hp zone 3) used to kill the precache thread, leaving every bot static. Reuse it for any new mode with zones.
+- That fallback node can lie outside the trigger (mp_exchange, radio -522 84 258: 170 units away), and a bot standing on it never captures. `mwx_koth_step_inside_watch` moves bots near such a radio to a floor spot inside its trigger; radios with a node inside are not touched.
+- GSC trap: an entity keeps its old bounds until the next frame, so `setorigin` + `istouching` in one frame tests the old place. Spawn a new entity at the spot instead.
 - Installed from `init()`; scripts/mp `init()` runs before the gametype `main()` and also in the frontend, so it checks the map name first.
 
 ## Sources for a new bot script (port, do not write from scratch)
