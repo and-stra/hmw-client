@@ -74,6 +74,24 @@ mwx_mode_tags()
 				}
 			}
 		}
+
+		// CLEAN-FIX-5 item 5: mp_recovery ships two complete flag sets (AW opens the second half of
+		// the map during the match). Six flags with the labels _a _b _c twice broke dom: the bots
+		// took none and the score stayed 0. Keep the first flag of every label.
+		labels = [];
+		foreach ( flag in getentarray( "flag_primary", "targetname" ) )
+		{
+			if ( !isdefined( flag.script_label ) )
+			{
+				continue;
+			}
+			if ( isdefined( labels[flag.script_label] ) )
+			{
+				flag delete();
+				continue;
+			}
+			labels[flag.script_label] = 1;
+		}
 	}
 
 	// H1's _gameobjects::main() keeps only the entities whose script_gameobjectname lists the
@@ -111,6 +129,7 @@ mwx_mode_tags()
 	{
 		mapname = getdvar( "mapname" );
 		radios = getentarray( "hq_hardpoint", "targetname" );
+		model = "";
 		// CF3-OBJ: 13 AW maps ship one prefab `hq_hardpoint` + `radiotrigger` far outside the
 		// playable map (-8507 9342.5 30, >10k units from every hp zone centre; mp_dam/mp_prison
 		// real radios sit <200 from one). It has no path node and no player can reach it, yet
@@ -135,6 +154,11 @@ mwx_mode_tags()
 					}
 					if ( dummy )
 					{
+						// CLEAN-FIX-5: the prefab radio goes, its prop (a laptop) is loaded with the map
+						if ( isdefined( radio.model ) )
+						{
+							model = radio.model;
+						}
 						if ( isdefined( alltrigs ) )
 						{
 							foreach ( rtrig in alltrigs )
@@ -156,7 +180,6 @@ mwx_mode_tags()
 			}
 		}
 		count = 0;
-		model = "";
 		if ( isdefined( radios ) )
 		{
 			count = radios.size;
@@ -172,7 +195,9 @@ mwx_mode_tags()
 			{
 				// no radio on the map: a prop the client always loads (stock set: common_mp),
 				// never a model-less radio (players would only see the waypoint)
-				model = "com_plasticcase_beige_big";
+				// (com_plasticcase_beige_big was only in the depot zone, every match fell back to the
+				// default model)
+				model = "com_plasticcase_friendly";
 			}
 			trigs = getentarray( "hp_zone_trigger", "targetname" );
 			if ( isdefined( trigs ) )
@@ -236,18 +261,14 @@ mwx_mode_tags()
 						continue;
 					}
 
-					trig.targetname = "radiotrigger";
-
-					// the brush origin is the volume centre: trace down to the floor so the radio
-					// stands on the ground instead of floating
-					origin = trig.origin;
-					trace = bulletTrace( origin, origin + ( 0, 0, -512 ), 0, undefined );
-					if ( isdefined( trace ) && trace["fraction"] < 1 )
+					// the brush origin is the volume centre: the radio belongs on the floor, or where
+					// the floor is below the volume, at the lowest point inside it
+					radio = mwx_koth_spawn_radio( trig );
+					if ( !isdefined( radio ) )
 					{
-						origin = trace["position"] + ( 0, 0, 2 );
+						continue;
 					}
-
-					radio = spawn( "script_model", origin );
+					trig.targetname = "radiotrigger";
 					radio.targetname = "hq_hardpoint";
 					radio.target = "mwx_hq_visual";
 					radio setmodel( model );
@@ -274,18 +295,6 @@ mwx_mode_tags()
 					}
 					if ( hits != 1 )
 					{
-						radio setorigin( trig.origin );
-						hits = 0;
-						foreach ( other in used )
-						{
-							if ( radio istouching( other ) )
-							{
-								hits++;
-							}
-						}
-					}
-					if ( hits != 1 )
-					{
 						radio delete();
 						trig.targetname = "hp_zone_trigger";
 					}
@@ -306,9 +315,10 @@ mwx_mode_tags()
 					}
 				}
 
-				// last resort: a map whose hp brushes do not contain their own origin (or overlap
-				// so much that the pairs were undone) gets a radio + trigger_radius on its hp zone
-				// centres. istouching needs bounds on both sides, so the radio carries its model.
+				// koth needs two radios. setupradios() only wants each radio inside exactly one
+				// radiotrigger, so a second radio on a verified trigger is valid. (CLEAN-FIX-5: the
+				// spawned trigger_radius used here before was never found by setupradios, so it
+				// always aborted the level: mp_laser2 fell back to the lobby, mp_sector17 too.)
 				left = 0;
 				if ( isdefined( radios ) )
 				{
@@ -321,68 +331,15 @@ mwx_mode_tags()
 						left++;
 					}
 				}
-				if ( left < 2 )
+				foreach ( usedtrig in used )
 				{
-					centres = getentarray( "hp_zone_center", "targetname" );
-					if ( isdefined( centres ) )
+					if ( left < 2 && isdefined( usedtrig.mwxradio ) )
 					{
-						foreach ( centre in centres )
-						{
-							if ( left < 2 )
-							{
-								far = 1;
-								foreach ( other in used )
-								{
-									// CF3-KOTH: a used trigger whose radio failed verification has
-									// mwxradio undefined and is not a radio; do not let it block
-									// the centre fallback (mp_sector17 then had too few radios).
-									if ( isdefined( other.mwxradio ) && distance( other.origin, centre.origin ) < 128 )
-									{
-										far = 0;
-									}
-								}
-								if ( far && !mwx_koth_zone_bad( mapname, centre.origin ) )
-								{
-									origin = centre.origin;
-									trace = bulletTrace( origin, origin + ( 0, 0, -512 ), 0, undefined );
-									if ( isdefined( trace ) && trace["fraction"] < 1 )
-									{
-										origin = trace["position"] + ( 0, 0, 2 );
-									}
-									radio = spawn( "script_model", origin );
-									radio.targetname = "hq_hardpoint";
-									radio.target = "mwx_hq_visual";
-									radio setmodel( model );
-									trig = spawn( "trigger_radius", origin, ( 0, 0, 0 ), 192, 192 );
-									trig.targetname = "radiotrigger";
-									// trigger_radius bounds are not visible to istouching in the
-									// same frame; trust it here, koth's setupradios verifies it
-									// once the level starts.
-									left++;
-								}
-							}
-						}
-					}
-					// CF3-KOTH: mp_sector17 has only one walkable hp zone (the other four are
-					// exo-only cliffs); koth needs at least two radios. Put a second radio on
-					// the same walkable trigger: setupradios() only requires each radio to be
-					// inside exactly one radiotrigger, it does not require unique triggers.
-					// (A synthetic trigger_radius was rejected by setupradios and aborted the
-					// level; reusing the verified brush keeps the pair valid.)
-					if ( left < 2 && mapname == "mp_sector17" )
-					{
-						foreach ( usedtrig in used )
-						{
-							if ( left < 2 && isdefined( usedtrig.mwxradio ) )
-							{
-								origin = usedtrig.mwxradio.origin;
-								radio = spawn( "script_model", origin );
-								radio.targetname = "hq_hardpoint";
-								radio.target = "mwx_hq_visual";
-								radio setmodel( model );
-								left++;
-							}
-						}
+						radio = spawn( "script_model", usedtrig.mwxradio.origin );
+						radio.targetname = "hq_hardpoint";
+						radio.target = "mwx_hq_visual";
+						radio setmodel( model );
+						left++;
 					}
 				}
 			}
@@ -492,6 +449,30 @@ mwx_mode_tags()
 			level thread maps\mp\gametypes\sab::sabotage();
 		}
 	}
+}
+
+// CLEAN-FIX-5: a radio inside `trig`, as low as possible. An entity keeps the bounds of the place it
+// was spawned at until the next frame, so istouching() after setorigin() still answers for the old
+// place: every height is tried with a fresh entity.
+mwx_koth_spawn_radio( trig )
+{
+	floor = trig.origin[2] - 512;
+	trace = bulletTrace( trig.origin, trig.origin + ( 0, 0, -512 ), 0, undefined );
+	if ( isdefined( trace ) && trace["fraction"] < 1 )
+	{
+		floor = trace["position"][2];
+	}
+
+	for ( z = floor + 2; z < trig.origin[2] + 16; z += 16 )
+	{
+		radio = spawn( "script_model", ( trig.origin[0], trig.origin[1], z ) );
+		if ( radio istouching( trig ) )
+		{
+			return radio;
+		}
+		radio delete();
+	}
+	return undefined;
 }
 
 // CF3-KOTH: same AW unreachable-zone table as scripts/mp/mwx_hp_aw.gsc::mwx_hp_zone_walkable.
