@@ -28,8 +28,11 @@ MAPS = ("mp_bigben2 mp_blackbox mp_climate_3 mp_clowntown3 mp_comeback mp_dam mp
         "mp_terrace mp_torqued mp_urban mp_venus").split()
 
 # the same "never a prop" classes as tools\ph-props\generate.ps1, plus AW's map trim
+# `mv/` and `ml/` names are static-model variants (vertex-lit / lightmapped materials): drawn as an
+# entity they end the match with "Vertex type 1 doesn't have the information used by shader ..."
+# (CLEAN-FIX-5, 19 Dec). tools\\ph-props\\check-materials.py finds the ones the name does not show.
 BAD = re.compile(
-    r"(wpn_|weapon|viewmodel|viewhands|attach_|reticle|killicon|hud|ui_|icon|tag_|ncs_|netconststrings|"
+    r"(^m[vl]/|wpn_|weapon|viewmodel|viewhands|attach_|reticle|killicon|hud|ui_|icon|tag_|ncs_|netconststrings|"
     r"character|soldier|body_|head_|zombie|dog_|agent|vehicle|veh_|heli|plane|tank|turret|wreck|"
     r"destroyed|_dmg|_dam\b|_damaged|broken|_broken|debris|ruin|fx\b|_fx|vfx|particle|smoke|blood|"
     r"splash|impact|tracer|muzzle|flash|glow|light|sky|cloud|sun_|moon|lensflare|flare|decal|foliage|"
