@@ -199,6 +199,85 @@ mwx_koth_think_watch()
 	}
 }
 
+// CLEAN-FIX-5 (19 Dec 2026): a radio whose trigger holds no path node gets the nearest node as its
+// goal (mwx_zone_nearest_nodes), and that node is outside the trigger: on mp_exchange the bots stood
+// 100 units from the radio at -522 84 258 and never took it. For those radios only, a bot that is
+// close walks on to a spot on the floor inside the trigger and stays there.
+mwx_koth_step_inside_watch()
+{
+	level endon( "game_ended" );
+
+	// the node sets are filled by the precache; give it time
+	wait 5.0;
+	found = 0;
+	foreach ( radio in level.radios )
+	{
+		radio.mwx_inside = mwx_koth_inside_spot( radio );
+		if ( isdefined( radio.mwx_inside ) )
+		{
+			found++;
+			mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radio " + radio.origin + " has no node inside, bots step to " + radio.mwx_inside );
+		}
+	}
+	if ( found == 0 )
+		return;
+
+	for ( ;; )
+	{
+		wait 0.5;
+		foreach ( player in level.players )
+		{
+			if ( !isai( player ) || !isalive( player ) || !isdefined( player.current_zone ) || !isdefined( player.current_zone.mwx_inside ) )
+				continue;
+
+			if ( distance( player.origin, player.current_zone.mwx_inside ) < 320 )
+				player botsetscriptgoal( player.current_zone.mwx_inside, 24, "critical" );
+		}
+	}
+}
+
+// undefined when one of the radio's nodes is inside its trigger (the normal case), else a floor spot
+// inside the trigger on the straight line from that node to the trigger centre.
+mwx_koth_inside_spot( radio )
+{
+	if ( !isdefined( radio.trig ) || !isdefined( radio.nodes ) || radio.nodes.size == 0 )
+		return undefined;
+
+	foreach ( node in radio.nodes )
+	{
+		if ( mwx_point_touches( node.origin + ( 0, 0, 20 ), radio.trig ) )
+			return undefined;
+	}
+
+	start = radio.nodes[0].origin + ( 0, 0, 40 );
+	end = ( radio.trig.origin[0], radio.trig.origin[1], start[2] );
+	spot = undefined;
+	for ( i = 1; i <= 10; i++ )
+	{
+		point = start + ( end - start ) * ( i / 10 );
+		if ( bullettrace( start, point, 0, undefined )["fraction"] < 1 )
+			break;
+		trace = bullettrace( point, point + ( 0, 0, -160 ), 0, undefined );
+		if ( trace["fraction"] < 1 && mwx_point_touches( trace["position"] + ( 0, 0, 20 ), radio.trig ) )
+		{
+			// the second spot that touches is clear of the trigger's edge
+			if ( isdefined( spot ) )
+				return trace["position"];
+			spot = trace["position"];
+		}
+	}
+	return spot;
+}
+
+// an entity keeps the bounds of the place it was spawned at until the next frame: spawn at the point
+mwx_point_touches( point, trig )
+{
+	ent = spawn( "script_origin", point );
+	hit = ent istouching( trig );
+	ent delete();
+	return hit;
+}
+
 // CF3-KOTH: keep the hp callbacks installed and the hp think alive on every bot.
 mwx_hp_think_watch()
 {
@@ -255,6 +334,7 @@ mwx_koth_bots_install()
 	// koth think on every bot every 2 s; re-threading is safe (the think ends its previous
 	// copy on "bot_koth_think" and only starts capture when not already capturing).
 	level thread mwx_koth_think_watch();
+	level thread mwx_koth_step_inside_watch();
 
 	if ( isdefined( level.bot_gametype_radios_precached ) )
 	{
