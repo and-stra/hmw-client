@@ -11,6 +11,7 @@ the Stager still reports missing (materials, surfaces, images), looked up in the
 listings (tmp\\aw-closure\\aw-listing\\*.zone).
 
     python tools\\zone\\stage-aw-stock-gaps.py --write
+    python tools\\zone\\stage-aw-stock-gaps.py --h1-only     # only redo the H1 techset step on the stage
 """
 import argparse
 import json
@@ -20,6 +21,7 @@ import io
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -66,6 +68,113 @@ def dropped(row):
         return True
     return any(name == model or name.startswith(model + "_") for model in DROP_MODELS)
 
+
+
+GAME = r"F:\games\Call of Duty Modern Warfare Remastered"
+LIT = "m_l_sm_lmpb_r0c0n0sd0om0_nfwpf"
+WHITE_AO = {"image": "$white_ao", "semantic": 16, "samplerState": 19, "lastCharacter": 112,
+            "firstCharacter": 111, "typeHash": 1610742065}
+ENV_BRDF = {"image": "~envbrdflut_ggx_16-rg", "semantic": 15, "samplerState": 226, "lastCharacter": 116,
+            "firstCharacter": 101, "typeHash": 3447584578}
+CLOAK_HASH = 272325014      # the AW cloak detail map, no H1 techset reads it
+# CLEAN-FIX-5 item 1 (19 Dec): the 6 AW techsets of this part had no shaders, and mwx_gameplay loads
+# before the map, so they won over the AW usermaps' own copies: most props of every AW map were flat.
+# The 8 materials use H1 techsets now: material -> (zone tree, techset, donor material, constants).
+H1_MATERIALS = {
+    "mtl_bombcase_alpha": ("mwx_gameplay", "m_l_sm_ndw_b0c0n0sd0_cltrans", "mtl_h2_airborne_head_helmet_a_glass", None),
+    "mtl_bombcase_new": ("mwx_gameplay", LIT, "mtl_arab_head_eye", None),
+    "mtl_bomb_wire": ("mwx_gameplay", LIT, "mtl_arab_head_eye", None),
+    "mtl_sentry_ammo_base": ("mwx_gameplay", LIT, "mtl_arab_head_eye", None),
+    "mtl_sentry_turret_base": ("mwx_gameplay", LIT, "mtl_arab_head_eye", None),
+    "mtl_sentry_gun_barrels": ("mwx_gameplay", LIT, "mtl_arab_head_eye", None),
+    "mtl_sentry_gun_chassis": ("mwx_gameplay", LIT, "mtl_arab_head_eye", None),
+    "mtl_sentry_dew_leds": ("mwx_weapons", "m_unlit_replace_lin_ct_bl_nfwpf", "mtl_weapon_l115a3_rangefinder_add2",
+                            {"colorTint": [1.0, 1.0, 1.0, 1.0]}),
+}
+# techsets mwx_gameplay does not build yet: their whole closure is staged
+NEW_TECHSETS = {"mwx_weapons": ["m_unlit_replace_lin_ct_bl_nfwpf"]}
+
+
+def printable(path):
+    with io.open(path, "rb") as handle:
+        return {s.decode() for s in re.findall(rb"[\x20-\x7e]{3,}", handle.read())}
+
+
+def techset_closure(tree, name):
+    """Files (relative to the techsets folder) a techset needs: techniques, vertexdecls, shaders."""
+    files = [name + ".techset", name + ".techset.txt"]
+    text = io.open(os.path.join(tree, name + ".techset.txt"), encoding="utf-8").read()
+    for technique in sorted(set(re.findall(r"^\d+: (\S+)", text, re.M)) - {"nullptr"}):
+        files.append(technique + ".technique")
+        for word in printable(os.path.join(tree, technique + ".technique")):
+            found = [word + ".vertexdecl"] if os.path.exists(os.path.join(tree, word + ".vertexdecl")) else []
+            for sub in ("vs", "ps", "hs", "ds"):
+                folder = os.path.join(tree, sub)
+                found += [os.path.join(sub, n) for n in (os.listdir(folder) if os.path.isdir(folder) else [])
+                          if os.path.splitext(n)[0] == word]
+            if ".hlsl" in word and not found:
+                raise SystemExit("%s: shader %s is not in %s" % (technique, word, tree))
+            files += found
+    return sorted(set(files))
+
+
+def h1_techsets(out):
+    """Move the staged materials to H1 techsets and drop every AW techset file from the stage."""
+    rows_file = os.path.join(out, "rows.txt")
+    rows = [r for r in io.open(rows_file, encoding="utf-8").read().split("\n") if r and not r.startswith("techset,")]
+    stage = os.path.join(out, "techsets")
+    if os.path.isdir(stage):
+        shutil.rmtree(stage)
+    for name, (zone, techset, donor, constants) in sorted(H1_MATERIALS.items()):
+        tree = os.path.join(GAME, "zonetool", zone)
+        path = os.path.join(out, "materials", "m", name + ".json")
+        mat = json.load(io.open(path, encoding="utf-8-sig"))
+        donor_mat = json.load(io.open(os.path.join(tree, "materials", "m", donor + ".json"), encoding="utf-8-sig"))
+        if donor_mat["techniqueSet->name"] != techset:
+            raise SystemExit("donor %s is on %s, not %s" % (donor, donor_mat["techniqueSet->name"], techset))
+        # same constants as the donor, with this material's values where it has them
+        own = {c["name"]: c["literal"] for c in (mat["constantTable"] or [])}
+        own.update(constants or {})
+        table = [dict(c, literal=own.get(c["name"], c["literal"])) for c in donor_mat["constantTable"]]
+        mat["techniqueSet->name"] = techset
+        mat["constantTable"] = table
+        textures = {t["typeHash"]: t for t in mat["textureTable"] if t["typeHash"] != CLOAK_HASH}
+        if techset == LIT:
+            for extra in (WHITE_AO, ENV_BRDF):
+                textures.setdefault(extra["typeHash"], extra)
+        want = {t["typeHash"] for t in donor_mat["textureTable"]}
+        if set(textures) != want:
+            raise SystemExit("%s: texture slots %s, %s wants %s" % (name, sorted(textures), techset, sorted(want)))
+        mat["textureTable"] = [textures[h] for h in sorted(textures)]
+        io.open(path, "w", encoding="utf-8", newline="\n").write(json.dumps(mat, indent=4))
+        for kind in ("state", "constantbuffer"):
+            src = os.path.join(tree, "techsets", kind, techset, "m", donor)
+            for found in glob.glob(glob.escape(src) + ".*"):
+                data = io.open(found, "rb").read()
+                if found.endswith(".cbt"):
+                    # the constants are baked into the buffer too
+                    for old, new in zip(donor_mat["constantTable"], table):
+                        if old["literal"] == new["literal"]:
+                            continue
+                        raw = struct.pack("<4f", *old["literal"])
+                        if data.count(raw) != 1:
+                            raise SystemExit("%s: %s not found once in %s" % (name, old["name"], found))
+                        data = data.replace(raw, struct.pack("<4f", *new["literal"]))
+                dst = os.path.join(stage, kind, techset, "m", name + os.path.splitext(found)[1])
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                io.open(dst, "wb").write(data)
+        print("H1 techset: m/%s -> %s" % (name, techset))
+    for zone, names in NEW_TECHSETS.items():
+        tree = os.path.join(GAME, "zonetool", zone, "techsets")
+        for name in names:
+            files = techset_closure(tree, name)
+            for rel in files:
+                os.makedirs(os.path.dirname(os.path.join(stage, rel)), exist_ok=True)
+                shutil.copy2(os.path.join(tree, rel), os.path.join(stage, rel))
+            rows.append("techset," + name)
+            print("techset %s: %d files from %s" % (name, len(files), zone))
+    # cloak_detail3 stays in the part: mwx_weapons references it (`image,,cloak_detail3`)
+    io.open(rows_file, "w", encoding="utf-8", newline="\n").write("\n".join(sorted(rows)) + "\n")
 
 
 def load_stager():
@@ -120,8 +229,12 @@ def main():
     # apart; --drop-fx leaves the 4 fx out (they are the ones drawn in combat, with materials that
     # name AW techsets and are therefore not shipped).
     parser.add_argument("--drop-fx", action="store_true")
+    parser.add_argument("--h1-only", action="store_true")
     args = parser.parse_args()
     OUT = args.out
+    if args.h1_only:
+        h1_techsets(OUT)
+        return 0
     global DROP_TYPES
     if args.drop_fx:
         DROP_TYPES = DROP_TYPES + ("fx",)
@@ -280,6 +393,8 @@ def main():
     with io.open(os.path.join(OUT, "rows.txt"), "w", encoding="utf-8", newline="\n") as handle:
         for row in sorted(rows):
             handle.write(row + "\n")
+    if not GREEN_ONLY:
+        h1_techsets(OUT)
     print("staged %d files, %d rows into %s" % (len(stager.files), len(rows), OUT))
     return 0
 
