@@ -161,6 +161,14 @@ foreach ($run in 1..$Runs) {
                     $given = Gsc ('h.maxhealth = 100000; h.health = 100000; h.pers["killstreaks"] = []; h thread maps\mp\gametypes\_hardpoints::givehardpoint("' + $hp + '", 1); mwx_result("given");')
                     if ($attempt -eq 1) { if ($given -eq 'given') { $result.granted++ } else { $result.errors += "give ${hp}: $given" } }
                     Start-Sleep -Seconds 2
+                    if ($hp -eq 'sentry_mp') {
+                        # CLEAN-FIX-5: a wall or a care package in front of the player blocks the sentry (aground_ss),
+                        # that is not the map's fault: turn to a free direction, else go to a spawn point that has one
+                        $free = Gsc ('spots = getentarray("mp_tdm_spawn", "classname"); r = "no free spot"; for (i = -1; i < spots.size && r != "free"; i++) { ' +
+                            'if (i >= 0) { h setorigin(spots[i].origin); wait 0.5; } yaw = h getplayerangles()[1]; ' +
+                            'for (y = 0; y < 360 && r != "free"; y += 45) { h setplayerangles((0, yaw + y, 0)); if (h canplayerplacesentry(1, 22)["result"]) r = "free"; } } mwx_result(r);')
+                        if ($free -ne 'free') { $result.notes += "sentry_mp: $free" }
+                    }
                     Press '+actionslot 4'
                     Start-Sleep -Seconds 2
                     # marker = throw, sentry = put down, predator = fire, airstrikes = place + direction
