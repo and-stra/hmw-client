@@ -307,6 +307,17 @@ namespace fps
 			dvars::register_bool("cg_infobar_ping", false, game::DVAR_FLAG_SAVED, "Show server latency");
 			dvars::register_bool("cg_infobar_streak", false, game::DVAR_FLAG_SAVED, "Show current killstreak");
 
+			// HMW's option pages read these without a check: a missing one is a Lua error that closes
+			// the page (GRAPHICS and the gamepad page did, 20 Dec). Defaults from hmw-mod.exe 1.6.7.
+			if (game::environment::is_mp())
+			{
+				dvars::register_int("ui_score_popup_style", 0, 0, 1, game::DVAR_FLAG_SAVED, "Score popup style (0 = IW4, 1 = IW6)");
+				dvars::register_int("ui_controllerIconDisplayType", 0, 0, 2, game::DVAR_FLAG_SAVED, "Controller icons (0 = default, 1 = Xbox, 2 = PlayStation)");
+				dvars::register_float("hud_color_r", 0.86f, 0.0f, 1.0f, game::DVAR_FLAG_SAVED, "Red color for hud");
+				dvars::register_float("hud_color_g", 0.81f, 0.0f, 1.0f, game::DVAR_FLAG_SAVED, "Green color for hud");
+				dvars::register_float("hud_color_b", 0.34f, 0.0f, 1.0f, game::DVAR_FLAG_SAVED, "Blue color for hud");
+			}
+
 			// Make fps capping accurate
 			com_wait_end_frame_mode = dvars::register_int("com_waitEndFrameMode", 0, 0, 2, game::DVAR_FLAG_SAVED, "Wait end frame mode (0 = default, 1 = sleep(n), 2 = loop sleep(0)");
 			r_wait_end_time_hook.create(0x1C2420_b, r_wait_end_frame_stub);
