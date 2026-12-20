@@ -27,13 +27,69 @@ namespace weapon
 		// lookup; when it misses, retry the base name (<ref>_mp) so the class still gets its gun.
 		utils::hook::detour g_get_weapon_for_name_hook;
 
+		// SS-KS (21 Dec): a base name the precache did not register can never be added later (the
+		// lookup returns 0 once the level is up), so a killstreak/mode weapon left out is simply not
+		// there: giveweapon fails and the d-pad stays empty. Log each such miss once per level, with
+		// the caller, so a missing name shows up instead of a silently broken streak.
+		bool precache_running = false;
+		unsigned int level_names_refused = 0;
+		std::mutex logged_misses_mutex;
+		std::unordered_set<std::string> logged_misses;
+
+		void log_weapon_miss(const char* name, const void* caller)
+		{
+			// "none" and the bare refs (h2_m4) are ordinary lookups that miss by design
+			if (!std::strcmp(name, "none") || !std::strstr(name, "_mp"))
+			{
+				return;
+			}
+
+			{
+				std::lock_guard _(logged_misses_mutex);
+				if (precache_running || !logged_misses.emplace(name).second)
+				{
+					return;
+				}
+			}
+
+			const auto count = *game::g_weaponNameCount;
+			weapon_log("[weapon] miss: \"%s\" is not in the weapon table (table %u, caller mwx+0x%llX)",
+				name, count, static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(caller)
+					- reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr))));
+			console::warn("[weapon] \"%s\" is not in the weapon table (table %u)\n", name, count);
+		}
+
+		bool is_unused_level_weapon(const char* name);
+		bool is_frontend_level();
+		bool weapon_debug_enabled();
+
 		unsigned int g_get_weapon_for_name_stub(const char* name)
 		{
+			// SS-KS: the level load registers the stock MWR guns HMW replaced (common_mp's list, before
+			// the precache stub runs); keep their slots free in every match. The frontend keeps them.
+			if (name && is_unused_level_weapon(name) && !is_frontend_level())
+			{
+				level_names_refused++;
+				return 0;
+			}
+
+			const auto count_before = *game::g_weaponNameCount;
 			const auto weapon = g_get_weapon_for_name_hook.invoke<unsigned int>(name);
+			// the level load registers its ~40 own names first (logged with mwx_debug_weapons only); anything
+			// after that is a name the precache missed
+			if (!precache_running && *game::g_weaponNameCount != count_before && name
+				&& (count_before >= 64 || weapon_debug_enabled()))
+			{
+				weapon_log("[weapon] registered outside the precache: \"%s\" -> %u (table %u -> %u, caller mwx+0x%llX)", name, weapon & 0xFF,
+					count_before, *game::g_weaponNameCount, static_cast<unsigned long long>(
+						reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr))));
+			}
 			if (weapon != 0 || !name || !*name)
 			{
 				return weapon;
 			}
+
+			const auto* caller = _ReturnAddress();
 
 			std::string candidate = name;
 			for (auto attempt = 0; attempt < 3; attempt++)
@@ -56,6 +112,8 @@ namespace weapon
 				}
 				break;
 			}
+
+			log_weapon_miss(name, caller);
 			return weapon;
 		}
 
@@ -389,6 +447,39 @@ namespace weapon
 			}
 		}
 
+		// SS-KS (21 Dec): names a match never needs, so they do not take one of the 200 network
+		// slots. A melee weapon can only come from a class, so a melee def that no class table
+		// lists is a retired one (the removed MWR melee: bottle, feb5, jun4, jun5).
+		// The stock MWR guns that HMW replaced with its h2_ versions: the level setup registers them
+		// (common_mp), but no class table, mode or script gives them (checked 21 Dec against HMW's
+		// scripts and data\mwx; h1_beretta_mp and h1_rpg_mp are named by HMW's _damage/_weapons.gsc
+		// and stay). The h2_ names below are loaded but in no class table or script (h2_bizon was
+		// removed in N36). Together ~31 of the 200 network slots, enough for every killstreak.
+		const std::unordered_set<std::string_view> unused_weapon_names =
+		{
+			"h1_ak47_mp", "h1_ak74u_mp", "h1_barrett_mp", "h1_colt45_mp", "h1_coltanaconda_mp",
+			"h1_deserteagle55_mp", "h1_deserteagle_mp", "h1_fal_mp", "h1_g36c_mp", "h1_galil_mp",
+			"h1_m1014_mp", "h1_m16_mp", "h1_m21_mp", "h1_m240_mp", "h1_m40a3_mp", "h1_m4_mp",
+			"h1_mac10_mp", "h1_mp5_mp", "h1_p90_mp", "h1_pp2000_mp", "h1_rpd_mp", "h1_striker_mp",
+			"h1_usp_mp", "h1_uzi_mp", "h1_vssvintorez_mp", "h1_winchester1200_mp",
+			"h2_axe_mp", "h2_bizon_mp", "h2_boomhilda_mp", "h2_mors_mp", "h2_infect_mp",
+		};
+
+		bool is_unused_level_weapon(const char* name)
+		{
+			return unused_weapon_names.contains(name);
+		}
+
+		bool is_unused_weapon(const char* name, const std::unordered_set<std::string>& selectable)
+		{
+			if (selectable.contains(name))
+			{
+				return false;
+			}
+			const std::string_view view(name);
+			return view.starts_with("h1_melee") || unused_weapon_names.contains(view);
+		}
+
 		void g_setup_level_weapon_def_stub()
 		{
 			// precache level weapons first
@@ -408,8 +499,9 @@ namespace weapon
 				weapons.push_back(header.weapon);
 			}, false);
 
-			weapon_log("[weapon] load: table %u after the level weapons, %u weapon asset(s) in %u zone(s)",
-				level_count, static_cast<unsigned int>(weapons.size()), *game::g_zoneCount);
+			weapon_log("[weapon] load: table %u after the level weapons (%u unused stock name(s) refused), %u weapon asset(s) in %u zone(s)",
+				level_count, level_names_refused, static_cast<unsigned int>(weapons.size()), *game::g_zoneCount);
+			level_names_refused = 0;
 
 			if (weapon_debug_enabled())
 			{
@@ -459,8 +551,13 @@ namespace weapon
 			// (CG_ConfigStringModified 0xF214B: index - 0xF69 <= 0xC7). A server table past 199 makes
 			// those weapons unknown to every other player, and the first shot with one drops them
 			// ("CG_FireWeapon: base weapon >= BG_GetNumWeapons()"); the 230 budget gave 215 on Dome.
-			// In a match keep 14 slots free for the killstreak weapons that register while it runs.
-			constexpr auto network_weapon_limit = 185u;
+			// SS-KS (21 Dec): the table cannot grow once the level is up (G_GetWeaponForName only
+			// finds names; attachments and camo are packed into the returned value and take no slot),
+			// so the 185 of the first fix left 31 killstreak/mode weapons out for good (sentry_mp,
+			// predator_mp, pavelow_mp, nuke_mp, ...: earned, but never on the d-pad). Use the whole
+			// network range instead and drop only names nothing can give (see is_unused_weapon).
+			// 196 keeps a few slots for names the level scripts precache on top of this.
+			constexpr auto network_weapon_limit = 196u;
 			if (!frontend && (limit == 0 || limit > network_weapon_limit))
 			{
 				limit = network_weapon_limit;
@@ -480,10 +577,28 @@ namespace weapon
 			// simply absent for that level.
 			auto added = 0u;
 			auto skipped = 0u;
+			auto unused = 0u;
+			std::string skipped_names;
+			{
+				std::lock_guard _(logged_misses_mutex);
+				logged_misses.clear();
+			}
+			precache_running = true;
 			const auto precache_one = [&](game::WeaponDef* weapon)
 			{
+				if (!frontend && is_unused_weapon(weapon->name, selectable))
+				{
+					unused++;
+					return;
+				}
+
 				if (limit != 0 && *game::g_weaponNameCount >= limit)
 				{
+					if (!frontend)
+					{
+						skipped_names += skipped_names.empty() ? "" : " ";
+						skipped_names += weapon->name;
+					}
 					// QUEUE-19 N1: a CAC row that cannot be registered is a broken preview and
 					// icon, so name it instead of only counting it (the dvar clamp is silent).
 					if (frontend && selectable.contains(weapon->name))
@@ -526,16 +641,28 @@ namespace weapon
 					precache_one(weapon);
 				}
 			}
+			precache_running = false;
 
 			weapon_log("[weapon] load: table %u after the precache (%u of %u asset(s) added a name)",
 				*game::g_weaponNameCount, added, static_cast<unsigned int>(weapons.size()));
 			console::info("[weapon] precache: table %u -> %u (%u of %u weapon assets added a name)\n",
 				level_count, *game::g_weaponNameCount, added, static_cast<unsigned int>(weapons.size()));
 
+			if (unused > 0)
+			{
+				weapon_log("[weapon] load: %u unused weapon asset(s) not registered (retired melee, replaced stock guns)", unused);
+			}
+
 			if (skipped > 0)
 			{
 				console::info("[weapon] precache budget: skipped %u (limit %u, table %u)\n",
 					skipped, limit, *game::g_weaponNameCount);
+				if (!skipped_names.empty())
+				{
+					// a name here cannot be given in this match; it must become unused or fit the budget
+					console::warn("[weapon] precache budget full, left out: %s\n", skipped_names.data());
+					weapon_log("[weapon] load: budget full, left out: %s", skipped_names.data());
+				}
 			}
 		}
 

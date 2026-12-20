@@ -44,7 +44,7 @@ main()
 
     test_assert(isdefined(killer), "a second player", "player", "none");
     mwx_test_log("mugger: " + killer.name + " kills " + victim.name);
-    test_kill(victim, killer, "h1_ak47_mp");
+    test_kill(victim, killer, "h2_ak47_mp");
 
     waited = 0;
     while (waited < 15 && test_mugger_tagcount() == 0)

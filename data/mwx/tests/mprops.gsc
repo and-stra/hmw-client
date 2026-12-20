@@ -98,7 +98,7 @@ main()
     deaths_before = 0;
     if (isdefined(prop.deaths))
         deaths_before = prop.deaths;
-    test_kill(prop, soldier, "h1_ak47_mp");
+    test_kill(prop, soldier, "h2_ak47_mp");
 
     waited = 0;
     while (waited < 10 && isalive(prop) && (!isdefined(prop.deaths) || prop.deaths <= deaths_before))
@@ -128,7 +128,7 @@ main()
                 continue;
             if (!isalive(player))
                 continue;
-            test_kill(player, prop, "h1_ak47_mp");
+            test_kill(player, prop, "h2_ak47_mp");
         }
 
         wait 2;

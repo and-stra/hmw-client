@@ -57,7 +57,7 @@ main()
                 continue;
             if (player.team == alive.team)
                 continue;
-            test_kill(player, alive, "h1_ak47_mp");
+            test_kill(player, alive, "h2_ak47_mp");
         }
 
         wait 1;

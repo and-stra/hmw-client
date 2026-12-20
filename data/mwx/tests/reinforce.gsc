@@ -42,7 +42,7 @@ main()
 
     test_assert(isdefined(killer), "an enemy for the kill", "player", "none");
     mwx_test_log("reinforce: " + killer.name + " kills " + victim.name);
-    test_kill(victim, killer, "h1_ak47_mp");
+    test_kill(victim, killer, "h2_ak47_mp");
 
     waited = 0;
     while (waited < 10 && isalive(victim))
@@ -83,7 +83,7 @@ main()
                 continue;
             if (player.team == victim.team)
                 continue;
-            test_kill(player, victim, "h1_ak47_mp");
+            test_kill(player, victim, "h2_ak47_mp");
         }
 
         wait 1;
