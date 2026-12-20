@@ -1,8 +1,8 @@
 -- MWX: local splitscreen (see component/splitscreen.cpp).
 --
 -- Player 1: a SPLITSCREEN entry in the main menu starts the second instance.
--- Player 2: the normal frontend is replaced by a waiting screen that follows what
--- player 1 is doing and joins the match on its own.
+-- Player 2: goes straight to a lobby of her own (classes, killstreaks, card, controls)
+-- that shows what player 1 is doing, and joins the match on its own.
 --
 -- The role comes from the mwx_ss_role dvar (0 none, 1 player 1, 2 player 2), the
 -- status from mwx_ss_state / mwx_ss_map / mwx_ss_gametype, both written by the
@@ -23,7 +23,8 @@ local STRINGS = {
     { "MWX_SS_JOINING", "JOINING PLAYER 1..." },
     { "MWX_SS_IN_GAME", "IN MATCH" },
     { "MWX_SS_CONTROLS", "CONTROLS" },
-    { "MWX_SS_CAC", "CREATE A CLASS" },
+    { "MWX_SS_OPTIONS", "OPTIONS" },
+    { "MWX_SS_FOV_SCALE", "FOV SCALE" },
     { "MWX_SS_PAD", "CONTROLLER" },
     { "MWX_SS_CONNECT_PAD", "CONNECT A CONTROLLER" },
 }
@@ -74,171 +75,117 @@ local function is_top(menu_name)
     return ok and result == true
 end
 
--- The game's own lobby runs MPMatchmaking.Setup() when it is pushed, and CacMenu
--- needs that state: opened without it, the build fails inside LUI
--- ("operator < is not supported for number < nil") and the menu is dropped.
-local function lobby_context()
-    pcall(function() MPMatchmaking.Setup() end)
-end
-
 local function controller_of(event)
     if event ~= nil and event.controller ~= nil then return event.controller end
     return 0
 end
 
--- CacMenu (and the killstreak menu) pick their stats source from `onlinegame` in C,
--- and that flag only takes effect on the next frame: the dvar is set here and the
--- menu is opened one guard tick later. It stays on while the menu *and its
--- sub-menus* (edit class, weapon/attachment/camo pickers) are open and is only
--- dropped once the frontend is on top again - resetting it when CacMenu stops
--- being the top menu would switch the stats buffer in the middle of an edit.
-local open_request = nil
-local online_flag = false
+-- --- player 2: the lobby ------------------------------------------------------
+--
+-- Player 2 sits in the game's own online lobby (menu_xboxlive): only there are the
+-- stats, the player card and the 3D preview loaded that Create a Class, Killstreaks
+-- and Personalization need. The menu itself is ours: no find match / barracks /
+-- private match, which make no sense for a guest that joins player 1 by itself.
 
-local function drop_online_flag()
-    if online_flag then
-        online_flag = false
-        Engine.Exec("onlinegame 0")
-    end
+-- what PLAY ONLINE does (HMW mp_main_menu.lua, OnPlayButton), without its dialogs
+local function enter_lobby()
+    Engine.ExecNow("resetSplitscreenSignIn", 0)
+    Engine.ExecNow("forcenosplitscreencontrol main_XBOXLIVE_3", 0)
+    Engine.SetOnlineGame(true)
+    Engine.SetSystemLink(false)
+    Engine.SetSplitScreen(false)
+    Engine.SetDvarBool("xblive_privatematch", false)
+    AAR.ClearAAR()
+    Engine.SetDvarBool("squad_match", false)
+    Engine.ExecNow(MPConfig.default_xboxlive, 0)
+    Engine.SetDvarInt("party_maxplayers", 9)
+    Engine.ExecNow("xstartprivateparty", 0)
+    Engine.ExecNow("upload_playercard", 0)
+    Cac.SetSelectedControllerIndex(0)
+    Engine.CacheUserDataForController(0)
+    LUI.FlowManager.RequestAddMenu(nil, "menu_xboxlive", false, 0, false, { initialController = 0 })
 end
 
-local function request_lobby_menu(parent, menu_name, controller, props)
-    Engine.Exec("onlinegame 1")
-    online_flag = true
-    open_request = {
-        parent = parent,
-        menu = menu_name,
-        controller = controller,
-        props = props,
-        state = "wait",
-        ticks = 0,
-    }
-    -- leave our own menu first: the lobby menu then sits directly on the frontend,
-    -- and the guard brings the waiting screen back when it closes
-    pcall(function() LUI.FlowManager.RequestLeaveMenu(parent) end)
-end
-
-local function open_cac(element, event)
-    lobby_context()
-    request_lobby_menu(element, "CacMenu", controller_of(event), nil)
-end
-
-local function open_killstreaks(element, event)
-    lobby_context()
-    request_lobby_menu(element, "killstreak_selection", controller_of(event), {
-        storageCategory = "Primary",
-        weaponType = "streak",
-        parentCategory = nil,
-        overrideStorageCategory = nil,
-        menuTitle = "@LUA_MENU_KILLSTREAKS",
-        showAttributes = false,
-        subCategories = {},
-        statsPrefix = nil,
-        attributesDelta = false,
-        optionsForVL = {},
-        showUnlocks = true,
-        cacLootTabs = nil,
+local function status_text(menu, top, font, shade, text_func)
+    local element = LUI.UIText.new({
+        topAnchor = true, bottomAnchor = false, leftAnchor = true, rightAnchor = false,
+        left = 0, width = 500, top = top, height = font.Height, font = font.Font,
+        alignment = LUI.Alignment.Left,
+        color = { r = shade, g = shade, b = shade }
     })
-end
-
-local function open_personalization(element, event)
-    local controller = controller_of(event)
-    lobby_context()
-    Cac.SetSelectedControllerIndex(controller)
-    LUI.FlowManager.RequestAddMenu(element, "PlayercardMenu", true, controller, false, {})
-end
-
-local function open_waiting()
-    if is_top("mwx_ss_waiting") then return end
-    local ok = pcall(function()
-        LUI.FlowManager.RequestAddMenu(nil, "mwx_ss_waiting", false, 0, false, {})
+    element:setText(text_func())
+    element:addElement(LUI.UITimer.new(500, "mwx_ss_refresh"))
+    element:registerEventHandler("mwx_ss_refresh", function(self)
+        self:setText(text_func())
     end)
-    if not ok then
-        pcall(function() LUI.FlowManager.RequestAddMenu(nil, "mwx_ss_waiting") end)
-    end
+    menu:addElement(element)
 end
 
--- --- player 2: the waiting screen -------------------------------------------
-
-LUI.MenuBuilder.registerType("mwx_ss_waiting", function(root)
-    -- a lobby menu can have been open when the frontend went away (a match started);
-    -- never leave the online flag on
-    if online_flag then
-        online_flag = false
-        Engine.Exec("onlinegame 0")
+local function guest_lobby(root, args)
+    if Engine.GetDvarBool("virtualLobbyReady") then
+        PersistentBackground.FadeFromBlackSlow()
     end
 
-    local menu = LUI.MenuTemplate.new(root, {
+    local menu = LUI.MPLobbyBase.new(root, {
         menu_title = "@MWX_SS_TITLE",
-        exclusiveController = 0,
-        menu_width = 420,
-        menu_top_indent = LUI.MenuTemplate.spMenuOffset,
-        showTopRightSmallBar = true,
-        uppercase_title = true
+        memberListState = Lobby.MemberListStates.Prelobby
     })
+    menu:setClass(LUI.MPLobbyOnline)
 
-    menu.type = "mwx_ss_waiting"
-    menu.OnCAC = open_cac
-    menu.OnPersonalization = open_personalization
-
-    -- HMW replaces LUI.MPLobbyBase.AddPersonalizationButton with one that adds a
-    -- KILLSTREAKS button first and then calls the original, so both are added here
-    -- with our own handlers (the lobby setup runs before each one opens)
-    menu:AddButton("@LUA_MENU_KILLSTREAKS", open_killstreaks)
-    menu:AddButton("@LUA_MENU_PERSONALIZATION", open_personalization)
-    menu:AddButton("@MWX_SS_CAC", open_cac)
-    menu:AddButton("@MWX_SS_CONTROLS", function()
-        LUI.FlowManager.RequestAddMenu(nil, "pc_controls", true, 0, false)
+    menu:AddCACButton()
+    -- HMW's version adds the KILLSTREAKS button as well
+    menu:AddPersonalizationButton()
+    menu:AddButton("@MWX_SS_CONTROLS", function(element, event)
+        LUI.FlowManager.RequestAddMenu(nil, "gamepad_controls", true, controller_of(event), false)
     end)
-    menu:AddOptionsButton(false, true)
+    menu:AddButton("@MWX_SS_OPTIONS", function(element, event)
+        LUI.FlowManager.RequestAddMenu(nil, "pc_controls", true, controller_of(event), false)
+    end)
     menu:AddButton("@MWX_SS_LEAVE", function()
         Engine.Exec("mwx_splitscreen stop")
-    end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
-
-    -- status block, bottom left: the menu list owns the centre
-    local status = LUI.UIText.new({
-        leftAnchor = true, left = 26,
-        topAnchor = false, bottomAnchor = true, bottom = 150,
-        height = CoD.TextSettings.TitleFontSmallBold.Height,
-        font = CoD.TextSettings.TitleFontSmallBold.Font,
-        color = { r = 1, g = 1, b = 1, a = 1 }
-    })
-    status:setText(status_line())
-    menu:addElement(status)
-
-    local detail = LUI.UIText.new({
-        leftAnchor = true, left = 26,
-        topAnchor = false, bottomAnchor = true, bottom = 118,
-        height = CoD.TextSettings.BodyFontVeryTiny.Height,
-        font = CoD.TextSettings.BodyFontVeryTiny.Font,
-        color = { r = 0.8, g = 0.8, b = 0.8, a = 1 }
-    })
-    detail:setText(detail_line())
-    menu:addElement(detail)
-
-    local pad = LUI.UIText.new({
-        leftAnchor = true, left = 26,
-        topAnchor = false, bottomAnchor = true, bottom = 94,
-        height = CoD.TextSettings.BodyFontVeryTiny.Height,
-        font = CoD.TextSettings.BodyFontVeryTiny.Font,
-        color = { r = 0.7, g = 0.7, b = 0.7, a = 1 }
-    })
-    pad:setText(pad_line())
-    menu:addElement(pad)
-
-    menu:addElement(LUI.UITimer.new(500, "mwx_ss_refresh"))
-    menu:registerEventHandler("mwx_ss_refresh", function()
-        status:setText(status_line())
-        detail:setText(detail_line())
-        pad:setText(pad_line())
     end)
 
-    LUI.Options.InitScrollingList(menu.list, nil)
-    menu:CreateBottomDivider()
-    menu.optionTextInfo = LUI.Options.AddOptionTextInfo(menu)
+    status_text(menu, 400, CoD.TextSettings.TitleFontSmallBold, 1, status_line)
+    status_text(menu, 428, CoD.TextSettings.BodyFontVeryTiny, 0.8, detail_line)
+    status_text(menu, 446, CoD.TextSettings.BodyFontVeryTiny, 0.7, pad_line)
+
+    menu.isSignInMenu = true
+    menu:registerEventHandler("gain_focus", LUI.MPLobbyOnline.OnGainFocus)
+    -- Back must not leave the lobby: there is nothing behind it for player 2
+    menu:registerEventHandler("exit_live_lobby", function() end)
 
     return menu
-end)
+end
+
+-- Player 2's options: the window belongs to the split, so display mode, resolution and
+-- the settings that restart the renderer are left out. Field of view stays.
+local function fov_slider(menu, title, desc, dvar, low, high, step)
+    local function change(by)
+        local value = math.min(high, math.max(low, Engine.GetDvarFloat(dvar) + by))
+        Engine.SetDvarFloat(dvar, value)
+        pcall(Engine.SetDvarFloat, "ui_" .. dvar, value)
+    end
+    LUI.Options.AddButtonOptionVariant(menu, GenericButtonSettings.Variants.Slider, title, desc, function()
+        return (Engine.GetDvarFloat(dvar) - low) / (high - low)
+    end, function() change(-step) end, function() change(step) end)
+end
+
+local options_trimmed = false
+local function trim_options()
+    if options_trimmed then return end
+    options_trimmed = true
+
+    local categories = LUI.PCGraphicOptions.Categories
+    for i = #categories, 1, -1 do
+        if categories[i].menuType == "advanced_video" then table.remove(categories, i) end
+    end
+    LUI.PCControlOptions.AddOptimalVideoButton = function() end
+    LUI.PCVideo.CreateOptions = function(menu)
+        fov_slider(menu, "@PLATFORM_FOV", "@PLATFORM_FOV_OPTION_SUB", "cg_fov", 65, 120, 1)
+        fov_slider(menu, "@MWX_SS_FOV_SCALE", "@PLATFORM_FOV_OPTION_SUB", "cg_fovScale", 1, 2, 0.1)
+        LUI.Options.InitScrollingList(menu.list, nil)
+    end
+end
 
 -- --- the main menu hook ------------------------------------------------------
 
@@ -271,56 +218,85 @@ if LUI.MenuBuilder == nil or LUI.MenuBuilder.m_types_build == nil then return en
 local build_main_menu = LUI.MenuBuilder.m_types_build["mp_main_menu"]
 if type(build_main_menu) ~= "function" then return end
 
--- Player 2 is kept on the waiting screen by a timer on the main menu: the LUI
--- root does not exist yet when this script loads, but it does when the menu is
--- built. The role dvar appears on the first main-thread frame, i.e. right around
--- the first menu build, so the timer is what makes it reliable.
-local function add_guard(menu, controller)
-    menu:addElement(LUI.UITimer.new(500, "mwx_ss_guard"))
-    menu:registerEventHandler("mwx_ss_guard", function()
-        if role() ~= 2 then return end
+-- Player 2 is kept in the lobby by a timer on the LUI root. It must not sit on the
+-- main menu: that element is closed as soon as another menu covers it, and a guest who
+-- pressed A quickly was left in the normal online menu for good (20 Dec). The role dvar
+-- appears on the first main-thread frame, around the first menu build; the timer also
+-- makes that order irrelevant.
+local GUARD_ID = "mwx_ss_guard_element"
+local cooldown = 0
+local signin_wait = 0
 
-        -- deferred lobby menu (CAC / killstreaks): open one tick after `onlinegame`
-        -- was set, then leave the flag alone until the frontend is back on top
-        if open_request ~= nil then
-            local r = open_request
-            r.ticks = r.ticks + 1
-            if r.state == "wait" then
-                if r.ticks >= 1 then
-                    Cac.SetSelectedControllerIndex(r.controller)
-                    LUI.FlowManager.RequestAddMenu(r.parent, r.menu, true, r.controller, false,
-                        r.props or {})
-                    r.state = "opened"
-                    r.ticks = 0
-                end
-            elseif r.ticks >= 2 then
-                -- two ticks of grace for the build; from here the normal path below
-                -- decides, and it only drops the flag once the frontend is topmost
-                open_request = nil
-            end
+local function start_signin()
+    -- "data fetched" presses PLAY ONLINE by itself; player 2's lobby is opened below instead
+    local play = Engine.GetLuiRoot():getFirstDescendentById("mp_main_menu_play_online")
+    if play ~= nil then
+        play:registerEventHandler("onOnlineDataFetched", function() end)
+    end
+    Engine.ExecNow("forcenosplitscreencontrol main_XBOXLIVE_1", 0)
+    Engine.Exec("xrequirelivesignin", 0)
+    SetWaitingForNetworkType(WaitingForNetworkType.Online, 0)
+end
+
+local function guard_tick()
+    if role() ~= 2 then return end
+    trim_options()
+
+    if cooldown > 0 then
+        cooldown = cooldown - 1
+        return
+    end
+
+    -- the lobby says which controller is missing; the popup only blocks the way there
+    if is_top("no_controller_initial_popup") then
+        LUI.FlowManager.RequestLeaveMenuByName("no_controller_initial_popup")
+        return
+    end
+
+    if is_top("mp_main_menu") then
+        -- right after the start the sign-in is still running: a lobby opened then stays
+        -- offline (no 3D room, no card, no stats). Same check as the PLAY ONLINE button.
+        if not Engine.UserCanAccessMPLiveMenu(0) then
+            -- the two steps of the button that fetch the online data; asking again restarts
+            -- them, so only every 10 s
+            if signin_wait % 50 == 0 then start_signin() end
+            signin_wait = signin_wait + 1
             return
         end
+        signin_wait = 0
+        cooldown = 10
+        SetWaitingForNetworkType(WaitingForNetworkType.None)
+        enter_lobby()
+    end
+end
 
-        -- only while the vanilla frontend is the top menu: not during a match,
-        -- and not while player 2 has one of our own sub-menus open
-        if is_top("mwx_ss_waiting") then return end
-        if not is_top("mp_main_menu") then return end
+local function add_guard()
+    local root = Engine.GetLuiRoot()
+    if root == nil or root:getFirstDescendentById(GUARD_ID) ~= nil then return end
 
-        -- the frontend is on top: the lobby menu and every sub-menu of it are gone
-        drop_online_flag()
-        open_waiting()
-    end)
+    local element = LUI.UIElement.new({})
+    element.id = GUARD_ID
+    element:addElement(LUI.UITimer.new(200, "mwx_ss_guard"))
+    element:registerEventHandler("mwx_ss_guard", guard_tick)
+    root:addElement(element)
+end
+
+local build_lobby = LUI.MenuBuilder.m_types_build["menu_xboxlive"]
+if type(build_lobby) == "function" then
+    LUI.MenuBuilder.m_types_build["menu_xboxlive"] = function(menu, args)
+        add_guard()
+        if role() == 2 then
+            trim_options()
+            return guest_lobby(menu, args)
+        end
+        return build_lobby(menu, args)
+    end
 end
 
 LUI.MenuBuilder.m_types_build["mp_main_menu"] = function(menu, event)
     local result = build_main_menu(menu, event)
 
-    local controller = 0
-    if event ~= nil and event.controller ~= nil then
-        controller = event.controller
-    end
-
-    add_guard(result, controller)
+    add_guard()
 
     if role() == 2 then
         return result

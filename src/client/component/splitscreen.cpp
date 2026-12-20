@@ -1140,11 +1140,20 @@ namespace splitscreen
 			command += L" -guid " + std::wstring(guest_guid, guest_guid + std::strlen(guest_guid));
 			command += L" +set net_port " + std::to_wstring(host_port + 1);
 			command += L" +set com_maxfps " + std::to_wstring(s.maxfps);
+			command += L" -ss_maxfps " + std::to_wstring(s.maxfps); // the guest sets its cap from this
 			command += L" -ss_window " + std::wstring(s.single_window ? L"single" : L"two");
 			if (s.single_window && s.parent)
 			{
 				command += L" -ss_parent " +
 					std::to_wstring(reinterpret_cast<ULONG_PTR>(s.parent));
+			}
+
+			// player 2's own config keeps the unlock state of its first start (locked classes and
+			// streaks, 20 Dec): on this PC player 1's choice counts
+			for (const auto* name : {"cg_unlockall_items", "cg_unlockall_classes", "cg_unlockall_loot"})
+			{
+				command += L" +set " + std::wstring(name, name + std::strlen(name)) +
+					(get_dvar_int(name) != 0 ? L" 1" : L" 0");
 			}
 
 			if (get_dvar_int("mwx_ss_test_pad2") != 0)
