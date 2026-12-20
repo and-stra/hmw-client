@@ -28,7 +28,7 @@ It is started from the game itself — no command line, no launcher:
 | profile | its own: `players2`, `mwx-logs`, `minidumps` live in `GAME\mwx-ss\p2`, so classes, binds and settings are separate |
 | identity | its own GUID/xuid (`-guid p2`), so the server sees two different players |
 | input | its own controller (pad 1 by default, see `mwx_ss_input2`): the engine sees it as pad 0, and player 1's instance treats player 2's pad as connected but idle |
-| sound | no music and no announcer (like the second player of a real splitscreen); all effects stay on |
+| sound | no music; announcer lines the host sends (`playlocalannouncersound`) are skipped for player 2 while both are on the same team, so player 1's game is the only voice (a GSC method filter in `splitscreen_sound.cpp`); on opposite teams each hears its own; all effects stay on |
 | audio device | runs as `mwx-p2.exe` (a hardlink to the same file), so Windows' per-app output can send player 2 to a second headset (see below) |
 | screen | lobby with CREATE A CLASS, KILLSTREAKS, PERSONALIZATION, CONTROLS and OPTIONS while player 1 sets up; the normal frontend is hidden, and it shows which controller player 2 has |
 | focus | the window is borderless and never takes the focus away from player 1; it has no splash screen and no console window |
@@ -83,6 +83,9 @@ Two `mwx.exe` processes, nothing injected:
 - Player 1's instance hides player 2's pad from its own input (connected but
   idle: no "reconnect controller" message, no button presses leaking into player
   1's menus). Player 1 keeps pad 0; with two pads connected player 2 gets pad 1.
+- Controller handover: if pad 0 disconnects while player 2's pad stays, player 1's instance
+  reads player 2's pad as its pad 0 and player 2's instance sees it idle, until pad 0 is back
+  (both check twice a second inside the GetState hook).
 
 ## Audio to a second device
 
@@ -130,7 +133,8 @@ They live in the normal config, so the layout and the cap survive a restart.
   signs in with the same steps as PLAY ONLINE (`forcenosplitscreencontrol`, `xrequirelivesignin`,
   then *wait for online data*: without the last one `UserCanAccessMPLiveMenu` stays at 13 and the
   lobby has no 3D room, player card or stats) and opens the lobby. A 200 ms timer on the LUI
-  root brings player 2 back there whenever the main menu shows, and closes the "no controller" popup.
+  root brings player 2 back there whenever the main menu shows, and closes the "no controller" popup
+  and, after ~1 s, the "Disconnected from server" box when player 1 leaves a match.
 - The host passes its `cg_unlockall_*` values to player 2; the guest's own config kept them at 0.
 - Player 2's OPTIONS have no ADVANCED VIDEO tab; VIDEO has only FOV and FOV scale (the rest
   would resize or restart the half window).
