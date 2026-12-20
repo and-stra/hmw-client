@@ -39,7 +39,10 @@ init()
 		replacefunc( maps\mp\bots\_bots_gametype_common::bot_cache_entrances_to_zones, ::mwx_bot_cache_entrances_to_zones );
 
 	if ( gametype == "koth" )
+	{
 		level thread mwx_koth_bots_install();
+		level thread mwx_koth_settle_radios();
+	}
 
 	if ( gametype == "hp" )
 		level thread mwx_hp_bots_install();
@@ -216,7 +219,7 @@ mwx_koth_step_inside_watch()
 		if ( isdefined( radio.mwx_inside ) )
 		{
 			found++;
-			mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radio " + radio.origin + " has no node inside, bots step to " + radio.mwx_inside );
+			mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radio " + radio.origin + " has fewer than two nodes inside, bots step to " + radio.mwx_inside );
 		}
 	}
 	if ( found == 0 )
@@ -236,17 +239,104 @@ mwx_koth_step_inside_watch()
 	}
 }
 
-// undefined when one of the radio's nodes is inside its trigger (the normal case), else a floor spot
-// inside the trigger on the straight line from that node to the trigger centre.
+// 20 Dec 2026: the radios our AW map scripts spawn (target "mwx_hq_visual") have to touch their trigger
+// when koth reads them, and the trigger's centre can be off the floor, inside a prop or below the ground
+// (mp_lost: laptop 184 units under the sand). Once koth has paired them, put prop and icon on the floor:
+// under the trigger's centre when a player fits there, else at the nearest path node inside the trigger.
+mwx_koth_settle_radios()
+{
+	level endon( "game_ended" );
+
+	while ( !isdefined( level.radios ) )
+		wait 0.05;
+
+	wait 0.5;
+	foreach ( radio in level.radios )
+	{
+		if ( !isdefined( radio.target ) || radio.target != "mwx_hq_visual" || !isdefined( radio.trig ) )
+			continue;
+
+		spot = mwx_koth_radio_floor( radio );
+		if ( !isdefined( spot ) )
+		{
+			mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radio " + radio.origin + " no floor spot, left in place" );
+			continue;
+		}
+		// the stock crate's origin is its centre (bounds z -15.6 .. 14.1), the laptop's its bottom
+		if ( issubstr( radio.model, "plasticcase" ) )
+			spot = spot + ( 0, 0, 15.6 );
+
+		move = spot - radio.origin;
+		if ( length( move ) < 1 )
+			continue;
+
+		mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radio " + radio.origin + " settled at " + spot );
+		radio.origin = spot;
+		object = radio.gameobject;
+		if ( !isdefined( object ) || !isdefined( object.offset3d ) )
+			continue;
+
+		object.offset3d = object.offset3d + move;
+		if ( isdefined( object.objpoints ) )
+		{
+			foreach ( point in object.objpoints )
+				point maps\mp\gametypes\_objpoints::updateorigin( object.curorigin + object.offset3d );
+		}
+	}
+}
+
+mwx_koth_radio_floor( radio )
+{
+	centre = radio.trig.origin;
+	trace = bullettrace( centre, centre + ( 0, 0, -512 ), 0, radio );
+	if ( trace["fraction"] < 1 && canspawn( trace["position"] + ( 0, 0, 2 ) ) && mwx_point_touches( trace["position"] + ( 0, 0, 36 ), radio.trig ) )
+		return trace["position"];
+
+	best = undefined;
+	bestd = 1000000;
+	foreach ( node in getallnodes() )
+	{
+		d = distance( node.origin, centre );
+		if ( d < bestd && d < 512 && mwx_point_touches( node.origin + ( 0, 0, 20 ), radio.trig ) )
+		{
+			best = node;
+			bestd = d;
+		}
+	}
+	if ( !isdefined( best ) )
+		return undefined;
+
+	trace = bullettrace( best.origin + ( 0, 0, 30 ), best.origin + ( 0, 0, -60 ), 0, radio );
+	if ( trace["fraction"] < 1 )
+		return trace["position"];
+	return best.origin;
+}
+
+// undefined when two or more of the radio's nodes are inside its trigger (the normal case). With one
+// node inside, the floor at the trigger's centre (20 Dec 2026, mp_cement radio -1040 896 369: the one
+// node was on the edge behind a wall, the bots got stuck 230 units away and the score stayed 0). With none, a floor spot inside the trigger on the straight line from the
+// nearest node to the trigger centre.
 mwx_koth_inside_spot( radio )
 {
 	if ( !isdefined( radio.trig ) || !isdefined( radio.nodes ) || radio.nodes.size == 0 )
 		return undefined;
 
+	inside = [];
 	foreach ( node in radio.nodes )
 	{
 		if ( mwx_point_touches( node.origin + ( 0, 0, 20 ), radio.trig ) )
-			return undefined;
+			inside[inside.size] = node;
+	}
+	if ( inside.size > 1 )
+		return undefined;
+	if ( inside.size == 1 )
+	{
+		// not the node itself: mp_cement's sits on the trigger's edge behind a wall. The floor under
+		// the trigger's centre, when a player can stand there
+		trace = bullettrace( radio.trig.origin, radio.trig.origin + ( 0, 0, -160 ), 0, undefined );
+		if ( trace["fraction"] < 1 && canspawn( trace["position"] + ( 0, 0, 2 ) ) && mwx_point_touches( trace["position"] + ( 0, 0, 20 ), radio.trig ) )
+			return trace["position"];
+		return inside[0].origin;
 	}
 
 	start = radio.nodes[0].origin + ( 0, 0, 40 );

@@ -263,7 +263,7 @@ mwx_mode_tags()
 
 					// the brush origin is the volume centre: the radio belongs on the floor, or where
 					// the floor is below the volume, at the lowest point inside it
-					radio = mwx_koth_spawn_radio( trig );
+					radio = mwx_koth_spawn_radio( trig, model );
 					if ( !isdefined( radio ) )
 					{
 						continue;
@@ -454,8 +454,16 @@ mwx_mode_tags()
 // CLEAN-FIX-5: a radio inside `trig`, as low as possible. An entity keeps the bounds of the place it
 // was spawned at until the next frame, so istouching() after setorigin() still answers for the old
 // place: every height is tried with a fresh entity.
-mwx_koth_spawn_radio( trig )
+mwx_koth_spawn_radio( trig, model )
 {
+	// 20 Dec 2026: the stock crate's origin is its centre (bounds z -15.6 .. 14.1), so on the floor
+	// half of it was underground; the laptop's origin is its bottom
+	lift = 0;
+	if ( issubstr( model, "plasticcase" ) )
+	{
+		lift = 15.6;
+	}
+
 	floor = trig.origin[2] - 512;
 	trace = bulletTrace( trig.origin, trig.origin + ( 0, 0, -512 ), 0, undefined );
 	if ( isdefined( trace ) && trace["fraction"] < 1 )
@@ -463,7 +471,7 @@ mwx_koth_spawn_radio( trig )
 		floor = trace["position"][2];
 	}
 
-	for ( z = floor + 2; z < trig.origin[2] + 16; z += 16 )
+	for ( z = floor + lift; z < trig.origin[2] + 16 + lift; z += 16 )
 	{
 		radio = spawn( "script_model", ( trig.origin[0], trig.origin[1], z ) );
 		if ( radio istouching( trig ) )
