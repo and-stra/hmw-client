@@ -455,6 +455,17 @@ namespace weapon
 				limit = 240;
 			}
 
+			// SS-DROP (20 Dec): a remote client learns weapon indices from 200 configstrings only
+			// (CG_ConfigStringModified 0xF214B: index - 0xF69 <= 0xC7). A server table past 199 makes
+			// those weapons unknown to every other player, and the first shot with one drops them
+			// ("CG_FireWeapon: base weapon >= BG_GetNumWeapons()"); the 230 budget gave 215 on Dome.
+			// In a match keep 14 slots free for the killstreak weapons that register while it runs.
+			constexpr auto network_weapon_limit = 185u;
+			if (!frontend && (limit == 0 || limit > network_weapon_limit))
+			{
+				limit = network_weapon_limit;
+			}
+
 			const auto selectable = selectable_weapon_names();
 			if (weapon_debug_enabled())
 			{
@@ -556,6 +567,42 @@ namespace weapon
 			result = original_result;
 
 			return result;
+		}
+
+		// SS-DROP (20 Dec): a client registers a weapon from the server's configstring only when
+		// the weapon's asset is loaded on its side (0x2E2290 skips a default asset). Killstreak
+		// weapons (predator, pavelow, ...) sit in transient zones that only the host loads when
+		// the streak starts, so player 2 skipped them: its table fell behind the server's, every
+		// later weapon got a different index and the first shot with an index past its count
+		// dropped it ("CG_FireWeapon: base weapon >= BG_GetNumWeapons()"), again after each
+		// rejoin. Register the default asset in that slot instead, so the indices stay the same.
+		utils::hook::detour cg_setup_weapon_hook;
+
+		void cg_setup_weapon_stub(const int local_client_num, const unsigned int index)
+		{
+			cg_setup_weapon_hook.invoke<void>(local_client_num, index);
+
+			const auto* name = game::CL_GetConfigString(static_cast<int>(index) + 0xF69);
+			if (!name || !*name || index != *game::g_weaponNameCount + 1)
+			{
+				return; // already registered (or not the next slot: nothing safe to do)
+			}
+
+			if (utils::hook::invoke<std::uint8_t>(0x2E2290_b, name, nullptr) != 0) // BG_GetWeaponIndexForName
+			{
+				return;
+			}
+
+			// 0x27 = weapon; createDefault 1 returns the default weapon for a name that is not loaded
+			auto* def = game::DB_FindXAssetHeader(static_cast<game::XAssetType>(0x27), name, 1).data;
+			if (!def)
+			{
+				return;
+			}
+
+			const auto no_alt = *(reinterpret_cast<const std::uint8_t*>(def) + 0xDDC) == 0;
+			utils::hook::invoke<void>(0x2E31B0_b, def, nullptr, no_alt); // BG register (same as 0x2E231F)
+			console::warn("[weapon] %s is not loaded here: default weapon kept in slot %u\n", name, index);
 		}
 
 		void cw_mismatch_error_stub(int, const char* msg, ...)
@@ -804,6 +851,8 @@ namespace weapon
 
 			// use tag_weapon if tag_weapon_right or tag_knife_attach are not found on model
 			xmodel_get_bone_index_hook.create(0x5C82B0_b, xmodel_get_bone_index_stub);
+			// keep the weapon table in step with the server (SS-DROP, see the stub)
+			cg_setup_weapon_hook.create(0x11B9E0_b, cg_setup_weapon_stub);
 			// make custom weapon index mismatch not drop in CG_SetupCustomWeapon
 			utils::hook::call(0x11B9AF_b, cw_mismatch_error_stub);
 			// make weapon index mismatch not drop in CG_SetupWeapon
