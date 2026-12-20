@@ -37,3 +37,14 @@ then the healer hook skips every write into them. `-no-table-guard` switches it 
 
 - `tools/arxan/guard-emu.py <function> <body>`: runs a guard in an emulator over the decrypted module dump.
 - `tools/arxan/start-ab.py`: cold-start A/B with and without `-no-table-guard`.
+
+## The other start crash: 0x14027E213 (fixed 20 Dec 2026)
+
+Not Arxan's fault but ours. `logger.cpp` wrote a 5-byte jump over the Lua error stub `0x14027E210`, which is only 3 bytes
+long (`ret 0`), and so damaged the start of the Arxan chunk at `0x14027E213`. About 5 % of the starts run that chunk. The two
+overwritten bytes were part of the jump distance, so the symptom changed with every build: `0x3BF36AE2` (STAB-0/STAB-7,
+recovered by exception.cpp) or `0xC0000096` at `0x14027E213`. Now the 21 callers are redirected and the stub stays as it is;
+load_times.log says `[logger] lua error callers redirected 21/21, chunk 0x27E213 intact`. 100 cold starts: 0 crashes.
+
+Rule for every new hook: look at the length of the function first. A function shorter than 5 bytes cannot take a jump;
+redirect its callers instead.

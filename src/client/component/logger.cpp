@@ -8,6 +8,7 @@
 #include "load_timing.hpp"
 
 #include <utils/hook.hpp>
+#include <utils/string.hpp>
 
 namespace logger
 {
@@ -116,6 +117,43 @@ namespace logger
 
 	}
 
+	namespace
+	{
+		// START-CRASH (20 Dec 2026): the error stub 0x27E210 is only 3 bytes long (`ret 0`). A 5-byte jump on it
+		// overwrote the first two bytes of the Arxan chunk at 0x27E213 (mov [rsp+10h],rdx; pop rbx; pop rdx; ret).
+		// About 5 % of the starts run that chunk and jumped to garbage; the leftover bytes were part of the jump
+		// distance, so the symptom changed with every build (0x3BF36AE2, 0xC0000096 at 0x27E213). So the callers
+		// are redirected and the stub stays untouched.
+		void redirect_lua_errors()
+		{
+			const size_t callers[] =
+			{
+				0x2663F9_b, 0x266405_b, 0x26640D_b, 0x266419_b, 0x266A22_b, 0x266A2E_b, 0x266A36_b,
+				0x266A42_b, 0x26C0A5_b, 0x26C0B1_b, 0x26C0B9_b, 0x26C0C5_b, 0x26CDBD_b, 0x26CDD1_b,
+				0x26D884_b, 0x26D88C_b, 0x26D898_b, 0x26D963_b, 0x26D98A_b, 0x26FBB2_b, 0x26FD60_b,
+			};
+
+			const size_t stub = 0x27E210_b;
+			auto redirected = 0;
+			for (const auto caller : callers)
+			{
+				const auto* code = reinterpret_cast<const std::uint8_t*>(caller);
+				std::int32_t distance{};
+				std::memcpy(&distance, code + 1, sizeof(distance));
+				if (*code == 0xE8 && caller + 5 + distance == stub)
+				{
+					utils::hook::call(caller, print_error);
+					++redirected;
+				}
+			}
+
+			constexpr std::uint8_t chunk[] = {0x48, 0x89, 0x54, 0x24, 0x10, 0x5B, 0x5A, 0xC3};
+			const auto intact = std::memcmp(reinterpret_cast<const void*>(stub + 3), chunk, sizeof(chunk)) == 0;
+			load_timing::log_line(utils::string::va("[logger] lua error callers redirected %d/%d, chunk 0x27E213 %s",
+				redirected, static_cast<int>(std::size(callers)), intact ? "intact" : "DAMAGED"));
+		}
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -125,7 +163,7 @@ namespace logger
 			{
 				// lua stuff
 				utils::hook::jump(0x27CBB0_b, print_dev);   // debug
-				utils::hook::jump(0x27E210_b, print_error); // error
+				redirect_lua_errors(); // error
 				utils::hook::jump(0x1F6140_b, print);      // print
 
 				if (game::environment::is_mp())
