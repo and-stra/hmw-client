@@ -7,6 +7,8 @@ main()
 	maps\mp\mp_radar_fx::main();
 	mwx_mode_tags();
 	maps\mp\_load::main();
+	// no look is active on a port at the start; being wounded then fades through a grey haze
+	visionsetnaked( "default", 0 );
 	maps\mp\_compass::setupminimap( "compass_map_mp_radar" );
 	game["attackers"] = "allies";
 	game["defenders"] = "axis";

@@ -797,3 +797,11 @@ The engine reads `maps/createart/<map>_lightsets_hdr.csv` (loader 0x1401090B0). 
 set the engine stays in tone mapping mode 3 and things with their own brightness (red dots) draw black. The client
 (`map_patches.cpp`, `load_light_sets_stub`) gives such a map one set: mode 2, straight curve, fixed exposure 12.5,
 which draws the same picture as mode 3. A map that ships its own table is not touched.
+
+## The look at match start (20 Dec 2026)
+
+`_load::main()` calls `visionsetnaked( "", 0 )`. On the MW3 ports no look is active after that, and a badly wounded player saw
+an almost solid grey screen (the game fades from the undefined look to `near_death_mp`). Every port script now calls
+`visionsetnaked( "default", 0 )` after `_load::main()`: same picture as before, no haze. A new port needs the line too.
+The map's own MW3 look (`vision/<map>.vision`, cooler, more contrast) is in the zone but is not used; switching to it is one
+word per map and the user's decision.
