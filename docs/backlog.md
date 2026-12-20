@@ -8,6 +8,8 @@ Status legend: `open`, `blocked`, `in review`, `done`.
 
 ## NOW (in this order)
 
+**Order since MERGE-9 (20 Dec 2026): `F:\hmw-workspace\tasks\POLISH-PLAN.md`** - splitscreen, CAC/menus, factions (AW complete), MW3 visuals, weapons, pictures, two programs, new maps, modes + bots. The 26 playtest findings: `tasks\PLAYTEST-20DEC.md`. The rows below stay as the detail per item.
+
 | ID | item | state | doc |
 |---|---|---|---|
 | S1 | **CAC regression 27 Nov.** `58f7e324` (MWR weapons) dropped `hmw_nightshade`, `hmw_dlc_factions`, `hmw_dlc_killstreaks` from the `ui_init_stub` startup list to make room for `hmw_aw_weapons` + `hmw_mwr_weapons`. Their content is HMW's DLC weapon names/icons/preview models (raw `WEAPON_CM901`, `WEAPON_IW5ACR`, `WEAPON_L118A`, `WEAPON_AS50`, `WEAPON_D25S`, `WEAPON_MSR`, `WEAPON_M320`, `WEAPON_KSG`), the checkerboard row backgrounds/icons and the team emblems. Fix on `stable-1`: the `d698d8ca` 9-zone list again (6 HMW + the 3 DLC zones, the limit at which a map loads - `investigations/zone-load-stall.md`), AW/MWR zones not loaded, `hmw_mwr_weapons`/`mwx_cac_enum` default 0, and `hmw_mwr_weapons 0` now gates the ported rows only (skipping the statstable entries left HMW's own melee rows blank). Open: the ported weapons come back only within the 9-zone budget (WZONE-1). | in review | `features/cac.md` |
