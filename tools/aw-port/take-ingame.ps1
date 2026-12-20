@@ -1,10 +1,10 @@
 # take in-game screenshots via the RPC - moved from _migration\archive\mwx-debug\aw-weapons\W1.2\take-ingame.ps1 on 27 Nov 2026.
 param(
     [int]$DebugPort = 27079,
-    [string]$OutDir = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-weapons\W1.2'
+    [string]$OutDir = 'F:\hmw-workspace\tmp\tools\aw-weapons\W1.2'
 )
 $ErrorActionPreference = 'Stop'
-$g = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
+$g = 'F:\games\Call of Duty Modern Warfare Remastered'
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 15) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress

@@ -3,7 +3,7 @@
  *
  * HMW's gametype table lists gtnw (MPUI_GTNW = "Global Thermal Nuclear War") but ships no
  * maps/mp/gametypes/gtnw script in any zone, so selecting it dropped the server with
- * "Could not find label in script 'maps/mp/gametypes/gtnw'" (docs/investigations/hmw-diff.md).
+ * "Could not find label in script 'maps/mp/gametypes/gtnw'" (docs/history/hmw-diff.md).
  * This is the MW2 gametype (COD-GSC-Source/IW4-GSC/maps/mp/gametypes/gtnw.gsc) ported to H1:
  * team deathmatch scoring plus a central nuke site. A team that holds the site alone fills its
  * nuke charge (scr_gtnw_charge, default 100 points at scr_gtnw_rate per second); at 100 the

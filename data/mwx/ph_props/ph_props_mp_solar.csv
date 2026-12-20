@@ -21,6 +21,6 @@ lab_tablet_standing,medium,0
 lsr_fan_02,medium,0
 machinery_cart,medium,0
 mil_electrical_cabinet_ship_internal_01,medium,0
-ml/electrical_box_lrg_01,medium,0
-ml/fus_control_console_01,medium,0
-ml/lab_component_canister,medium,0
+com_vending_can_new2,small,0
+ref_space_electrical_box_01,medium,0
+searchdstry_crate_static,medium,0

@@ -495,7 +495,7 @@ namespace debug_server
 			if (method == "stacks")
 			{
 				// runs on the debug server thread, so it also answers while the main thread is
-				// stuck in a zone/imagefile load (see docs/investigations/zone-load-stall.md)
+				// stuck in a zone/imagefile load (see docs/history/zone-load-stall.md)
 				return json{{"result", exception::get_thread_stacks(GetCurrentProcessId())}};
 			}
 
@@ -511,7 +511,7 @@ namespace debug_server
 				return json{{"result", data}};
 			}
 
-			// --- MWX test interface (docs/guides/mcp.md) ---
+			// --- MWX test interface (docs/tooling/mcp.md) ---
 
 			if (method == "screenshot")
 			{
@@ -753,6 +753,17 @@ namespace debug_server
 			if (method == "players")
 			{
 				return on_pipeline(scheduler::pipeline::server, [] { return json{{"result", debug_api::players()}}; }, 10000ms);
+			}
+
+			if (method == "end_match")
+			{
+				return on_pipeline(scheduler::pipeline::server, [] { return json{{"result", debug_api::end_match()}}; }, 10000ms);
+			}
+
+			// EVENING-FIX-14DEC: team score + objective probes without a runtime gsc_eval compile
+			if (method == "level_info")
+			{
+				return on_pipeline(scheduler::pipeline::server, [] { return json{{"result", debug_api::level_info()}}; }, 10000ms);
 			}
 
 			if (method == "asset_exists")

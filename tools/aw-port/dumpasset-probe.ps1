@@ -2,8 +2,8 @@
 # Probe: can dumpasset convert a single image to H1 (h1Image + .pixels) without a full zone dump?
 param([int]$InitSeconds = 95)
 $ErrorActionPreference = "Stop"
-$aw = "C:\Games\cod-hwm\Call of Duty Advanced Warfare"
-$log = "C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-weapons\dumpasset-probe.log"
+$aw = "F:\games\Call of Duty Advanced Warfare"
+$log = "F:\hmw-workspace\tmp\tools\aw-weapons\dumpasset-probe.log"
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $aw "zonetool.exe"
 $psi.Arguments = "-unbuffered-io"

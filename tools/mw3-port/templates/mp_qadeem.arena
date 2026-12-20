@@ -3,10 +3,10 @@
     longname    "Oasis"
     gametype    "dm war sd dom conf sab koth hp dz infect gun slasher rpg oic aon cranked sharpshooter reinforce srescue mugger arena ph mprops sas"
     description "Modern Warfare 3 DLC"
-    mapimage    "preview_mp_qadeem"
+    mapimage    "loadscreen_mp_qadeem"
     mapoverlay  "compass_overlay_map_blank"
-    allieschar  "marines"
-    axischar    "opfor"
+    allieschar  "ic"
+    axischar    "delta"
     environment "desert"
     mappack     "0"
 }

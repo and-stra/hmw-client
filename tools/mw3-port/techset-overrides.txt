@@ -2,7 +2,7 @@
 # Applied by fix-materials.py --apply: it rewrites every material whose techset is not provided by
 # a zone in GAME\zonetool_paths (the build fails with "statebits for techset X are missing").
 # Pick the H1 name from the .techset files that exist in GAME\zonetool_paths, and compare with a
-# stock H1 material of the same kind (docs/guides/mw3-maps.md section 6).
+# stock H1 material of the same kind (docs/subsystems/ports/mw3-maps.md section 6).
 #
 # Notes from the IW5 dumper's own table (Joelrau/zonetool x64, src/IW5/Dumper/H1/Assets/Material.cpp):
 # - "_sat" and ".5x" suffixes are stripped before the lookup; "iw3/" prefix too.

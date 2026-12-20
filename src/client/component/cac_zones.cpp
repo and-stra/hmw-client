@@ -9,7 +9,7 @@
 #include "game/dvars.hpp"
 
 // The startup list is limited to 9 fastfiles with a map that streams imagefile48
-// (docs/investigations/zone-load-stall.md, ZL-5). Since REPACK-1 HMW's DLC weapon content
+// (docs/history/zone-load-stall.md, ZL-5). Since REPACK-1 HMW's DLC weapon content
 // (ex-hmw_nightshade) lives inside our own hmw_weapons zone, so this lazy load is obsolete and off
 // by default (`mwx_cac_zones` 0); the code is kept for diagnostics only. A lazy extra zone can
 // never work at 8 startup zones + a mod: it is always the 10th fastfile.

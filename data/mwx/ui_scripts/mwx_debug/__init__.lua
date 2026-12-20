@@ -324,12 +324,17 @@ local function element_info(element)
 end
 
 local pending_actions = {}
+local action_counter = 0
 
 -- Runs `action` from the game's own LUI event loop. Calling Engine.ExecNow (which the menu
 -- button handlers do) directly from a loadstring chunk fails, so the click has to happen in a
 -- timer event like the game's own button presses do.
 local function queue_action(root, action)
-    local name = 'mwx_debug_action_' .. tostring(#pending_actions + 1)
+    -- U1 (15 Dec): a new handler name per click kept every closure (and the element it captured, e.g. a
+    -- whole closed CacDetails tree) on the root: ~110 kB of Lua heap per ui_click, which the CAC stress
+    -- runs read as a game leak (key-driven opens: flat). Reuse 8 names so a new click replaces an old one.
+    action_counter = action_counter % 8 + 1
+    local name = 'mwx_debug_action_' .. tostring(action_counter)
 
     local function run()
         local result = { }
@@ -339,6 +344,7 @@ local function queue_action(root, action)
             result.error = tostring(error)
         end
         pending_actions[#pending_actions + 1] = result
+        -- no cap: debug_server's wait_action counts this array (a tiny {ok} per click)
     end
 
     local registered = safe(function()
@@ -535,7 +541,7 @@ end
 
 
 -- PT-FIX-3 item 5: drive the CAC camo screen from the debug RPC (bin/camo-tabs.ps1 uses it, and
--- docs/guides/mcp.md lists it): list/select a tab, list the items of the current tab, pick one.
+-- docs/tooling/mcp.md lists it): list/select a tab, list the items of the current tab, pick one.
 -- The tab bar is a row of MFTabHeader elements; the manager is the parent of that row and keeps
 -- tabsList[i].tabHeader/.tabCreatorFn plus tabSelected, and refreshTab(controllerIndex) rebuilds
 -- the list for the selected tab (that is also what the game calls when the menu opens).

@@ -1,8 +1,8 @@
 # MCP client config - moved from _migration\archive\mwx-debug\autonomous\mcp-config.ps1 on 27 Nov 2026.
 param([switch]$Disable)
 
-$configPath = "C:\Games\cod-hwm\opencode.json"
-$exe = "C:\\Games\\cod-hwm\\Call of Duty Horizon Modern Warfare\\Call of Duty Modern Warfare Remastered\\mwx.exe"
+$configPath = "F:\opencode.json"
+$exe = "F:\\games\\Call of Duty Modern Warfare Remastered\\mwx.exe"
 
 $disabled = if ($Disable) { "`n        `"disabled`": true," } else { "" }
 

@@ -8,7 +8,7 @@ param(
     [string]$Code = '',
     [switch]$All
 )
-$g = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
+$g = 'F:\games\Call of Duty Modern Warfare Remastered'
 function Rpc([string]$method, $params = @{}, [int]$timeout = 25) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
     try { return Invoke-RestMethod -Uri "http://127.0.0.1:$Port/rpc" -Method Post -Body $body -ContentType 'application/json' -TimeoutSec $timeout } catch { return $null }

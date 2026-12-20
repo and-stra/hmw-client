@@ -33,6 +33,7 @@ namespace stock_weapons
 
 		std::mutex tables_mutex;
 		std::unordered_map<std::string, cached> tables;
+		game::StringTable* patched_stats = nullptr;
 		utils::memory::allocator allocator;
 
 		unsigned int hash_djb2(const char* s)
@@ -102,7 +103,7 @@ namespace stock_weapons
 				!game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.data());
 		}
 
-		// WEAPONS-1 (3 Dec): the Create-a-Class scope (docs/weapons/mwr.md, D1): the 11 MWR DLC
+		// WEAPONS-1 (3 Dec): the Create-a-Class scope (docs/subsystems/weapons/mwr.md, D1): the 11 MWR DLC
 		// guns, the 8 CoD4 guns HMW does not offer and the MWR melee weapons. Every other header
 		// row (h1_ak47, h1_ak74u, h1_rpg, ... - guns HMW already offers as h2_*) stays in the
 		// statstable but gets no customweapons row: it was listed next to HMW's own copy (the
@@ -773,6 +774,13 @@ namespace stock_weapons
 		return table;
 	}
 
+	void invalidate()
+	{
+		std::lock_guard<std::mutex> lock(tables_mutex);
+		tables.clear();
+		patched_stats = nullptr;
+	}
+
 	game::StringTable* patch(game::StringTable* original)
 	{
 		if (!original || !original->name)
@@ -811,10 +819,9 @@ namespace stock_weapons
 		// the loaded row once per table object; a rebuilt table copies the cleared cells.
 		if (name == "mp/statstable.csv")
 		{
-			static game::StringTable* patched = nullptr;
-			if (patched != original)
+			if (patched_stats != original)
 			{
-				patched = original;
+				patched_stats = original;
 				clear_attachment_columns(original, "h2_m320", 11, 24);
 				assign_camo_guids(original);
 				use_mwx_icons(original);

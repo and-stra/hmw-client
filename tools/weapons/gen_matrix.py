@@ -1,8 +1,8 @@
 # generate the CAC weapon test matrix - moved from _migration\archive\mwx-debug\mwr-weapons\gen_matrix.py on 27 Nov 2026.
 import json, re, os
 
-ROOT = r'C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons'
-HDR = r'C:\Games\cod-hwm\cod-mwx\src\client\component\stock_weapons_data.hpp'
+ROOT = r'F:\hmw-workspace\tmp\tools\mwr-weapons'
+HDR = r'F:\hmw-client\src\client\component\stock_weapons_data.hpp'
 inv = {w['ref'][:-3]: w for w in json.load(open(os.path.join(ROOT, 'inventory.json'), encoding='utf-8'))}
 
 # statstable rows: ref -> attachment names (columns 11..25)

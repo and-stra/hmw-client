@@ -1,7 +1,7 @@
 ﻿#!/usr/bin/env python3
 """zone-check: name collisions between a zone we build and the zones loaded before it.
 
-Rule (docs/guides/zones.md): our zones must not contain an asset whose name already
+Rule (docs/subsystems/zones.md): our zones must not contain an asset whose name already
 exists in a previously loaded zone, unless the content is identical (zonetool
 linking always embeds identical copies) or the name is listed in overrides.txt.
 
@@ -302,7 +302,7 @@ def cmd_list(args):
 
 # --- startup zone list guard (ZL-4) ----------------------------------------
 #
-# Measured limit (ZL-1/ZL-3/ZL-5, docs/investigations/zone-load-stall.md): with a 10th
+# Measured limit (ZL-1/ZL-3/ZL-5, docs/history/zone-load-stall.md): with a 10th
 # loaded fastfile the next map's imagefile48 load never finishes, whatever the 10th
 # zone contains (a 180-byte rawfile-only zone is enough). A map that does not stream
 # imagefile48 loads with 10 (ZL-5, mp_rust), so this is a margin, not a table limit.
@@ -347,7 +347,7 @@ def check_startup_list(patches_path, limit=STARTUP_ZONE_LIMIT):
         print("  %s" % name)
     if total > limit:
         print("STARTUP LIST OVER THE LIMIT: %d > %d - a map load stalls at imagefile (see "
-              "docs/investigations/zone-load-stall.md)" % (total, limit))
+              "docs/history/zone-load-stall.md)" % (total, limit))
         return 1
     return 0
 

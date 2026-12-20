@@ -134,7 +134,7 @@ namespace weapon
 		}
 
 		// WCAP-1: the table G_GetWeaponForName fills has 256 entries and is indexed by a byte, so
-		// at count 255 a miss can never exit (docs/investigations/zone-load-stall.md, RP-B).
+		// at count 255 a miss can never exit (docs/history/zone-load-stall.md, RP-B).
 		// Written to a file, not the console: a quit loses the tail of the redirected stdout.
 		void weapon_log(const char* fmt, ...)
 		{
@@ -213,7 +213,7 @@ namespace weapon
 		// Q20 2b (7 Dec): W1-W3 attachment tags. The tags (heartbeat, thermal scope, silencer, the
 		// M40A3's tag_scope) are added to copies of the stock models under an `mwx_` name, because a
 		// model with the stock name is always replaced by the streamed transient zone - a same-name
-		// asset never wins (docs/guides/zones.md), and our resident copy lost to the stock transient
+		// asset never wins (docs/subsystems/zones.md), and our resident copy lost to the stock transient
 		// (load_times.log: `start mp_wm_aprast_base_tr`, never our file). The defs still name the
 		// stock models, so swap the def's model pointers to the `mwx_` copies: the def is what the
 		// viewmodel/NPC code draws, so the streamed stock model is no longer used. `mwx_weapons`
@@ -288,6 +288,34 @@ namespace weapon
 						{
 							weapon_log("[weapon] %s vm %s (no mwx_ copy)", weapon_name,
 								model && model->name ? model->name : "(null)");
+						}
+					}
+				}
+			}, true);
+
+			// G10 (15 Dec): attachments too. A swapped gun model keeps drawing its attachments' stock models,
+			// and a stock attachment model that only streams with the gun's transient zone (the S-Tac
+			// scope, attach_h1_scope_tac330_*) drew a grey full-screen slab next to the resident mwx_ gun.
+			// Every attachment model with an mwx_ copy (work\dump\q20_mwx) is pointed at the copy.
+			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&](game::XAssetHeader header)
+			{
+				auto* attachment = header.attachment;
+				if (!attachment)
+				{
+					return;
+				}
+
+				for (auto* models : {attachment->viewModels, attachment->worldModels})
+				{
+					for (auto i = 0; models && i < 2; i++)
+					{
+						auto* replacement = replacement_for(models[i]);
+						if (replacement != models[i])
+						{
+							weapon_log("[weapon] attachment %s: %s -> %s", attachment->name ? attachment->name : "(unnamed)",
+								models[i]->name, replacement->name);
+							models[i] = replacement;
+							swapped++;
 						}
 					}
 				}

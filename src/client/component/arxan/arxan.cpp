@@ -5,12 +5,16 @@
 
 #include "component/console.hpp"
 #include "component/game_module.hpp"
+#include "component/load_timing.hpp"
 #include "component/scheduler.hpp"
 
 #include <utils/hook.hpp>
 #include <utils/concurrency.hpp>
 #include <utils/flags.hpp>
 #include <utils/string.hpp>
+
+#include <atomic>
+#include <chrono>
 
 #include "integrity.hpp"
 #include "breakpoints.hpp"
@@ -118,6 +122,151 @@ namespace arxan
 			return nullptr;
 		}
 
+		// CLEAN-STATE C1 (14 Dec 2026): the 0xC0000096 trap at game+0x31FF13 is Arxan running a
+		// wrongly decrypted function (a tampered range in its key). A failed context search below
+		// used to be silent (OutputDebugString only), so record every check site: lock-free here
+		// (this runs inside Arxan's check, on any thread), written to load_times.log by flush_sites.
+		constexpr size_t max_sites = 1024;
+		constexpr uint32_t site_equal = 1, site_adjusted = 2, site_not_found = 4;
+		std::atomic<uint64_t> site_address[max_sites]{};
+		std::atomic<uint32_t> site_state[max_sites]{};
+		std::atomic<uint32_t> site_logged[max_sites]{};
+		std::atomic<uint32_t> site_values[max_sites][2]{};
+		std::atomic<uint64_t> site_calls{0};
+
+		void record_site(const uint64_t address, const uint32_t state, const uint32_t current, const uint32_t correct)
+		{
+			++site_calls;
+			for (size_t probe = 0; probe < max_sites; ++probe)
+			{
+				const auto index = (address * 0x9E3779B97F4A7C15ull >> 54) + probe & (max_sites - 1);
+				auto expected = 0ull;
+				if (site_address[index].compare_exchange_strong(expected, address) || expected == address)
+				{
+					if (!(site_state[index].fetch_or(state) & state) && state != site_equal)
+					{
+						site_values[index][0] = current;
+						site_values[index][1] = correct;
+					}
+					return;
+				}
+			}
+		}
+
+		// CLEAN-STATE C1 (14 Dec): the 0x14031FF13 trap is Arxan's in-place decryption (0x31FE60) on the
+		// Stream thread, in the one-time init 0x12BC40 after a zone load - it runs in every start but traps
+		// in a few. Record every code write (utils::hook observer, installed at static init on the main
+		// thread) and log the late ones (after 3 s or from another thread) with the integrity sites.
+		constexpr size_t max_patches = 8192;
+		struct patch_entry
+		{
+			std::atomic<uint64_t> place;
+			std::atomic<uint64_t> ms;
+			std::atomic<const char*> kind;
+			std::atomic<uint32_t> length;
+			std::atomic<uint32_t> thread;
+			std::atomic<uint32_t> ready;
+		};
+		patch_entry patches[max_patches]{};
+		std::atomic<uint64_t> patch_count{0};
+		std::atomic<uint64_t> patch_flushed{0};
+		std::atomic<uint64_t> patch_dropped{0};
+		const auto patch_clock_start = std::chrono::steady_clock::now();
+		DWORD patch_main_thread = 0;
+
+		void record_patch(void* place, const size_t length, const char* kind)
+		{
+			const auto index = patch_count.fetch_add(1);
+			if (index >= max_patches)
+			{
+				patch_dropped.fetch_add(1);
+				return;
+			}
+
+			auto& entry = patches[index];
+			entry.place.store(reinterpret_cast<uint64_t>(place));
+			entry.length.store(static_cast<uint32_t>(length));
+			entry.thread.store(GetCurrentThreadId());
+			entry.kind.store(kind);
+			entry.ms.store(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now() - patch_clock_start).count()));
+			entry.ready.store(1, std::memory_order_release);
+		}
+
+		[[maybe_unused]] const auto patch_observer_installed = []()
+		{
+			patch_main_thread = GetCurrentThreadId();
+			utils::hook::set_patch_observer(record_patch);
+			return true;
+		}();
+
+		void flush_patches()
+		{
+			const auto count = std::min<uint64_t>(patch_count.load(), max_patches);
+			auto index = patch_flushed.load();
+			for (; index < count; ++index)
+			{
+				auto& entry = patches[index];
+				if (!entry.ready.load(std::memory_order_acquire))
+				{
+					break;
+				}
+
+				const auto ms = entry.ms.load();
+				const auto thread = entry.thread.load();
+				if (ms < 3000 && thread == patch_main_thread)
+				{
+					continue;
+				}
+
+				const auto place = entry.place.load();
+				const auto in_game = game::base_address && place >= game::base_address &&
+					place < game::base_address + 0x20000000;
+				load_timing::log_line(utils::string::va(
+					"[patch] #%llu +%llu ms thread %u%s %s 0x%llX (game+0x%llX) len %u",
+					static_cast<unsigned long long>(index), static_cast<unsigned long long>(ms), thread,
+					thread == patch_main_thread ? " (main)" : "", entry.kind.load(),
+					static_cast<unsigned long long>(place),
+					static_cast<unsigned long long>(in_game ? place - game::base_address : 0), entry.length.load()));
+			}
+			patch_flushed.store(index);
+
+			if (const auto dropped = patch_dropped.exchange(0))
+			{
+				load_timing::log_line(utils::string::va("[patch] %llu write(s) past the %zu-entry log",
+					static_cast<unsigned long long>(dropped), max_patches));
+			}
+		}
+
+		void flush_sites()
+		{
+			flush_patches();
+			for (size_t index = 0; index < max_sites; ++index)
+			{
+				const auto address = site_address[index].load();
+				if (!address)
+				{
+					continue;
+				}
+
+				const auto state = site_state[index].load();
+				const auto fresh = state & ~site_logged[index].fetch_or(state);
+				if (!fresh)
+				{
+					continue;
+				}
+
+				const auto in_game = game::base_address && address >= game::base_address;
+				load_timing::log_line(utils::string::va(
+					"[arxan] integrity check at 0x%llX (game+0x%llX): %s%s%s computed %08X original %08X (calls so far %llu)",
+					static_cast<unsigned long long>(address),
+					static_cast<unsigned long long>(in_game ? address - game::base_address : 0),
+					fresh & site_equal ? "intact " : "", fresh & site_adjusted ? "ADJUSTED " : "",
+					fresh & site_not_found ? "CONTEXT-NOT-FOUND " : "", site_values[index][0].load(),
+					site_values[index][1].load(), static_cast<unsigned long long>(site_calls.load())));
+			}
+		}
+
 		uint32_t adjust_integrity_checksum(const uint64_t return_address, uint8_t* stack_frame,
 			const uint32_t current_checksum)
 		{
@@ -126,12 +275,15 @@ namespace arxan
 
 			if (!context)
 			{
+				record_site(return_address, site_not_found, current_checksum, 0);
 				OutputDebugStringA(utils::string::va(OBF("Unable to find frame offset for: %llX"), return_address));
 				return current_checksum;
 			}
 
 			const auto correct_checksum = *context->original_checksum;
 			*context->computed_checksum = correct_checksum;
+			record_site(return_address, current_checksum == correct_checksum ? site_equal : site_adjusted,
+				current_checksum, correct_checksum);
 
 			if (current_checksum != correct_checksum)
 			{
@@ -277,6 +429,301 @@ namespace arxan
 		}
 	}
 	using namespace integrity;
+
+	void flush_integrity_sites()
+	{
+		integrity::flush_sites();
+	}
+
+	// C1 (0xC0000096 at 0x14031FF13) and C5 (0x1401C7CB5), 18 Dec 2026: eight game functions are stored encrypted as one
+	// group. Each has a source table it decrypts the group from. The repair guard 0x151692BAB fills all eight tables from a
+	// master copy, but only with their raw form (master XOR 0xC2EC5BBE), not the form the functions need. If one of them
+	// runs after that, it decrypts garbage. Healthy starts never write these tables after the unpack, so the repair is
+	// blocked. docs/subsystems/arxan.md has the proof.
+	namespace table_guard
+	{
+		struct source_table
+		{
+			uint64_t address;
+			uint64_t hash; // FNV-1a over its dwords in the valid state
+		};
+
+		constexpr uint64_t table_size = 0x1EC00;
+		constexpr source_table tables[] =
+		{
+			{0x1515C0814, 0x0A611F2DC2A6D976},
+			{0x151697B32, 0x3BE92A2ADE2C152F},
+			{0x1516E584C, 0x29C23A6012EBFEEF},
+			{0x151714EB5, 0x9E4C2DE31C56B22F},
+			{0x151843F19, 0x8B6DA2ADDA6A271E},
+			{0x15186B2A5, 0xAC5D844D471D6EE6},
+			{0x1518C61B1, 0x35AD643DE07CB56E},
+			{0x151A8A0FD, 0x8E9C6655911DD013},
+		};
+
+		std::atomic<bool> active{false};
+		std::atomic<uint32_t> blocked{0};
+
+		uint64_t hash_table(const uint64_t address)
+		{
+			auto hash = 0xCBF29CE484222325ull;
+			const auto* words = reinterpret_cast<const uint32_t*>(address);
+			for (size_t i = 0; i < table_size / sizeof(uint32_t); ++i)
+			{
+				hash = (hash ^ words[i]) * 0x100000001B3ull;
+			}
+			return hash;
+		}
+
+		bool is_valid()
+		{
+			return std::ranges::all_of(tables, [](const source_table& table)
+			{
+				return hash_table(table.address) == table.hash;
+			});
+		}
+
+		void start()
+		{
+			if (utils::flags::has_flag("no-table-guard"))
+			{
+				return;
+			}
+
+			active = is_valid();
+			load_timing::log_line(active
+				? "[arxan] table_guard: source tables valid, protected"
+				: "[arxan] table_guard: source tables are not in the valid state, NOT protected");
+		}
+
+		// true: the write would damage a table and must be skipped
+		bool block(const uint64_t address, const uint64_t* stack)
+		{
+			if (!active)
+			{
+				return false;
+			}
+
+			const auto in_table = std::ranges::any_of(tables, [address](const source_table& table)
+			{
+				return address >= table.address && address < table.address + table_size;
+			});
+
+			if (!in_table)
+			{
+				return false;
+			}
+
+			if (blocked.fetch_add(1) == 0)
+			{
+				std::string line = utils::string::va("[arxan] table_guard: repair write to 0x%llX BLOCKED (thread %lu), callers:",
+					static_cast<unsigned long long>(address), GetCurrentThreadId());
+				const auto* end = reinterpret_cast<const uint64_t*>(reinterpret_cast<const NT_TIB*>(NtCurrentTeb())->StackBase);
+				auto count = 0;
+				for (const auto* entry = stack; entry < end && count < 40; ++entry)
+				{
+					if (*entry > game::base_address + 0x1000 && *entry < game::base_address + 0x8C0000)
+					{
+						line.append(utils::string::va(" %llX", static_cast<unsigned long long>(*entry)));
+						++count;
+					}
+				}
+				load_timing::log_line(line);
+			}
+
+			return true;
+		}
+	}
+
+	// ARXAN-HEAL A (16 Dec 2026): port S2x's al/eax self-heal interception. H1 has only the al
+	// ("88 02 83 45 20 FF" = mov [rdx],al; add [rbp+20h],-1) and eax ("89 02 8B 45 20" = mov [rdx],eax;
+	// mov eax,[rbp+20h]) heal-stub variants - S2x's eax_split / eax_obfuscated are WWII-only and absent
+	// here (ARXAN-RESEARCH-15DEC.md: 66 al + 83 eax in the menu dump, 0 of the other two). Each stub is an
+	// Arxan repair guard that restores original bytes over a region; left alone it can revert OUR patches
+	// mid-run (the shape of the S2x-CR ~1/10-launch 0xC0000409 fix). We hook each and skip the write when
+	// its destination overlaps a region WE patched, reusing integrity::record_patch's observed-write list
+	// (every utils::hook write in the client) as the protected set - built lazily on the first heal, by
+	// which point all our integrity/int2d/anti-debug patches are applied and recorded.
+	namespace code_healing
+	{
+		struct patch_range
+		{
+			uint64_t start;
+			uint64_t end;
+		};
+
+		std::vector<patch_range> build_protected_ranges()
+		{
+			std::vector<patch_range> ranges;
+			const auto count = std::min<uint64_t>(integrity::patch_count.load(), integrity::max_patches);
+			ranges.reserve(static_cast<size_t>(count));
+			for (uint64_t i = 0; i < count; ++i)
+			{
+				auto& entry = integrity::patches[i];
+				if (!entry.ready.load(std::memory_order_acquire))
+				{
+					continue;
+				}
+
+				const auto place = entry.place.load();
+				const auto length = entry.length.load();
+				if (!place || !length)
+				{
+					continue;
+				}
+
+				ranges.push_back({place, place + length});
+			}
+
+			std::sort(ranges.begin(), ranges.end(), [](const patch_range& a, const patch_range& b)
+			{
+				return a.start < b.start;
+			});
+
+			// Merge overlapping/adjacent ranges so a single upper_bound answers an overlap query.
+			size_t merged = 0;
+			for (const auto range : ranges)
+			{
+				if (merged != 0 && range.start <= ranges[merged - 1].end)
+				{
+					ranges[merged - 1].end = std::max(ranges[merged - 1].end, range.end);
+				}
+				else
+				{
+					ranges[merged++] = range;
+				}
+			}
+			ranges.resize(merged);
+			return ranges;
+		}
+
+		const std::vector<patch_range>& get_protected_ranges()
+		{
+			// Built once on the first heal. new'd and never freed: game hooks can run during static
+			// destruction, so a destroyed vector here would be a use-after-free (same reason as S2x).
+			static const auto* ranges = new std::vector<patch_range>(build_protected_ranges());
+			return *ranges;
+		}
+
+		// Win64 ABI: rcx = heal destination, edx = write length, r8 = stack (for the log). Called from the asm stubs below.
+		bool allow_code_healing(void* heal_location, const uint32_t patch_length, const uint64_t* stack)
+		{
+			const auto heal_start = reinterpret_cast<uint64_t>(heal_location);
+			if (table_guard::block(heal_start, stack))
+			{
+				return false;
+			}
+
+			const auto heal_end = heal_start + patch_length;
+
+			const auto& ranges = get_protected_ranges();
+			const auto range = std::upper_bound(ranges.begin(), ranges.end(), heal_start,
+				[](const uint64_t address, const patch_range& candidate)
+			{
+				return address < candidate.end;
+			});
+
+			if (range != ranges.end() && range->start < heal_end)
+			{
+				return false; // the heal would overwrite one of our patches: skip it
+			}
+
+			return true;
+		}
+
+		void patch_healing_al(void* address)
+		{
+			static const auto stub = utils::hook::assemble([](utils::hook::assembler& a)
+			{
+				a.pushad64();
+
+				const auto skip_update = a.newLabel();
+
+				a.mov(rcx, rdx); // rdx = heal destination
+				a.mov(edx, 1);   // al = 1 byte
+				a.mov(r8, rsp);
+				a.call_aligned(allow_code_healing);
+
+				a.test(al, al);
+				a.jz(skip_update);
+
+				a.popad64();
+				// original: mov [rdx], al ; add dword [rbp+20h], -1
+				a.mov(byte_ptr(rdx), al);
+				a.add(dword_ptr(rbp, 0x20), -1);
+				a.ret();
+
+				a.bind(skip_update);
+				a.popad64();
+				// blocked: drop the write, keep the loop counter decrement
+				a.add(dword_ptr(rbp, 0x20), -1);
+				a.ret();
+			});
+
+			// the call overwrites 5 bytes; nop the 6th (the sig is 6) and mimic both insns in the stub
+			utils::hook::nop(reinterpret_cast<uint64_t>(address), 6);
+			utils::hook::call(reinterpret_cast<uint64_t>(address), stub);
+		}
+
+		void patch_healing_eax(void* address)
+		{
+			static const auto stub = utils::hook::assemble([](utils::hook::assembler& a)
+			{
+				a.pushad64();
+
+				const auto skip_update = a.newLabel();
+
+				a.mov(rcx, rdx); // rdx = heal destination
+				a.mov(edx, 4);   // eax = 4 bytes
+				a.mov(r8, rsp);
+				a.call_aligned(allow_code_healing);
+
+				a.test(al, al);
+				a.jz(skip_update);
+
+				a.popad64();
+				// original: mov [rdx], eax ; mov eax, [rbp+20h]
+				a.mov(dword_ptr(rdx), eax);
+				a.mov(eax, dword_ptr(rbp, 0x20));
+				a.ret();
+
+				a.bind(skip_update);
+				a.popad64();
+				// blocked: skip the write but still reload eax as the original did
+				a.mov(eax, dword_ptr(rbp, 0x20));
+				a.ret();
+			});
+
+			// the call overwrites exactly the 5-byte "89 02 8B 45 20" store+reload; the stub mimics both
+			utils::hook::call(reinterpret_cast<uint64_t>(address), stub);
+		}
+
+		void patch_code_healing()
+		{
+			const auto mod = game_module::get_game_module();
+
+			size_t al_count = 0;
+			for (auto* i : utils::hook::signature("88 02 83 45 20 FF", mod).process())
+			{
+				patch_healing_al(i);
+				++al_count;
+			}
+
+			size_t eax_count = 0;
+			for (auto* i : utils::hook::signature("89 02 8B 45 20", mod).process())
+			{
+				patch_healing_eax(i);
+				++eax_count;
+			}
+
+			// VERIFY on the first build: the menu dump holds 66 al + 83 eax. A live count far below that
+			// means the Arxan-appended section was still encrypted at post_unpack and the scan must move
+			// later (scheduler) until Arxan decrypts it. Safe either way: a sig only matches decrypted
+			// stub bytes, so we never patch garbage - an undercount is missed hardening, not a crash.
+			load_timing::log_line(utils::string::va(
+				"[arxan] code_healing: intercepted %zu al + %zu eax self-heal stub(s)", al_count, eax_count));
+		}
+	}
 
 	namespace anti_debug
 	{
@@ -705,6 +1152,7 @@ namespace arxan
 			remove_hardware_breakpoints();
 			hide_being_debugged();
 			scheduler::loop(hide_being_debugged, scheduler::pipeline::async);
+			scheduler::loop(flush_sites, scheduler::pipeline::async, 1000ms);
 			store_debug_functions();
 
 			const utils::nt::library ntdll(OBF("ntdll.dll"));
@@ -721,6 +1169,15 @@ namespace arxan
 		{
 			remove_hardware_breakpoints();
 			search_and_patch_integrity_checks();
+
+			// ARXAN-HEAL A: stop Arxan's al/eax repair guards from reverting our patches (opt-out with
+			// -no-code-healing while A/B testing the cold-start death rate).
+			if (!utils::flags::has_flag("no-code-healing"))
+			{
+				table_guard::start();
+				code_healing::patch_code_healing();
+			}
+
 			restore_debug_functions();
 		}
 	};

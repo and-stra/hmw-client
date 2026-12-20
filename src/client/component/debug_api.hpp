@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-// MWX: the RPC methods of the local debug interface (see docs/guides/mcp.md and docs/guides/testing.md).
+// MWX: the RPC methods of the local debug interface (see docs/tooling/mcp.md and docs/tooling/testing.md).
 // debug_server.cpp routes the HTTP requests here; mcp.cpp exposes it as MCP tools.
 
 namespace debug_api
@@ -17,6 +17,9 @@ namespace debug_api
 
 	// --- game state ---------------------------------------------------------
 	nlohmann::json players();
+	// the match state (team score, node count, objective probes) from the level-loaded _debug.gsc
+	nlohmann::json level_info();
+	nlohmann::json end_match();
 	nlohmann::json asset_exists(const nlohmann::json& params);
 	nlohmann::json asset_pool(const nlohmann::json& params);
 	nlohmann::json read_memory(const nlohmann::json& params);

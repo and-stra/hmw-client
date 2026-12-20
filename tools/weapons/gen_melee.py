@@ -1,11 +1,11 @@
 # generate the melee rows - moved from _migration\archive\mwx-debug\mwr-weapons\gen_melee.py on 27 Nov 2026.
 import json, csv, os, re
 
-OUT = r'C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons'
-DUMP = r'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered\mwx-logs\statstable_dump.csv'
+OUT = r'F:\hmw-workspace\tmp\tools\mwr-weapons'
+DUMP = r'F:\games\Call of Duty Modern Warfare Remastered\mwx-logs\statstable_dump.csv'
 
 inv = json.load(open(os.path.join(OUT, 'inventory.json'), encoding='utf-8'))
-loc = json.load(open(r'C:\Games\cod-hwm\refs\h1_dump\h1_dump\localize.json', encoding='utf-8'))
+loc = json.load(open(r'F:\refs\h1_dump\h1_dump\localize.json', encoding='utf-8'))
 
 # pattern: the h2_sickle row (weapon_melee with a real GUID)
 pattern = None
@@ -20,7 +20,7 @@ print('pattern icons:', pattern[6], 'cols', len(pattern))
 
 # the melee_* images that exist
 imgs = set()
-imgdir = r'C:\Games\cod-hwm\refs\dumps\patch_common_mp\images'
+imgdir = r'F:\refs\dumps\patch_common_mp\images'
 for n in os.listdir(imgdir):
     if n.startswith('melee_'):
         imgs.add(n[:-8])  # strip .h1Image

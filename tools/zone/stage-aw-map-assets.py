@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import struct
 
 AW = r"F:\games\Call of Duty Advanced Warfare"
 WORK = r"F:\hmw-workspace\work"
@@ -49,6 +50,60 @@ def strings(path):
     return [s.decode("latin-1") for s in STRING.findall(io.open(path, "rb").read())]
 
 
+def dump_marker(buf, pos):
+    """One marker of the v1 dump format (src/core/io/assetmanager.hpp): type, existing, payload."""
+    kind = buf[pos]
+    pos += 1
+    if kind == 9:  # a shared asset/string: index + array index, no existing byte
+        return None, pos + 8
+    if buf[pos] == 0:
+        return None, pos + 1
+    pos += 1
+    if kind == 8:  # array: element count, the raw data follows
+        return ("array", struct.unpack_from("<I", buf, pos)[0]), pos + 4
+    if kind in (6, 7):  # string / asset name
+        end = buf.index(b"\0", pos)
+        return buf[pos:end].decode("latin-1"), end + 1
+    raise ValueError("dump marker type %d" % kind)
+
+
+def technique_vertexdecls(path):
+    """The vertexDecl names a dumped .technique names, in pass order (techset::dump_technique).
+
+    Layout: the 0x10 header, the pass array (0x48 each), the technique name, then per pass the
+    vertexShader/vertexDecl/hull/domain/pixel assets that are set and the argument array.
+    """
+    buf = io.open(path, "rb").read()
+    pos = 0
+    _, pos = dump_marker(buf, pos)  # MaterialTechniqueHeader, one element
+    pos += 0x10
+    marker, pos = dump_marker(buf, pos)  # MaterialPass array
+    count = marker[1] if marker else 0
+    passes = pos
+    pos += 0x48 * count
+    _, pos = dump_marker(buf, pos)  # the technique name
+    decls = []
+    for index in range(count):
+        base = passes + index * 0x48
+        pointers = struct.unpack_from("<5Q", buf, base)
+        for field in range(5):
+            if not pointers[field]:
+                continue
+            value, pos = dump_marker(buf, pos)
+            if field == 1 and value:
+                decls.append(value)
+        if struct.unpack_from("<Q", buf, base + 0x40)[0]:
+            marker, pos = dump_marker(buf, pos)  # MaterialShaderArgument array
+            arguments = marker[1] if marker else 0
+            data = pos
+            pos += arguments * 0x10
+            for argument in range(arguments):
+                if buf[data + argument * 0x10] == 4:  # type 4 carries a float literal array
+                    marker, pos = dump_marker(buf, pos)
+                    pos += (marker[1] if marker else 0) * 4
+    return sorted(set(decls))
+
+
 class Stager:
     def __init__(self, src, write, extra_sources=None):
         self.src = src
@@ -60,6 +115,7 @@ class Stager:
         self.techsets_done = set()
         self.rewrites = {}  # material rel path -> (source path, old techset, new techset)
         self.bad_techsets = []  # "techset/name: technique X" - a staged techset with no technique
+        self.bad_vertexdecls = []  # "techset/name: technique X -> decl" - a pass the build would null
 
     def find(self, rel):
         for root in self.roots:
@@ -144,11 +200,26 @@ class Stager:
         txt = os.path.join(root, "techsets", name + ".techset.txt")
         bad = []
         if os.path.isfile(txt):
-            bad = [t for t in self.techniques(txt) if not self.find_technique(t)]
+            bad = [t for t in self.techniques(txt) if not self.technique_path(t)]
             for technique in bad:
                 self.bad_techsets.append("%s: %s" % (name, technique))
         if bad:
             return  # do not stage a techset the build cannot complete
+        # AW-LAST A4 (13 Dec, 0x1406AE7C5): a pass whose vertexDecl the build cannot resolve keeps a
+        # null pointer, and R_UpdateVertexDecl dereferences it before the engine's own null check.
+        # Every decl a staged technique names must sit in techsets\ next to it.
+        for technique in self.techniques(txt):
+            for decl in technique_vertexdecls(self.technique_path(technique)):
+                rel = os.path.join("techsets", decl + ".vertexdecl")
+                found = self.find(rel)
+                if found is not None:
+                    self.files[rel] = found
+                elif not os.path.isfile(os.path.join(GAME, "zonetool", ZONE, rel)):
+                    self.bad_vertexdecls.append("%s: %s -> %s" % (name, technique, decl))
+        if self.bad_vertexdecls:
+            raise SystemExit("%d staged technique(s) name a vertexdecl that no source has (the build "
+                             "would write a null vertexDecl and the renderer crashes at 0x1406AE7C5):\n  %s"
+                             % (len(self.bad_vertexdecls), "\n  ".join(self.bad_vertexdecls)))
         for rel in (os.path.join("techsets", name + ".techset"),
                     os.path.join("techsets", name + ".techset.txt")):
             if os.path.isfile(os.path.join(root, rel)):
@@ -173,13 +244,14 @@ class Stager:
         return sorted(names)
 
     @staticmethod
-    def find_technique(name):
-        """A technique the build resolves: the staged tree first, then the zone's own techsets
-        (techniques are not rows, so the build takes them from the source folder)."""
+    def technique_path(name):
+        """Where the build resolves a technique: the staged tree first, then the zone's own
+        techsets (techniques are not rows, so the build takes them from the source folder)."""
         for folder in (os.path.join(OUT, "techsets"), os.path.join(GAME, "zonetool", ZONE, "techsets")):
-            if os.path.isfile(os.path.join(folder, name + ".technique")):
-                return True
-        return False
+            path = os.path.join(folder, name + ".technique")
+            if os.path.isfile(path):
+                return path
+        return None
 
     def xmodel(self, name):
         if not self.add(os.path.join("xmodel", name + ".xmb"), "xmodel," + name):

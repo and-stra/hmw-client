@@ -4,6 +4,8 @@
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
+#include "console.hpp"
+
 #include <utils/hook.hpp>
 
 namespace map_patches
@@ -587,6 +589,131 @@ namespace map_patches
 		}
 	}
 
+	namespace
+	{
+		utils::hook::detour r_load_world_hook;
+
+		// CF4 (18 Dec): the static-model draw loop (0x64A640 / 0x64DED0) reads
+		// model->materialHandles[lod0.surfIndex + instance.firstMtlSkinIndex] without a bound check.
+		// When a map's model is missing, the instance falls back to tag_origin (one surface) but keeps
+		// its skin, so the read runs past the array: mp_torqued (instance 3252, skin 2) died at
+		// 0x14064DF31 as soon as the instance was on screen. Use the first skin for such instances.
+		void fix_static_model_skins()
+		{
+			constexpr auto dpvs_offset = 1864;
+			constexpr auto draw_insts_offset = 680;
+			constexpr auto draw_inst_size = 80;
+
+			const auto* world = reinterpret_cast<const std::uint8_t*>(*s_world);
+			if (!world)
+			{
+				return;
+			}
+
+			const auto count = *reinterpret_cast<const std::uint32_t*>(world + dpvs_offset);
+			auto* insts = *reinterpret_cast<std::uint8_t* const*>(world + dpvs_offset + draw_insts_offset);
+			if (!insts)
+			{
+				return;
+			}
+
+			for (std::uint32_t i = 0; i < count; ++i)
+			{
+				auto* inst = insts + static_cast<std::size_t>(i) * draw_inst_size;
+				const auto* model = *reinterpret_cast<const std::uint8_t* const*>(inst + 56);
+				if (!model)
+				{
+					continue;
+				}
+
+				const auto surf_count = model[10];
+				const auto first_surf = *reinterpret_cast<const std::uint16_t*>(model + 134);
+				auto& skin = inst[78];
+				if (skin == 0 || first_surf + skin < surf_count)
+				{
+					continue;
+				}
+
+				const auto* origin = reinterpret_cast<const float*>(inst);
+				console::warn("static model %u \"%s\" at %.0f %.0f %.0f: skin %u does not exist (%u surfaces), using the first\n",
+					i, *reinterpret_cast<const char* const*>(model), origin[0], origin[1], origin[2], skin, surf_count);
+				skin = 0;
+			}
+		}
+
+		void r_load_world_stub(const char* name)
+		{
+			r_load_world_hook.invoke<void>(name);
+			fix_static_model_skins();
+		}
+
+		// CF4 (18 Dec): the loader of maps/createart/<map>_lightsets_hdr.csv. The MW3 ports have no
+		// such table, so the engine stays in tone mapping mode 3, where everything with a brightness of
+		// its own goes dark (the red dot of every gun was black). Give such a map one set in mode 2.
+		// A straight curve (no toe, shoulder or black) at a fixed exposure of 12.5 is what mode 3 draws:
+		// measured on mp_carbon, the picture is the same to 1-2 of 255 steps.
+		constexpr auto light_set_size = 0x228u;
+		constexpr auto light_set_name_size = 0x40u;
+		constexpr auto max_light_sets = 0x80;
+		utils::hook::detour load_light_sets_hook;
+
+		void load_light_sets_stub(const char* map_name)
+		{
+			load_light_sets_hook.invoke<void>(map_name);
+
+			const auto common_count = *reinterpret_cast<int*>(0x353604C_b);
+			auto& count = *reinterpret_cast<int*>(0x3536854_b);
+			auto* sets = reinterpret_cast<std::uint8_t*>(0x3542060_b);
+			if (!map_name || !*map_name || count != common_count || count <= 0 || count >= max_light_sets)
+			{
+				return;
+			}
+
+			const std::uint8_t* base = nullptr;
+			for (auto i = 0; i < count; ++i)
+			{
+				const auto* set = sets + static_cast<std::size_t>(i) * light_set_size;
+				if (!std::strncmp(reinterpret_cast<const char*>(set), "nightvision", light_set_name_size))
+				{
+					base = set;
+				}
+			}
+
+			if (!base)
+			{
+				return;
+			}
+
+			auto* set = sets + static_cast<std::size_t>(count) * light_set_size;
+			std::memcpy(set, base, light_set_size);
+			std::memset(set, 0, light_set_name_size);
+			strncpy_s(reinterpret_cast<char*>(set), light_set_name_size, map_name, _TRUNCATE);
+
+			const auto set_float = [&](const std::size_t offset, const float value)
+			{
+				*reinterpret_cast<float*>(set + offset) = value;
+			};
+
+			set[0x80] = 0; // veil
+			set_float(0x84, 0.087f); // veilstrength
+			*reinterpret_cast<int*>(set + 0x94) = 2; // tonemap
+			set[0x98] = 0; // tonemapauto
+			set[0x9A] = 0; // tonemaplockautoexposureadjust
+			set_float(0x9C, 0.0f); // tonemapautoexposureadjust
+			set_float(0xA4, 12.5f); // tonemapexposure
+			set_float(0xAC, 0.0f); // tonemapexposureadjust
+			set_float(0xB4, -10.0f); // tonemapmaxexposure
+			set_float(0x104, 512.0f); // tonemapwhite
+			set_float(0x10C, 1.0f); // tonemapshoulder
+			set_float(0x114, 1.0f); // tonemapcrossover
+			set_float(0x11C, 0.0f); // tonemaptoe
+			set_float(0x124, 0.0f); // tonemapblack
+			++count;
+
+			console::info("map \"%s\" has no light set, using the neutral one\n", map_name);
+		}
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -606,6 +733,13 @@ namespace map_patches
 			r_lightgrid_lookup_hook.create(0x6D8120_b, r_lightgrid_lookup_stub);
 
 			sub_6D66A0_hook.create(0x6D66A0_b, sub_6D66A0_stub);
+
+			load_light_sets_hook.create(0x1090B0_b, load_light_sets_stub);
+
+			if (!game::environment::is_dedi())
+			{
+				r_load_world_hook.create(0x650D00_b, r_load_world_stub);
+			}
 		}
 	};
 }

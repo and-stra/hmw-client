@@ -95,6 +95,40 @@ local function apply_mode_defaults(ref)
     end)
 end
 
+-- KNOWN-OPEN 1 (18 Dec): MatchRules keeps the previously picked mode for a ref it does not know, so the options
+-- page showed that mode's title (and its categories: Gun Game has no killstreak page). Returns the picked mode
+-- when it differs from the engine's one; ui_gametype is checked too, so an old pick does not count.
+local function picked_unknown_mode(current)
+    local ok, ref = pcall(function()
+        local picked = Engine.GetDvarString("mwx_selected_gametype")
+        return picked == Engine.GetDvarString("ui_gametype") and picked or nil
+    end)
+    if ok and ref and ref ~= "" and ref ~= current then
+        return ref
+    end
+    return nil
+end
+
+local function hook_options_title(mod)
+    local current = GetCurrentGameType
+    local original = rawget(mod, "GetCurrentGameTypeLocalizedInfo")
+    if type(current) ~= "function" or type(original) ~= "function" then
+        return
+    end
+    rawset(mod, "GetCurrentGameType", function()
+        local ref = current()
+        return picked_unknown_mode(ref) and "war" or ref
+    end)
+    rawset(mod, "GetCurrentGameTypeLocalizedInfo", function(column, ...)
+        local ref = picked_unknown_mode(current())
+        local key = ref and Engine.TableLookup(GameTypesTable.File, GameTypesTable.Cols.Ref, ref, column)
+        if not key or key == "" then
+            return original(column, ...)
+        end
+        return Engine.Localize("@" .. key .. (column == GameTypesTable.Cols.Name and "_CAPS" or ""))
+    end)
+end
+
 -- the options menu module (module(..., package.seeall) + LockTable): replace its GameOptionsFeeder
 -- with rawset (LockTable only blocks normal assignment); OptionsFeeder looks the name up at call time
 local function hook_options_feeder()
@@ -122,6 +156,7 @@ local function hook_options_feeder()
                 end
                 return list
             end)
+            hook_options_title(mod)
             mwx_options_feeder_hooked = true
             if type(mwx_trace) == "function" then mwx_trace("gamemodes: options feeder in " .. tostring(name)) end
             return
@@ -133,12 +168,55 @@ end
 -- for the party refs it returns false and leaves ui_gametype at "war", so the private match started
 -- as Team Deathmatch. Remember the pick (read by the C++ side when xpartygo starts) and keep the
 -- lobby label on ui_gametype. Installed lazily with the first menu read, never at load.
+-- CLEAN-STATE G2/X10 (14 Dec): "top menu is the chooser" was not enough - the chooser also calls
+-- MatchRules.SetData("gametype") outside a row click (hover updates, the menu restore after a match with
+-- the cursor still over the previous row), and the Party second start ran that row's mode (ph -> mugger).
+-- Only a pick made inside the row action (HMW mpgamemodeselectmenu GameModeChooseAction) is stored now;
+-- if that function is not found the old top-menu check stays the fallback.
+mwx_choosing_mode = mwx_choosing_mode or false
+local function hook_choose_action()
+    if mwx_choose_action_hooked then
+        return true
+    end
+    for name, mod in pairs(package.loaded) do
+        if type(mod) == "table" and type(rawget(mod, "GameModeChooseAction")) == "function" then
+            local original = rawget(mod, "GameModeChooseAction")
+            rawset(mod, "GameModeChooseAction", function(...)
+                mwx_choosing_mode = true
+                local results = { pcall(original, ...) }
+                mwx_choosing_mode = false
+                if not results[1] then
+                    error(results[2], 0)
+                end
+                return unpack(results, 2)
+            end)
+            -- CF4-PRE (18 Dec): the recipe load sets the gametype and then loads the stock rules again
+            -- (MLG.SetMLGRulesEnabled -> LoadMatchRules), so our mode's defaults have to go in after it.
+            local load_recipe = rawget(mod, "LoadGameTypeRecipe")
+            if type(load_recipe) == "function" then
+                rawset(mod, "LoadGameTypeRecipe", function(mode, ...)
+                    load_recipe(mode, ...)
+                    if mwx_choosing_mode then
+                        apply_mode_defaults(tostring(mode))
+                    end
+                end)
+            end
+            mwx_choose_action_hooked = true
+            if type(mwx_trace) == "function" then mwx_trace("gamemodes: choose action in " .. tostring(name)) end
+            return true
+        end
+    end
+    return false
+end
+
 local hooks_done = false
 local function install_hooks()
     if hooks_done then
         return
     end
     hooks_done = true
+    -- before any chooser is built: its rows capture button_action when the menu is built
+    hook_choose_action()
 
     if not mwx_gametype_capture then
         mwx_gametype_capture = true
@@ -152,18 +230,26 @@ local function install_hooks()
             return ok and tostring(name) == "settings_recipe_choosetype"
         end
 
-        MatchRules.SetData = function(field, value)
-            if tostring(field) == "gametype" and picking_mode() then
+        local function is_pick()
+            if hook_choose_action() then
+                return mwx_choosing_mode
+            end
+            return picking_mode()
+        end
+
+        -- CF4-PRE (18 Dec): options are written with three or more arguments ("commonOption", "timeLimit", 10).
+        -- The wrapper passed on only two, so every option change was lost: the Game options page did nothing and
+        -- the party modes kept the limits of the mode picked before them.
+        MatchRules.SetData = function(field, value, ...)
+            if tostring(field) == "gametype" and is_pick() then
                 local wanted = tostring(value)
                 if wanted ~= "" and wanted ~= "nil" then
                     pcall(function() Engine.SetDvarString("mwx_selected_gametype", wanted) end)
                 end
             end
 
-            local ok, result = pcall(set_data, field, value)
-            if tostring(field) == "gametype" and picking_mode() then
-                -- after the engine applied (or refused) the gametype: our mode's own defaults
-                apply_mode_defaults(tostring(value))
+            local ok, result = pcall(set_data, field, value, ...)
+            if tostring(field) == "gametype" and is_pick() then
                 hook_options_feeder()
             end
             return ok and result or false

@@ -7,7 +7,7 @@ $names = @(
     'wep_shared_gray_swatch_col','weapon_red_cross_background',
     'weapon_red_cross_background_s1','emblem_temp_col'
 )
-$root = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare\dump\common_mp'
+$root = 'F:\games\Call of Duty Advanced Warfare\dump\common_mp'
 $deadline = (Get-Date).AddMinutes(40)
 while ((Get-Date) -lt $deadline) {
     $missing = @()

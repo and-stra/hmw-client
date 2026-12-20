@@ -3,10 +3,10 @@
     longname    "Gulch"
     gametype    "dm war sd dom conf sab koth hp dz infect gun slasher rpg oic aon cranked sharpshooter reinforce srescue mugger arena ph mprops sas"
     description "Modern Warfare 3 DLC"
-    mapimage    "preview_mp_moab"
+    mapimage    "loadscreen_mp_moab"
     mapoverlay  "compass_overlay_map_blank"
-    allieschar  "marines"
-    axischar    "opfor"
+    allieschar  "delta"
+    axischar    "russian"
     environment "desert"
     mappack     "0"
 }

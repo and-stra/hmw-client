@@ -31,14 +31,28 @@ param(
     [string[]]$LateEval = @(),
     [int]$LateWaitS = 6,
     [string]$ConsoleOut = '',
-    # AW-FINISH F5: bot movement + bot score, read from two `players` samples 10 s apart
+    # AW-BOTS: write the raw `players` samples (one per SampleEveryS of the stay) as JSON
+    [string]$PlayersOut = '',
+    # AW-FINISH F5: bot movement + bot score. CLEAN-FIX-1 F1b: sampled every SampleEveryS during the
+    # whole stay (two samples right after the spawn sat inside the prematch freeze and read 0 of 6).
     [switch]$MoveCheck,
-    [int]$MoveWaitS = 10,
+    [int]$SampleEveryS = 15,
+    # CLEAN-FIX-1 F1f: the match-end check runs through this lobby path; -Dvars are set before the
+    # start click (scr_war_timelimit=1), -MatchEnd watches for the end from this client's own RPC only.
+    [string[]]$Dvars = @(),
+    [switch]$MatchEnd,
+    # CF4-A: end the match with the end_match RPC after this many seconds of the stay (with -MatchEnd)
+    [int]$EndMatchAtS = 45,
     [switch]$NoQuit
 )
 $ErrorActionPreference = 'Stop'
 $GameDir = 'F:\games\Call of Duty Modern Warfare Remastered'
 $Exe = Join-Path $GameDir 'mwx.exe'
+. (Join-Path $PSScriptRoot 'crash-lib.ps1')
+# CF4-A: a client that still owns the debug port would answer for the new one
+if (@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).Count) {
+    throw "debug port $Port is already in use (another client is running): close it or pass -Port"
+}
 $missingLog = Join-Path $GameDir 'mwx-logs\missing-assets.log'
 $before = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' | Sort-Object Name | Select-Object -ExpandProperty Name)
 $missingBefore = if (Test-Path $missingLog) { (Get-Content $missingLog | Measure-Object -Line).Lines } else { 0 }
@@ -89,8 +103,13 @@ $err = Join-Path 'F:\hmw-workspace\tmp' "aw-run-$Port.err.log"
 $proc = $null
 $script:proc = $null
 $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $false; started = $false
-    in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @()
-    bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''
+    in_game = $false; stayed_s = 0; died = $false; exit_code = $null; crash_dump = $null; shots = @(); new_dumps = @()
+    # CF4-A: outcome = ok | start-fail (no main menu, or the Arxan crash C1/C5 before the map) |
+    # load-fail | crash | quit-crash (the match was fine, the client died while closing)
+    com_error = ''; rules = ''; outcome = ''; crash_address = ''; crash_assets = @(); quit_crash = $null; start_fails = @(); end_match = ''
+    bots = 0; moved_bots = 0; bot_score = 0; bot_kills = 0; spawn_menu = ''; players_error = ''
+    player_samples = @(); match_ended = $false; match_end_s = 0; match_end_menu = ''
+    level = $null; level_end = $null; level_best = $null
     evals = [ordered]@{}; missing = @(); errors = @() }
 
 try {
@@ -104,6 +123,9 @@ try {
         $result.menu = Wait-MainMenu 180
         if ($result.menu) { break }
         $result.errors += "no main menu (attempt $attempt)"
+        $own = @(Get-OwnDumps $GameDir $proc.Id $before)
+        $result.start_fails += [pscustomobject]@{ pid = $proc.Id; exit_code = if ($proc.HasExited) { $proc.ExitCode } else { $null }
+            dumps = @($own | ForEach-Object { $_.name + ' ' + $_.address }) }
         if (-not $proc.HasExited) { $null = Rpc 'command' @{ command = 'quit' } 5; if (-not $proc.WaitForExit(10000)) { try { $proc.Kill() } catch {} } }
         Start-Sleep -Seconds 5
     }
@@ -116,6 +138,15 @@ try {
 
         $null = Rpc 'set_dvar' @{ name = 'ui_mapname'; value = $Map }
         if ($Gametype) {
+            # CF4-PRE (18 Dec): pick the mode like the mode menu does. The dvars alone left Team Deathmatch's match
+            # rules in place, so sab ran with a 1 s bomb, no plant time and a score limit of 75.
+            # The menu's own loader: gametype + the mode's default rules (+ our party mode defaults).
+            $lua = "local label = Cac.GameModes.Data.Party.Label; mwx_choosing_mode = true; " +
+                "local ok, err = pcall(LUI.mp_menus.MPGameModeSelectMenu.LoadGameTypeRecipe, '$Gametype', Cac.GameModes.Group.Standard); mwx_choosing_mode = false; " +
+                "if not ok then return 'error: ' .. tostring(err) end; local s = '$Gametype'; " +
+                "for _, k in ipairs({'timeLimit', 'scoreLimit', 'numLives'}) do s = s .. ' ' .. k .. '=' .. tostring(MatchRules.GetData('commonOption', k)) end; return s"
+            $rules = Rpc 'lua_eval' @{ code = $lua } 20
+            $result.rules = if ($rules -and $rules.result) { [string]$rules.result.result } else { '' }
             $null = Rpc 'set_dvar' @{ name = 'ui_gametype'; value = $Gametype }
             $null = Rpc 'set_dvar' @{ name = 'g_gametype'; value = $Gametype }
         }
@@ -124,6 +155,12 @@ try {
             $card = Join-Path $ShotDir ("lobby-card-{0}.png" -f $Map)
             Shot $card
             $result.shots += $card
+        }
+        # CLEAN-FIX-1 F1f: match settings before the start click (e.g. scr_war_timelimit=1)
+        foreach ($dv in @($Dvars)) {
+            if (-not $dv) { continue }
+            $kv = $dv -split '=', 2
+            if ($kv.Count -eq 2) { $null = Rpc 'set_dvar' @{ name = $kv[0].Trim(); value = $kv[1].Trim() } }
         }
         $click = Click @{ id = 'menu_xboxlive_privatelobby_button_0'; wait = $false }
         $result.started = [bool]$click
@@ -152,8 +189,22 @@ try {
     }
 
     if ($result.in_game) {
-        if ($Bots -gt 0) { $null = Rpc 'command' @{ command = "spawnBot $Bots" } 20; Start-Sleep -Seconds 2 }
-        Start-Sleep -Seconds 3
+        # CLEAN-FIX-1 F1c: spawnBot is sent once and bots.cpp drops it silently when can_add() is
+        # false, so the count is polled for up to 30 s and the missing bots are asked for again
+        # (max 3 times). A `players` error is recorded as players_error, not as "no bots".
+        if ($Bots -gt 0) {
+            $null = Rpc 'command' @{ command = "spawnBot $Bots" } 20
+            $want = $Bots
+            for ($try = 0; $try -lt 3; $try++) {
+                Start-Sleep -Seconds 5
+                $p = Rpc 'players' @{} 30
+                if (-not $p -or -not $p.result) { $result.players_error = 'players rpc failed'; break }
+                $have = @($p.result.players | Where-Object { $_.bot }).Count
+                if ($have -ge $want) { break }
+                $null = Rpc 'command' @{ command = "spawnBot $($want - $have)" } 20
+            }
+        }
+        Start-Sleep -Seconds 2
         if ($Spawn) {
             # team select -> AUTO-ASSIGN -> class pick, so the HUD and the streaks exist. Not every
             # mode has a team select (dm/free-for-all goes straight to the class list), so the menu is
@@ -182,24 +233,14 @@ try {
             else { $result.spawn_menu = 'none' }
             if ($ShotDir) { Shot (Join-Path $ShotDir ("{0}-spawned.png" -f $Map)) }
         }
-        # AW-FINISH F5: "bots move" + "bots score" - two players samples MoveWaitS apart
-        if ($MoveCheck) {
-            $p1 = @((Rpc 'players' @{} 30).result.players)
-            Start-Sleep -Seconds $MoveWaitS
-            $p2 = @((Rpc 'players' @{} 30).result.players)
-            $moved = 0
-            foreach ($a in @($p2 | Where-Object { $_.bot })) {
-                $b = @($p1 | Where-Object { $_.name -eq $a.name }) | Select-Object -First 1
-                if ($b -and $b.origin -and $a.origin) {
-                    $d = [math]::Sqrt([math]::Pow($a.origin[0] - $b.origin[0], 2) + [math]::Pow($a.origin[1] - $b.origin[1], 2) + [math]::Pow($a.origin[2] - $b.origin[2], 2))
-                    if ($d -gt 40) { $moved++ }
-                }
-            }
-            $result.bots = @($p2 | Where-Object { $_.bot }).Count
-            $result.moved_bots = $moved
-            $result.bot_score = [int](@($p2 | Where-Object { $_.bot } | Measure-Object -Property score -Sum).Sum)
-            $result.bot_kills = [int](@($p2 | Where-Object { $_.bot } | Measure-Object -Property kills -Sum).Sum)
-        }
+        # EVENING-FIX-14DEC: the match state (team score, nodes, objective flags) from the
+        # level-loaded _debug.gsc. The gsc_eval path compiles an _eval_N script per process and
+        # answered on 1 of 4 runs, so the score is read here and not with -LateEval.
+        $lvl = Rpc 'level_info' @{} 30
+        if ($lvl -and $lvl.result) { $result.level = $lvl.result }
+        # AW-FINISH F5: "bots move" + "bots score". CLEAN-FIX-1 F1b: the samples are taken every
+        # SampleEveryS during the stay (see the stay loop) - two samples 10 s after the spawn sat
+        # inside the prematch freeze and reported "0 of 6 moved" on maps where the bots played.
         $evals = @($Eval)
         if ($EvalFile -and (Test-Path $EvalFile)) {
             $evals += @([IO.File]::ReadAllLines($EvalFile) | Where-Object { $_ -and -not $_.StartsWith('#') })
@@ -236,15 +277,112 @@ try {
         # stay in game: the crash gate (>= 2 min) and the shot of a late HUD state
         $stayDeadline = (Get-Date).AddSeconds($StayS)
         $t0 = Get-Date
+        $sampleAt = 0
+        $samples = @()
         while ((Get-Date) -lt $stayDeadline) {
             if ($proc.HasExited) { $result.died = $true; break }
             Start-Sleep -Seconds 5
             $result.stayed_s = [int]((Get-Date) - $t0).TotalSeconds
+            # EVENING-FIX-14DEC: sample the match state during the stay. A koth match can end before
+            # the stay does (then the end-of-stay read is the lobby, mp_vlobby_room), so keep the
+            # sample with the highest team score of the map's own level.
+            # CLEAN-FIX-1 F1b: the same 15 s tick takes a `players` sample (per bot: alive, origin,
+            # team, score, kills), so "moved" is measured over the whole stay, not in the freeze.
+            if ($result.stayed_s -ge $sampleAt) {
+                $sampleAt = $result.stayed_s + $SampleEveryS
+                $s = Rpc 'level_info' @{} 20
+                if ($s -and $s.result -and $s.result.map -eq $Map) {
+                    $score = [int]$s.result.allies + [int]$s.result.axis
+                    $best = if ($result.level_best) { [int]$result.level_best.allies + [int]$result.level_best.axis } else { -1 }
+                    if ($score -gt $best) {
+                        $s.result | Add-Member -NotePropertyName at_s -NotePropertyValue $result.stayed_s -Force
+                        $result.level_best = $s.result
+                    }
+                }
+                if ($MoveCheck) {
+                    $pp = Rpc 'players' @{} 25
+                    if ($pp -and $pp.result) {
+                        $snap = @($pp.result.players | ForEach-Object {
+                            [pscustomobject]@{ name = [string]$_.name; bot = [bool]$_.bot; alive = [bool]$_.alive
+                                origin = @($_.origin); team = $_.team; score = [int]$_.score; kills = [int]$_.kills } })
+                        $samples += , [pscustomobject]@{ at_s = $result.stayed_s; players = $snap }
+                    }
+                    elseif (-not $result.players_error) { $result.players_error = 'players rpc failed' }
+                }
+                # CLEAN-FIX-1 F1e: the console every 15 s - the per-map missing-asset names and the
+                # script errors come from this client, not from the shared missing-assets.log.
+                $cl = @((Rpc 'console' @{ lines = 400 } 25).result)
+                foreach ($l in $cl) { if ($l -and -not $consoleSeen.Contains([string]$l)) { $consoleSeen.Add([string]$l) } }
+                # CF4-A: end the match for real (the gametype's own time-limit handler)
+                if ($MatchEnd -and -not $result.end_match -and $result.stayed_s -ge $EndMatchAtS) {
+                    $em = Rpc 'end_match' @{} 20
+                    $result.end_match = if ($em -and $em.result -and $em.result.answer) { [string]$em.result.answer }
+                        elseif ($em -and $em.result) { 'error: ' + $em.result.error } else { '' }
+                }
+                # CLEAN-FIX-1 F1f: the match end, from this client's own RPC only
+                if ($MatchEnd -and -not $result.match_ended) {
+                    $st = Rpc 'status' @{} 20
+                    $sn = (Rpc 'ui_snapshot' @{} 15).result
+                    $li = Rpc 'level_info' @{} 20
+                    $menu = if ($sn) { [string]$sn.menu } else { '' }
+                    if ($menu -match 'postgame|intermission|gameover|scoreboard' -or
+                        ($li -and $li.result -and $li.result.map -eq 'mp_vlobby_room') -or
+                        ($st -and $st.result -and -not $st.result.in_game -and $menu)) {
+                        $result.match_ended = $true
+                        $result.match_end_s = $result.stayed_s
+                        $result.match_end_menu = $menu
+                    }
+                }
+            }
             if ($ShotDir -and $result.stayed_s -ge 60 -and $result.stayed_s % 60 -lt 5) {
                 Shot (Join-Path $ShotDir ('{0}-stay-{1:D3}.png' -f $Map, $result.stayed_s))
             }
         }
+        # CLEAN-FIX-1 F1b: "moved" = two samples of the same bot, both alive, more than 40 units apart;
+        # score/kills = the highest value seen per bot. Bots = the highest count in any sample.
+        if ($MoveCheck -and $samples.Count)
+        {
+            $byName = @{}
+            foreach ($smp in $samples) {
+                foreach ($p in @($smp.players | Where-Object { $_.bot })) {
+                    if (-not $byName.ContainsKey($p.name)) { $byName[$p.name] = @() }
+                    $byName[$p.name] += , [pscustomobject]@{ at_s = $smp.at_s; alive = $p.alive; origin = $p.origin
+                        score = $p.score; kills = $p.kills }
+                }
+            }
+            $moved = 0
+            $scoreMax = 0
+            $killsMax = 0
+            foreach ($name in $byName.Keys) {
+                $list = @($byName[$name])
+                $smax = 0; $kmax = 0
+                foreach ($e in $list) { if ($e.score -gt $smax) { $smax = $e.score }; if ($e.kills -gt $kmax) { $kmax = $e.kills } }
+                $scoreMax += $smax
+                $killsMax += $kmax
+                $didMove = $false
+                for ($a = 0; $a -lt $list.Count -and -not $didMove; $a++) {
+                    if (-not $list[$a].alive) { continue }
+                    for ($b = $a + 1; $b -lt $list.Count; $b++) {
+                        if (-not $list[$b].alive) { continue }
+                        $o1 = @($list[$a].origin); $o2 = @($list[$b].origin)
+                        if ($o1.Count -lt 3 -or $o2.Count -lt 3) { continue }
+                        $d = [math]::Sqrt([math]::Pow($o2[0] - $o1[0], 2) + [math]::Pow($o2[1] - $o1[1], 2) + [math]::Pow($o2[2] - $o1[2], 2))
+                        if ($d -gt 40) { $didMove = $true; break }
+                    }
+                }
+                if ($didMove) { $moved++ }
+            }
+            $result.bots = $byName.Count
+            $result.moved_bots = $moved
+            $result.bot_score = [int]$scoreMax
+            $result.bot_kills = [int]$killsMax
+        }
+        if ($MoveCheck) { $result.player_samples = @($samples) }
+        if ($PlayersOut) { ($samples | ConvertTo-Json -Depth 6) | Set-Content -Path $PlayersOut -Encoding UTF8 }
         # AW-LAST: a second eval round after the stay (capture/move checks that need time)
+        # EVENING-FIX-14DEC: the end-of-stay level state, read the same way (level_info, no compile)
+        $lvl = Rpc 'level_info' @{} 30
+        if ($lvl -and $lvl.result) { $result.level_end = $lvl.result }
         $n = 100
         foreach ($code in @($LateEval)) {
             if (-not $code) { continue }
@@ -260,6 +398,11 @@ try {
     }
 } finally {
     if (-not $proc.HasExited) { $proc.Refresh() }
+    # CF4-A: a client that is busy writing its crash dump has not exited yet - matrix 3 counted those as ok
+    if ($result.menu -and (Test-ClientCrashed $proc $GameDir $before { [bool](Rpc 'status' @{} 10) })) {
+        $result.died = $true
+        $null = $proc.WaitForExit(30000)
+    }
     if ($ConsoleOut -and $consoleSeen) { $consoleSeen | Set-Content $ConsoleOut -Encoding utf8 }
     $result.exit_code = if ($proc.HasExited) { $proc.ExitCode } else { $null }
     Start-Sleep -Seconds 2
@@ -267,26 +410,83 @@ try {
     $new = @($after | Where-Object { $before -notcontains $_ })
     # F6: with several lanes one GAME\minidumps folder is shared, so a dump that appeared during this
     # run is only ours when our client actually exited (a first-chance dump is written while it lives).
-    if ($new.Count -and $result.died) { $result.crash_dump = $new[-1] }
-    if (Test-Path $missingLog) {
-        $lines = @([IO.File]::ReadAllLines($missingLog))
-        # the log is per run (test mode starts it empty): a written log holds this run's names only
-        $written = (Get-Item $missingLog).LastWriteTimeUtc -ne $missingTimeBefore
-        if ($written) {
-            $result.missing = $lines
-            if ($MissingLogOut) { $lines | Set-Content -Path $MissingLogOut -Encoding UTF8 }
+    # CF4-A: matched by the process id inside the dump.
+    $own = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { -not $_.first_chance })
+    if ($own.Count) {
+        $result.died = $true
+        $result.crash_dump = $own[0].name
+        $result.crash_address = $own[0].address
+        $result.crash_assets = @($own[0].assets)
+    }
+    # CLEAN-STATE (15 Dec): list every dump that appeared during the run too - a C1 trap at PLAY ONLINE
+    # writes a first-chance dump and the client may live on stalled (died stays false), so a failed
+    # start was reported with no dump at all. Single-lane runs: these are this client's.
+    $result.new_dumps = $new
+    # CLEAN-FIX-1 F1e: 3 lanes share ONE mwx-logs\missing-assets.log, so a name lands on the wrong
+    # map. Take this client's own lines instead: its redirected stdout (tmp\aw-run-<port>.out.log,
+    # "missing asset (default fallback): <type>,<name>") plus the console samples taken in the stay.
+    $missingNames = New-Object System.Collections.Generic.List[string]
+    # CLEAN-FIX-1 (Claude 16 Dec): the client still holds the stdout redirect handle here (the quit is
+    # below), so [IO.File]::ReadAllLines threw a sharing violation. Read with FileShare.ReadWrite.
+    if (Test-Path $log) {
+        $logText = ''
+        try {
+            $fs = [IO.FileStream]::new($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            $sr = [IO.StreamReader]::new($fs); $logText = $sr.ReadToEnd(); $sr.Dispose(); $fs.Dispose()
+        } catch { }
+        foreach ($l in ($logText -split "`r?`n")) {
+            $mm = [regex]::Match([string]$l, 'missing asset \(default fallback\):\s*(\S.*)$')
+            if ($mm.Success) { $n = $mm.Groups[1].Value.Trim(); if (-not $missingNames.Contains($n)) { $missingNames.Add($n) } }
         }
     }
+    foreach ($l in @($consoleSeen)) {
+        $mm = [regex]::Match([string]$l, 'missing asset \(default fallback\):\s*(\S.*)$')
+        if ($mm.Success) { $n = $mm.Groups[1].Value.Trim(); if (-not $missingNames.Contains($n)) { $missingNames.Add($n) } }
+    }
+    $result.missing = @($missingNames)
+    if ($MissingLogOut -and $missingNames.Count) { $missingNames | Set-Content -Path $MissingLogOut -Encoding UTF8 }
     if (-not $NoQuit -and -not $proc.HasExited) {
         $null = Rpc 'command' @{ command = 'quit' } 5
-        if (-not $proc.WaitForExit(15000)) { try { $proc.Kill() } catch {} }
+        $closed = $proc.WaitForExit(15000)
+        if (-not $closed) { Start-Sleep -Seconds 5 }
+        $own = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { -not $_.first_chance })
+        if ($own.Count -and -not $result.died) {
+            $result.quit_crash = $own[0].name + ' ' + $own[0].address
+        }
+        if (-not $proc.HasExited) { try { $proc.Kill() } catch {} }
     }
+    # C1/C5, the known Arxan start crashes, also hit after the menu (PLAY ONLINE, lobby). Before the map is
+    # loaded they say nothing about the map; any other address stays a crash.
+    # They often leave only a first-chance dump, so those count here too.
+    # CLEAN-FIX-5 item 8: a Com_Error closes the client without a crash dump ("silent exit" in matrix 4);
+    # the client writes the reason with its pid into hang.log.
+    $hangLog = Join-Path $GameDir 'mwx-logs\hang.log'
+    if (Test-Path $hangLog) {
+        $mine = @([IO.File]::ReadAllText($hangLog) -split '(?m)^(?=\d{4}(?:-\d\d){5}  )' |
+            Where-Object { $_ -match ("^\S+  pid {0}: " -f $proc.Id) })
+        if ($mine.Count) {
+            $result.com_error = (($mine[-1] -replace ('^\S+  pid {0}: ' -f $proc.Id), '') -replace '\s+', ' ' -replace ', (dump skipped|writing) .*$', '').Trim()
+        }
+    }
+    $arxanDump = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { $_.address -match '^0x0*(14031FF13|1401C7CB5)$' })
+    $otherDump = $result.crash_address -and $result.crash_address -notmatch '^0x0*(14031FF13|1401C7CB5)$'
+    $arxanStart = $result.died -and -not $result.in_game -and $arxanDump.Count -gt 0 -and -not $otherDump
+    if ($arxanStart -and -not $result.crash_address) {
+        $result.crash_address = $arxanDump[0].address
+        $result.crash_dump = $arxanDump[0].name
+    }
+    $result.outcome = if (-not $result.menu -or $arxanStart) { 'start-fail' } elseif ($result.died) { 'crash' }
+        elseif (-not $result.in_game) { 'load-fail' } elseif ($result.quit_crash) { 'quit-crash' } else { 'ok' }
 }
 
 $line = $result | ConvertTo-Json -Compress -Depth 5
 if ($Out) { $line | Set-Content $Out -Encoding utf8 }
 $summary = [ordered]@{ map = $Map; gametype = $Gametype; in_game = $result.in_game
-    stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump
+    stayed_s = $result.stayed_s; died = $result.died; crash_dump = $result.crash_dump; new_dumps = @($result.new_dumps)
     bots = $result.bots; moved_bots = $result.moved_bots; bot_score = $result.bot_score; bot_kills = $result.bot_kills
+    players_error = $result.players_error; match_ended = $result.match_ended; match_end_s = $result.match_end_s
+    match_end_menu = $result.match_end_menu; rules = $result.rules; outcome = $result.outcome; crash_address = $result.crash_address; com_error = $result.com_error
+    crash_assets = @($result.crash_assets); quit_crash = $result.quit_crash; start_fails = @($result.start_fails).Count; end_match = $result.end_match
+    level = if ($result.level_best) { $result.level_best } elseif ($result.level_end) { $result.level_end } else { $result.level }
     missing = @($result.missing).Count; errors = $result.errors; evals = $result.evals }
 Write-Output ($summary | ConvertTo-Json -Compress -Depth 4)

@@ -530,7 +530,10 @@ function Get-ZoneListing([string]$zone) {
     $ff = Join-Path $GameDir "mwx\zone\$zone.ff"
     if (-not (Test-Path $ff)) { $ff = Join-Path $GameDir "zone\$zone.ff" }
     $stale = (-not (Test-Path $file)) -or ((Test-Path $ff) -and ((Get-Item $ff).LastWriteTime -gt (Get-Item $file).LastWriteTime))
-    if ($stale) { Invoke-ZoneTool "listzone $zone" "list-$zone" | Out-Null }
+    # x64zt listzone searches GAME\zone only; a zone of ours (mwx\zone\mwx_ui) needs its relative path,
+    # else the listing never refreshed and the loadscreen check read a stale mwx_ui list (15 Dec)
+    $arg = if ($ff -like '*\mwx\zone\*') { "mwx/zone/$zone" } else { $zone }
+    if ($stale) { Invoke-ZoneTool "listzone $arg" "list-$zone" | Out-Null }
     if (-not (Test-Path $file)) { return @() }
     return @(Get-Content $file)
 }

@@ -5,7 +5,7 @@ they live in the migration archive (`_migration\archive\game\zonetool\`) and are
 zonetool dump commands below. The current built zones stay in the game's `zone\` folder.
 
 **Since repack-1 (1 Dec 2026) the shipped zones are `hmw_weapons` and `hmw_gameplay`**, built by
-`tools\zone\repack.ps1` from dumps of HMW's zones (`docs\guides\zones.md`, "Our zones"). The
+`tools\zone\repack.ps1` from dumps of HMW's zones (`docs\subsystems\zones.md`, "Our zones"). The
 `hmw_mwr_weapons` part below is one of the sources it repacks; the zone itself is no longer loaded.
 
 ## `hmw_aw_weapons`
@@ -27,7 +27,7 @@ Excluded (binary, re-creatable): `streamed_images/*.pixels`, `xsurface/*.xsb`, `
 
 ```
 # 1. restore/re-dump the binary parts (needs the AW install; dumps ~9 GB)
-tools\aw-port\dumpzone-aw.ps1        # AW common_mp / patch_common_mp per docs/guides/aw-weapon-porting.md
+tools\aw-port\dumpzone-aw.ps1        # AW common_mp / patch_common_mp per docs/history/aw-weapon-porting.md
 tools\aw-port\dump-models.ps1        # xmodels
 tools\aw-port\dump-material.ps1      # materials
 tools\aw-port\dump-h1-images.ps1     # images (+ streamed pixels)
@@ -37,5 +37,5 @@ tools\zone\build-zone.ps1 -Zone hmw_aw_weapons
 py -3 tools\zone-check\zone_check.py --zone hmw_aw_weapons
 ```
 
-`docs/guides/zones.md` documents the asset-type tokens (`xmodelsurfs`, not `xsurface`) and the
-zone-check overrides. `docs/guides/aw-weapon-porting.md` has the full conversion recipe.
+`docs/subsystems/zones.md` documents the asset-type tokens (`xmodelsurfs`, not `xsurface`) and the
+zone-check overrides. `docs/history/aw-weapon-porting.md` has the full conversion recipe.

@@ -1,0 +1,54 @@
+# Bots
+
+How bots get into a match, which modes have an H1 bot script, how objective modes need our own, and how ported maps get bot paths. Code: `src/client/component/bots.cpp`, `data/mwx/scripts/mp/mwx_bots_objectives.gsc`, `tools/mw3-port/`.
+
+## Adding bots
+
+- `bots.cpp` only adds them: `SV_AddBot` with a random name (`SV_BotGetRandomName`), team join and spawn, limited by the free client slots. Bot behaviour is GSC (`maps\mp\bots\_bots*`, in the game's `patch_common_bots_mp`).
+- Test drivers: `mode-run.ps1 -Bots 6`, `e2e-map.ps1` (6 bots) - see [../tooling/testing.md](../tooling/testing.md).
+
+## The rule: a mode needs a bot script to play its objective
+
+Source: `F:\hmw-workspace\docs\tools\hmw-game-notes.md`, section "Bot objective logic per gametype" (14 Dec, PARALLEL-6 / AW-BOTS).
+- A bot plays an objective only when a gametype bot script sets `level.bot_funcs["gametype_think"]`. Without one it keeps `bot_war_think`: roam and fight, never capture, plant or carry. The team score stays 0 although the bots "work".
+- H1 ships bot scripts only for: conf, dd, dm, dom, gun, hp, koth, oldschool, sab, sd, war (`maps\mp\bots\_bots_gametype_<gt>.gsc`). No GSC calls their `main()`; the engine starts them per gametype. But `_bots.gsc::setup_callbacks()` runs later and puts `bot_war_think` back, so `mwx_bots_objectives.gsc` installs the mode's own callbacks again: hp and koth every 2 s, dom/sd/sab/conf once per life (18 Dec; before that their bots played Team Deathmatch on every map). Checked 18 Dec on mp_greenband and mp_village: dom captures and defends flags, sd and sab plant, conf scores. open: gun, dd, oldschool not measured.
+- Every mode without an H1 bot script (our ball mode `ball`/Gridiron, ctf, infect, Gunfight, Hunted, ph/mprops, other party modes with an objective) needs our own bot think as an mwx `scripts\mp\*.gsc`: `init()` sets `level.bot_funcs["gametype_think"]` plus any setup it needs, and restarts the think on bots already in the game (notify the old think, thread the new one).
+
+## The koth pattern
+
+`data/mwx/scripts/mp/mwx_bots_objectives.gsc` (commit 3bdd101e, PARALLEL-6):
+- Koth bots never captured, stock mp_crash included, because nothing runs the shipped `_bots_gametype_koth::main()`. The script calls it once when the shipped setup did not run (checked through the level flag `setup_bot_koth` writes), then restarts the think on the bots already spawned. Log line `[mwx-koth] ... installed here | already installed`.
+- `mwx_bot_cache_entrances_to_zones` replaces the stock hp/koth function with the same body plus a nearest-node fallback: a zone trigger holding no path node (mp_aground_ss hp zone 3) used to kill the precache thread, leaving every bot static. Reuse it for any new mode with zones.
+- That fallback node can lie outside the trigger (mp_exchange, radio -522 84 258: 170 units away), and a bot standing on it never captures. `mwx_koth_step_inside_watch` moves bots near such a radio to a floor spot inside its trigger; radios with two or more nodes inside are not touched.
+- One single node inside is not enough (mp_cement, 20 Dec): every bot gets the same node, there node 59 at the zone's edge behind a wall, and gets stuck on the way. Such a radio uses the floor under the trigger's centre too, if a player fits there.
+- `mwx_koth_settle_radios` puts the radio props our AW scripts spawn (target `mwx_hq_visual`) on the floor once koth has paired them with their triggers: under the trigger's centre where a player fits, else at the nearest node inside the trigger; the HUD icon moves with it. `setupradios` needs the radio inside the trigger only at its start, and the centre can be in a prop or below the ground (mp_lost: 184 units). Crate model: origin = its centre (+15.6); laptop: origin = its bottom. Radios that ship with a map (mp_dam, mp_prison, MW3) are not touched.
+- GSC trap: an entity keeps its old bounds until the next frame, so `setorigin` + `istouching` in one frame tests the old place. Spawn a new entity at the spot instead.
+- Installed from `init()`; scripts/mp `init()` runs before the gametype `main()` and also in the frontend, so it checks the map name first.
+
+## Sources for a new bot script (port, do not write from scratch)
+
+Decompiled dumps in `F:\cod-gsc-source`, in this order:
+1. S1X-GSC (AW, same bot framework): ball, ctf, infect, sr, twar, horde, gun, conf, dm, dom, hp, sd, war.
+2. S2-GSC (WWII): ball, ctf, infect, oitc, prop, aon, onevone, demo, control, lockdown, dogfight.
+3. IW6-GSC (Ghosts, different framework): cranked, mugger, blitz, grind, sotf, siege, infect.
+Port the bot script together with the gametype script it reads (field names like `level.ball` must match). Check every builtin exists in H1 (`tools\gsc-check\check-all.ps1`).
+
+Test gate for an objective mode: team-score column > 0 in a 180 s `e2e-map.ps1` run; "bots move" is not enough.
+
+## Waypoints and aipaths for ported maps
+
+- AW ports: open: how AW maps get bot pathing is not described in the tooling; `aw-maps.md` records the x64-zt dumper writing no `aipaths` for early ports. Check a built AW zone for an `aipaths` row before assuming.
+- MW3 ports: the dump has no `aipaths`. `tools\mw3-port\port-map.ps1 -Map <map> -Bots -Waypoints <wps_<name>.gsc> -Build -Deploy` converts Bot Warfare waypoints (retail names, e.g. `wps_getaway.gsc` for mp_hillside_ss):
+  - `tools\mw3-port\bw-waypoints.py --csv-out` writes `zonetool\<map>\aipaths\<map>.csv`;
+  - `Set-AipathsRow` adds the row `aipaths,aipaths/<map>.csv` to the zone CSV, above `map_ents` (map_ents appends the `node_pathnode` entities);
+  - the map's own node entities are dropped (the waypoint set replaces them; otherwise `getallnodes()` is 0, seen on mp_moab);
+  - `-Csv` regenerates the CSV from scratch and puts the aipaths row back when the folder exists (T9).
+- x64-zt (`F:\x64-zt`, github `and-stra/x64-zt`), branch `mw3-aipaths`: `path_data::parse_from_botwarfare` in `src/games/h1/assets/aipaths.cpp`; commits f89aa5dc (fill vis/exposure/zones/state arrays) and 9b6a372a (write the Erosion path-data shape). See [ports/common.md](ports/common.md).
+- Fallback without native paths: `bw-waypoints.py --gsc-out` writes a GSC module with `level.teleportgetactivenodesfunc` and `level.bot_random_path_function` that walk the waypoint graph by origin goals.
+- open: which MW3 ports are on native aipaths and which on the GSC fallback; `mw3-maps.md` says waypoint files exist for all MW3 maps, with `-Bots` still pending for some.
+- Upstream waypoint sets are still maintained (`ineedbots/iw4_bot_warfare` for MW2, `iw5_bot_warfare` for MW3): a better path graph for one of our ports is a `-Bots -Waypoints wps_<retail>.gsc -Build -Deploy` rerun, no re-dump (the `zonetool\<map>` tree is the build source). Check `parse_from_botwarfare` in x64-zt first if the `.gsc` format moved.
+- HMW's own usermaps (`mp_afghan`, `mp_dome`, `mp_hardhat`, ... - shipped in `hmw-usermaps`, no `.arena`) keep their path data inside HMW's `.ff`, so changing their paths needs our own zone, i.e. a full re-port; measure their bot quality first (`e2e-map` bots move/score once they have arenas, backlog X23).
+
+## Related
+
+[modes.md](modes.md), [ports/mw3-maps.md](ports/mw3-maps.md), [ports/aw-maps.md](ports/aw-maps.md).

@@ -9,7 +9,7 @@ fixed before the map is built.
 This script does not guess: it reports the unmapped techsets with their material counts, and applies
 a hand-written override table (one "iw5_name,h1_name" pair per line, '#' comments) to the material
 JSON files. Pick the H1 name from GAME/asset_listing/h1/*.zone (a stock H1 material of the same kind
-is the best reference, see docs/guides/mw3-maps.md section 6).
+is the best reference, see docs/subsystems/ports/mw3-maps.md section 6).
 
 Usage:
     python fix-materials.py --self-test <dump>/<map>.csv --listing <GAME>/asset_listing/h1
@@ -120,6 +120,53 @@ def apply(tree: Path, overrides: dict[str, str], catalog: set[str], write: bool,
     return 0
 
 
+# CLEAN-FIX-1 F3 (16 Dec 2026): a material with an "lmpb" lighting techset needs the environment-BRDF
+# lookup texture (typeHash 3447584578, image ~envbrdflut_ggx_16-rg). mp_crosswalk_ss's flashing
+# marquee material (m_l_sm_lmpb_scroll_...) was dumped without it, so the renderer scanned past the
+# end of its texture table and crashed on every client load (0xC0000005 @0x1406ADAF4). The slot is
+# inserted (kept sorted by typeHash, the order the renderer expects) on any lmpb material that lacks
+# it - but only when another material in the same zone already carries the image, so a missing image
+# is never introduced. Across the 23 MW3 trees exactly one material (the marquee) is affected.
+ENVBRDF_TYPEHASH = 3447584578
+ENVBRDF_SLOT = {
+    "image": "~envbrdflut_ggx_16-rg",
+    "semantic": 15,
+    "samplerState": 226,
+    "lastCharacter": 116,
+    "firstCharacter": 101,
+    "typeHash": ENVBRDF_TYPEHASH,
+}
+
+
+def fix_texture_slots(tree: Path, write: bool) -> int:
+    mats = list(read_materials(tree))
+    have_image = any(
+        isinstance(d.get("textureTable"), list)
+        and any(t.get("typeHash") == ENVBRDF_TYPEHASH for t in d["textureTable"])
+        for _file, d in mats
+    )
+    changed = 0
+    for file, data in mats:
+        techset = data.get("techniqueSet->name", "") or ""
+        table = data.get("textureTable")
+        if "lmpb" not in techset or not isinstance(table, list):
+            continue
+        if any(t.get("typeHash") == ENVBRDF_TYPEHASH for t in table):
+            continue
+        if not have_image:
+            print(f"skip {data.get('name', file.stem)} ({techset}): ~envbrdflut_ggx_16-rg not in this zone")
+            continue
+        table.append(dict(ENVBRDF_SLOT))
+        table.sort(key=lambda t: t.get("typeHash", 0))
+        data["textureTable"] = table
+        changed += 1
+        print(f"texture slot: {data.get('name', file.stem)} ({techset}) += ~envbrdflut_ggx_16-rg")
+        if write:
+            file.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    print(f"materials given the envbrdf slot: {changed}, write={write}")
+    return 0
+
+
 def self_test(csv: Path, catalog: set[str], overrides: dict[str, str]) -> int:
     techsets = sorted(
         {
@@ -146,6 +193,8 @@ def main() -> int:
     parser.add_argument("--apply", type=Path, help="override file: iw5_name,h1_name per line")
     parser.add_argument("--write", action="store_true", help="write the material JSON files")
     parser.add_argument("--force", action="store_true", help="apply the override even if a techset of that name exists")
+    parser.add_argument("--fix-texture-slots", action="store_true",
+                        help="F3: add the envbrdf LUT slot to lmpb materials that lack it (crosswalk marquee crash)")
     parser.add_argument("--out", type=Path, help="write the report to this file")
     args = parser.parse_args()
 
@@ -157,7 +206,9 @@ def main() -> int:
     if args.self_test:
         return self_test(args.self_test, catalog, overrides)
     if not args.tree:
-        parser.error("--tree is required with --report/--apply")
+        parser.error("--tree is required with --report/--apply/--fix-texture-slots")
+    if args.fix_texture_slots:
+        return fix_texture_slots(args.tree, args.write)
     if args.apply:
         return apply(args.tree, overrides, catalog, args.write, args.force)
     return report(args.tree, catalog, args.out)

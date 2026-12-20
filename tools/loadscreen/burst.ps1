@@ -1,8 +1,8 @@
 # loading-screen burst capture - moved from _migration\archive\mwx-debug\loadscreen\v2\burst.ps1 on 27 Nov 2026.
 param([string]$Prefix='s', [int]$Count=90, [int]$DelayMs=100)
 $ErrorActionPreference = 'Continue'
-$v2 = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\loadscreen\v2'
-. 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3\lib.ps1'
+$v2 = 'F:\hmw-workspace\tmp\tools\loadscreen\v2'
+. (Join-Path $PSScriptRoot '..\aw-port\crossbow\lib.ps1')
 function Rpc2($m, $p) { $b = @{ method = $m }; if ($p) { $b.params = $p }; try { return Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:27099/rpc' -Body ($b | ConvertTo-Json -Compress -Depth 8) -ContentType 'application/json' -TimeoutSec 10 } catch { return $null } }
 $dir = Join-Path $v2 ("burst-" + $Prefix)
 New-Item -ItemType Directory -Force -Path $dir | Out-Null

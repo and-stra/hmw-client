@@ -1,8 +1,8 @@
 # loading-screen burst in a mode - moved from _migration\archive\mwx-debug\loadscreen\v2\burst-mode.ps1 on 27 Nov 2026.
 param([string]$Mode = 'slasher', [string]$Tag = 'slasher', [int]$Count = 140, [int]$DelayMs = 60)
 $ErrorActionPreference = 'Continue'
-$v2 = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\loadscreen\v2'
-. 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3\lib.ps1'
+$v2 = 'F:\hmw-workspace\tmp\tools\loadscreen\v2'
+. (Join-Path $PSScriptRoot '..\aw-port\crossbow\lib.ps1')
 Add-Type -AssemblyName System.Drawing
 function Rpc2($m, $p) { $b = @{ method = $m }; if ($p) { $b.params = $p }; try { return Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:27099/rpc' -Body ($b | ConvertTo-Json -Compress -Depth 8) -ContentType 'application/json' -TimeoutSec 5 } catch { return $null } }
 function GameProc2 { return (Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Sort-Object StartTime -Descending | Select-Object -First 1) }

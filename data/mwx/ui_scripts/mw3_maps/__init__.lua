@@ -1,5 +1,5 @@
 -- MWX: "MW3 ports" tab in the Private Match map selection, for Modern Warfare 3 (2011) maps ported
--- to H1 with zonetool + x64-zt (docs/guides/mw3-maps.md).
+-- to H1 with zonetool + x64-zt (docs/subsystems/ports/mw3-maps.md).
 --
 -- HMW already has its own "MW3 (2011)" tab for the stock maps it ships. Its map data lives in
 -- package.loaded["data.iw5_maps"] and its feeder marks every map that ControllerHasMap() does not
@@ -15,30 +15,38 @@ if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then
 -- The map zones of the MW3 install that are not stock HMW maps (the DLC/Face Off set). Port one at a
 -- time; a map is listed as soon as its usermap folder exists. Names are the retail map names (the
 -- zone name and the map name differ: mp_hillside_ss is "Getaway", mp_courtyard_ss is "Erosion", ...).
--- `image` must be an image asset of the map zone: MW3's own loadscreen is not in the map zone and
--- cannot be extracted without the MW3 client, so the card stays empty until the port adds
--- loadscreen_mp_<map> to the zone (TODO, see the guide).
+-- `image` is the large loadscreen_<map> material in mwx_ui (20 Dec: preview_<map> is only 324x184 and looked blurry). A port
+-- without a card in mwx_ui keeps "" (checkerboard) - add its card to mwx_ui first (tools\mw3-port\stage-cards.ps1).
+-- CLEAN-STATE M12 (14 Dec): the cards were in the zone but this list still said "", so neither the tab
+-- nor the lobby card used them.
 local mw3_all = {
-    { loadName = "mp_hillside_ss", name = "Getaway", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_aground_ss", name = "Aground", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_boardwalk", name = "Boardwalk", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_burn_ss", name = "U-Turn", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_cement", name = "Foundation", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_courtyard_ss", name = "Erosion", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_crosswalk_ss", name = "Intersection", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_italy", name = "Piazza", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_meteora", name = "Sanctuary", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_moab", name = "Gulch", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_morningwood", name = "Blackbox", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_nola", name = "Parish", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_overwatch", name = "Overwatch", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_park", name = "Liberation", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_qadeem", name = "Oasis", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_restrepo_ss", name = "Lookout", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_roughneck", name = "Offshore", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_shipbreaker", name = "Decommission", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_six_ss", name = "Vortex", description = "Modern Warfare 3 DLC", image = "" },
-    { loadName = "mp_terminal_cls", name = "Terminal", description = "Modern Warfare 3 DLC", image = "" },
+    { loadName = "mp_hillside_ss", name = "Getaway", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_hillside_ss" },
+    { loadName = "mp_aground_ss", name = "Aground", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_aground_ss" },
+    { loadName = "mp_boardwalk", name = "Boardwalk", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_boardwalk" },
+    { loadName = "mp_burn_ss", name = "U-Turn", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_burn_ss" },
+    { loadName = "mp_cement", name = "Foundation", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_cement" },
+    -- mp_courtyard_ss (Erosion) is a stock HMW MW3 map (data.iw5_maps, own loadscreen card): not listed here (CLEAN-STATE M12)
+    { loadName = "mp_crosswalk_ss", name = "Intersection", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_crosswalk_ss" },
+    { loadName = "mp_italy", name = "Piazza", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_italy" },
+    { loadName = "mp_meteora", name = "Sanctuary", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_meteora" },
+    { loadName = "mp_moab", name = "Gulch", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_moab" },
+    { loadName = "mp_morningwood", name = "Blackbox", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_morningwood" },
+    { loadName = "mp_nola", name = "Parish", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_nola" },
+    { loadName = "mp_overwatch", name = "Overwatch", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_overwatch" },
+    { loadName = "mp_park", name = "Liberation", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_park" },
+    { loadName = "mp_qadeem", name = "Oasis", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_qadeem" },
+    { loadName = "mp_restrepo_ss", name = "Lookout", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_restrepo_ss" },
+    { loadName = "mp_roughneck", name = "Offshore", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_roughneck" },
+    { loadName = "mp_shipbreaker", name = "Decommission", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_shipbreaker" },
+    { loadName = "mp_six_ss", name = "Vortex", description = "Modern Warfare 3 DLC", image = "loadscreen_mp_six_ss" },
+    -- E1 (17 Dec, user): mp_terminal_cls removed (duplicate of MW2 Terminal; archived).
+    -- MW3-AFTERNOON: the four base maps + Village (HMW's own iw5_maps table has 12 stock maps;
+    -- these are not among them, so a ported usermap needs an entry here to be selectable).
+    { loadName = "mp_carbon", name = "Carbon", description = "Modern Warfare 3", image = "loadscreen_mp_carbon" },
+    { loadName = "mp_exchange", name = "Downturn", description = "Modern Warfare 3", image = "loadscreen_mp_exchange" },
+    { loadName = "mp_interchange", name = "Interchange", description = "Modern Warfare 3", image = "loadscreen_mp_interchange" },
+    { loadName = "mp_radar", name = "Outpost", description = "Modern Warfare 3", image = "loadscreen_mp_radar" },
+    { loadName = "mp_village", name = "Village", description = "Modern Warfare 3", image = "loadscreen_mp_village" },
 }
 
 local mw3_ready = false
@@ -76,26 +84,15 @@ local function ensure_mw3_maps()
     return count > 0
 end
 
--- HMW's MW3 tab: hide the ported entries while it builds its own buttons, then put every entry
--- back at its exact index (indices are what the select events carry).
+-- CLEAN-FIX-3 C1 (16 Dec): one MW3 tab. ensure_mw3_maps() appends the installed ports to
+-- data.iw5_maps, so HMW's own "MW3 (2011)" / iw5 tab now lists them alongside the stock MW3 maps.
+-- We no longer hide the mw3_port entries from the iw5 feeder; this wrapper just guarantees the
+-- append has run before the feeder builds. The aw wrapper this chains into still removes aw_port
+-- entries, so AW maps do NOT leak into the MW3 tab. The separate MW3 ports tab is dropped (AddTabs).
 local iw5_feeder = LUI.IW5Maps.MapFeeder
 LUI.IW5Maps.MapFeeder = function(...)
-    if not ensure_mw3_maps() then
-        return iw5_feeder(...)
-    end
-
-    local iw5_maps = package.loaded["data.iw5_maps"]
-    local removed = {}
-    for i = #iw5_maps, 1, -1 do
-        if iw5_maps[i].mw3_port then
-            table.insert(removed, 1, { index = i, entry = table.remove(iw5_maps, i) })
-        end
-    end
-    local ok, err = pcall(iw5_feeder, ...)
-    for _, item in ipairs(removed) do
-        table.insert(iw5_maps, item.index, item.entry)
-    end
-    if not ok then error(err) end
+    ensure_mw3_maps()
+    return iw5_feeder(...)
 end
 
 LUI.MW3Ports = InheritFrom(LUI.UIElement)
@@ -164,9 +161,10 @@ LUI.MapSetup.AddTabs = function(menu)
         return base_add_tabs(menu)
     end
 
-    local tabs = { "h1_tab", "iw4_tab", "iw5_tab", "mw3_ports_tab" }
+    -- CLEAN-FIX-3 C1: no separate MW3 ports tab; the ports live in the iw5 ("MW3 (2011)") tab.
+    local tabs = { "h1_tab", "iw4_tab", "iw5_tab" }
     if LUI.AWMaps and LUI.AWMaps.MapFeeder then
-        tabs = { "h1_tab", "iw4_tab", "iw5_tab", "aw_tab", "mw3_ports_tab" }
+        tabs = { "h1_tab", "iw4_tab", "iw5_tab", "aw_tab" }
     end
 
     local tabManager = LUI.MenuBuilder.BuildRegisteredType("MFTabManager", {

@@ -12,7 +12,7 @@
 #>
 param(
     [string]$Name = "all",
-    [string]$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered",
+    [string]$GameDir = "F:\games\Call of Duty Modern Warfare Remastered",
     [string]$Manifest = "",
     [switch]$KeepServer,
     [int]$BasePort = 27200

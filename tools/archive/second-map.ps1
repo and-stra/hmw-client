@@ -8,9 +8,9 @@ param(
     [int]$TimeoutSeconds = 300
 )
 $ErrorActionPreference = "Stop"
-$g = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$g = "F:\games\Call of Duty Modern Warfare Remastered"
 $exe = Join-Path $g "mwx.exe"
-$logRoot = "C:\Games\cod-hwm\_migration\archive\mwx-debug\zone-stall"
+$logRoot = "F:\hmw-workspace\tmp\tools\zone-stall"
 $log = Join-Path $logRoot "second-map.log"
 
 function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 3) {

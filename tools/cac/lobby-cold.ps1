@@ -3,7 +3,7 @@
 #   powershell -File lobby-cold.ps1 [-Runs 5] [-Port 27190]
 param([int]$Runs = 5, [int]$Port = 27190)
 $ErrorActionPreference = "Continue"
-$GameDir = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$GameDir = "F:\games\Call of Duty Modern Warfare Remastered"
 $Exe = Join-Path $GameDir "mwx.exe"
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 20) {

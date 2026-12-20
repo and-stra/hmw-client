@@ -1,19 +1,20 @@
 # Port one Modern Warfare 3 (IW5) map to H1/MWX in one run: stage the dump, generate and fix the
 # CSV, pull the streamed textures out of the iwds, apply the techset tables, build, verify, deploy.
-# See docs/guides/mw3-maps.md (sections 3-8) for what each step does and why.
+# See docs/subsystems/ports/mw3-maps.md (sections 3-8) for what each step does and why.
 #
-#   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -All
+#   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -All       # -All does not include -Bots
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -Stage -Csv     # first part
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_aground_ss -Build -Deploy  # after a fix
 #   powershell -File tools\mw3-port\port-map.ps1 -Map mp_hillside_ss -Bots -Build -Deploy `
 #       -Waypoints F:\hmw-workspace\work\mwx3-hillside\bw\wps_getaway.gsc
 #
 # The dump itself (MW3 + zonetool DLL) is NOT part of this script: run
-#   F:\hmw-workspace\work\mwx3-hillside\zt-run.ps1 -Map <map> -Target H1
-# first (mw3-dump.ps1 writes to stdin, which the tool's console does not read).
+#   tools\mw3-port\mw3-dump-cdb.ps1 -Map <map>
+# first (under cdb: it works around the DLL's turret_minigun_mp crash; mw3-dump.ps1 writes to stdin,
+# which the tool's console does not read).
 param(
     [Parameter(Mandatory = $true)][string]$Map,
-    [string]$Mw3 = 'F:\games\Call of Duty Modern Warfare 3',
+    [string]$Mw3 = '',
     [string]$H1 = 'F:\games\Call of Duty Modern Warfare Remastered',
     [string]$X64ZT = 'F:\games\Call of Duty Modern Warfare Remastered\x64zt.exe',
     [string]$Python = 'F:\hmw-workspace\tools\python\python.exe',
@@ -29,6 +30,16 @@ param(
     [switch]$All
 )
 $ErrorActionPreference = 'Stop'
+
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$pathsFile = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'
+if (-not $Mw3 -and (Test-Path $pathsFile)) {
+    $paths = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if ($paths.games.mw3Game) { $Mw3 = $paths.games.mw3Game }
+}
+if (-not $Mw3) { throw 'no MW3 run root (paths.json games.mw3Game or -Mw3)' }
+if ((Resolve-Path $Mw3).Path -match '^[Dd]:') { throw "the MW3 run root must stay on F: (got $Mw3)" }
+$Mw3 = (Resolve-Path $Mw3).Path
 if ($All) { $Stage = $true; $Csv = $true; $Textures = $true; $Materials = $true; $Build = $true; $Deploy = $true }
 if (-not ($Stage -or $Csv -or $Textures -or $Materials -or $Bots -or $Build -or $Deploy)) {
     throw 'nothing to do: pass -Stage -Csv -Textures -Materials -Bots -Build -Deploy (or -All)'
@@ -47,6 +58,21 @@ function Invoke-Python([string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "python failed: $($arguments -join ' ')" }
 }
 function Has-CsvRow([string]$row) { (Get-Content $csvPath) -contains $row }
+# the aipaths row must sit above map_ents: map_ents::add_entity_string() appends the node_pathnode
+# entities while the map_ents asset is parsed (guide 10c, trap 1).
+function Set-AipathsRow {
+    $row = "aipaths,aipaths/$Map.csv"
+    $rows = @(Get-Content $csvPath | Where-Object { $_ -notmatch '^aipaths,' })
+    $out = @()
+    $placed = $false
+    foreach ($line in $rows) {
+        if (-not $placed -and $line -match '^map_ents,') { $out += $row; $placed = $true }
+        $out += $line
+    }
+    if (-not $placed) { $out += $row }
+    [System.IO.File]::WriteAllLines($csvPath, $out, (New-Object System.Text.UTF8Encoding($false)))
+    "   $row (above map_ents)"
+}
 function Invoke-Build([hashtable]$Switches) {
     $arguments = @{ Map = $Map; Mw3 = $Mw3; H1 = $H1; X64ZT = $X64ZT }
     foreach ($key in $Switches.Keys) { $arguments[$key] = $true }
@@ -62,6 +88,12 @@ if ($Stage) {
 if ($Csv) {
     Step 'csv (map script, generatecsv, rawfile rows)'
     Invoke-Build -Switches @{ Csv = $true }
+    # T9: -Csv regenerates the CSV from scratch; a map that already has bot paths (an earlier -Bots run)
+    # would silently lose its aipaths row, so put it back.
+    if (-not $Bots -and (Test-Path (Join-Path $tree "aipaths\$Map.csv"))) {
+        Step 'csv: keep the existing bot paths'
+        Set-AipathsRow
+    }
 }
 
 if ($Textures) {
@@ -92,6 +124,9 @@ if ($Materials) {
     Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
         '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree,
         '--apply', (Join-Path $PSScriptRoot 'techset-forced.txt'), '--force', '--write')
+    Step 'texture slots: envbrdf LUT for lmpb materials (F3, crosswalk marquee crash)'
+    Invoke-Python @((Join-Path $PSScriptRoot 'fix-materials.py'), '--listing', (Join-Path $H1 'asset_listing\h1'),
+        '--available', (Join-Path $H1 'zonetool_paths'), '--tree', $tree, '--fix-texture-slots', '--write')
 }
 
 if ($Bots) {
@@ -100,21 +135,13 @@ if ($Bots) {
     if (-not (Test-Path $Waypoints)) { throw "waypoint file not found: $Waypoints" }
     $aipathsDir = Join-Path $tree 'aipaths'
     New-Item -ItemType Directory -Force $aipathsDir | Out-Null
+    # --spawn-ents: spawns and mode goals far from the waypoint graph get a linked node
+    # (Liberation, 15 Dec); --goal-gap 16 puts the node inside every koth radio / flag / bomb trigger
+    # (CF3-OBJ 17 Dec: radios with no trigger node left bots walking to a node outside the trigger).
     Invoke-Python @((Join-Path $PSScriptRoot 'bw-waypoints.py'), '--gsc', $Waypoints, '--map', $Map,
-        '--csv-out', (Join-Path $aipathsDir "$Map.csv"))
-    # the row must sit above map_ents: map_ents::add_entity_string() appends the node_pathnode
-    # entities while the map_ents asset is parsed (guide 10c, trap 1).
-    $row = "aipaths,aipaths/$Map.csv"
-    $rows = @(Get-Content $csvPath | Where-Object { $_ -notmatch '^aipaths,' })
-    $out = @()
-    $placed = $false
-    foreach ($line in $rows) {
-        if (-not $placed -and $line -match '^map_ents,') { $out += $row; $placed = $true }
-        $out += $line
-    }
-    if (-not $placed) { $out += $row }
-    [System.IO.File]::WriteAllLines($csvPath, $out, (New-Object System.Text.UTF8Encoding($false)))
-    "   $row (above map_ents)"
+        '--csv-out', (Join-Path $aipathsDir "$Map.csv"), '--spawn-ents', (Join-Path $tree "maps\mp\$Map.d3dbsp.ents"),
+        '--goal-gap', '16')
+    Set-AipathsRow
     # MW3 maps carry their own node_pathnode entities (moab 364). The engine pairs the FIRST
     # entities with the aipaths nodes, so the appended waypoint entities never get used and
     # getallnodes() is 0 (moab). Drop the map's own node entities; the build appends the waypoint
@@ -133,6 +160,52 @@ if ($Bots) {
             [IO.File]::WriteAllText($ents, $kept.ToString(), (New-Object System.Text.UTF8Encoding($false)))
             "   dropped $dropped map node_pathnode entities (the waypoint set replaces them)"
         }
+    }
+}
+
+# MW3 misc_turret weapons (mp_park, mp_restrepo_ss: turret_minigun_mp) are not H1 weapons: the server
+# drops to the menu with 'Bad weaponinfo "turret_minigun_mp" specified for turret' (CLEAN-STATE M7,
+# 15 Dec). Same fix as the AW port (docs/subsystems/ports/aw-maps.md, user's choice 8 Dec): Backlot's
+# SAW turret - swap the entity keys, drop the MW3 weapon row, build the turret's 17 assets from
+# mp_backlot into the map. Idempotent; runs whenever the CSV or the zone is (re)made.
+$mw3Turrets = @{ 'turret_minigun_mp' = $true }
+$entsTurret = Join-Path $tree "maps\mp\$Map.d3dbsp.ents"
+if (($Csv -or $Build) -and (Test-Path $entsTurret) -and (Test-Path $csvPath)) {
+    $ents = [IO.File]::ReadAllText($entsTurret)
+    $found = @([regex]::Matches($ents, '"weaponinfo" "([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $mw3Turrets.ContainsKey($_) })
+    $rows = @(Get-Content $csvPath)
+    $needRows = $rows -notcontains 'weapon,saw_bipod_crouch_mp'
+    if ($found.Count -gt 0 -or ($needRows -and $ents -match '"weaponinfo" "saw_bipod_crouch_mp"')) {
+        Step "misc_turret: Backlot SAW turret ($($found.Count) MW3 turret entities)"
+        $ents = [regex]::Replace($ents, '\{[^{}]*"classname" "misc_turret"[^{}]*\}', {
+            param($m)
+            $t = $m.Value -replace '"weaponinfo" "[^"]*"', '"weaponinfo" "saw_bipod_crouch_mp"'
+            $t = $t -replace '"model" "[^"]*"', '"model" "weapon_saw_MG_setup"'
+            $t -replace '"ltindices" "[^"]*"\r?\n', ''
+        })
+        [IO.File]::WriteAllText($entsTurret, $ents, (New-Object System.Text.UTF8Encoding($false)))
+        $kept = @($rows | Where-Object { -not ($_ -match '^weapon,(.+)$' -and $mw3Turrets.ContainsKey($Matches[1])) })
+        if ($kept.Count -ne $rows.Count) { Set-Content -Path $csvPath -Value $kept; "   dropped the MW3 turret weapon row" }
+        $turretAssets = @(
+            'weapon saw_bipod_crouch_mp', 'xmodel weapon_saw_mg_setup',
+            'xmodelsurfs wpn_h1_turret_m249_lod0100', 'xmodelsurfs wpn_h1_turret_m249_lod1100', 'xmodelsurfs wpn_h1_turret_m249_lod2100',
+            'xanim h1_wpn_turret_m249saw_idle', 'xanim h1_wpn_turret_m249saw_fire', 'image h1_weaponicons_m249saw_mounted',
+            'sound weap_m249saw_turret_fire_plr', 'sound weap_m249saw_turret_fire_npc_mid', 'sound weap_m249saw_turret_fire_npc_far',
+            'sound h1_wep_M249_trt_fire_lp', 'sound h1_wep_M249_trt_fire_tl', 'sound weap_special_turret',
+            'sound weap_m249saw_fire_npc', 'sound weap_saw_fire_npc_far', 'sound weap_saw_fire_npc_tail')
+        $tw = Join-Path $Work "$Map-turret"
+        if (Test-Path $tw) { Remove-Item -Recurse -Force $tw }
+        New-Item -ItemType Directory -Force -Path $tw | Out-Null
+        foreach ($a in $turretAssets) {
+            $p = Start-Process -FilePath $X64ZT -ArgumentList "-game h1 -path `"$H1`" dumpasset $a mp_backlot" -WorkingDirectory $tw `
+                -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $tw 'dump.log') -RedirectStandardError (Join-Path $tw 'dump.err')
+            $p.WaitForExit()
+            if (-not (Select-String -Path (Join-Path $tw 'dump.log') -Pattern 'dumped to' -Quiet)) { throw "turret: dumpasset $a mp_backlot failed" }
+            $row = $a -replace ' ', ','
+            if (@(Get-Content $csvPath) -notcontains $row) { Add-Content -Path $csvPath -Value $row }
+        }
+        Copy-Item (Join-Path $tw 'dump\assets\*') $tree -Recurse -Force
+        "   $($turretAssets.Count) assets from mp_backlot"
     }
 }
 

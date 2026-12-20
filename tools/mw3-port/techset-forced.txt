@@ -1,5 +1,5 @@
 # Forced techset remaps for the IW5 -> H1 map dump (applied with --force, see
-# docs/guides/mw3-maps.md section 6).
+# docs/subsystems/ports/mw3-maps.md section 6).
 #
 # techset-overrides.txt only fixes techsets that no zone in GAME\zonetool_paths provides. The
 # entries here replace a mapping the dumper did make, because that mapping renders wrong. The key

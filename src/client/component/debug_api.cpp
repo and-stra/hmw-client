@@ -30,7 +30,7 @@
 #include <cctype>
 #include <cstdlib>
 
-// MWX: implementation of the test interface RPC methods (see docs/guides/mcp.md and docs/guides/testing.md).
+// MWX: implementation of the test interface RPC methods (see docs/tooling/mcp.md and docs/tooling/testing.md).
 //
 // Game state is read on the game's threads; the debug server hands the calls over with
 // debug_server::run_on. GSC access goes through small helper functions in
@@ -376,17 +376,10 @@ namespace debug_api
 
 		std::unordered_map<std::string, unsigned int> gsc_scripts;
 
-		// N15: runtime loads in two different matches of one process still corrupt the script
-		// variable table (the second match's exit spins at 0x508201; one match with any number of
-		// loads is clean). Until the cause is found, only the first match with a load may load.
-		int runtime_load_matches = 0;
-		bool runtime_load_this_match = false;
-
 		void reset_gsc_state()
 		{
 			std::lock_guard _(gsc_call_mutex);
 			gsc_scripts.clear();
-			runtime_load_this_match = false;
 
 			std::lock_guard _2(gsc_result_mutex);
 			gsc_results.clear();
@@ -407,16 +400,8 @@ namespace debug_api
 				return true;
 			}
 
-			if (!runtime_load_this_match)
-			{
-				if (runtime_load_matches > 0)
-				{
-					throw std::runtime_error("gsc_eval already loaded scripts in an earlier match of this process; "
-						"restart the client (a second match with runtime loads hangs at its exit, backlog N15)");
-				}
-				runtime_load_matches++;
-				runtime_load_this_match = true;
-			}
+			// N15 stopgap (first match only) lifted 14 Dec: the cross-match corruption was the stale
+			// file-position object [0xAC87CA8] (CLEAN-STATE C3/L17, gsc::begin_runtime_compile).
 
 			// Scr_LoadScript only knows scripts from fastfiles; ProcessScript (0x50E340) is the
 			// engine path that runs our find_script hook (which compiles the file from disk) and
@@ -812,6 +797,40 @@ namespace debug_api
 		}
 
 		return json{{"players", parsed}};
+	}
+
+	// EVENING-FIX-14DEC (14 Dec): the match state the e2e runners need (team score, node count,
+	// objective probes), read from the level-loaded _debug.gsc. A gsc_eval compiles a fresh
+	// _eval_N script per process and failed on 3 of 4 runs (backlog: runtime gsc_eval load).
+	json level_info()
+	{
+		std::vector<std::string> results;
+		if (!run_gsc_function("mwx/tests/_debug", "mwx_debug_level", &results) || results.empty())
+		{
+			return json{{"error", get_gsc_error().empty() ? "could not read the level (is a map loaded?)" : get_gsc_error()}};
+		}
+
+		auto parsed = json::parse(results[0], nullptr, false);
+		if (parsed.is_discarded())
+		{
+			return json{{"error", "bad answer from _debug.gsc"}, {"raw", results[0]}};
+		}
+
+		return parsed;
+	}
+
+	// CF4: end the match through the gametype's own time-limit handler (winner, end flow and
+	// postgame are the real ones). scr_<mode>_timelimit does not work for this: the gametype
+	// scripts overwrite it.
+	json end_match()
+	{
+		std::vector<std::string> results;
+		if (!run_gsc_function("mwx/tests/_debug", "mwx_debug_end_match", &results) || results.empty())
+		{
+			return json{{"error", get_gsc_error().empty() ? "could not end the match (is a map loaded?)" : get_gsc_error()}};
+		}
+
+		return json{{"answer", results[0]}, {"ok", results[0] == "ending"}};
 	}
 
 	// item 12: does an asset exist and is it not the empty default? (manifest runtime checks)
@@ -1593,7 +1612,7 @@ namespace debug_api
 			scheduler::once([]
 			{
 				dvars::register_string("mwx_test", "", game::DVAR_FLAG_NONE,
-					"Run the test script mwx/tests/<name>.gsc at map start (see docs/guides/testing.md)");
+					"Run the test script mwx/tests/<name>.gsc at map start (see docs/tooling/testing.md)");
 
 				for (auto i = 0; i < 6; ++i)
 				{

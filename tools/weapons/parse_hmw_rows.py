@@ -1,6 +1,6 @@
 # parse HMW statstable rows - moved from _migration\archive\mwx-debug\mwr-weapons\parse_hmw_rows.py on 27 Nov 2026.
 import re, json
-p=r'C:\Games\cod-hwm\cod-mwx\src\client\component\stock_weapons_data.hpp'
+p=r'F:\hmw-client\src\client\component\stock_weapons_data.hpp'
 rows=[]
 for line in open(p,encoding='utf-8'):
     m=re.match(r'\s*\{\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)"', line)
@@ -8,4 +8,4 @@ for line in open(p,encoding='utf-8'):
         rows.append(dict(id=m.group(1),sort=m.group(2),cls=m.group(3),name=m.group(4),ref=m.group(5)))
 print(len(rows))
 for r in rows[:5]: print(r)
-json.dump(rows, open(r'C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons\hmw_rows.json','w'), indent=1)
+json.dump(rows, open(r'F:\hmw-workspace\tmp\tools\mwr-weapons\hmw_rows.json','w'), indent=1)

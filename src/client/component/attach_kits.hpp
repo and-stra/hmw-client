@@ -9,4 +9,6 @@ namespace attach_kits
 	// only when Engine.DoesWeaponSupportAttachment is true for its attach names). Adds one row per
 	// missing MWR attachment, copied from the matching HMW kit (text, icon, GUID, stats).
 	game::StringTable* patch_stringtable(game::StringTable* original);
+	// KNOWN-OPEN 2b (18 Dec): drop the cached table (a vid_restart reloads every zone, often at the same address).
+	void invalidate();
 }

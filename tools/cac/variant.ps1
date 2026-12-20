@@ -19,9 +19,9 @@ param(
 $ErrorActionPreference = "Stop"
 if ($Restore) { $Variant = "e" }
 
-$game = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$game = "F:\games\Call of Duty Modern Warfare Remastered"
 $zone = Join-Path $game "zone"
-$root = "C:\Games\cod-hwm\_migration\archive\mwx-debug\backups\zone\bisect"
+$root = "F:\hmw-workspace\tmp\tools\backups\zone\bisect"
 $src = Join-Path $root "src"
 $tmp = Join-Path $root "current"
 New-Item -ItemType Directory -Force -Path $src, $tmp | Out-Null

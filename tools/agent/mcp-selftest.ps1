@@ -1,6 +1,6 @@
 # MCP self test - moved from _migration\archive\mwx-debug\autonomous\mcp-selftest.ps1 on 27 Nov 2026.
 $ErrorActionPreference = 'Stop'
-$exe = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered\mwx.exe'
+$exe = 'F:\games\Call of Duty Modern Warfare Remastered\mwx.exe'
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $exe
 $psi.Arguments = '-mcp'

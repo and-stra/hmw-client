@@ -23,6 +23,10 @@ namespace fastfiles
 	// load one zone at runtime (same call the startup list uses; async, no sync threads)
 	bool load_zone(const std::string& name, bool game = false);
 
+	// KNOWN-OPEN 2b: loads our startup zones (mwx_*, the mod). Set at startup, called again after a vid_restart,
+	// which frees every zone and reloads only the engine's own list.
+	void set_startup_zone_loader(std::function<void()> loader);
+
 	void set_usermap(const std::string& usermap);
 	void clear_usermap();
 	std::optional<std::string> get_current_usermap();

@@ -1,15 +1,25 @@
 # Offline analysis of a Modern Warfare 3 (IW5) map zone with x64-zt - no game process needed.
 # Reads and verifies the zone, writes the asset list, dumps the rawfiles (map GSC, vision, entities)
-# and prints the numbers the port report needs. See docs/guides/mw3-maps.md section 2 and 7.
+# and prints the numbers the port report needs. See docs/subsystems/ports/mw3-maps.md section 2 and 7.
 #
 # x64-zt must be built with the iw5 module: tools\build.bat h1+iw5 in F:\x64-zt
 param(
     [Parameter(Mandatory = $true)][string]$Map,
-    [string]$Game = 'F:\games\Call of Duty Modern Warfare 3',
+    [string]$Game = '',
     [string]$ZoneTool = 'F:\x64-zt\build\bin\x64\Release\zonetool.exe',
     [string]$Out = 'F:\hmw-workspace\work\mw3-port'
 )
 $ErrorActionPreference = 'Stop'
+
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$pathsFile = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'
+if (-not $Game -and (Test-Path $pathsFile)) {
+    $paths = Get-Content $pathsFile -Raw | ConvertFrom-Json
+    if ($paths.games.mw3Game) { $Game = $paths.games.mw3Game }
+}
+if (-not $Game) { throw 'no MW3 run root (paths.json games.mw3Game or -Game)' }
+if ((Resolve-Path $Game).Path -match '^[Dd]:') { throw "the MW3 run root must stay on F: (got $Game)" }
+$Game = (Resolve-Path $Game).Path
 
 if (-not (Test-Path $ZoneTool)) { throw "zonetool not found: $ZoneTool (build F:\x64-zt with --games=h1,iw5)" }
 New-Item -ItemType Directory -Force $Out | Out-Null

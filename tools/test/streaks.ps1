@@ -14,7 +14,7 @@ param(
     [int]$Port = 27099,
     [int]$NetPort = 27030,
     [int]$Runs = 3,
-    [int]$WaitS = 8,
+    [int]$WaitS = 3,
     [int]$StayS = 30,
     [string]$Out = '',
     [string]$GameDir = ''
@@ -30,14 +30,29 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 if (-not $Out) { $Out = Join-Path $tmp "streaks-$Map.csv" }
 $hardpoints = @(
     'radar_mp', 'counter_radar_mp', 'airdrop_marker_mp', 'airdrop_trap_mp', 'sentry_mp',
-    'predator_mp', 'airstrike_mp', 'helicopter_mp', 'harrier_airstrike_mp', 'advanced_uav_mp',
-    'stealth_airstrike_mp', 'ah6_mp', 'pavelow_mp'
+    'predator_mp', 'ah6_mp', 'airstrike_mp', 'harrier_airstrike_mp', 'advanced_uav_mp',
+    'stealth_airstrike_mp', 'helicopter_mp', 'pavelow_mp'
 )
+# CF4-PRE (18 Dec): the streaks that refuse while something else is in the air (stock rule)
+$needsAirspace = @('ah6_mp', 'harrier_airstrike_mp', 'helicopter_mp', 'pavelow_mp')
+$hostGsc = 'h = undefined; foreach (p in level.players) { if (isdefined(p) && !isbot(p)) h = p; } '
 
 function Rpc([string]$method, $params = @{}, [int]$timeout = 20) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
     try { return Invoke-RestMethod -Uri "http://127.0.0.1:$Port/rpc" -Method Post -Body $body -ContentType 'application/json' -TimeoutSec $timeout }
     catch { return $null }
+}
+function Gsc([string]$code) {
+    $a = Rpc 'gsc_eval' @{ code = $hostGsc + $code } 30
+    if ($a -and $a.result -and $a.result.ok) { return [string]$a.result.result }
+    return 'error: ' + $(if ($a -and $a.result) { $a.result.error } else { 'no answer' })
+}
+function Press([string]$command) { $null = Rpc 'input' @{ action = 'press'; command = $command; ms = 200 } 10 }
+# is the streak still in the player's list, and which step is he in: kept/used, weapon, remote, map selector
+function Streak-State([string]$name) {
+    return Gsc ('s = "used"; if (isdefined(h.pers["killstreaks"])) { foreach (k in h.pers["killstreaks"]) { if (isdefined(k) && k.streakname == "' + $name +
+        '") s = "kept"; } } r = ""; if (h maps\mp\_utility::isusingremote()) r = " remote"; if (isdefined(h.selectinglocation)) r = r + " selector"; ' +
+        'mwx_result(s + " " + h getcurrentweapon() + r);')
 }
 function Click($params) {
     for ($try = 0; $try -lt 10; $try++) {
@@ -57,13 +72,18 @@ function Wait-Menu([string]$name, [int]$seconds = 60) {
     return $false
 }
 
+. (Join-Path $PSScriptRoot 'crash-lib.ps1')
+# CF4-A: a client that still owns the debug port would answer for the new one
+if (@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).Count) {
+    throw "debug port $Port is already in use (another client is running): close it or pass -Port"
+}
 $rows = @()
 foreach ($run in 1..$Runs) {
     $log = Join-Path $tmp "streaks-$Map-$run.out.log"
     $err = Join-Path $tmp "streaks-$Map-$run.err.log"
     $before = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
     $result = [ordered]@{ run = $run; map = $Map; in_game = $false; granted = 0; triggered = 0
-        died = $false; exit_code = $null; crash_dump = $null; errors = @() }
+        died = $false; exit_code = $null; crash_dump = $null; errors = @(); notes = @(); problems = '' }
     $proc = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -ArgumentList @(
         '-mwx-test', '+set', 'mwx_test_mode', '1', '-debugport', "$Port", '+set', 'r_mode', '-1',
         '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', "$NetPort")
@@ -83,9 +103,20 @@ foreach ($run in 1..$Runs) {
         $null = Wait-Menu 'menu_xboxlive_privatelobby' 60
         $null = Rpc 'set_dvar' @{ name = 'ui_mapname'; value = $Map }
         if ($Gametype) {
+            # CF4-PRE (18 Dec): pick the mode like the mode menu does. The dvars alone left Team Deathmatch's match
+            # rules in place, so sab ran with a 1 s bomb, no plant time and a score limit of 75.
+            # The menu's own loader: gametype + the mode's default rules (+ our party mode defaults).
+            $lua = "local label = Cac.GameModes.Data.Party.Label; mwx_choosing_mode = true; " +
+                "local ok, err = pcall(LUI.mp_menus.MPGameModeSelectMenu.LoadGameTypeRecipe, '$Gametype', Cac.GameModes.Group.Standard); mwx_choosing_mode = false; " +
+                "if not ok then return 'error: ' .. tostring(err) end; local s = '$Gametype'; " +
+                "for _, k in ipairs({'timeLimit', 'scoreLimit', 'numLives'}) do s = s .. ' ' .. k .. '=' .. tostring(MatchRules.GetData('commonOption', k)) end; return s"
+            $rules = Rpc 'lua_eval' @{ code = $lua } 20
+            if (-not $rules -or $rules.result.result -notmatch 'timeLimit') { $result.errors += 'match rules not set' }
             $null = Rpc 'set_dvar' @{ name = 'ui_gametype'; value = $Gametype }
             $null = Rpc 'set_dvar' @{ name = 'g_gametype'; value = $Gametype }
         }
+        # the run takes about 7 min with the airspace waits: no match end in between
+        $null = Rpc 'lua_eval' @{ code = "return tostring(pcall(MatchRules.SetData, 'commonOption', 'timeLimit', 0))" } 20
         Start-Sleep -Seconds 2
         Click @{ id = 'menu_xboxlive_privatelobby_button_0'; wait = $false } | Out-Null
         for ($i = 0; $i -lt 240; $i++) {
@@ -107,33 +138,77 @@ foreach ($run in 1..$Runs) {
                 $btn = @($snap.elements | Where-Object { $_.id -match 'button_0$' -and $_.id -notmatch 'team_select' }) | Select-Object -First 1
                 if ($btn) { Click @{ id = $btn.id; expect_timeout_ms = 20000 } | Out-Null }
             }
-            Start-Sleep -Seconds 6
-            $level = 1
+            # no streak works before the prematch countdown has ended
+            for ($k = 0; $k -lt 30; $k++) {
+                if ((Gsc 'r = "wait"; if (maps\mp\_utility::gameflag("prematch_done") && isalive(h)) r = "go"; mwx_result(r);') -eq 'go') { break }
+                Start-Sleep -Seconds 2
+            }
+            Start-Sleep -Seconds 3
+            # CF4-PRE (18 Dec): "triggered" counted key presses, so a sentry that was never put down and an airstrike
+            # without a target passed. A streak counts now when it has left the player's list (the script's own
+            # "used" state). The player cannot die, and the streaks go to the player only.
             foreach ($hp in $hardpoints) {
                 if ($proc.HasExited) { $result.died = $true; break }
-                $code = "foreach (p in level.players) { if (isdefined(p)) { p thread maps\mp\gametypes\_hardpoints::givehardpoint(""$hp"", $level); } } mwx_result(""given $hp"");"
-                $a = Rpc 'gsc_eval' @{ code = $code } 30
-                if ($a -and $a.result -and $a.result.ok) { $result.granted++ } else { $result.errors += "give ${hp}: $($a.result.error)" }
-                Start-Sleep -Seconds 2
-                $null = Rpc 'input' @{ action = 'press'; command = '+actionslot 2'; ms = 200 } 10
+                if ($needsAirspace -contains $hp) {
+                    for ($k = 0; $k -lt 30; $k++) {
+                        $busy = Gsc 'r = "free"; if (isdefined(level.littlebirdguard) || level.littlebirds > 0 || isdefined(level.chopper) || level.planes > 0) r = "busy"; mwx_result(r);'
+                        if ($busy -ne 'busy') { break }
+                        Start-Sleep -Seconds 4
+                    }
+                }
+                $state = ''
+                foreach ($attempt in 1..2) {
+                    $given = Gsc ('h.maxhealth = 100000; h.health = 100000; h.pers["killstreaks"] = []; h thread maps\mp\gametypes\_hardpoints::givehardpoint("' + $hp + '", 1); mwx_result("given");')
+                    if ($attempt -eq 1) { if ($given -eq 'given') { $result.granted++ } else { $result.errors += "give ${hp}: $given" } }
+                    Start-Sleep -Seconds 2
+                    if ($hp -eq 'sentry_mp') {
+                        # CLEAN-FIX-5: a wall or a care package in front of the player blocks the sentry (aground_ss),
+                        # that is not the map's fault: turn to a free direction, else go to a spawn point that has one
+                        $free = Gsc ('spots = getentarray("mp_tdm_spawn", "classname"); r = "no free spot"; for (i = -1; i < spots.size && r != "free"; i++) { ' +
+                            'if (i >= 0) { h setorigin(spots[i].origin); wait 0.5; } yaw = h getplayerangles()[1]; ' +
+                            'for (y = 0; y < 360 && r != "free"; y += 45) { h setplayerangles((0, yaw + y, 0)); if (h canplayerplacesentry(1, 22)["result"]) r = "free"; } } mwx_result(r);')
+                        if ($free -ne 'free') { $result.notes += "sentry_mp: $free" }
+                    }
+                    Press '+actionslot 4'
+                    Start-Sleep -Seconds 2
+                    # marker = throw, sentry = put down, predator = fire, airstrikes = place + direction
+                    if ($hp -match 'airdrop|sentry|predator|airstrike') {
+                        Press '+attack'
+                        Start-Sleep -Milliseconds 1500
+                        if ($hp -match 'airstrike') { Press '+attack'; Start-Sleep -Seconds 1 }
+                    }
+                    Start-Sleep -Seconds 3
+                    $state = Streak-State $hp
+                    if ($state -match '^used' -or $proc.HasExited) { break }
+                    if ($attempt -eq 1) { $result.notes += "${hp}: second try ($state)" }
+                }
+                if ($state -match '^used') { $result.triggered++ } else { $result.errors += "not used ${hp}: $state" }
+                for ($k = 0; $k -lt 15 -and $state -match ' remote'; $k++) { Start-Sleep -Seconds 2; $state = Streak-State $hp }
+                if ($state -match ' remote') { $result.errors += "${hp}: the player did not come back from the remote view" }
                 Start-Sleep -Seconds $WaitS
-                $result.triggered++
-                $level++
             }
             Start-Sleep -Seconds $StayS
             if ($proc.HasExited) { $result.died = $true }
         }
     } finally {
+        # CF4-A: a client that is writing its dump has not exited yet
+        if ($menu -and (Test-ClientCrashed $proc $GameDir $before { [bool](Rpc 'status' @{} 10) })) {
+            $result.died = $true
+            $null = $proc.WaitForExit(30000)
+        }
         if (-not $proc.HasExited) { $null = Rpc 'command' @{ command = 'quit' } 5; if (-not $proc.WaitForExit(15000)) { try { $proc.Kill() } catch {} } }
         $result.exit_code = if ($proc.HasExited) { $proc.ExitCode } else { $null }
         Start-Sleep -Seconds 2
-        $after = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
-        $new = @($after | Where-Object { $before -notcontains $_ })
-        if ($new.Count) { $result.crash_dump = $new[-1] }
+        $own = @(Get-OwnDumps $GameDir $proc.Id $before | Where-Object { -not $_.first_chance })
+        if ($own.Count) {
+            $result.died = $true
+            $result.crash_dump = ($own[0].address + ' ' + $own[0].name + ' ' + (@($own[0].assets) -join ' ')).Trim()
+        }
     }
+    $result.problems = (@($result.errors) + @($result.notes)) -join ' | '
     $row = [pscustomobject]$result
     $rows += $row
-    $rows | Export-Csv -NoTypeInformation -Path $Out
-    "run $run : in_game=$($row.in_game) granted=$($row.granted) triggered=$($row.triggered) died=$($row.died) crash=$($row.crash_dump) errors=$($row.errors.Count)"
+    $rows | Select-Object -Property * -ExcludeProperty errors, notes | Export-Csv -NoTypeInformation -Path $Out
+    "run $run : in_game=$($row.in_game) granted=$($row.granted) triggered=$($row.triggered) died=$($row.died) crash=$($row.crash_dump) errors=$($row.errors.Count) $($row.problems)"
 }
 $rows | Format-Table -AutoSize | Out-String

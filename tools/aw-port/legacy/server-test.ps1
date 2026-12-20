@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Continue'
-$game = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$out = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-port'
+$game = 'F:\games\Call of Duty Modern Warfare Remastered'
+$out = 'F:\hmw-workspace\tmp\tools\aw-port'
 $con = Join-Path $out 'server4-rpc-console.txt'
 if (Test-Path $con) { Remove-Item $con -Force }
 function RpcS($m, $p) { $b = @{ method = $m }; if ($p) { $b.params = $p }; try { return Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:27098/rpc' -Body ($b | ConvertTo-Json -Compress -Depth 8) -ContentType 'application/json' -TimeoutSec 8 } catch { return $null } }

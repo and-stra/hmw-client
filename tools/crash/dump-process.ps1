@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 if (-not $Out) {
-    $Out = Join-Path "C:\Games\cod-hwm\_migration\archive\mwx-debug\zone-stall" ("mwx-stall-$ProcessId-{0}.dmp" -f (Get-Date -Format "HHmmss"))
+    $Out = Join-Path "F:\hmw-workspace\tmp\tools\zone-stall" ("mwx-stall-$ProcessId-{0}.dmp" -f (Get-Date -Format "HHmmss"))
 }
 New-Item -ItemType Directory -Force -Path (Split-Path $Out) | Out-Null
 

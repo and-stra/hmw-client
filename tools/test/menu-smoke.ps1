@@ -24,7 +24,9 @@ param(
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
 $Exe = if ($Exe) { $Exe } else { Join-Path $GameDir "mwx.exe" }
-$LogRoot = Join-Path $env:TEMP "mwx-menu-smoke"
+# CLEAN-STATE T2: logs stay on F: (hard rule) - the workspace tmp, never %TEMP% on C:
+$workspace = if ($env:HMW_WORKSPACE) { $env:HMW_WORKSPACE } else { "F:\hmw-workspace" }
+$LogRoot = Join-Path $workspace "tmp\mwx-menu-smoke"
 
 function Rpc([int]$port, [string]$method, $params = @{}, [int]$timeout = 30) {
     $body = @{ method = $method; params = $params } | ConvertTo-Json -Depth 20 -Compress
@@ -219,6 +221,8 @@ $dumpBefore = @(Get-ChildItem (Join-Path $GameDir "minidumps") -Filter *.zip -Er
 $allFailures = @()
 
 for ($run = 1; $run -le $Runs; $run++) {
+    # CLEAN-STATE T2: a dump counts for the run that wrote it only (run 3 used to fail on run 2's dump)
+    $dumpBefore = @(Get-ChildItem (Join-Path $GameDir "minidumps") -Filter *.zip -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
     $port = 27200 + $run
     $log = Join-Path $LogRoot "run$run-$port.log"
     $errLog = Join-Path $LogRoot "run$run-$port.err.log"
@@ -236,7 +240,7 @@ for ($run = 1; $run -le $Runs; $run++) {
             Start-Sleep -Seconds 20
         }
 
-        $process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$port", "+set", "mwx_test_mode", "1") `
+        $process = Start-Process -FilePath $Exe -ArgumentList @("-mwx-test", "-debugport", "$port", "+set", "mwx_test_mode", "1", "+set", "mwx_debug_gamemodes", "1") `
             -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
 
         $ready = Wait-MainMenu $port $process

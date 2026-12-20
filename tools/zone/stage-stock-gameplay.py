@@ -47,10 +47,13 @@ def main():
     assets = os.path.join(TMP, "dump", "assets")
     failed = []
     for row in rows:
-        typ, name = [x.strip() for x in row.split(",", 1)]
+        # optional third field: the source zone (default patch_common_mp; e.g. `common` = H1 SP common)
+        parts = [x.strip() for x in row.split(",")]
+        typ, name = parts[0], parts[1]
+        zone = parts[2] if len(parts) > 2 and parts[2] else "patch_common_mp"
         shutil.rmtree(TMP, ignore_errors=True)
         os.makedirs(TMP, exist_ok=True)
-        p = subprocess.run([TOOL, "-game", "h1", "dumpasset", typ, name, "patch_common_mp"],
+        p = subprocess.run([TOOL, "-game", "h1", "dumpasset", typ, name, zone],
                            cwd=TMP, capture_output=True, text=True)
         if "dumped to" not in (p.stdout + p.stderr):
             failed.append(row)

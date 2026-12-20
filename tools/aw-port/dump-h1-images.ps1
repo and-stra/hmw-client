@@ -6,9 +6,9 @@ param(
     [double]$MinFreeGB = 21.0
 )
 $ErrorActionPreference = 'Continue'
-$aw = 'C:\Games\cod-hwm\Call of Duty Advanced Warfare'
+$aw = 'F:\games\Call of Duty Advanced Warfare'
 $watch = Join-Path $aw 'dump\common_mp'
-$log = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\aw-weapons\W1.2\dump-h1-images.log'
+$log = 'F:\hmw-workspace\tmp\tools\aw-weapons\W1.2\dump-h1-images.log'
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $aw 'zonetool.exe'

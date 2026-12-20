@@ -14,7 +14,11 @@ param(
     [string]$Map = '',
     [string]$Maps = '',
     [string]$Game = 'F:\games\Call of Duty Modern Warfare Remastered',
-    [string]$Stage = 'F:\hmw-workspace\work\stage\mwx_ui'
+    [string]$Stage = 'F:\hmw-workspace\work\stage\mwx_ui',
+    # -Vote: also stage preview_<map>_vote, the end-of-match vote card (mplobbymap.lua looks up <image>_vote;
+    # a missing one is a checkerboard + missing-asset row). Read straight from MW3's main\iw_*.iwd.
+    [switch]$Vote,
+    [string]$Mw3 = 'F:\games\mw3-run'
 )
 $ErrorActionPreference = 'Stop'
 $list = if ($Maps) { $Maps.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) } elseif ($Map) { @($Map) } else { throw 'pass -Map or -Maps' }
@@ -57,5 +61,29 @@ foreach ($m in $list) {
     [IO.File]::WriteAllText((Join-Path $Stage "materials\preview_$m.json"), $json, (New-Object System.Text.UTF8Encoding($false)))
     "staged $m"
     $done++
+}
+if ($Vote) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $want = @{}
+    foreach ($m in $list) { $want["images/preview_$($m)_vote.iwi"] = $m }
+    $votes = 0
+    foreach ($iwd in Get-ChildItem (Join-Path $Mw3 'main') -Filter 'iw_*.iwd' | Sort-Object Name) {
+        $zip = [IO.Compression.ZipFile]::OpenRead($iwd.FullName)
+        try {
+            foreach ($e in $zip.Entries) {
+                $key = $e.FullName.ToLowerInvariant()
+                if (-not $want.ContainsKey($key)) { continue }
+                $m = $want[$key]; $want.Remove($key)
+                $name = "preview_$($m)_vote"
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $Stage "images\$name.iwi"), $true)
+                $json = $template.Replace('preview_%MAP%', $name)
+                [IO.File]::WriteAllText((Join-Path $Stage "materials\$name.json"), $json, (New-Object System.Text.UTF8Encoding($false)))
+                "staged $name ($($iwd.Name))"
+                $votes++
+            }
+        } finally { $zip.Dispose() }
+    }
+    foreach ($k in $want.Keys) { Write-Warning "no vote image in the MW3 iwds: $k" }
+    "$votes vote card(s) staged"
 }
 "$done card(s) staged into $Stage; run repack.ps1 -Zone mwx_ui -NoDump"

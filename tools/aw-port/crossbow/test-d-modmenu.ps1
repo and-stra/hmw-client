@@ -1,9 +1,9 @@
 # crossbow mod menu check - moved from _migration\archive\mwx-debug\crossbow\test-d-modmenu.ps1 on 27 Nov 2026.
 $ErrorActionPreference = 'Continue'
-$game = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$out = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\crossbow'
+$game = 'F:\games\Call of Duty Modern Warfare Remastered'
+$out = 'F:\hmw-workspace\tmp\tools\crossbow'
 $shots = Join-Path $out 'screenshots'
-. 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3\lib.ps1'
+. (Join-Path $PSScriptRoot 'lib.ps1')
 Add-Type -AssemblyName System.Drawing
 function RpcM($m, $p) { $b = @{ method = $m }; if ($p) { $b.params = $p }; try { return (Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:27099/rpc' -Body ($b | ConvertTo-Json -Compress -Depth 8) -ContentType 'application/json' -TimeoutSec 8) } catch { return $null } }
 function GameProcM { return (Get-Process mwx -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Sort-Object StartTime -Descending | Select-Object -First 1) }

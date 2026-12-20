@@ -5,7 +5,7 @@
 #
 # The console prints the index for every zone that is still missing; without those
 # the check cannot see a collision in them (common_mp is the big one: dump it with
-# -Dump once, it needs ~20 GB while dumping - see docs/guides/zones.md).
+# -Dump once, it needs ~20 GB while dumping - see docs/subsystems/zones.md).
 param(
     [string]$Out = "",
     [switch]$List,

@@ -8,8 +8,6 @@ electrical_box_generic_02_a,medium,0
 lab_desk_shelf_01,medium,0
 lag_junktire_01,medium,0
 lag_junktire_01_comeback,medium,0
-mv/lag_junktire_01_comeback,medium,0
-mv/sec_tire_01_red,medium,0
 pb_rock_01,medium,0
 searchdstry_crate_static,medium,0
 sec_paintcan_01_blue,small,0
@@ -24,3 +22,4 @@ sec_tire_01_red,medium,0
 sec_tire_01_yellow,medium,0
 tire_industrial_01_mud,medium,0
 ac_prs_enm_radar_maz_a_static,medium,0
+barrier_concrete_modular_01_redtop,medium,0

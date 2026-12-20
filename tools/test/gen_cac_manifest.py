@@ -33,7 +33,7 @@ TABS = {
     "weapon_melee": ("Secondary", 4),
 }
 
-# WEAPONS-1: never listed in the CAC (data/mwx/ui_scripts/cac_weapons, docs/weapons/mwr.md):
+# WEAPONS-1: never listed in the CAC (data/mwx/ui_scripts/cac_weapons, docs/subsystems/weapons/mwr.md):
 # the D1 duplicates, the two MWR rows outside the 11-gun DLC set, and the AW port (iw5_*)
 OUT_OF_SCOPE = {"h1_janpst", "h1_junsho", "h1_feblmg", "h1_febsnp"}
 # WEAPONS-1 (3 Dec): MWR stock guns HMW already offers as h2_* - no CAC row (stock_weapons.cpp in_cac_scope)

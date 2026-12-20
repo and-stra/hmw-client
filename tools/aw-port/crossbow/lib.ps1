@@ -1,7 +1,7 @@
 # crossbow test client library - moved from _migration\archive\mwx-debug\crossbow\lib.ps1 on 27 Nov 2026.
 $ErrorActionPreference = 'Continue'
-$game = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
-$out  = 'C:\Games\cod-hwm\_migration\archive\mwx-debug\phase3'
+$game = 'F:\games\Call of Duty Modern Warfare Remastered'
+$out  = 'F:\hmw-workspace\tmp\tools\phase3'
 
 Add-Type @'
 using System;

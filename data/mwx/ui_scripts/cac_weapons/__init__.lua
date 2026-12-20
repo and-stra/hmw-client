@@ -2,7 +2,7 @@
 -- count once at UI load - before the weapon zones have finished loading. The rows that
 -- stock_weapons.cpp appends for the CoD4/MWR weapons (and the MWR DLC melee) are therefore left
 -- out of the class menu. Add any missing row when the class menu opens (idempotent, cheap).
--- WEAPONS-1 (3 Dec 2026): out of scope, never listed (docs/weapons/mwr.md): the D1 duplicates
+-- WEAPONS-1 (3 Dec 2026): out of scope, never listed (docs/subsystems/weapons/mwr.md): the D1 duplicates
 -- (.44 Magnum, Rangers), the two MWR rows outside the 11-gun DLC set, and every iw5_* ref (the AW
 -- port; AW is out since 30 Nov). Their assets are not loaded, so they showed as nameless
 -- checkerboard rows and a pick fell back to another weapon (QUEUE-15 W a).

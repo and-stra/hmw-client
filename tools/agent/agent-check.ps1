@@ -4,7 +4,7 @@ param(
     [int]$MaxAgents = 10
 )
 $ErrorActionPreference = 'Stop'
-$g = 'C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered'
+$g = 'F:\games\Call of Duty Modern Warfare Remastered'
 # everything stays on F: (AGENTS.md) - no %TEMP% work dirs
 $tempRoot = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'hmw-workspace\tmp'
 New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null

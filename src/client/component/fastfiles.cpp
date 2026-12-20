@@ -34,6 +34,7 @@ namespace fastfiles
 	{
 		utils::hook::detour db_init_load_x_file_hook;
 		utils::hook::detour db_try_load_x_file_internal_hook;
+		game::WeaponAttachment* heartbeat_attachment = nullptr; // from mwx_attachments, reset when the zones reload
 		utils::hook::detour db_find_xasset_header_hook;
 
 		game::dvar_t* g_dump_scripts;
@@ -199,15 +200,14 @@ namespace fastfiles
 				if (type == game::XAssetType::ASSET_TYPE_WEAPON && result.weapon && name &&
 					stock_weapons::is_primary_weapon(name))
 				{
-					static game::WeaponAttachment* heartbeat = nullptr;
-					if (!heartbeat)
+					if (!heartbeat_attachment)
 					{
-						heartbeat = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
+						heartbeat_attachment = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
 							game::XAssetType::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
 					}
-					if (heartbeat)
+					if (heartbeat_attachment)
 					{
-						result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat);
+						result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat_attachment);
 					}
 				}
 
@@ -547,9 +547,32 @@ namespace fastfiles
 			}
 		}
 
+		// KNOWN-OPEN 2b (18 Dec): a vid_restart frees every zone and reloads only the engine's list. Our startup zones
+		// stayed out (no mwx_* weapons, models or icons), and the heartbeat attachment cached from the first load went
+		// into the reloaded weapon defs: PLAY ONLINE after any vid_restart crashed at 0x1403911ED (4 of 4).
+		std::function<void()> startup_zone_loader;
+		std::atomic_bool primaries_patched = false;
+		std::atomic_int primaries_attempts = 0;
+
+		void forget_loaded_assets()
+		{
+			heartbeat_attachment = nullptr;
+			primaries_patched = false;
+			primaries_attempts = 0;
+			stock_weapons::invalidate();
+			gamemodes::invalidate();
+			factions::invalidate();
+			attach_kits::invalidate();
+		}
+
 		void load_pre_gfx_zones(game::XZoneInfo* zoneInfo, unsigned int zoneCount, game::DBSyncMode syncMode)
 		{
 			imagefiles::close_custom_handles();
+
+			if (startup_zone_loader)
+			{
+				forget_loaded_assets();
+			}
 
 			std::vector<game::XZoneInfo> data;
 			merge(&data, zoneInfo, zoneCount);
@@ -580,9 +603,15 @@ namespace fastfiles
 			// hmw_patch_common_mp.ff shadows (only 27 of the 66 h1_* weapons are loaded; the 11
 			// DLC guns and the 28 melee are not). Loading a copy of that 248 MB patch under another
 			// name exits at startup, so those assets need a repack into a small zone (see
-			// docs/weapons/mwr.md). No zone load here until then.
+			// docs/subsystems/weapons/mwr.md). No zone load here until then.
 
 			game::DB_LoadXAssets(data.data(), static_cast<std::uint32_t>(data.size()), syncMode);
+
+			if (startup_zone_loader)
+			{
+				console::info("[zones] vid_restart: loading the startup zones again\n");
+				startup_zone_loader();
+			}
 		}
 
 		void load_ui_zones(game::XZoneInfo* zoneInfo, unsigned int zoneCount, game::DBSyncMode syncMode)
@@ -1305,10 +1334,70 @@ namespace fastfiles
 		}
 
 		utils::hook::detour db_link_x_asset_entry_hook;
+
+		game::XAssetEntry* find_image_entry(const char* name)
+		{
+			// the hash loop of DB_LinkXAssetEntry: seed = type, '\\' counts as '/'
+			std::uint32_t hash = game::ASSET_TYPE_IMAGE;
+			for (auto c = name; *c; ++c)
+			{
+				hash = hash * 31 + (*c == '\\' ? '/' : utils::hook::invoke<int>(0x82FFB0_b, static_cast<int>(*c)));
+			}
+
+			return utils::hook::invoke<game::XAssetEntry*>(0x394E60_b, game::ASSET_TYPE_IMAGE, name, hash % 0x25D78);
+		}
+
+		// CF4-9: hmw_post_gfx loads before the stock zones and carries a red 1x1 stand-in for the
+		// environment BRDF table (~envbrdflut_ggx_16-rg, 64x64 in code_post_gfx_mp). The first copy
+		// wins among the startup zones, so every material sampled the stand-in (wrong reflections at grazing angles).
+		// Give the linked entry the real pixels; the duplicate that the engine frees is then the
+		// stand-in. Only for zones of the same kind, which are also unloaded together.
+		void replace_image_stand_in(game::GfxImage* image)
+		{
+			if (image == nullptr || image->name == nullptr || image->name[0] == ',' || image->streamed
+				|| image->dataLen1 <= 4 || (image->width <= 1 && image->height <= 1))
+			{
+				return;
+			}
+
+			const auto* entry = find_image_entry(image->name);
+			if (entry == nullptr || entry->zoneIndex == 0)
+			{
+				return;
+			}
+
+			auto* linked = reinterpret_cast<game::GfxImage*>(entry->asset.header.data);
+			if (linked == image || linked->streamed || linked->dataLen1 != 4 || linked->width != 1 || linked->height != 1)
+			{
+				return;
+			}
+
+			const auto alloc_flags = [](const int zone)
+			{
+				return *reinterpret_cast<std::uint32_t*>(0x5F29328_b + zone * sizeof(game::XZone));
+			};
+
+			const auto loading_zone = *reinterpret_cast<std::uint16_t*>(0x3D1008C_b);
+			if (alloc_flags(loading_zone) != alloc_flags(entry->zoneIndex))
+			{
+				return;
+			}
+
+			std::swap(*linked, *image);
+			std::swap(linked->name, image->name);
+			console::info("[zones] image \"%s\": 1x1 stand-in of %s replaced by the %dx%d one of %s\n", linked->name,
+				get_zone_name(entry->zoneIndex), linked->width, linked->height, get_zone_name(loading_zone));
+		}
+
 		game::XAssetEntry* db_link_x_asset_entry_stub(game::XAssetType type, game::XAssetHeader* header)
 		{
 			if (!is_mod_pre_gfx)
 			{
+				if (type == game::ASSET_TYPE_IMAGE)
+				{
+					replace_image_stand_in(reinterpret_cast<game::GfxImage*>(header->data));
+				}
+
 				return db_link_x_asset_entry_hook.invoke<game::XAssetEntry*>(type, header);
 			}
 
@@ -1401,6 +1490,11 @@ namespace fastfiles
 		}
 
 		return false;
+	}
+
+	void set_startup_zone_loader(std::function<void()> loader)
+	{
+		startup_zone_loader = std::move(loader);
 	}
 
 	void set_usermap(const std::string& usermap)
@@ -1510,13 +1604,11 @@ namespace fastfiles
 			// def until the weapon zone is loaded; the lookup detour appends the heartbeat kit.
 			scheduler::loop([]()
 			{
-				static auto attempts = 0;
-				static auto done = false;
-				if (done || ++attempts > 120)
+				if (primaries_patched || ++primaries_attempts > 120)
 				{
 					return;
 				}
-				done = stock_weapons::patch_primary_attachments();
+				primaries_patched = stock_weapons::patch_primary_attachments();
 			}, scheduler::pipeline::main, 1s);
 
 			db_unload_x_zones_hook.create(0x39B3C0_b, db_unload_x_zones_stub);

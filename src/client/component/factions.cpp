@@ -46,7 +46,8 @@ namespace factions
 		constexpr faction_row faction_rows[] =
 		{
 			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT", "", "", "", ""},
-			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT", "", "", "", ""},
+			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT", "faction_128_sas",
+				"mp_spawn_seals", "mp_victory_seals", "headicon_sas"},
 			// X19 (11 Dec): the 30 AW arenas name Atlas vs Sentinel. HMW's mp/factionTable.csv
 			// (hmw_pre_gfx, the only zone that ships it) has no rows for them, so the engine's
 			// material lookup came back empty and asked for `material,_soft` (mwx-logs\
@@ -231,6 +232,12 @@ namespace factions
 		return cache.result ? cache.result : original;
 	}
 
+	void invalidate()
+	{
+		std::lock_guard<std::mutex> lock(cache_mutex);
+		cache = {};
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -243,6 +250,29 @@ namespace factions
 			localized_strings::override("MP_MARINES_FORFEITED", "Marines forfeited");
 			localized_strings::override("MP_SAS_NAME", "SAS");
 			localized_strings::override("MPUI_SAS_SHORT", "SAS");
+			localized_strings::override("MP_ATLAS", "Atlas");
+			localized_strings::override("MP_ATLAS_SHORT_NAME", "Atlas");
+			localized_strings::override("MP_SENTINEL", "Sentinel");
+			localized_strings::override("MP_SENTINEL_SHORT_NAME", "Sentinel");
+			// MW3 retail faction rows the ported arenas now name (COD Wiki per map).
+			localized_strings::override("MP_delta", "Delta Force");
+			localized_strings::override("MPUI_delta_SHORT", "Delta Force");
+			localized_strings::override("MP_delta_ELIMINATED", "Delta Force eliminated");
+			localized_strings::override("MP_delta_FORFEITED", "Delta Force forfeited");
+			localized_strings::override("MP_ic", "Inner Circle");
+			localized_strings::override("MPUI_ic_SHORT", "Inner Circle");
+			localized_strings::override("MP_ic_ELIMINATED", "Inner Circle eliminated");
+			localized_strings::override("MP_ic_FORFEITED", "Inner Circle forfeited");
+			localized_strings::override("MP_pmcmw3", "Private Military Company");
+			localized_strings::override("MPUI_pmcmw3_SHORT", "PMC");
+			localized_strings::override("MP_pmcmw3_ELIMINATED", "PMC eliminated");
+			localized_strings::override("MP_pmcmw3_FORFEITED", "PMC forfeited");
+			localized_strings::override("MP_rumw3", "Africa Militia");
+			localized_strings::override("MPUI_rumw3_SHORT", "Africa Militia");
+			localized_strings::override("MP_rumw3_ELIMINATED", "Africa Militia eliminated");
+			localized_strings::override("MP_rumw3_FORFEITED", "Africa Militia forfeited");
+			localized_strings::override("MP_SPETSNAZ_NAME", "Spetsnaz");
+			localized_strings::override("MPUI_SPETSNAZ_SHORT", "Spetsnaz");
 		}
 	};
 }

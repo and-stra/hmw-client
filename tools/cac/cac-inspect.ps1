@@ -1,10 +1,10 @@
 # open the CAC from the private lobby and screenshot it - moved from _migration\archive\mwx-debug\mwr-weapons\cac-inspect.ps1 on 27 Nov 2026.
 param(
     [int]$Port = 27961,
-    [string]$OutDir = "C:\Games\cod-hwm\_migration\archive\mwx-debug\mwr-weapons"
+    [string]$OutDir = "F:\hmw-workspace\tmp\tools\mwr-weapons"
 )
 $ErrorActionPreference = "Stop"
-$game = "C:\Games\cod-hwm\Call of Duty Horizon Modern Warfare\Call of Duty Modern Warfare Remastered"
+$game = "F:\games\Call of Duty Modern Warfare Remastered"
 $exe = Join-Path $game "mwx.exe"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 

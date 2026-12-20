@@ -1,78 +1,86 @@
 # MWX docs
 
-Index of the project documentation. One line per document; the backlog is the only todo list.
+Index of the project documentation, one line per document. [backlog.md](backlog.md) is the only todo list.
 
-## Overview
-
-| doc | what it is |
-|---|---|
-| [overview/project.md](overview/project.md) | what MWX is, repository layout, safety rules, machine paths |
-| [overview/branches.md](overview/branches.md) | branch model, review/merge rules, release-prep stacking |
-| [overview/milestones.md](overview/milestones.md) | the autonomous-run milestones and their state |
-| [overview/hw-features.md](overview/hw-features.md) | HMW's features and how MWX builds on them |
-
-## Guides
+## Getting started
 
 | doc | what it is |
 |---|---|
-| [guides/building.md](guides/building.md) | build requirements, `build-mwx.bat`, deploy, PDB archive |
-| [guides/testing.md](guides/testing.md) | the test runner, test manifest, menu-smoke, CAC smoke, warnings |
-| [guides/mcp.md](guides/mcp.md) | the debug MCP server and the RPC bridge |
-| [guides/zones.md](guides/zones.md) | zone build, zone-check, the startup zone list and budget |
-| [guides/lint.md](guides/lint.md) | the reference lint: strings, assets, transients, MAP SELECT |
-| [weapons/porting.md](weapons/porting.md) | how to port a weapon: recipe + every pitfall (F1) |
-| [guides/aw-maps.md](guides/aw-maps.md) | AW map porting (paused, later) |
-| [guides/mw3-maps.md](guides/mw3-maps.md) | MW3 (IW5) map porting: toolchain, dump, CSV, techsets, usermap, menu, checklist |
-| [guides/weapons.md](guides/weapons.md) | how to add a weapon end to end (row, name, whitelist, zone, CAC, camos, tests) and its pitfalls |
-| [guides/memory.md](guides/memory.md) | memory on a 16 GB PC: commit numbers, page file, texture quality (N24) |
-| [guides/weapon-icons.md](guides/weapon-icons.md) | the MWR-style weapon icon renderer and its blockers |
-| [guides/localization.md](guides/localization.md) | localized strings, menu text, loading screens |
-| [guides/mods.md](guides/mods.md) | mods (`data/mods`, mod.json, GSC loading) |
-| [guides/splitscreen.md](guides/splitscreen.md) | two players on one PC: menu entry, player 2 profile farm, input remap, waiting screen |
+| [getting-started/overview.md](getting-started/overview.md) | what MWX is, repository layout, safety rules, machine paths |
+| [getting-started/building.md](getting-started/building.md) | build requirements, `build-mwx.bat`, deploy, PDB archive |
 
-## Features
+## Architecture
 
 | doc | what it is |
 |---|---|
-| [features/game-modes.md](features/game-modes.md) | the party modes (prop hunt, mad props, slasher, cranked, arena, …) |
-| [features/private-match.md](features/private-match.md) | the private-match lobby and gametype selection |
-| [features/cac.md](features/cac.md) | Create-a-Class: the ported rows and the weapon enum mapping |
-| [features/usermap-map-command.md](features/usermap-map-command.md) | the usermap `map` command fallback |
-| [features/callsigns.md](features/callsigns.md) | player card / emblem on LAN (white card problem) |
+| [architecture/branches.md](architecture/branches.md) | branch model, review/merge rules |
+| [architecture/mods.md](architecture/mods.md) | mods (`data/mods`, mod.json, GSC loading) |
+| [architecture/localization.md](architecture/localization.md) | localized strings, menu text, loading screens |
+| [architecture/memory.md](architecture/memory.md) | memory on a 16 GB PC: commit numbers, page file, texture quality (N24) |
+| [architecture/splitscreen.md](architecture/splitscreen.md) | two players on one PC: menu entry, player 2 profile, input remap |
+| [architecture/private-match.md](architecture/private-match.md) | the private-match lobby and gametype selection |
+
+## Subsystems
+
+| doc | what it is |
+|---|---|
+| [subsystems/zones.md](subsystems/zones.md) | zone build, zone-check, the startup zone list and budget |
+| [subsystems/usermap-size.md](subsystems/usermap-size.md) | usermap disk size: the 62 GB breakdown, image duplication, 1024 px cap (L14) |
+| [subsystems/modes.md](subsystems/modes.md) | the game modes and party modes (prop hunt, cranked, arena, ...) |
+| [subsystems/callsigns.md](subsystems/callsigns.md) | player card / emblem on LAN |
+| [subsystems/arena.md](subsystems/arena.md) | the 128-entry arena limit and on-demand usermap arenas (ARENA-LAZY) |
+| [subsystems/usermaps.md](subsystems/usermaps.md) | usermap layout, UI tabs, loading, map cards |
+| [subsystems/factions.md](subsystems/factions.md) | AW/MW3 factions, emblems, environment |
+| [subsystems/bots.md](subsystems/bots.md) | bot scripts per mode, our own bot think, waypoints and aipaths |
+| [subsystems/arxan.md](subsystems/arxan.md) | the Arxan start crashes C1/C5: cause, fix, emulator tool |
 
 ## Weapons
 
 | doc | what it is |
 |---|---|
-| [weapons/mwr.md](weapons/mwr.md) | the MWR weapon port (DLC + melee) |
-| [weapons/hmw-reference.md](weapons/hmw-reference.md) | HMW weapon/perk reference tables |
+| [subsystems/weapons/adding.md](subsystems/weapons/adding.md) | add a weapon end to end (row, name, whitelist, zone, CAC, camos, tests) |
+| [subsystems/weapons/porting.md](subsystems/weapons/porting.md) | port a weapon: recipe + every pitfall (F1) |
+| [subsystems/weapons/mwr.md](subsystems/weapons/mwr.md) | the MWR weapon port (DLC + melee) |
+| [subsystems/weapons/cac.md](subsystems/weapons/cac.md) | Create-a-Class: the ported rows and the weapon enum mapping |
+| [subsystems/weapons/icons.md](subsystems/weapons/icons.md) | the MWR-style weapon icon renderer |
+| [subsystems/weapons/hmw-reference.md](subsystems/weapons/hmw-reference.md) | HMW weapon/perk reference tables |
+| [subsystems/weapons/scope.md](subsystems/weapons/scope.md) | weapon scope rules: what is in CAC, attachments, icons |
 
-## Investigations
+## Map ports
 
 | doc | what it is |
 |---|---|
-| [investigations/zone-load-stall.md](investigations/zone-load-stall.md) | the vlobby "stall" (I/O starvation) and the zone list |
-| [investigations/menu-load-times.md](investigations/menu-load-times.md) | menu/lobby load times and the F4 LUI list limit |
-| [investigations/menu-load-crash.md](investigations/menu-load-crash.md) | the `0x1400BCB13` LUI-load crash regression and F2 |
-| [investigations/hmw-diff.md](investigations/hmw-diff.md) | HMW binary/menu differences |
-| [investigations/usermap-size.md](investigations/usermap-size.md) | usermap disk size: the 62 GB breakdown, image duplication, and the 1024 px cap estimate (L14) |
+| [subsystems/ports/common.md](subsystems/ports/common.md) | shared port toolchain (x64-zt, scripts), stock gaps, the compat gate, e2e checker |
+| [subsystems/ports/aw-maps.md](subsystems/ports/aw-maps.md) | AW (S1) map porting |
+| [subsystems/ports/mw3-maps.md](subsystems/ports/mw3-maps.md) | MW3 (IW5) map porting: toolchain, dump, CSV, techsets, usermap, menu, checklist |
 
-## Archive (kept for history, not maintained)
+## Tooling and tests
 
-| doc | why it is archived |
+| doc | what it is |
 |---|---|
-| [archive/survival-spike.md](archive/survival-spike.md) | survival is not pursued; code on branch `archive/survival` |
-| [archive/todo-aw-porting.md](archive/todo-aw-porting.md) | superseded by `weapons/aw-plan.md` |
-| [archive/hmw-analysis-plan.md](archive/hmw-analysis-plan.md) | the HMW analysis phase is finished |
-| [archive/backlog-history-2026-11.md](archive/backlog-history-2026-11.md) | the old `_migration/archive/mwx-debug/BACKLOG.md`, merged into `backlog.md` |
-| [archive/repack-all-report.md](archive/repack-all-report.md) | one-off repack report |
-| [archive/test-report-2026-11.md](archive/test-report-2026-11.md) | one-off test report |
-| [archive/aw-plan.md](archive/aw-plan.md) | the AW weapon plan; M1 Garand/MP40/knife removed 7 Dec, crossbow only |
-| [archive/aw-weapon-porting.md](archive/aw-weapon-porting.md) | AW weapon conversion; dropped, the recipe is weapons/porting.md |
-| [archive/aw-preview-analysis.md](archive/aw-preview-analysis.md) | AW preview/stat analysis; AW weapons out of scope |
-| [archive/m5-background-zones.md](archive/m5-background-zones.md) | M5 background zones; never shipped |
-| [archive/m5b-zone-compression.md](archive/m5b-zone-compression.md) | M5b zone compression; never shipped |
+| [tooling/testing.md](tooling/testing.md) | the test runner, test manifest, menu-smoke, CAC smoke |
+| [tooling/mcp.md](tooling/mcp.md) | the debug MCP server and the RPC bridge |
+| [tooling/lint.md](tooling/lint.md) | the reference lint: strings, assets, transients, MAP SELECT |
+| [tooling/static-checks.md](tooling/static-checks.md) | map-doctor: per-map material/techset/ents/table checks + screenshot fallback scan |
+| [tooling/hooks.md](tooling/hooks.md) | hooked addresses and collisions, flags, `-mwx-test` tools, Lua wrappers |
 
-## The only todo list
+## History (kept, not maintained)
 
-[backlog.md](backlog.md) — NOW / NEXT / LATER / DONE, with links.
+Superseded docs. Read them for background; do not follow their steps or paths.
+
+| doc | what it was |
+|---|---|
+| [history/milestones.md](history/milestones.md) | the autonomous-run milestones (Nov-Dec) |
+| [history/hw-features.md](history/hw-features.md) | HMW's features and how MWX built on them (shipped) |
+| [history/zone-load-stall.md](history/zone-load-stall.md) | the vlobby I/O stall (fixed 27 Nov) |
+| [history/menu-load-times.md](history/menu-load-times.md) | menu/lobby load times, F4 LUI list limit |
+| [history/menu-load-crash.md](history/menu-load-crash.md) | the 0x1400BCB13 LUI-load crash (closed as C9, 15 Dec) |
+| [history/startup-crash.md](history/startup-crash.md) | startup crash buckets |
+| [history/hmw-diff.md](history/hmw-diff.md) | HMW binary/menu differences (v1.6.7) |
+| [history/usermap-map-command.md](history/usermap-map-command.md) | the usermap `map` command fallback (26 Nov) |
+| [history/README.md](history/README.md) | why each older doc was archived (survival, AW weapon plans, M5 zones, one-off reports) |
+
+## Workflow
+
+How Claude and the worker split tasks, the task template and the report format live in the workspace:
+`F:\hmw-workspace\docs` (workflow, tools, plans) and `F:\hmw-workspace\AGENTS.md`.

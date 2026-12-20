@@ -9,6 +9,7 @@
 #include "console.hpp"
 #include "load_timing.hpp"
 #include "test_mode.hpp"
+#include "arxan.hpp"
 
 #include <tlhelp32.h>
 #include <csignal>
@@ -164,6 +165,50 @@ namespace exception
 			return frames;
 		}
 
+		bool is_committed(std::uint64_t address);
+
+		// CF4 (18 Dec): the material texture lookup (0x6ADAD0-0x6ADB40 and its inlined copies) scans a
+		// material's texture table for a hash with no end check, so a material that lacks a texture its
+		// techset wants crashes there. The material pointer sits in a register: print the name of every
+		// register that points to a named asset (first field = name), so the report names the culprit.
+		std::string get_asset_name(const std::uint64_t address)
+		{
+			if (address < 0x10000 || (address & 7) || !is_committed(address) || !is_committed(address + 7))
+			{
+				return {};
+			}
+
+			const auto text = *reinterpret_cast<const std::uint64_t*>(address);
+			if (text < 0x10000 || !is_committed(text))
+			{
+				return {};
+			}
+
+			std::string name;
+			for (auto i = 0ull; i < 96; ++i)
+			{
+				if (((text + i) & 0xFFF) == 0 && !is_committed(text + i))
+				{
+					return {};
+				}
+
+				const auto c = *reinterpret_cast<const char*>(text + i);
+				if (c == '\0')
+				{
+					return name.size() >= 4 ? name : std::string{};
+				}
+
+				if (c < 0x21 || c > 0x7E)
+				{
+					return {};
+				}
+
+				name.push_back(c);
+			}
+
+			return {};
+		}
+
 		std::string generate_crash_info(const LPEXCEPTION_POINTERS exceptioninfo)
 		{
 			std::string info{};
@@ -182,6 +227,7 @@ namespace exception
 			line(utils::string::va("Exception: 0x%08X", exceptioninfo->ExceptionRecord->ExceptionCode));
 			line(utils::string::va("Address: 0x%llX", exceptioninfo->ExceptionRecord->ExceptionAddress));
 			line(utils::string::va("Base: 0x%llX", game::base_address));
+			line(utils::string::va("Process: %u", GetCurrentProcessId()));
 
 #pragma warning(push)
 #pragma warning(disable: 4996)
@@ -199,6 +245,22 @@ namespace exception
 			for (const auto& frame : get_call_stack(exceptioninfo))
 			{
 				line("  " + frame);
+			}
+
+			const auto* context = exceptioninfo->ContextRecord;
+			const std::pair<const char*, std::uint64_t> registers[] = {
+				{"rax", context->Rax}, {"rbx", context->Rbx}, {"rcx", context->Rcx}, {"rdx", context->Rdx},
+				{"rsi", context->Rsi}, {"rdi", context->Rdi}, {"rbp", context->Rbp}, {"rsp", context->Rsp},
+				{"r8", context->R8}, {"r9", context->R9}, {"r10", context->R10}, {"r11", context->R11},
+				{"r12", context->R12}, {"r13", context->R13}, {"r14", context->R14}, {"r15", context->R15},
+			};
+
+			line("");
+			line("Registers:");
+			for (const auto& [name, value] : registers)
+			{
+				const auto asset = get_asset_name(value);
+				line(utils::string::va("  %s: 0x%llX%s%s", name, value, asset.empty() ? "" : "  -> ", asset.data()));
 			}
 
 			return info;
@@ -546,6 +608,7 @@ namespace exception
 
 				if (!dumped.exchange(true) && !dump_in_progress.exchange(true))
 				{
+					arxan::flush_integrity_sites(); // C1: the check sites seen before the trap
 					write_minidump(exceptioninfo, "hmw-mod-firstchance");
 					dump_in_progress = false;
 				}
