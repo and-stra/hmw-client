@@ -664,7 +664,7 @@ namespace stock_weapons
 	}
 
 	// PT-FIX-3 item 5: after the override replaces mp/camotable.csv, give the rows of the camos
-	// that have a statstable loot category the same GUID as their statstable row (columns 12..17,
+	// that have a statstable loot category the same GUID as their statstable row (columns 12..21,
 	// ARGuid..PGuid), so LUI.InventoryUtils.GetLootGuidForRef finds it and the tab filter works.
 	game::StringTable* patch_camo_table(game::StringTable* table)
 	{
@@ -713,7 +713,7 @@ namespace stock_weapons
 			{
 				// follow-up 4: removed from the CAC. Point the row at the "none" camo (name, desc,
 				// image and the suffix columns 9/10) so a class saved with one renders no camo, and
-				// clear the loot GUID columns (12..17) so no tab lists it.
+				// clear the loot GUID columns (12..21, one per weapon class) so no tab lists it.
 				static const char* const none_values[] = {"MPUI_NONE", "PERKS_STANDARD_FINISH",
 					"weapon_missing_image", "weapon_missing_image"};
 				for (auto col = 2; col <= 5 && col < table->columnCount; ++col)
@@ -722,7 +722,7 @@ namespace stock_weapons
 					cell.string = const_cast<char*>(none_values[col - 2]);
 					cell.hash = hash ? static_cast<int>(hash(none_values[col - 2])) : 0;
 				}
-				for (auto col = 9; col <= 17 && col < table->columnCount; ++col)
+				for (auto col = 9; col <= 21 && col < table->columnCount; ++col)
 				{
 					auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
 					cell.string = const_cast<char*>("");
@@ -748,12 +748,29 @@ namespace stock_weapons
 				const auto sentinel = sentinel_guids.find(current.string);
 				if (sentinel == sentinel_guids.end())
 				{
+					// S14: no loot GUID at all (column 12 empty): the extra classes' columns must say
+					// the same, not keep a sentinel no statstable row has (see below)
+					for (auto col = 18; col <= 21 && col < static_cast<int>(table->columnCount); ++col)
+					{
+						auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
+						if (cell.string && cell.string[0] == '-')
+						{
+							cell.string = current.string;
+							cell.hash = current.hash;
+						}
+					}
 					continue;
 				}
 				guid = sentinel->second.c_str();
 			}
 
-			for (auto col = 12; col <= 17; ++col)
+			// S14 (21 Dec): HMW's GetLootGuidForRef reads column 12 + the weapon class, and HMW has
+			// ten classes (0..5 MWR's, 6 machine pistol, 7 secondary shotgun, 8 launcher, 9 melee).
+			// Columns 18..21 kept the old sentinels (-1..-3), which no statstable row has any more,
+			// so Cac.ItemsForProdLevel compared with nil and the camo screen of every secondary
+			// shotgun, machine pistol and launcher threw the player out of the class editor.
+			const auto last_col = std::min(21, static_cast<int>(table->columnCount) - 1);
+			for (auto col = 12; col <= last_col; ++col)
 			{
 				auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
 				cell.string = const_cast<char*>(guid);
