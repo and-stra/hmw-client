@@ -226,6 +226,7 @@ if type(build_main_menu) ~= "function" then return end
 local GUARD_ID = "mwx_ss_guard_element"
 local cooldown = 0
 local signin_wait = 0
+local error_ticks = 0
 
 local function start_signin()
     -- "data fetched" presses PLAY ONLINE by itself; player 2's lobby is opened below instead
@@ -252,6 +253,19 @@ local function guard_tick()
         LUI.FlowManager.RequestLeaveMenuByName("no_controller_initial_popup")
         return
     end
+
+    -- S2 (21 Dec): when player 1 ends or leaves a match, player 2 gets "Disconnected from
+    -- server" and had to press A. Player 2 joins again by itself and the lobby line says what
+    -- player 1 is doing, so the box only blocks: close it after about a second (5 ticks).
+    if is_top("error_popmenu_party") then
+        error_ticks = error_ticks + 1
+        if error_ticks >= 5 then
+            error_ticks = 0
+            LUI.FlowManager.RequestLeaveMenuByName("error_popmenu_party")
+        end
+        return
+    end
+    error_ticks = 0
 
     if is_top("mp_main_menu") then
         -- right after the start the sign-in is still running: a lobby opened then stays
