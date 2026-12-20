@@ -72,6 +72,13 @@ namespace splitscreen_input
 
 			// test only: synthetic pad on the host's instance (A toggling)
 			int fake_index = -1;
+
+			// S11 (21 Dec): player 1 owns pad 0, player 2 a higher pad. When pad 0 drops
+			// and player 2's pad is the only one left, that pad goes to player 1 (player 1's
+			// instance reads it as its pad 0, player 2's sees an idle pad) until pad 0 is back.
+			std::atomic<bool> handover{false};
+			bool seen_pad0 = false;
+			std::uint64_t handover_checked = 0;
 		};
 
 		input_state& state()
@@ -110,6 +117,45 @@ namespace splitscreen_input
 			info->BatteryLevel = BATTERY_LEVEL_FULL;
 		}
 
+		// called from get_state_stub (~300 calls/s): probes pad 0 and the shared pad twice a
+		// second through the trampoline, never the patched entry point
+		void update_handover()
+		{
+			auto& s = state();
+			if (s.pad < 1 || s.fake_pad || s.fake_index >= 0 || !s.real_get_state)
+			{
+				return;
+			}
+
+			const auto now = GetTickCount64();
+			if (now - s.handover_checked < 500)
+			{
+				return;
+			}
+			s.handover_checked = now;
+
+			XINPUT_STATE probe{};
+			const auto pad0 = s.get_state_hook.invoke<DWORD>(0, &probe) == ERROR_SUCCESS;
+			const auto shared = s.get_state_hook.invoke<DWORD>(static_cast<DWORD>(s.pad), &probe) == ERROR_SUCCESS;
+			s.seen_pad0 = s.seen_pad0 || pad0;
+
+			const auto handover = s.seen_pad0 && !pad0 && shared;
+			if (handover != s.handover.load())
+			{
+				s.handover = handover;
+				console::info("[ss] pad %i %s\n", s.pad + 1, handover
+					? "goes to player 1 (player 1's pad is disconnected)"
+					: "is back with player 2");
+			}
+		}
+
+		// player 1's instance during a handover: its pad 0 is the shared pad
+		DWORD host_index(const DWORD index)
+		{
+			const auto& s = state();
+			return (s.handover && index == 0 && s.pad >= 1) ? static_cast<DWORD>(s.pad) : index;
+		}
+
 		bool is_blocked(const DWORD index)
 		{
 			const auto& s = state();
@@ -120,6 +166,7 @@ namespace splitscreen_input
 		{
 			auto& s = state();
 			s.polls.fetch_add(1);
+			update_handover();
 
 			if (s.block)
 			{
@@ -150,7 +197,7 @@ namespace splitscreen_input
 				}
 
 				if (!s.real_get_state) { return ERROR_DEVICE_NOT_CONNECTED; }
-				return s.get_state_hook.invoke<DWORD>(index, out);
+				return s.get_state_hook.invoke<DWORD>(host_index(index), out);
 			}
 
 			if (s.pad < 0 || index != 0)
@@ -173,6 +220,17 @@ namespace splitscreen_input
 				return ERROR_SUCCESS;
 			}
 
+			if (s.handover)
+			{
+				if (!out)
+				{
+					return ERROR_BAD_ARGUMENTS;
+				}
+
+				neutral_state(out); // connected but idle: player 1 has the pad now
+				return ERROR_SUCCESS;
+			}
+
 			// the trampoline, never the patched entry point (that would recurse)
 			if (!s.real_get_state) { return ERROR_DEVICE_NOT_CONNECTED; }
 			return s.get_state_hook.invoke<DWORD>(s.pad, out);
@@ -190,7 +248,7 @@ namespace splitscreen_input
 				}
 
 				if (!s.real_set_state) { return ERROR_DEVICE_NOT_CONNECTED; }
-				return s.set_state_hook.invoke<DWORD>(index, vibration);
+				return s.set_state_hook.invoke<DWORD>(host_index(index), vibration);
 			}
 
 			if (s.pad < 0 || index != 0)
@@ -199,6 +257,11 @@ namespace splitscreen_input
 			}
 
 			if (s.fake_pad)
+			{
+				return ERROR_SUCCESS;
+			}
+
+			if (s.handover)
 			{
 				return ERROR_SUCCESS;
 			}
@@ -225,7 +288,7 @@ namespace splitscreen_input
 				}
 
 				if (!s.real_get_caps) { return ERROR_DEVICE_NOT_CONNECTED; }
-				return s.get_caps_hook.invoke<DWORD>(index, flags, caps);
+				return s.get_caps_hook.invoke<DWORD>(host_index(index), flags, caps);
 			}
 
 			if (s.pad < 0 || index != 0)
@@ -260,10 +323,15 @@ namespace splitscreen_input
 				}
 
 				if (!s.real_get_keystroke) { return ERROR_EMPTY; }
-				return s.get_keystroke_hook.invoke<DWORD>(index, reserved, stroke);
+				const auto result = s.get_keystroke_hook.invoke<DWORD>(host_index(index), reserved, stroke);
+				if (result == ERROR_SUCCESS && stroke && host_index(index) != index)
+				{
+					stroke->UserIndex = static_cast<BYTE>(index);
+				}
+				return result;
 			}
 
-			if (s.pad < 0 || index != 0 || s.fake_pad)
+			if (s.pad < 0 || index != 0 || s.fake_pad || s.handover)
 			{
 				return ERROR_EMPTY;
 			}
@@ -290,7 +358,7 @@ namespace splitscreen_input
 				}
 
 				if (!s.real_get_battery) { return ERROR_DEVICE_NOT_CONNECTED; }
-				return s.get_battery_hook.invoke<DWORD>(index, device, info);
+				return s.get_battery_hook.invoke<DWORD>(host_index(index), device, info);
 			}
 
 			if (s.pad < 0 || index != 0)
