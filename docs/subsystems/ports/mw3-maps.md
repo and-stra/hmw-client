@@ -798,10 +798,15 @@ set the engine stays in tone mapping mode 3 and things with their own brightness
 (`map_patches.cpp`, `load_light_sets_stub`) gives such a map one set: mode 2, straight curve, fixed exposure 12.5,
 which draws the same picture as mode 3. A map that ships its own table is not touched.
 
-## The look at match start (20 Dec 2026)
+## The look on the MW3 ports (20 Dec 2026)
 
-`_load::main()` calls `visionsetnaked( "", 0 )`. On the MW3 ports no look is active after that, and a badly wounded player saw
-an almost solid grey screen (the game fades from the undefined look to `near_death_mp`). Every port script now calls
-`visionsetnaked( "default", 0 )` after `_load::main()`: same picture as before, no haze. A new port needs the line too.
-The map's own MW3 look (`vision/<map>.vision`, cooler, more contrast) is in the zone but is not used; switching to it is one
-word per map and the user's decision.
+H1 asks for the empty vision set name (`visionsetnaked( "", t )`) at the end of the countdown and after most killstreaks. On
+our MW3 ports "" means "keep the last one". At the match start there is none, so any fade goes wrong: 5-8 s after a hard hit,
+while the player heals, the whole screen went solid grey. After an EMP it stayed white, after `black_bw` black.
+
+`scripts/mp/mwx_mw3_vision.gsc` (list of map names; add a new port there) gives every player `default` after each spawn and
+after a remote killstreak, and maps "" to `default` in HMW's `_visionsetnaked` / `_visionsetnakedforplayer`. A call in the map
+script is too early: the client is not connected yet and nothing changes. `default` draws the same picture as before (H1's
+colours). The maps' own MW3 look (`vision/<map>.vision`, cooler, more contrast) is not used: user decision, 20 Dec.
+
+Test trap: look at 6-8 s after the damage, not right after it. The fade at the hit is too short to see the fault.

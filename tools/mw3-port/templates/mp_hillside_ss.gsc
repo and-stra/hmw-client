@@ -10,8 +10,6 @@ main()
 	maps\mp\mp_hillside_ss_bots::setup();
 	mwx_mode_tags();
 	maps\mp\_load::main();
-	// no look is active on a port at the start; being wounded then fades through a grey haze
-	visionsetnaked( "default", 0 );
 	maps\mp\mp_hillside_ss_bots::override_wander();
 	maps\mp\_compass::setupminimap( "compass_map_mp_hillside_ss" );
 	game["attackers"] = "allies";

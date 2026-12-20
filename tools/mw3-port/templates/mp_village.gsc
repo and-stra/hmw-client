@@ -8,8 +8,6 @@ main()
     maps\mp\mp_village_fx::main();
     mwx_mode_tags();
     maps\mp\_load::main();
-    // no look is active on a port at the start; being wounded then fades through a grey haze
-    visionsetnaked( "default", 0 );
     ambientplay( "ambient_mp_village" );
     maps\mp\_compass::setupminimap( "compass_map_mp_village" );
     setdvar( "r_lightGridEnableTweaks", 1 );
