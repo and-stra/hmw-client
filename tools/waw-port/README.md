@@ -156,3 +156,19 @@ Two traps that cost time:
   Duty World at War`, the H1 folder) must be quoted by hand. `dumpzone` takes exactly
   `<zone> --target <game>`, and `-target_path` is a global option before the command.
 
+
+## State after the night run (22:50, 21 Dec)
+
+The converter now carries, for every stock WaW MP map:
+
+| asset | state |
+|---|---|
+| map_ents, game_map_mp, com_map, clip_map | converted (brushes with shared side/edge arrays, partitions, aabb trees, submodels, static models) |
+| gfx_map (GfxWorld) | converted (cells+portals+cell aabb trees, surfaces, models, light grid, shadow geometry, light regions, sun) |
+| images | converted; the pixels come from the DDS that OAT dumps out of the `.iwd` (`WAWPORT_IMAGE_DIR`) |
+| xmodels | converted (surfaces, verts, lodInfo, collSurfs, boneInfo); the T4 script string table is copied so bone names resolve |
+| materials + techniquesets | **not yet** (opt-in `WAWPORT_MATERIALS=1`, still crashes; see `reports\WAW-PILOT-1-night.md`) |
+| fx, sounds, rawfiles | rawfiles convert 1:1; fx and snd_alias_list_t have no T4 converter yet |
+
+`zonetool -game iw3 verifyzone <map>` passes for all 23 maps and `dumpzone --target h1` writes
+their world set (`work\waw\pipeline\<map>\dump\`).
