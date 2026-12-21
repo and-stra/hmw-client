@@ -160,7 +160,20 @@ namespace weapon
 					const auto* ref = table->values[static_cast<std::size_t>(row) * table->columnCount].string;
 					if (ref && ref[0])
 					{
-						names.emplace(std::string(ref) + "_mp");
+						// WEQUIP (21 Dec): the equipment rows of mp/customweapons.csv already carry
+						// the suffix (h2_semtex_mp, iw9_throwknife_mp, h2_empgrenade_mp,
+						// h2_trophy_mp) while the gun rows do not (h2_cm901 -> h2_cm901_mp). Adding
+						// it blindly asked the vlobby for "h2_semtex_mp_mp", so the equipment names
+						// got no slot in the frontend weapon table (frozen after the level init) and
+						// _vl_cac::streamcacweaponwait waited forever in loadweapons(): the CAC kept
+						// the previous item's model (P9/P23: semtex, throwing knife, EMP, trophy).
+						// The stock H1 equipment worked because mp_vlobby_room's own list has it.
+						std::string name(ref);
+						if (name.size() < 3 || name.compare(name.size() - 3, 3, "_mp") != 0)
+						{
+							name += "_mp";
+						}
+						names.emplace(std::move(name));
 					}
 				}
 			}
@@ -177,6 +190,12 @@ namespace weapon
 			names.emplace("iw5_exocrossbow_mp_reflex");
 			names.emplace("iw5_exocrossbow_mp_holo");
 			names.emplace("iw5_exocrossbow_mp_thermal");
+
+			// WEQUIP (21 Dec): the CAC's tactical insertion row stores the perk name
+			// (specialty_tacticalinsertion), and _vl_cac::handleweaponhighlighted previews it as
+			// flare_mp - the weapon the game gives for it (custom_weapons::giveoffhand). Without a
+			// slot the preview kept the previous model like the equipment names above.
+			names.emplace("flare_mp");
 
 			return names;
 		}
