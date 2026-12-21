@@ -389,6 +389,8 @@ def main():
                                     ("yes" if ref in g["stat"]["attaches"] else "no")),
                     "table_stat_row": "yes" if ref in table_names else "no",
                     "client_kit": "yes" if ref in client_kits else "no",
+                    "icon": ("ok" if stock_kits[ref]["image"].lower() in assets else "missing")
+                            if ref in stock_kits and stock_kits[ref]["image"] else "?",
                     "q20_mount": q20.get(gun, {}).get(qfam, "") if qfam else "",
                     "def": g["def"], "why": why,
                 })
@@ -408,17 +410,23 @@ def main():
                               [r["def_attachments"]]) + "\n")
 
     cols = ["gun", "slot", "family", "class", "kit", "role", "state", "in_def", "added_by",
-            "in_stat_row", "table_stat_row", "client_kit", "q20_mount", "def", "why"]
+            "in_stat_row", "table_stat_row", "client_kit", "icon", "q20_mount", "def", "why"]
     with open(os.path.join(a.out, "details.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\t".join(cols) + "\n")
         for d in details:
             f.write("\t".join(str(d[c]) for c in cols) + "\n")
 
+    stock_roles = {c: set() for c in CLASS_ORDER}
+    for kit in stock_kits.values():
+        for c in kit["classes"]:
+            if c in stock_roles:
+                stock_roles[c].add(role_of(kit["ref"]))
     with open(os.path.join(a.out, "classes.tsv"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("family\tclass\tguns\troles_in_class_set\tok\tmissing\textra\tdup\tno-stats\tshould-not\n")
+        f.write("family\tclass\tguns\tstock_mwr_roles\troles_in_class_set\tok\tmissing\textra\tdup\tno-stats\tshould-not\n")
         for key in sorted(total):
             f.write("\t".join(
                 [key[0], key[1], str(total[key]),
+                 ",".join(sorted(stock_roles.get(key[1], set()))) if key[0] == "mwr" else "-",
                  ",".join("%s(%d)" % (r, n) for r, n in sorted(class_set[key].items()))] +
                 [str(summary[key][k]) for k in ("ok", "missing", "extra", "dup", "no-stats", "should-not")]) + "\n")
 
