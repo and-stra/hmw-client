@@ -110,6 +110,9 @@ def main():
             no_t4 += 1
             continue
         target = ref.get(mat) or overrides.get(waw)
+        if target and target not in h1_names and mat in ref:
+            # a reference port's own techset: fall back to our mapping, which is stock-only
+            target = overrides.get(waw)
         if not target:
             unmapped += 1
             unmapped_names.add(waw)

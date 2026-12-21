@@ -71,11 +71,11 @@ def generate(map_name, waw_script, oat_dir, bots=False):
     lines.append("\tmaps\\mp\\%s_fx::main();" % map_name)
     lines.append("\tmaps\\mp\\%s_amb::main();" % map_name)
     if bots:
-        lines.append("\tmaps\\mp\\%s_bots::setup();" % map_name)
+        lines.append("\tmaps\\mp\\%s_bots::mwx_bw_setup();" % map_name)
     lines.append("\tmwx_mode_tags();")
     lines.append("\tmaps\\mp\\_load::main();")
     if bots:
-        lines.append("\tmaps\\mp\\%s_bots::override_wander();" % map_name)
+        lines.append("\tmaps\\mp\\%s_bots::mwx_bw_override_wander();" % map_name)
     lines.append('\tmaps\\mp\\_compass::setupminimap( "%s" );' % compass)
     lines.append('\tgame["allies"] = "%s";' % allies)
     lines.append('\tgame["axis"] = "%s";' % axis)
