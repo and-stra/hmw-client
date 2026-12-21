@@ -112,3 +112,47 @@ source to rebuild, so the plan's route A (`.d3dbsp` -> `.map` -> cod4map) has
 nothing to start from. The struct route (T4 GfxWorld/clipMap/ComWorld/MapEnts
 -> IW3 dump -> `x64-zt iw3_h1`) is the only route; G0 passes as "world data is
 in the zone as structs", not as "a BSP file is extractable".
+
+## The pipeline end to end (21-22 Dec, as run for mp_dome)
+
+Inputs: a WaW PC install (read only, `D:`), OpenAssetTools (`F:\refs\source\OpenAssetTools`,
+local branch `waw-t4-iw3`, never pushed), x64-zt develop (`F:\x64-zt-develop`, games iw3+h1),
+the H1 game folder (read only, for `common_mp` and the target path).
+
+```
+1  tools\waw-port\t4ff.py inventory <WaW>\zone\english --out inventory.tsv
+      per-map asset type counts (the type enum is proven; see above)
+
+2  <OAT>\build\bin\Release_x86\wawport.exe "<WaW>\zone\english\mp_dome.ff" work\waw\pilot\mp_dome.ff
+      T4 zone -> IW3 zone: map_ents, game_world_mp, com_world, clip_map (planes, nodes,
+      leafs, brushsides, brushes with shared side/edge arrays, borders, partitions,
+      aabb trees, submodels, static models, visibility), gfx_world (indices, vertices,
+      vertex layer data, dpvs planes, cells+portals+cell aabb trees, lightmaps, models,
+      light grid, surfaces, material memory, shadow geometry, light regions, sun) and the
+      world's images (sky, lightmap pair, probes, outdoor). Materials are opt-in
+      (WAWPORT_MATERIALS=1) and still crash - see reports\WAW-PILOT-1-night.md.
+      Env: WAWPORT_SKIP=<field,...> drops parts, WAWPORT_ONLY=<asset,...> picks assets.
+
+3  copy the zone into a scratch game folder (needs a "main" folder, see below):
+      work\waw\iw3check\zone\mp_dome.ff  +  work\waw\iw3check\main\
+
+4  <x64-zt-develop>\build\bin\x64\Release\zonetool.exe -game iw3 -path work\waw\iw3check verifyzone mp_dome
+      "zone \"mp_dome\" passed"
+
+5  zonetool.exe -game iw3 -path work\waw\iw3check -target_path "<H1 folder>" dumpzone mp_dome --target h1
+      writes work\waw\iw3check\dump\mp_dome\: gfx_map, col_map, com_map, map_ents (+ spawn list,
+      triggers, splines), phys_map, the H1 images and mp_dome.csv (21 assets for the world set)
+
+6  (main worker / user, needs the game folder) zonetool -game h1 -path "<GAME>" generatecsv mp_dome,
+      buildzone mp_dome -use_usermaps, then mwx +devmap mp_dome
+```
+
+Two traps that cost time:
+
+- x64-zt's iw3 `prepare_paths` walks up from the zone folder until it finds a `main` folder.
+  A scratch game folder without `main\` makes the loop run up to `F:\` and hang. Create
+  `<scratch>\main\`.
+- `Start-Process -ArgumentList` does not quote arguments; paths with spaces (`D:\Games\Call of
+  Duty World at War`, the H1 folder) must be quoted by hand. `dumpzone` takes exactly
+  `<zone> --target <game>`, and `-target_path` is a global option before the command.
+
