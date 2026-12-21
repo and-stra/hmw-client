@@ -7,6 +7,12 @@
 // (longname "MPUI_SPARK", description "MPUI_DESC_MAP_SPARK") that only exist in AW's own
 // language zones, so the map list showed the raw keys. Values dumped from AW's eng_ui_mp with
 // x64-zt (dumpasset localize <key>); the four DLC keys AW's base zones lack are filled by hand.
+//
+// MAPTEXT (21 Dec): every MPUI_DESC_MAP_* text is shortened to one line of stock-MWR length
+// (<= 78 characters; HMW's own MW2/MW3 set runs 27-85). AW's official texts are 150-220
+// characters, two to three lines in the private-match details window, where they ran into the
+// game label under them - the label is shown again now (ui_scripts/aw_maps). MPUI_DESC_MAP_PERPLEX_1
+// had no text (a placeholder) and is written here; the rest is AW's own wording, cut down.
 
 namespace aw_map_strings
 {
@@ -17,33 +23,33 @@ namespace aw_map_strings
 			{"MPUI_BLACKBOX", "Site 244"},
 			{"MPUI_COMEBACK", "Comeback"},
 			{"MPUI_DAM", "Atlas Gorge"},
-			{"MPUI_DESC_MAP_BIGBEN2", "Military cargo ship docked on the River Thames, with a clear view of Westminster. Fast-paced gameplay on the ship, long range battles on the dock."},
-			{"MPUI_DESC_MAP_BLACKBOX", "A crashed space craft at the base of Mt. Rushmore. Fight through the dangerous interiors of the space craft or use the organic environment to flank your enemies."},
-			{"MPUI_DESC_MAP_COMEBACK", "Downtown Lagos. Maintain the high ground to dominate this circular map."},
-			{"MPUI_DESC_MAP_DAM", "Atlas hydroelectric dam with a variety of open sightlines and close quarters combat."},
-			{"MPUI_DESC_MAP_DETROIT", "Downtown Detroit. Progress quickly through the open main street or seek safety inside the buildings of the outer lanes."},
-			{"MPUI_DESC_MAP_FRACTURE", "An Antarctic excavation site cradled on the shelf of a glacier. Flood lights, wind turbines, and solar panels separate large combat areas to offer several options for mid to long range engagements."},
-			{"MPUI_DESC_MAP_GREENBAND", "A highrise park in Seoul, South Korea. Clean lanes and quick flanks make for great tactical combat."},
-			{"MPUI_DESC_MAP_HIGHRISE2", "Rooftop office building next to the Greek Acropolis. Fast-paced with an open layout."},
-			{"MPUI_DESC_MAP_INSTINCT", "A mining operation in a South American stepped pyramid. Open terrain and a contested center allow for fast action."},
-			{"MPUI_DESC_MAP_KREMLIN", "The Russian Kremlin is a government citadel in the heart of Moscow. The long central vantage allows tactical overwatch for snipers and intense battles for sentry gunners. The side lanes are divided by a minefield, which alters the flow of battle during the game."},
-			{"MPUI_DESC_MAP_LAB2", "Atlas modular bioengineering facility in the heart of Monument Valley. Its fast vertically oriented spaces enhance tactical combat."},
-			{"MPUI_DESC_MAP_LAIR", "A lavish ceremony with a grand view of downtown New Baghdad. Long perimeter sightlines and decorative plasma lamps contribute to a tactical and electrifying atmosphere."},
-			{"MPUI_DESC_MAP_LASER2", "Domestic air defense base centered around a directed energy anti-air weapon. Features a close quarter cut-through center allowing for quick flanks and a fast pace."},
-			{"MPUI_DESC_MAP_LEVITY", "Atlas drone facility in the Icelandic Highlands. The chaotic center hangar is home to intense engagements."},
-			{"MPUI_DESC_MAP_LIBERTY", "Located on Liberty Island and during the middle of an urban outbreak, the premises of the primate animal testing facility offers the perfect blend of gameplay for all types of weapons and player styles."},
-			{"MPUI_DESC_MAP_LOST", "Ravaged ruins of a nuclear fusion plant in the Gobi desert. Take down enemies through the wreckage in long-range combat or get up-close and personal in the tunnels surrounding the central turbine."},
-			{"MPUI_DESC_MAP_PRISON", "A rioted prison with clear lanes for head-to-head combat."},
-			{"MPUI_DESC_MAP_RECOVERY", "Observatory straddling a volcano rim in Hawaii. Fast gameplay with dynamic choke points."},
-			{"MPUI_DESC_MAP_REFRACTION", "Space elevator platform in the Gulf of Mexico. Long top deck sightlines countered with a close quarter bottom deck."},
-			{"MPUI_DESC_MAP_SECTOR17", "Elite Atlas soldiers practice advanced exo maneuvers in Denver, Colorado at the Compound. The course is filled with fast-paced action that utilizes a soldier's exo movement skills to the fullest."},
-			{"MPUI_DESC_MAP_SEOUL2", "Reconstruction is underway in Seoul, South Korea. Long sightlines along the streets with tight interiors cutting through the middle make for fast combat in this urban jungle."},
-			{"MPUI_DESC_MAP_SOLAR", "Solar array near New Baghdad. Rooftop gameplay with mixed sightlines for diverse combat experiences."},
-			{"MPUI_DESC_MAP_SPARK", "A black market exoskeleton industrial complex. Engage in fast-paced shootouts in this medium sized, symmetrical map."},
-			{"MPUI_DESC_MAP_TERRACE", "Atop the picturesque cliff tops of Santorini, Greece. Dynamic lanes around an enclosed center allow for a great Exo experience."},
-			{"MPUI_DESC_MAP_TORQUED", "An Idyllic ski resort high in the Rocky Mountains. Highly contested overwatch positions and a carousel delivering 360 degrees of carnage."},
-			{"MPUI_DESC_MAP_URBAN", "Dallas Ward 3, a future mega structure, funneling players into a close-quarters free-for-all."},
-			{"MPUI_DESC_MAP_VENUS", "Atlas retreat in the middle of the Guilin Mountains. Utilize your Exo suit to its fullest to flow throughout this map."},
+			{"MPUI_DESC_MAP_BIGBEN2", "Cargo ship on the Thames. Ship fights, long dock sightlines."},
+			{"MPUI_DESC_MAP_BLACKBOX", "Crashed space craft at Mt. Rushmore. Tight interiors, open flanks."},
+			{"MPUI_DESC_MAP_COMEBACK", "Downtown Lagos. Hold the high ground on a circular map."},
+			{"MPUI_DESC_MAP_DAM", "Hydroelectric dam. Open sightlines and close quarters combat."},
+			{"MPUI_DESC_MAP_DETROIT", "Downtown Detroit. Open main street, safe outer lanes."},
+			{"MPUI_DESC_MAP_FRACTURE", "Antarctic glacier dig site. Several mid to long range lanes."},
+			{"MPUI_DESC_MAP_GREENBAND", "Highrise park in Seoul. Clean lanes and quick flanks."},
+			{"MPUI_DESC_MAP_HIGHRISE2", "Rooftop office block by the Acropolis. Fast, open layout."},
+			{"MPUI_DESC_MAP_INSTINCT", "Mining site in a stepped pyramid. Open terrain, contested center."},
+			{"MPUI_DESC_MAP_KREMLIN", "Moscow citadel. Long central vantage and a mined side lane."},
+			{"MPUI_DESC_MAP_LAB2", "Bioengineering facility in Monument Valley. Fast vertical fights."},
+			{"MPUI_DESC_MAP_LAIR", "Ceremony hall above New Baghdad. Long perimeter sightlines."},
+			{"MPUI_DESC_MAP_LASER2", "Air defense base. Quick flanks through a tight center."},
+			{"MPUI_DESC_MAP_LEVITY", "Drone facility in the Icelandic highlands. Chaotic center hangar."},
+			{"MPUI_DESC_MAP_LIBERTY", "Primate testing facility on Liberty Island. All weapon ranges."},
+			{"MPUI_DESC_MAP_LOST", "Ruined fusion plant in the Gobi desert. Long range or tunnels."},
+			{"MPUI_DESC_MAP_PRISON", "A rioted prison. Clear lanes for head-to-head combat."},
+			{"MPUI_DESC_MAP_RECOVERY", "Observatory on a volcano rim. Fast fights, tight choke points."},
+			{"MPUI_DESC_MAP_REFRACTION", "Space elevator platform. Long top deck, tight bottom deck."},
+			{"MPUI_DESC_MAP_SECTOR17", "Atlas training compound in Denver. Fast exo movement."},
+			{"MPUI_DESC_MAP_SEOUL2", "Rebuilt Seoul. Long street sightlines, tight center interiors."},
+			{"MPUI_DESC_MAP_SOLAR", "Solar array near New Baghdad. Rooftop fights, mixed sightlines."},
+			{"MPUI_DESC_MAP_SPARK", "Black market exoskeleton plant. Fast fights in a tight map."},
+			{"MPUI_DESC_MAP_TERRACE", "Cliff tops of Santorini. Enclosed center, dynamic side lanes."},
+			{"MPUI_DESC_MAP_TORQUED", "Ski resort in the Rockies. Contested overwatch and a carousel."},
+			{"MPUI_DESC_MAP_URBAN", "Dallas mega structure. Close quarters free-for-all."},
+			{"MPUI_DESC_MAP_VENUS", "Atlas retreat in the Guilin Mountains. Exo movement everywhere."},
 			{"MPUI_DETROIT", "Detroit"},
 			{"MPUI_FRACTURE", "Fracture"},
 			{"MPUI_GREENBAND", "Greenband"},
@@ -71,9 +77,9 @@ namespace aw_map_strings
 			{"MPUI_CLIMATE_3", "Climate"},
 			{"MPUI_CLOWNTOWN3", "Sideshow"},
 			{"MPUI_PERPLEX_1", "Perplex"},
-			{"MPUI_DESC_MAP_CLIMATE_3", "A lush, climate-controlled pod high above the earth's surface. Stalk your opponents as you circle around the open arcs of the perimeter, or duck into the pod's watery interior for some more frantic gun battles."},
-			{"MPUI_DESC_MAP_CLOWNTOWN3", "An abandoned motel in the shadow of Devil's Tower, Wyoming. Blast your way through the clown inn with close-quarters battles or use long-range site-lines from the mining facilities and natural terrain."},
-			{"MPUI_DESC_MAP_PERPLEX_1", "Advanced Warfare DLC map (Ascendance)."},
+			{"MPUI_DESC_MAP_CLIMATE_3", "Climate-controlled pod above the earth. Frantic gun battles."},
+			{"MPUI_DESC_MAP_CLOWNTOWN3", "Abandoned motel under Devil's Tower. Tight clown inn fights."},
+			{"MPUI_DESC_MAP_PERPLEX_1", "Multi-level apartment complex. Tight fights on every floor."},
 		};
 	}
 

@@ -6,94 +6,56 @@
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
 if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then return end
 
--- Advanced Warfare maps (community H1 ports in GAME\hmw-usermaps\<loadName>\); only installed ones are listed
+-- Advanced Warfare maps (community H1 ports in GAME\hmw-usermaps\<loadName>\); only installed ones are listed.
+-- MAPTEXT (21 Dec): `description` is a MPUI_DESC_MAP_* key (shortened to one stock-MWR-length line in
+-- aw_map_strings.cpp) and `game` is the second, smaller line - "Advanced Warfare" for the maps that
+-- shipped with the game, "Advanced Warfare DLC" for the four DLC packs (Havoc, Ascendance, Supremacy,
+-- Reckoning). The details window shows both lines now that the description is one line (see below).
 local aw_all = {
     { loadName = "mp_refraction", name = "Ascend", description = "MPUI_DESC_MAP_REFRACTION", image = "loadscreen_mp_refraction", game = "Advanced Warfare" },
     { loadName = "mp_dam", name = "Atlas Gorge", description = "MPUI_DESC_MAP_DAM", image = "loadscreen_mp_dam", game = "Advanced Warfare" },
     { loadName = "mp_lab2", name = "Bio Lab", description = "MPUI_DESC_MAP_LAB2", image = "loadscreen_mp_lab2", game = "Advanced Warfare" },
-    { loadName = "mp_spark", name = "Chop Shop", description = "MPUI_DESC_MAP_SPARK", image = "s1_loadscreen_mp_spark", game = "Advanced Warfare" },
-    { loadName = "mp_climate_3", name = "Climate", description = "MPUI_DESC_MAP_CLIMATE_3", image = "loadscreen_mp_climate_3", game = "Advanced Warfare" },
+    { loadName = "mp_spark", name = "Chop Shop", description = "MPUI_DESC_MAP_SPARK", image = "s1_loadscreen_mp_spark", game = "Advanced Warfare DLC" },
+    { loadName = "mp_climate_3", name = "Climate", description = "MPUI_DESC_MAP_CLIMATE_3", image = "loadscreen_mp_climate_3", game = "Advanced Warfare DLC" },
     { loadName = "mp_comeback", name = "Comeback", description = "MPUI_DESC_MAP_COMEBACK", image = "loadscreen_mp_comeback", game = "Advanced Warfare" },
-    { loadName = "mp_sector17", name = "Compound", description = "MPUI_DESC_MAP_SECTOR17", image = "loadscreen_mp_sector17", game = "Advanced Warfare" },
-    { loadName = "mp_lost", name = "Core", description = "MPUI_DESC_MAP_LOST", image = "loadscreen_mp_lost", game = "Advanced Warfare" },
+    { loadName = "mp_sector17", name = "Compound", description = "MPUI_DESC_MAP_SECTOR17", image = "loadscreen_mp_sector17", game = "Advanced Warfare DLC" },
+    { loadName = "mp_lost", name = "Core", description = "MPUI_DESC_MAP_LOST", image = "loadscreen_mp_lost", game = "Advanced Warfare DLC" },
     { loadName = "mp_laser2", name = "Defender", description = "MPUI_DESC_MAP_LASER2", image = "loadscreen_mp_laser2", game = "Advanced Warfare" },
     { loadName = "mp_detroit", name = "Detroit", description = "MPUI_DESC_MAP_DETROIT", image = "loadscreen_mp_detroit", game = "Advanced Warfare" },
-    { loadName = "mp_torqued", name = "Drift", description = "MPUI_DESC_MAP_TORQUED", image = "loadscreen_mp_torqued", game = "Advanced Warfare" },
-    { loadName = "mp_fracture", name = "Fracture", description = "MPUI_DESC_MAP_FRACTURE", image = "loadscreen_mp_fracture", game = "Advanced Warfare" },
+    { loadName = "mp_torqued", name = "Drift", description = "MPUI_DESC_MAP_TORQUED", image = "loadscreen_mp_torqued", game = "Advanced Warfare DLC" },
+    { loadName = "mp_fracture", name = "Fracture", description = "MPUI_DESC_MAP_FRACTURE", image = "loadscreen_mp_fracture", game = "Advanced Warfare DLC" },
     { loadName = "mp_greenband", name = "Greenband", description = "MPUI_DESC_MAP_GREENBAND", image = "loadscreen_mp_greenband", game = "Advanced Warfare" },
     { loadName = "mp_levity", name = "Horizon", description = "MPUI_DESC_MAP_LEVITY", image = "loadscreen_mp_levity", game = "Advanced Warfare" },
     { loadName = "mp_instinct", name = "Instinct", description = "MPUI_DESC_MAP_INSTINCT", image = "loadscreen_mp_instinct", game = "Advanced Warfare" },
-    { loadName = "mp_kremlin", name = "Kremlin", description = "MPUI_DESC_MAP_KREMLIN", image = "loadscreen_mp_kremlin", game = "Advanced Warfare" },
-    { loadName = "mp_lair", name = "Overload", description = "MPUI_DESC_MAP_LAIR", image = "loadscreen_mp_lair", game = "Advanced Warfare" },
-    { loadName = "mp_bigben2", name = "Parliament", description = "MPUI_DESC_MAP_BIGBEN2", image = "loadscreen_mp_bigben2", game = "Advanced Warfare" },
-    { loadName = "mp_perplex_1", name = "Perplex", description = "MPUI_DESC_MAP_PERPLEX_1", image = "loadscreen_mp_perplex_1", game = "Advanced Warfare" },
-    { loadName = "mp_liberty", name = "Quarantine", description = "MPUI_DESC_MAP_LIBERTY", image = "loadscreen_mp_liberty", game = "Advanced Warfare" },
+    { loadName = "mp_kremlin", name = "Kremlin", description = "MPUI_DESC_MAP_KREMLIN", image = "loadscreen_mp_kremlin", game = "Advanced Warfare DLC" },
+    { loadName = "mp_lair", name = "Overload", description = "MPUI_DESC_MAP_LAIR", image = "loadscreen_mp_lair", game = "Advanced Warfare DLC" },
+    { loadName = "mp_bigben2", name = "Parliament", description = "MPUI_DESC_MAP_BIGBEN2", image = "loadscreen_mp_bigben2", game = "Advanced Warfare DLC" },
+    { loadName = "mp_perplex_1", name = "Perplex", description = "MPUI_DESC_MAP_PERPLEX_1", image = "loadscreen_mp_perplex_1", game = "Advanced Warfare DLC" },
+    { loadName = "mp_liberty", name = "Quarantine", description = "MPUI_DESC_MAP_LIBERTY", image = "loadscreen_mp_liberty", game = "Advanced Warfare DLC" },
     { loadName = "mp_recovery", name = "Recovery", description = "MPUI_DESC_MAP_RECOVERY", image = "loadscreen_mp_recovery", game = "Advanced Warfare" },
     { loadName = "mp_venus", name = "Retreat", description = "MPUI_DESC_MAP_VENUS", image = "loadscreen_mp_venus", game = "Advanced Warfare" },
     { loadName = "mp_prison", name = "Riot", description = "MPUI_DESC_MAP_PRISON", image = "loadscreen_mp_prison", game = "Advanced Warfare" },
-    { loadName = "mp_clowntown3", name = "Sideshow", description = "MPUI_DESC_MAP_CLOWNTOWN3", image = "loadscreen_mp_clowntown3", game = "Advanced Warfare" },
-    { loadName = "mp_blackbox", name = "Site 244", description = "MPUI_DESC_MAP_BLACKBOX", image = "loadscreen_mp_blackbox", game = "Advanced Warfare" },
-    { loadName = "mp_highrise2", name = "Skyrise", description = "MPUI_DESC_MAP_HIGHRISE2", image = "loadscreen_mp_highrise2", game = "Advanced Warfare" },
+    { loadName = "mp_clowntown3", name = "Sideshow", description = "MPUI_DESC_MAP_CLOWNTOWN3", image = "loadscreen_mp_clowntown3", game = "Advanced Warfare DLC" },
+    { loadName = "mp_blackbox", name = "Site 244", description = "MPUI_DESC_MAP_BLACKBOX", image = "loadscreen_mp_blackbox", game = "Advanced Warfare DLC" },
+    { loadName = "mp_highrise2", name = "Skyrise", description = "MPUI_DESC_MAP_HIGHRISE2", image = "loadscreen_mp_highrise2", game = "Advanced Warfare DLC" },
     { loadName = "mp_solar", name = "Solar", description = "MPUI_DESC_MAP_SOLAR", image = "loadscreen_mp_solar", game = "Advanced Warfare" },
-    { loadName = "mp_seoul2", name = "Swarm", description = "MPUI_DESC_MAP_SEOUL2", image = "loadscreen_mp_seoul2", game = "Advanced Warfare" },
+    { loadName = "mp_seoul2", name = "Swarm", description = "MPUI_DESC_MAP_SEOUL2", image = "loadscreen_mp_seoul2", game = "Advanced Warfare DLC" },
     { loadName = "mp_terrace", name = "Terrace", description = "MPUI_DESC_MAP_TERRACE", image = "s1_loadscreen_mp_terrace", game = "Advanced Warfare" },
-    { loadName = "mp_urban", name = "Urban", description = "MPUI_DESC_MAP_URBAN", image = "s1_loadscreen_mp_urban", game = "Advanced Warfare" },
+    { loadName = "mp_urban", name = "Urban", description = "MPUI_DESC_MAP_URBAN", image = "s1_loadscreen_mp_urban", game = "Advanced Warfare DLC" },
 }
 
 -- The lobby map card used to get an EMPTY image name for maps the engine's map table did not know,
 -- which drew as a checkerboard (L9, 8 Dec). Since the arena list holds every AW map (arena.cpp, 128
 -- slots) the engine passes the arena's `mapimage` itself: with the old LUI.MPLobbyMap.SetMapImage
 -- wrapper disabled the private-match card shows the real image and "ATLAS GORGE" (verified 9 Dec),
--- so the wrapper is gone. The table stays - fix_details_lines uses it to spot the AW entries.
-local aw_image = {}
-for _, map in ipairs(aw_all) do
-    aw_image[map.loadName] = map.image
-end
+-- so the wrapper is gone. The aw_image table that used to spot the AW entries in the details window
+-- went with the AWFIX label wrapper (MAPTEXT, 21 Dec): map.aw_port marks them now.
 
--- AWFIX: the AW descriptions are two lines (the stock MWR ones are one) and the details window puts
--- the game label ("Advanced Warfare", one line) 20 px under the description, so the second line ran
--- into it (map_selection_new.lua AddDetailsWindow). The description itself wraps correctly; hiding
--- the game label for the AW maps is enough (the tab already says AW (2014), and the label read like
--- placeholder text). The other tabs get it back.
-local function fix_details_lines(root, is_aw)
-    local game = root:getFirstDescendentById("mapsetup_mapgame")
-    if game == nil then
-        return
-    end
-    if is_aw then
-        game:hide()
-    else
-        game:show()
-    end
-end
-
--- The details update is an event emitted to the root (asynchronously), so hiding the label from the
--- button's over handler would run before HMW's UpdateMap re-shows the window. Wrap the emit instead:
--- the returned function updates the details first, then fixes the label.
-if MBh and type(MBh.EmitEventToRoot) == "function" and not MBh.mwx_aw_details then
-    MBh.mwx_aw_details = true
-    local base_emit = MBh.EmitEventToRoot
-    MBh.EmitEventToRoot = function(event, ...)
-        local emit = base_emit(event, ...)
-        if type(event) ~= "table" or event.name ~= "update_map_new" or type(emit) ~= "function" then
-            return emit
-        end
-        return function(...)
-            local result = emit(...)
-            local root = Engine.GetLuiRoot()
-            local menu = root and root:getFirstDescendentById("mapsetup_root")
-            if menu then
-                local is_aw = false
-                local iw5_maps = package.loaded and package.loaded["data.iw5_maps"]
-                if iw5_maps and event.idx and iw5_maps[event.idx] then
-                    is_aw = aw_image[iw5_maps[event.idx].loadName] ~= nil
-                end
-                fix_details_lines(menu, is_aw)
-            end
-            return result
-        end
-    end
-end
+-- AWFIX (8 Dec) hid the game label ("mapsetup_mapgame") for the AW maps: their descriptions were two
+-- lines and the details window puts the label 20 px under the description, so the second line ran into
+-- it. MAPTEXT (21 Dec) shortened every AW description to one stock-MWR-length line
+-- (aw_map_strings.cpp), so the label is shown again - it now reads "Advanced Warfare" / "Advanced
+-- Warfare DLC" like the other tabs' game line. The emit wrapper that used to re-hide it is gone.
 
 -- M2: the map probe (Engine.ControllerHasMap) is an engine/database call. Running it here executes it
 -- on a LUI (re)start (entering the lobby / starting a match) and killed the client at one point. The
@@ -258,13 +220,8 @@ LUI.MapSetup.AddTabs = function(menu)
 
     for count = 1, #tabs do
         local counter = count
-        local tab_name = ({ "h1_tab", "iw4_tab", "iw5_tab", "aw_tab" })[count]
         tabManager:addTab(menu.controller, tabs[counter]:GetTabLabel(), function()
             menu:ChangeTab(tabs[counter], tabManager)
-            -- AWFIX: back to the stock one-line details layout on the other tabs
-            if tab_name ~= "aw_tab" then
-                fix_details_lines(menu, false)
-            end
         end)
     end
 
