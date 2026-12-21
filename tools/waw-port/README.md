@@ -82,6 +82,26 @@ Outputs go to `F:\hmw-workspace\work\waw\` (not in git).
 - `F:\refs\source\codport` and `F:\refs\source\CoD-RE`: read only; codport has no LICENSE, so
   never copy its code into ours.
 
+## Reading the T4 world assets (gfxworld, clipmap, comworld, gameworldmp)
+
+OpenAssetTools walks these four but cannot write them, and they are TEMP-blocked in an
+interleaved stream, so they cannot be found by scanning the file. A local OAT patch (never
+pushed, `F:\refs\source\OpenAssetTools`, 21 Dec) makes the walk hand them over:
+
+- `src/ZoneCommon/Zone/ZoneMemory.h`: `GetBlocks()` accessor.
+- `src/ZoneLoading/Game/T4/ContentLoaderT4.cpp`: with `OAT_MEMDUMP=<dir>` set, writes every
+  zone memory block to `<dir>/<block>.bin` plus `blocks.txt` (name, index, base address,
+  size) and `assets.txt` (asset count, then `type address` per array entry), and writes
+  `gfxworld.bin`, `clipmap.bin`, `comworld.bin`, `gameworldmp.bin`, `mapents.bin`
+  (`sizeof` of each). Build the x86 configuration: in x86 OAT allocates into the zone blocks,
+  so the block dumps hold every array. Run `Unlinker.exe --list mp_dome.ff`.
+
+`t4world.py` then maps a pointer address to a block and an offset, so the structs and their
+arrays are readable in Python. Measured on mp_dome: GfxWorld 800 B, clipMap_t 332 B,
+ComWorld 64 B, GameWorldMp 44 B, MapEnts 12 B; name `maps/mp/mp_dome.d3dbsp`, baseName
+`mp_dome`, planeCount 10 659, nodeCount 11 971, skyBoxModel `skybox_ber3b`, 8 724 indices
+(233, 234, 235, 148, 149, 150, ...), ComWorld 10 primary lights.
+
 ## Route verdict for G0 (the BSP gate)
 
 `maps/mp/<map>.d3dbsp` is **not** a file inside the zone: it is the *name* of
