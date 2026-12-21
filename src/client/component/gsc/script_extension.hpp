@@ -44,5 +44,10 @@ namespace gsc
 	namespace method
 	{
 		void add(const std::string& name, script_method function);
+
+		// call before a builtin method runs: return true to skip the call for this entity
+		// (the builtin then behaves as if it did nothing and returned nothing)
+		using method_filter = std::function<bool(game::scr_entref_t)>;
+		void add_filter(const std::string& name, method_filter filter);
 	}
 }

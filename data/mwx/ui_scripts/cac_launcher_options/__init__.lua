@@ -1,16 +1,30 @@
 -- PT-FIX-3: the M320 GLM (h2_m320) still offered CAMO and ATTACHMENT in Create-a-Class.
+-- P25 / S14 (user, 20 Dec): melee weapons hide ATTACHMENT and CAMO as well.
 --
 -- HMW's class editor (ui_scripts/mp/create_a_class/loadout_editor.lua) hides both options for
 -- the launchers it knows in LauncherInUseCheck: at4, h2_rpg, javelin, h2_m79, stinger. The M320
 -- is not in that list, so its option list was built with the camo and attachment buttons while
--- every other launcher got an empty list.
+-- every other launcher got an empty list. MeleeInUseCheck knows only HMW's five h2_ melee
+-- weapons, and for those it shows a second CAMO entry; the MWR melee (h1_melee*) got every
+-- option.
 --
--- The list is a local in that script, so it cannot be extended from here. The check itself only
--- reads Cac.GetEquippedWeapon("Secondary", 0, ClassLoc) while the menu is built, so report the
--- M320 as a launcher for the duration of the build and restore the function afterwards.
+-- The list is a local in that script, so it cannot be extended from here. The checks only read
+-- Cac.GetEquippedWeapon("Secondary", 0, ClassLoc) while the menu is built, so report the M320
+-- and every melee weapon as a launcher for the duration of the build and restore the function
+-- afterwards. The first "Secondary" read of a build is the one the SECONDARY button takes its
+-- name and image from (loadout_editor.lua: weaponRef of the category), so that one stays real;
+-- only the option checks after it see the launcher.
 
 local M320 = 'h2_m320'
 local LAUNCHER = 'h2_rpg' -- any ref LauncherInUseCheck knows
+local H2_MELEE = { h2_shovel = true, h2_karambit = true, h2_hatchet = true, h2_icepick = true, h2_sickle = true }
+
+local function hides_options(weapon)
+    if type(weapon) ~= 'string' then
+        return false
+    end
+    return weapon == M320 or H2_MELEE[weapon] == true or weapon:sub(1, 8) == 'h1_melee'
+end
 
 local function install()
     local types = LUI and LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
@@ -25,10 +39,14 @@ local function install()
 
     types['CacLoadoutEditorMenu'] = function(...)
         local original = Cac.GetEquippedWeapon
+        local secondary_reads = 0
         Cac.GetEquippedWeapon = function(category, ...)
             local weapon = original(category, ...)
-            if category == 'Secondary' and weapon == M320 then
-                return LAUNCHER
+            if category == 'Secondary' then
+                secondary_reads = secondary_reads + 1
+                if secondary_reads > 1 and hides_options(weapon) then
+                    return LAUNCHER
+                end
             end
             return weapon
         end

@@ -29,6 +29,7 @@ namespace gsc
 	{
 		std::unordered_map<std::uint16_t, script_function> functions;
 		std::unordered_map<std::uint16_t, script_method> methods;
+		std::unordered_map<std::uint16_t, method::method_filter> method_filters;
 
 		bool force_error_print = false;
 		std::optional<std::string> gsc_error_msg;
@@ -142,6 +143,15 @@ namespace gsc
 			{
 				scr_error(utils::string::va("builtin method \"%s\" doesn't exist", gsc_ctx->meth_name(method_id).data()), true);
 				return;
+			}
+
+			if (!method_filters.empty())
+			{
+				const auto filter = method_filters.find(static_cast<std::uint16_t>(method_id));
+				if (filter != method_filters.end() && filter->second && filter->second(saved_ent_ref))
+				{
+					return;
+				}
 			}
 
 			meth(saved_ent_ref);
@@ -332,6 +342,17 @@ namespace gsc
 
 	namespace method
 	{
+		void add_filter(const std::string& name, method_filter filter)
+		{
+			if (!gsc_ctx->meth_exists(name))
+			{
+				console::warn("gsc: no builtin method \"%s\" to filter\n", name.data());
+				return;
+			}
+
+			method_filters[gsc_ctx->meth_id(name)] = std::move(filter);
+		}
+
 		void add(const std::string& name, script_method method)
 		{
 			if (gsc_ctx->meth_exists(name))
