@@ -30,7 +30,7 @@ if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then
 -- its own `description` field; the select window reads this table, not the arena.
 local mw3_all = {
     { loadName = "mp_hillside_ss", name = "Getaway", description = "Hillside villa with a pool. Tight fights in and around the house.", game = "Modern Warfare 3 DLC", image = "loadscreen_mp_hillside_ss" },
-    { loadName = "mp_aground_ss", name = "Aground", description = "Ship graveyard at night. Fights across decks and flooded holds.", game = "Modern Warfare 3 DLC", image = "loadscreen_mp_aground_ss" },
+    { loadName = "mp_aground_ss", name = "Aground", description = "Stranded ship on a rocky coast. Fights across the wreck and cliffs.", game = "Modern Warfare 3 DLC", image = "loadscreen_mp_aground_ss" },
     { loadName = "mp_boardwalk", name = "Boardwalk", description = "Seaside boardwalk. Open beach lanes and tight shop fronts.", game = "Modern Warfare 3 DLC", image = "loadscreen_mp_boardwalk" },
     { loadName = "mp_burn_ss", name = "U-Turn", description = "Desert scrap yard. Fast fights between wrecks and containers.", game = "Modern Warfare 3 DLC", image = "loadscreen_mp_burn_ss" },
     { loadName = "mp_cement", name = "Foundation", description = "Cement plant. Fights among silos, catwalks and conveyor belts.", game = "Modern Warfare 3 DLC", image = "loadscreen_mp_cement" },
@@ -51,8 +51,8 @@ local mw3_all = {
     -- E1 (17 Dec, user): mp_terminal_cls removed (duplicate of MW2 Terminal; archived).
     -- MW3-AFTERNOON: the four base maps + Village (HMW's own iw5_maps table has 12 stock maps;
     -- these are not among them, so a ported usermap needs an entry here to be selectable).
-    { loadName = "mp_carbon", name = "Carbon", description = "Steel mill. Tight interior fights and open loading yards.", game = "Modern Warfare 3", image = "loadscreen_mp_carbon" },
-    { loadName = "mp_exchange", name = "Downturn", description = "London financial district. Long sightlines down the main street.", game = "Modern Warfare 3", image = "loadscreen_mp_exchange" },
+    { loadName = "mp_carbon", name = "Carbon", description = "Hillside oil refinery. Tight interiors and open loading yards.", game = "Modern Warfare 3", image = "loadscreen_mp_carbon" },
+    { loadName = "mp_exchange", name = "Downturn", description = "New York financial district. Long sightlines down the main street.", game = "Modern Warfare 3", image = "loadscreen_mp_exchange" },
     { loadName = "mp_interchange", name = "Interchange", description = "Desert highway interchange. Fast fights around parked traffic.", game = "Modern Warfare 3", image = "loadscreen_mp_interchange" },
     { loadName = "mp_radar", name = "Outpost", description = "MPUI_DESC_MAP_RADAR", game = "Modern Warfare 3", image = "loadscreen_mp_radar" },
     { loadName = "mp_village", name = "Village", description = "MPUI_DESC_MAP_VILLAGE", game = "Modern Warfare 3", image = "loadscreen_mp_village" },
