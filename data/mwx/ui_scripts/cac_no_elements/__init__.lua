@@ -2,6 +2,8 @@
 -- screen has no ELEMENTAL tab. `CamoTabs` is a local in HMW's ui_scripts/mp/create_a_class/
 -- loadout_editor.lua, but it is passed to the CacDetails menu as args.cacLootTabs; wrap the menu
 -- type (same pattern as cac_launcher_options) and hand it a filtered copy without "Elements".
+-- P8 (21 Dec): the same module drops the elemental rows themselves (they are listed as a second
+-- "None" in the Classic tab), see drop_none_rows.
 local function filter_tabs(args)
     if type(args) ~= "table" then return end
     local function drop(list)
@@ -24,7 +26,84 @@ local function filter_tabs(args)
     end
 end
 
+-- A class saved with an elemental camo keeps a ref the camo screen no longer offers. The class
+-- editor then asks for the image of a camo it does not know and crashes in the engine's material
+-- lookup (0x1403A6C71, 21 Dec), so write "none" over it - the row renders no camo anyway.
+local function reset_equipped(category, kept)
+    local ok_engine = type(Engine) == "table" and type(Engine.SetPlayerData) == "function"
+        and type(Engine.GetPlayerData) == "function"
+    if not ok_engine or type(CoD) ~= "table" or type(Cac.GetCustomClassLoc) ~= "function" then
+        return
+    end
+    local slot = 0
+    if category == "Secondary_Camo" then
+        slot = 1
+    elseif category ~= "Primary_Camo" then
+        return
+    end
+    local loc = Cac.GetCustomClassLoc()
+    local index = Cac.GetSelectedClassIndex(loc)
+    local group = CoD.GetStatsGroupForGameMode()
+    local got, equipped = pcall(Engine.GetPlayerData, 0, group, loc, index, "weaponSetups", slot, "camo")
+    if not got or type(equipped) ~= "string" or equipped == "" or equipped == "none" then
+        return
+    end
+    for i = 1, #kept do
+        local item = kept[i]
+        if (type(item) == "table" and item[1] or item) == equipped then
+            return
+        end
+    end
+    pcall(Engine.SetPlayerData, 0, group, loc, index, "weaponSetups", slot, "camo", "none")
+end
+
+-- P8 (21 Dec): no second "None" in the CLASSIC tab. The 8 elemental camo rows stay in
+-- mp/camotable.csv (a saved class stores the index) with the "none" name, desc, image and suffix
+-- (stock_weapons.cpp patch_camo_table, follow-up 4) and no loot GUID, and HMW's Classic filter
+-- (utils.lua: a row whose loot GUID is "") lists every one of them as "None". Giving the rows a
+-- GUID of their own crashes the class editor (the engine marks a material name of "", 0x1403A6C71),
+-- so drop them here instead: every camo row that shows the same name as the real "none" row.
+local function drop_none_rows(category, list)
+    if type(category) ~= "string" or category:sub(-5) ~= "_Camo" or type(list) ~= "table" then
+        return list
+    end
+    if type(Cac) ~= "table" or type(Cac.GetWeaponName) ~= "function" then
+        return list
+    end
+    local ok, none_name = pcall(Cac.GetWeaponName, category, "none")
+    if not ok or type(none_name) ~= "string" or none_name == "" then
+        return list
+    end
+    none_name = none_name:gsub("[\1-\31]", "")
+    local kept = {}
+    for i = 1, #list do
+        local item = list[i]
+        local ref = type(item) == "table" and item[1] or item
+        local drop = false
+        if type(ref) == "string" and ref ~= "" and ref ~= "none" then
+            local named, name = pcall(Cac.GetWeaponName, category, ref)
+            -- a row that shows the same name as the real "none" row is an elemental leftover
+            drop = named and type(name) == "string" and name:gsub("[\1-\31]", "") == none_name
+        end
+        if not drop then
+            kept[#kept + 1] = item
+        end
+    end
+    reset_equipped(category, kept)
+    return kept
+end
+
 local function install()
+    -- the camo screen builds its rows with this one (utils.lua PopulateListCamo)
+    if type(Cac) == "table" and type(Cac.GetAllDefinedAndValidWeapons) == "function"
+        and not Cac.__mwx_no_elements then
+        local base_list = Cac.GetAllDefinedAndValidWeapons
+        Cac.GetAllDefinedAndValidWeapons = function(storageCategory, ...)
+            return drop_none_rows(storageCategory, base_list(storageCategory, ...))
+        end
+        Cac.__mwx_no_elements = true
+    end
+
     local types = LUI and LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
     if types == nil or types.__mwx_no_elements then
         return false
