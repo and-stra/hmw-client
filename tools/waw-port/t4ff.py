@@ -40,15 +40,16 @@ HEADER = 8 + 4 * BLOCKS
 
 FOLLOWING = 0xFFFFFFFF
 
-# Asset type numbers of the PC game, provisional: the name table at 0x4d0b98 of
-# CoDWaWmp.exe (35 entries), which is the game's own list but is not proven to be
-# the zone enum order (see tools/waw-port/README.md).
+# Asset type numbers of the PC game: proven against OpenAssetTools' T4 rules
+# (src/Common/Game/T4/T4.h ASSET_TYPE_* order) and the asset list of mp_dome.ff.
+# Only the top-level array is counted here: images, materials, loaded sounds and
+# techniqueset sub-assets that a zone writes inline are not array entries.
 TYPE_NAMES = [
     'xmodelpieces', 'physpreset', 'physconstraints', 'destructibledef', 'xanim', 'xmodel',
-    'material', 'techset', 'image', 'sound', 'loaded_sound', 'col_map_sp', 'col_map_mp', 'com_map',
-    'game_map_sp', 'game_map_mp', 'map_ents', 'gfx_map', 'lightdef', 'ui_map', 'font', 'menufile',
-    'menu', 'localize', 'weapon', 'snddriverglobals', 'fx', 'impactfx', 'aitype', 'mptype',
-    'character', 'xmodelalias', 'rawfile', 'stringtable', 'packindex',
+    'material', 'techset', 'image', 'sound', 'loaded_sound', 'col_map_sp', 'col_map_pvs',
+    'com_map', 'game_map_sp', 'game_map_mp', 'map_ents', 'gfx_map', 'lightdef', 'ui_map',
+    'font', 'menulist', 'menu', 'localize', 'weapon', 'snddriverglobals', 'fx', 'impactfx',
+    'aitype', 'mptype', 'character', 'xmodelalias', 'rawfile', 'stringtable', 'packindex',
 ]
 
 
@@ -168,7 +169,7 @@ def cmd_info(args):
     print('%-28s file %9d  v%d  payload %9d  blocks %s  script_strings %d  assets %d'
           % (s['map'], s['file_size'], s['version'], s['payload'], s['blocks'], s['script_strings'], s['assets']))
     print('asset array ends at 0x%X of %d payload bytes, %d trailing file bytes'
-          % (s['assets_at'], s['payload_size'], s['trailing']))
+          % (s['assets_at'], s['payload'], s['trailing']))
     for name, count in sorted(zone.type_counts().items(), key=lambda kv: (-kv[1], kv[0])):
         print('  %-18s %5d' % (name, count))
     return 0

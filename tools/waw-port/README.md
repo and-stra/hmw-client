@@ -38,40 +38,29 @@ array of `asset_count` `(u32 type, u32 header pointer)` entries.
 
 ## What is proven and what is not
 
-Proven (`t4ff.py`, all 23 maps):
+Proven (`t4ff.py`, all 23 maps, and OpenAssetTools' T4 loader on mp_dome.ff):
 
 - container, header, payload size, block table, script strings, asset array;
-- per-map asset type counts (`inventory.tsv`) and the counts are stable across
-  maps: 1 gfx_map-like, 1 map_ents-like, 1 col_map, 1 com_map, 1 game_map_mp,
-  0-2 lightdef, 1 weapon-like, 12-18 rawfile, 260-531 "techset", 40-207
-  "xmodel", 15-136 "fx", 15-295 "sound", 3 material + 1 rawfile in each load
-  zone;
-- the rawfile assets hold the map scripts as plain text (`mp_makin_load.ff`
-  carries `clientscripts/mp/mp_makin.csc` with its source).
+- **asset type enum**: OpenAssetTools `src/Common/Game/T4/T4.h` order, 35 types, and
+  `T4_Commands.txt` blocks: temp, runtime, large_runtime, physical_runtime, virtual, large,
+  physical (7, matching the header);
+- per-map asset type counts (`inventory.tsv`). Top-level array only: a zone writes images,
+  materials and loaded sounds **inline** under the assets that use them, so a map array holds
+  457 techsets, 43 xmodels, 18 sounds, 13 rawfiles, 4 physpresets, 2 lightdefs, 1 each of
+  gfxworld/clipmap/comworld/gameworldmp/mapents/weapon, and the walk finds 394 images and
+  338 materials that are not array entries;
+- `OAT Unlinker.exe --list mp_dome.ff` lists exactly those assets, and
+  `Unlinker.exe -o ... --search-path "<WaW>\main"` dumps the whole map with 0 errors:
+  368 DDS images, 318 material JSONs, 40 models (113 model_export files), 46 sounds,
+  the scripts (`maps/mp/mp_dome.gsc`, `_amb`, `_fx`, `createart`, `createfx`) and
+  `maps/mp/mp_dome.d3dbsp.ents` (87 977 B entity string).
 
-NOT proven: the asset type enum of build 387. `t4ff.TYPE_NAMES` is provisional.
-Evidence:
+Image pixel data is **not** in the zone: it lives in the 36 `.iwd` archives of
+`<WaW>\main`. Without that search path 351 images fail with "Could not find data for image".
 
-- the name table at `CoDWaWmp.exe` 0x4d0b98 has 35 entries (xmodelpieces,
-  physpreset, physconstraints, destructibledef, xanim, xmodel, material,
-  techset, image, sound, ... packindex) and matches 11 of the 13 type numbers
-  that stock map zones use, but it puts map_ents at 16 (0 assets) and has no
-  vertexshader/vertexdecl/xmodelsurfs entry;
-- the first asset of a map zone is a technique set (its data holds
-  `*.hlsl`, `vs_3_0`, `ps_3_0`), so type 7 is a techset-like type, and each
-  type-7 asset carries its shaders inline;
-- type 6 (exactly 2 per map zone, 3 in a load zone) holds a name, then a
-  `DXT1`/`DXT5` header and pixel data, i.e. an image with inline data.
-
-Blocked: the per-asset walk. The stream is ordered by memory block, not by the
-asset array: the first bytes after the array are a material (type 7 in the
-array) while the last array entry is a rawfile. A reader must therefore know
-per-type `block` and struct layout, i.e. a full ZoneCode ruleset for build 387.
-The only ruleset on disk (`F:\waw-recomp\launcher\zone\defs_pc`, an
-OpenAssetTools IW4 header reused by the WaW 360 recomp) desyncs in the map
-zone (`MaterialTechniqueSet > techniques > passArray > args`), so no asset of a
-map zone can be located yet. `work\waw\reftool` is that reference reader
-(built from the recomp sources, read-only).
+Not proven: a T4 -> IW3 world conversion. OpenAssetTools walks GfxWorld, clipMap_t, ComWorld,
+GameWorldMp but has no writer for them (`docs/SupportedAssetTypes.md`), and `x64-zt`'s iw3
+side has no `gfx_world::dump` either (read only).
 
 ## Commands
 
@@ -82,6 +71,16 @@ python tools\waw-port\t4ff.py inventory <zone folder> --out inventory.tsv
 ```
 
 Outputs go to `F:\hmw-workspace\work\waw\` (not in git).
+
+## Reference tooling (local, not in this repo)
+
+- `F:\refs\source\OpenAssetTools` (GPL-3.0, built 21 Dec): `build\bin\Release_x64\Unlinker.exe`.
+  `--list mp_dome.ff` prints the asset list; `-o <dir> --search-path "<WaW>\main" mp_dome.ff`
+  dumps images/materials/models/sounds/scripts/ents with 0 errors. Its T4 ZoneCode rules
+  (`src/ZoneCode/Game/T4`) and headers (`src/Common/Game/T4/T4_Assets.h`) are the reference for
+  the type enum, blocks and layouts.
+- `F:\refs\source\codport` and `F:\refs\source\CoD-RE`: read only; codport has no LICENSE, so
+  never copy its code into ours.
 
 ## Route verdict for G0 (the BSP gate)
 
