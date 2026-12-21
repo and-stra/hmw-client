@@ -8,38 +8,13 @@
 // from the map script is too early, the client does not see it. The maps' own MW3 look is not used (user, 20 Dec).
 init()
 {
-    switch (getdvar("mapname"))
-    {
-    case "mp_aground_ss":
-    case "mp_boardwalk":
-    case "mp_burn_ss":
-    case "mp_carbon":
-    case "mp_cement":
-    case "mp_courtyard_ss":
-    case "mp_crosswalk_ss":
-    case "mp_exchange":
-    case "mp_hillside_ss":
-    case "mp_interchange":
-    case "mp_italy":
-    case "mp_meteora":
-    case "mp_moab":
-    case "mp_morningwood":
-    case "mp_nola":
-    case "mp_overwatch":
-    case "mp_park":
-    case "mp_qadeem":
-    case "mp_radar":
-    case "mp_restrepo_ss":
-    case "mp_roughneck":
-    case "mp_shipbreaker":
-    case "mp_six_ss":
-    case "mp_terminal_cls":
-    case "mp_village":
-        replacefunc(scripts\utility::_visionsetnaked, ::mwx_visionsetnaked);
-        replacefunc(scripts\utility::_visionsetnakedforplayer, ::mwx_visionsetnakedforplayer);
-        level thread mwx_vision_connect();
-        break;
-    }
+    // P33 (22 Dec, PLAYTEST-21DEC-FINDINGS): on every map, not only the port list. "Carnival" (the user's
+    // name for the blue Predator view) is not in the switch below, so the helpers never installed there
+    // and a remote killstreak's "" kept that map's own look (blue) on the camera. The helpers only turn
+    // "" into "default", so they are harmless on a stock map - which keeps its own look.
+    replacefunc(scripts\utility::_visionsetnaked, ::mwx_visionsetnaked);
+    replacefunc(scripts\utility::_visionsetnakedforplayer, ::mwx_visionsetnakedforplayer);
+    level thread mwx_vision_connect();
 }
 
 mwx_visionsetnaked(visionset, time)

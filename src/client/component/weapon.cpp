@@ -5,6 +5,7 @@
 #include "console.hpp"
 #include "fastfiles.hpp"
 #include "scheduler.hpp"
+#include "version.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -821,6 +822,54 @@ namespace weapon
 
 		void setup_default_weapon(unsigned int index);
 
+		// S16 (22 Dec, PLAYTEST-21DEC-FINDINGS): two instances with different weapon tables name the
+		// same index differently, so a remote player draws the wrong model (the Honey Badger fell back
+		// to the model of the weapon whose index its own table has). The fill below only appends in
+		// order, so a client that misses one slot stays behind the server for the rest of the match;
+		// BG's register call has no way to insert at an index, so the mismatch cannot be repaired
+		// here - it is logged on every connect instead, with both table sizes, the first slots that
+		// disagree and the build, so it is never silent again.
+		void log_weapon_table(const int local_client_num)
+		{
+			const auto client = *game::g_weaponNameCount;
+
+			unsigned int server = 0;
+			for (unsigned int i = 1; i <= weapon_cs_last_index; ++i)
+			{
+				const auto* name = game::CL_GetConfigString(weapon_configstring(i));
+				if (name && *name)
+				{
+					server = i;
+				}
+			}
+
+			if (server == client)
+			{
+				weapon_log("[weapon] net: client %d weapon table %u = server %u (%s)", local_client_num,
+					client, server, VERSION);
+				return;
+			}
+
+			console::warn("[weapon] S16: client %d weapon table %u but the server sent %u (%s): the client's "
+				"weapon indices differ from the server's\n", local_client_num, client, server, VERSION);
+
+			auto shown = 0;
+			for (unsigned int i = 1; i <= server && shown < 3; ++i)
+			{
+				const auto* name = game::CL_GetConfigString(weapon_configstring(i));
+				if (!name || !*name)
+				{
+					continue;
+				}
+				const auto index = utils::hook::invoke<unsigned int>(0x2E2290_b, name, nullptr); // BG_GetWeaponIndexForName
+				if (index != i)
+				{
+					console::warn("[weapon] S16: slot %u is \"%s\" but the client resolves it to %u\n", i, name, index);
+					++shown;
+				}
+			}
+		}
+
 		void cg_setup_weapon_stub(const int local_client_num, const unsigned int index)
 		{
 			cg_setup_weapon_hook.invoke<void>(local_client_num, index);
@@ -844,15 +893,24 @@ namespace weapon
 					local_client_num, *game::g_weaponNameCount,
 					static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(_ReturnAddress())
 						- reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr))));
+				log_weapon_table(local_client_num);
 			}
 		}
 
 		void setup_default_weapon(const unsigned int index)
 		{
 			const auto* name = game::CL_GetConfigString(weapon_configstring(index));
-			if (!name || !*name || index != *game::g_weaponNameCount + 1)
+			if (!name || !*name)
 			{
-				return; // already registered (or not the next slot: nothing safe to do)
+				return;
+			}
+
+			if (index != *game::g_weaponNameCount + 1)
+			{
+				// S16: a slot was skipped earlier in this connect, and BG's register call only
+				// appends, so this name cannot be placed at its server index. log_weapon_table
+				// reports the mismatch once per connect; there is nothing safe to do here.
+				return;
 			}
 
 			if (utils::hook::invoke<std::uint8_t>(0x2E2290_b, name, nullptr) != 0) // BG_GetWeaponIndexForName
