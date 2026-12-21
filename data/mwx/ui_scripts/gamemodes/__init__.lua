@@ -47,6 +47,10 @@ local P = function(points)
     return { text = "@LUA_MENU_RULES_" .. tostring(points) .. "POINTS", value = points }
 end
 local UNLIMITED = { text = "@LUA_MENU_RULES_UNLIMITED", value = 0 }
+-- a score step that has no string in the game's tables (Drop Zone's 2500..10000)
+local N = function(points)
+    return { text = tostring(points), value = points }
+end
 local TIMES = {
     UNLIMITED, T(2.5, "@LUA_MENU_RULES_2_5MINUTES"), T(3, "@LUA_MENU_RULES_3MINUTES"), T(4),
     T(5, "@LUA_MENU_RULES_5MINUTES"), T(8, "@LUA_MENU_RULES_8MINUTES"), T(10, "@LUA_MENU_RULES_10MINUTES"),
@@ -72,7 +76,11 @@ local mode_rules = {
     infect = { time = 10, score = 0, lives = 0 },
     arena = { time = 5, score = 0, lives = 1 },
     reinforce = { time = 5, score = 0, lives = 1 },
-    srescue = { time = 5, score = 0, lives = 1 }
+    srescue = { time = 5, score = 0, lives = 1 },
+    -- CF4-12 (21 Dec): HMW's Drop Zone (dz.gsc defaults: 10 minutes, 7500, no lives). The score
+    -- steps have no LUA_MENU_RULES_* string, so they carry the literal number.
+    dz = { time = 10, score = 7500, lives = 0,
+        scores = { UNLIMITED, N(2500), N(5000), N(7500), N(10000) } }
 }
 
 local function selected_mode()
