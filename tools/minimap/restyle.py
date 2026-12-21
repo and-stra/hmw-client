@@ -56,9 +56,13 @@ GROUND_NOISE = 7       # +/- of the soft low-frequency ground texture
 BUILDING_DARK = 92     # building fill, darker level (low structures, rooms)
 BUILDING = 128         # building fill, main level
 ROOF = 156             # building fill, light roofs
-DOT_DROP = 14          # the dot grid is this much darker than its fill
-DOT_STEP = 5           # dot grid pitch
 WALL = 235             # thin light grey line
+OUTLINE = 200          # 1 px bright border on the building edges (MWR draws one)
+# The dot grid MWR stamps over the whole play area: measured on refs\mp_crash.png and
+# refs\mp_overgrown.png (lattice of 10 px, dots 1-2 px, about 20 luma below the surface).
+DOT_STEP = 10          # lattice pitch
+DOT_SIZE = 2           # dot is DOT_SIZE x DOT_SIZE px
+DOT_DROP = 16          # how much darker than the surface it sits on
 
 # --- input classification --------------------------------------------------------------
 # The AW compass images are alpha-masked: everything outside the playable area is
@@ -241,30 +245,51 @@ def soft_texture(w, h):
     return tex
 
 
+def building_outline(level, wall, inside, w, h):
+    """1 px bright border on the building edges that face open ground (MWR draws one)."""
+    out = bytearray(w * h)
+    for y in range(1, h - 1):
+        base = y * w
+        for x in range(1, w - 1):
+            i = base + x
+            if not level[i] or wall[i]:
+                continue
+            for j in (i - 1, i + 1, i - w, i + w):
+                if inside[j] and not level[j] and not wall[j]:
+                    out[i] = 1
+                    break
+    return out
+
+
 def restyle(img):
     w, h = img.w, img.h
     inside, level, wall = classify(img)
     tex = soft_texture(w, h)
+    edge = building_outline(level, wall, inside, w, h)
     out = bytearray(w * h * 4)
     for y in range(h):
+        dy = y % DOT_STEP
         for x in range(w):
             i = y * w + x
             if not inside[i]:
-                c = OUTSIDE
+                c = 0
             elif wall[i]:
-                c = (WALL, WALL, WALL)
+                c = WALL
+            elif edge[i]:
+                c = OUTLINE
             elif level[i]:
-                v = level[i] - DOT_DROP if (x % DOT_STEP == 0 and y % DOT_STEP == 0) else level[i]
-                c = (v, v, v)
+                c = level[i]
             else:
-                g = tex[i]
-                c = (g, g, g)
+                c = tex[i]
+            if c and x % DOT_STEP < DOT_SIZE and dy < DOT_SIZE:
+                v = c - DOT_DROP
+                c = v if v > 0 else 0
             o = i * 4
-            out[o] = c[0]
-            out[o + 1] = c[1]
-            out[o + 2] = c[2]
+            out[o] = c
+            out[o + 1] = c
+            out[o + 2] = c
             out[o + 3] = 255
-    return png.PNG(w, h, out), dict(inside=inside, level=level, wall=wall)
+    return png.PNG(w, h, out), dict(inside=inside, level=level, wall=wall, edge=edge)
 
 
 def score(orig, masks):
@@ -462,8 +487,84 @@ def _load(path):
     return im.w, im.h, im.px
 
 
-def sheet(orig, out, refs, dst, maps):
-    """Contact sheet: per map the original next to the restyled image, then the MWR refs."""
+def map_class(img, masks):
+    """Coarse class of a compass image, for the zoom rows of the contact sheet.
+
+    ground = mostly dark ground with buildings on it, mass = a large mid-grey mass,
+    hatched = the original carries a hatch/texture pattern on the ground.
+    """
+    w, h = img.w, img.h
+    inside = masks["inside"]
+    level = masks["level"]
+    n_in = sum(inside)
+    n_bld = sum(1 for i in range(w * h) if inside[i] and level[i])
+    n_ground = n_in - n_bld
+    tex = 0
+    lum = img.lum
+    for y in range(1, h - 1):
+        base = y * w
+        for x in range(1, w - 1):
+            i = base + x
+            if inside[i] and not level[i]:
+                if abs(lum[i + 1] - lum[i - 1]) + abs(lum[i + w] - lum[i - w]) >= 20:
+                    tex += 1
+    return dict(ground=n_ground / n_in if n_in else 0.0,
+                mass=n_bld / n_in if n_in else 0.0,
+                texture=tex / n_ground if n_ground else 0.0)
+
+
+def pick_classes(orig, maps):
+    """One representative per class: the map with the strongest trait."""
+    stats = []
+    for m in maps:
+        p = os.path.join(orig, m + ".png")
+        if not os.path.exists(p):
+            continue
+        img = Img(*_load(p))
+        inside, level, wall = classify(img)
+        stats.append((m, map_class(img, dict(inside=inside, level=level, wall=wall))))
+    pick = []
+    hatched = [s for s in stats if s[1]["texture"] >= 0.25]
+    if hatched:
+        pick.append(("hatched", max(hatched, key=lambda s: s[1]["texture"])))
+    rest = [s for s in stats if s not in hatched]
+    if rest:
+        pick.append(("mass", max(rest, key=lambda s: s[1]["mass"])))
+        pick.append(("ground", max(rest, key=lambda s: s[1]["ground"])))
+    return sorted(pick, key=lambda p: p[0]), stats
+
+
+def crop_scale(path, size, scale, centre=None):
+    """Nearest-neighbour 3x crop (for the zoom rows); centre defaults to the map centre."""
+    im = png.read(path)
+    if centre is None:
+        xs, ys = [], []
+        for y in range(im.h):
+            for x in range(im.w):
+                if im.px[(y * im.w + x) * 4 + 3] >= ALPHA_IN:
+                    xs.append(x)
+                    ys.append(y)
+        if not xs:
+            xs, ys = [0, im.w - 1], [0, im.h - 1]
+        centre = ((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
+    x0 = max(0, min(im.w - size, centre[0] - size // 2))
+    y0 = max(0, min(im.h - size, centre[1] - size // 2))
+    out = bytearray(size * scale * size * scale * 4)
+    for y in range(size * scale):
+        sy = y0 + y // scale
+        for x in range(size * scale):
+            s = (sy * im.w + x0 + x // scale) * 4
+            d = (y * size * scale + x) * 4
+            out[d] = im.px[s]
+            out[d + 1] = im.px[s + 1]
+            out[d + 2] = im.px[s + 2]
+            out[d + 3] = 255
+    return png.PNG(size * scale, size * scale, out)
+
+
+def sheet(orig, out, refs, dst, maps, zoom=()):
+    """Contact sheet: per map the original next to the restyled image, the MWR refs, then
+    one 3x zoom pair (ours | MWR ref) per map class."""
     cols, cell, pad, label = 3, 320, 10, 26
     cells = []
     for m in maps:
@@ -475,8 +576,12 @@ def sheet(orig, out, refs, dst, maps):
         if os.path.exists(r):
             cells.append(("MWR " + os.path.basename(r)[:-4], [r]))
     rows = (len(cells) + cols - 1) // cols
-    w = cols * (cell * 2 + pad) + pad
-    h = rows * (cell + label + pad) + pad
+    grid_w = cols * (cell * 2 + pad) + pad
+    grid_h = rows * (cell + label + pad) + pad
+    zcell = 600
+    zrows = len(zoom)
+    w = max(grid_w, 2 * zcell + 3 * pad)
+    h = grid_h + zrows * (zcell + label + pad)
     px = bytearray(w * h * 4)
     for i in range(w * h):
         px[i * 4 + 3] = 255
@@ -488,6 +593,13 @@ def sheet(orig, out, refs, dst, maps):
             if os.path.exists(f):
                 _blit(px, w, h, x + k * cell, y, scale_to(png.read(f), cell))
         draw_text(px, w, h, x + 2, y + cell + 4, name, 2, 200)
+    for i, (title, a, b) in enumerate(zoom):
+        y = grid_h + i * (zcell + label + pad) + pad
+        x0 = (w - (2 * zcell + pad)) // 2
+        _blit(px, w, h, x0, y, a)
+        _blit(px, w, h, x0 + zcell + pad, y, b)
+        draw_text(px, w, h, x0 + 2, y + zcell + 4, title, 2, 220)
+        draw_text(px, w, h, x0 + zcell + pad + 2, y + zcell + 4, "MWR MP_CRASH 3X", 2, 220)
     png.write(dst, png.PNG(w, h, px))
     return w, h
 
@@ -533,8 +645,23 @@ def main():
                 print("%-16s %7d %7d %6.3f %6.3f %6.3f %6.3f"
                       % (m, s["edge_px"], s["line_px"], s["recall"], s["precision"], s["f1"], s["area_iou"]))
     if args.cmd in ("sheet", "all"):
-        w, h = sheet(args.orig, args.out, refs, args.sheet, maps)
-        print("\nsheet %s (%dx%d)" % (args.sheet, w, h))
+        picks, stats = pick_classes(args.orig, maps)
+        zoom = []
+        zdir = os.path.join(os.path.dirname(args.sheet), "zoom")
+        os.makedirs(zdir, exist_ok=True)
+        for cls, (m, st) in picks:
+            ours = os.path.join(args.out, m + ".png")
+            if not os.path.exists(ours):
+                continue
+            ref_path = os.path.join(WORK, "refs", "mp_crash.png")
+            a = crop_scale(ours, 200, 3)
+            b = crop_scale(ref_path, 200, 3, centre=(740, 300))
+            zoom.append(("CLASS %s  %s 3X" % (cls.upper(), m.upper()), a, b))
+            png.write(os.path.join(zdir, "%s-3x.png" % m), a)
+            png.write(os.path.join(zdir, "ref-3x.png"), b)
+        w, h = sheet(args.orig, args.out, refs, args.sheet, maps, zoom)
+        print("\nzoom rows: %s" % ", ".join("%s=%s" % (c, m) for c, (m, _) in picks))
+        print("sheet %s (%dx%d)" % (args.sheet, w, h))
 
 
 if __name__ == "__main__":
