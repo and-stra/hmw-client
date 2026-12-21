@@ -65,8 +65,8 @@ namespace weapon
 
 		unsigned int g_get_weapon_for_name_stub(const char* name)
 		{
-			// SS-KS: the level load registers the stock MWR guns HMW replaced (common_mp's list, before
-			// the precache stub runs); keep their slots free in every match. The frontend keeps them.
+			// SS-KS: the level load registers some unused h2_ names (common_mp's list, before the
+			// precache stub runs); keep their slots free in every match. The frontend keeps them.
 			if (name && is_unused_level_weapon(name) && !is_frontend_level())
 			{
 				level_names_refused++;
@@ -133,7 +133,7 @@ namespace weapon
 		unsigned int weapon_precache_limit()
 		{
 			const auto* dvar = game::Dvar_FindVar("mwx_weapon_precache_limit");
-			const auto limit = dvar ? dvar->current.integer : 230;
+			const auto limit = dvar ? dvar->current.integer : 245;
 			if (limit <= 0)
 			{
 				return 0;
@@ -160,7 +160,20 @@ namespace weapon
 					const auto* ref = table->values[static_cast<std::size_t>(row) * table->columnCount].string;
 					if (ref && ref[0])
 					{
-						names.emplace(std::string(ref) + "_mp");
+						// WEQUIP (21 Dec): the equipment rows of mp/customweapons.csv already carry
+						// the suffix (h2_semtex_mp, iw9_throwknife_mp, h2_empgrenade_mp,
+						// h2_trophy_mp) while the gun rows do not (h2_cm901 -> h2_cm901_mp). Adding
+						// it blindly asked the vlobby for "h2_semtex_mp_mp", so the equipment names
+						// got no slot in the frontend weapon table (frozen after the level init) and
+						// _vl_cac::streamcacweaponwait waited forever in loadweapons(): the CAC kept
+						// the previous item's model (P9/P23: semtex, throwing knife, EMP, trophy).
+						// The stock H1 equipment worked because mp_vlobby_room's own list has it.
+						std::string name(ref);
+						if (name.size() < 3 || name.compare(name.size() - 3, 3, "_mp") != 0)
+						{
+							name += "_mp";
+						}
+						names.emplace(std::move(name));
 					}
 				}
 			}
@@ -177,6 +190,12 @@ namespace weapon
 			names.emplace("iw5_exocrossbow_mp_reflex");
 			names.emplace("iw5_exocrossbow_mp_holo");
 			names.emplace("iw5_exocrossbow_mp_thermal");
+
+			// WEQUIP (21 Dec): the CAC's tactical insertion row stores the perk name
+			// (specialty_tacticalinsertion), and _vl_cac::handleweaponhighlighted previews it as
+			// flare_mp - the weapon the game gives for it (custom_weapons::giveoffhand). Without a
+			// slot the preview kept the previous model like the equipment names above.
+			names.emplace("flare_mp");
 
 			return names;
 		}
@@ -447,49 +466,21 @@ namespace weapon
 			}
 		}
 
-		// SS-KS (21 Dec): names a match never needs, so they do not take one of the 200 network
-		// slots. A melee weapon can only come from a class, so a melee def that no class table
-		// lists is a retired one (the removed MWR melee: bottle, feb5, jun4, jun5).
-		// The stock MWR guns that HMW replaced with its h2_ versions: the level setup registers them
-		// (common_mp), but no class table, mode or script gives them (checked 21 Dec against HMW's
-		// scripts and data\mwx; h1_beretta_mp and h1_rpg_mp are named by HMW's _damage/_weapons.gsc
-		// and stay). The h2_ names below are loaded but in no class table or script (h2_bizon was
-		// removed in N36). Together ~31 of the 200 network slots, enough for every killstreak.
+		// SS-KS (21 Dec): names a match never needs, so they do not take a weapon slot. A melee weapon
+		// can only come from a class, so a melee def that no class table lists is a retired one (the
+		// removed MWR melee: bottle, feb5, jun4, jun5). The h2_ names below are loaded but in no class
+		// table or script (h2_bizon was removed in N36).
+		// W0 (21 Dec): the 26 stock MWR guns HMW replaced (h1_ak47_mp, ...) are no longer refused:
+		// with 254 networked slots the table has room for them, and H1's own mode scripts give
+		// some of them (gun.gsc, _hodgepodge slasher/ph; MERGE-10).
 		const std::unordered_set<std::string_view> unused_weapon_names =
 		{
-			"h1_ak47_mp", "h1_ak74u_mp", "h1_barrett_mp", "h1_colt45_mp", "h1_coltanaconda_mp",
-			"h1_deserteagle55_mp", "h1_deserteagle_mp", "h1_fal_mp", "h1_g36c_mp", "h1_galil_mp",
-			"h1_m1014_mp", "h1_m16_mp", "h1_m21_mp", "h1_m240_mp", "h1_m40a3_mp", "h1_m4_mp",
-			"h1_mac10_mp", "h1_mp5_mp", "h1_p90_mp", "h1_pp2000_mp", "h1_rpd_mp", "h1_striker_mp",
-			"h1_usp_mp", "h1_uzi_mp", "h1_vssvintorez_mp", "h1_winchester1200_mp",
 			"h2_axe_mp", "h2_bizon_mp", "h2_boomhilda_mp", "h2_mors_mp", "h2_infect_mp",
 		};
 
-		// MERGE-10 (21 Dec): H1's own mode scripts give some of those stock guns by name: Gun Game
-		// (gun.gsc, the whole ladder), One in the Chamber-style party modes on _hodgepodge (slasher:
-		// h1_colt45 + h1_ak47, rpg) and Prop Hunt (_hodgepodge_ph: h1_ak47, h1_deserteagle, h1_p90).
-		// T2 failed in slasher/ph after the refusal. These modes have no killstreaks, so the 200
-		// network slots are not tight there: keep the stock guns registered in them.
-		bool gametype_uses_stock_guns()
-		{
-			const auto* gametype = game::Dvar_FindVar("g_gametype");
-			if (!gametype || !gametype->current.string)
-			{
-				return false;
-			}
-
-			const std::string_view type(gametype->current.string);
-			return type == "gun" || type == "slasher" || type == "ph" || type == "mprops" || type == "rpg";
-		}
-
 		bool is_unused_level_weapon(const char* name)
 		{
-			const std::string_view view(name);
-			if (!unused_weapon_names.contains(view))
-			{
-				return false;
-			}
-			return !(view.starts_with("h1_") && gametype_uses_stock_guns());
+			return unused_weapon_names.contains(std::string_view(name));
 		}
 
 		bool is_unused_weapon(const char* name, const std::unordered_set<std::string>& selectable)
@@ -521,7 +512,7 @@ namespace weapon
 				weapons.push_back(header.weapon);
 			}, false);
 
-			weapon_log("[weapon] load: table %u after the level weapons (%u unused stock name(s) refused), %u weapon asset(s) in %u zone(s)",
+			weapon_log("[weapon] load: table %u after the level weapons (%u unused name(s) refused), %u weapon asset(s) in %u zone(s)",
 				level_count, level_names_refused, static_cast<unsigned int>(weapons.size()), *game::g_zoneCount);
 			level_names_refused = 0;
 
@@ -578,8 +569,10 @@ namespace weapon
 			// so the 185 of the first fix left 31 killstreak/mode weapons out for good (sentry_mp,
 			// predator_mp, pavelow_mp, nuke_mp, ...: earned, but never on the d-pad). Use the whole
 			// network range instead and drop only names nothing can give (see is_unused_weapon).
-			// 196 keeps a few slots for names the level scripts precache on top of this.
-			constexpr auto network_weapon_limit = 196u;
+			// W0 (21 Dec): the network range is the whole table now (1..254, weapon_configstring);
+			// 245 keeps ten slots for names the level scripts precache on top of this and stays
+			// clear of the count-255 spin (WCAP-1).
+			constexpr auto network_weapon_limit = 245u;
 			if (!frontend && (limit == 0 || limit > network_weapon_limit))
 			{
 				limit = network_weapon_limit;
@@ -672,7 +665,7 @@ namespace weapon
 
 			if (unused > 0)
 			{
-				weapon_log("[weapon] load: %u unused weapon asset(s) not registered (retired melee, replaced stock guns)", unused);
+				weapon_log("[weapon] load: %u unused weapon asset(s) not registered (retired melee, unused h2_ names)", unused);
 			}
 
 			if (skipped > 0)
@@ -718,6 +711,105 @@ namespace weapon
 			return result;
 		}
 
+		// W0 (21 Dec): weapon configstrings for the whole byte-indexed table (1..254), not 1..199.
+		// Stock layout (MAX_CONFIGSTRINGS 0x15F1, every range taken): weapons 0xF69..0x1030 (200),
+		// attachments 0x1031..0x10B0 (128, G_FindConfigstringIndex at 0x41C587), 0x10B1.. (15),
+		// "mp anim" 0x10CE..0x11CC (255, allocated only by 0x90D50), custom weapons 0x11CD.. (1024).
+		// The stock server loop (0x41DBC0) writes 0xF69 + i for every weapon with no cap, so a
+		// table past 199 wrote weapon names over the attachment configstrings; the client handles
+		// only 0xF69 + 0..199 (CG_ConfigStringModified 0xF214B). Weapons 200..254 now live in the
+		// top 55 slots of the mp anim range (0x1196..0x11CC), whose allocator is capped at 200
+		// (nothing reads past it: the client reads an mp anim by entity index, 0x2F2AEB).
+		// Both sides must run mwx: a stock client still learns only 1..199.
+		constexpr int weapon_cs_base = 0xF69;
+		constexpr unsigned int weapon_cs_count = 200;
+		constexpr int weapon_cs_ext_base = 0x1196;
+		constexpr unsigned int weapon_cs_ext_count = 55;
+		constexpr unsigned int weapon_cs_last_index = weapon_cs_count + weapon_cs_ext_count - 1; // 254
+		constexpr int mp_anim_cs_max = 0xC8; // 0x10CE + 1..199
+
+		int weapon_configstring(const unsigned int index)
+		{
+			if (index < weapon_cs_count)
+			{
+				return weapon_cs_base + static_cast<int>(index);
+			}
+			return weapon_cs_ext_base + static_cast<int>(index - weapon_cs_count);
+		}
+
+		// server, 0x41DBC0 (called at level init, 0x420F19): same loop as the stock one, mapped slots
+		void g_set_weapon_configstrings_stub()
+		{
+			const auto count = utils::hook::invoke<unsigned int>(0x2E10C0_b); // BG_GetNumWeapons
+			char buffer[0x400];
+			auto written = 0u;
+			for (auto index = 1u; index < count && index <= weapon_cs_last_index; index++)
+			{
+				const auto* name = utils::hook::invoke<const char*>(0x2E24E0_b, index, buffer, sizeof(buffer)); // BG_GetWeaponNameComplete
+				const auto slot = weapon_configstring(index);
+				if (utils::hook::invoke<int>(0x2B19B0_b, slot) == 0) // 1 = slot is locked, the stock loop skips it too
+				{
+					game::SV_SetConfigstring(slot, name);
+					written++;
+				}
+			}
+
+			weapon_log("[weapon] net: %u weapon configstring(s) written, table %u (%u in the extended range)",
+				written, count > 0 ? count - 1 : 0, count > weapon_cs_count ? std::min(count, weapon_cs_last_index + 1) - weapon_cs_count : 0);
+			if (count > weapon_cs_last_index + 1)
+			{
+				console::warn("[weapon] table %u is past the network range (%u): weapons past it are unknown to remote clients\n",
+					count - 1, weapon_cs_last_index);
+			}
+		}
+
+		// server, 0x41B530: the weapon-name packer (0x41B4D0) looks the name up in the weapon
+		// configstrings (start 0xF69, max 200, no create); the client unpacks it at 0x1806FB.
+		int g_find_weapon_configstring_stub(const char* name, const int start, const int max, const int create, const char* errormsg)
+		{
+			const auto index = utils::hook::invoke<int>(0x8B530_b, name, start, max, 0, nullptr); // G_FindConfigstringIndex
+			if (index)
+			{
+				return index;
+			}
+
+			const auto ext = utils::hook::invoke<int>(0x8B530_b, name, weapon_cs_ext_base - 1,
+				static_cast<int>(weapon_cs_ext_count) + 1, 0, nullptr);
+			if (ext)
+			{
+				return static_cast<int>(weapon_cs_count) - 1 + ext;
+			}
+
+			return utils::hook::invoke<int>(0x8B530_b, name, start, max, create, errormsg);
+		}
+
+		// client, 0x11B9F2 (CG_SetupWeapon) and 0x180701 (weapon-name unpacker): CL_GetConfigString
+		// with 0xF69 + weapon index already in ecx
+		const char* cl_get_weapon_configstring_stub(const int configstring)
+		{
+			const auto index = configstring - weapon_cs_base;
+			if (index >= static_cast<int>(weapon_cs_count) && index <= static_cast<int>(weapon_cs_last_index))
+			{
+				return game::CL_GetConfigString(weapon_configstring(static_cast<unsigned int>(index)));
+			}
+			return game::CL_GetConfigString(configstring);
+		}
+
+		// client: a weapon configstring in the extended range that changes after the gamestate
+		utils::hook::detour cg_config_string_modified_hook;
+
+		void cg_config_string_modified_stub(const int local_client_num, const int configstring)
+		{
+			if (configstring >= weapon_cs_ext_base && configstring < weapon_cs_ext_base + static_cast<int>(weapon_cs_ext_count))
+			{
+				utils::hook::invoke<void>(0x11B9E0_b, local_client_num,
+					weapon_cs_count + static_cast<unsigned int>(configstring - weapon_cs_ext_base)); // CG_SetupWeapon
+				return;
+			}
+
+			cg_config_string_modified_hook.invoke<void>(local_client_num, configstring);
+		}
+
 		// SS-DROP (20 Dec): a client registers a weapon from the server's configstring only when
 		// the weapon's asset is loaded on its side (0x2E2290 skips a default asset). Killstreak
 		// weapons (predator, pavelow, ...) sit in transient zones that only the host loads when
@@ -727,11 +819,37 @@ namespace weapon
 		// rejoin. Register the default asset in that slot instead, so the indices stay the same.
 		utils::hook::detour cg_setup_weapon_hook;
 
+		void setup_default_weapon(unsigned int index);
+
 		void cg_setup_weapon_stub(const int local_client_num, const unsigned int index)
 		{
 			cg_setup_weapon_hook.invoke<void>(local_client_num, index);
+			setup_default_weapon(index);
 
-			const auto* name = game::CL_GetConfigString(static_cast<int>(index) + 0xF69);
+			// W0: the gamestate pass walks the stock 200 slots only (caller logged below); the
+			// extended slots follow the last stock one, in index order like the stock ones
+			if (index == weapon_cs_count - 1)
+			{
+				for (auto ext = weapon_cs_count; ext <= weapon_cs_last_index; ext++)
+				{
+					const auto* ext_name = game::CL_GetConfigString(weapon_configstring(ext));
+					if (!ext_name || !*ext_name)
+					{
+						break;
+					}
+					cg_setup_weapon_hook.invoke<void>(local_client_num, ext);
+					setup_default_weapon(ext);
+				}
+				weapon_log("[weapon] net: client %d set up its weapons, table %u (caller mwx+0x%llX)",
+					local_client_num, *game::g_weaponNameCount,
+					static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(_ReturnAddress())
+						- reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr))));
+			}
+		}
+
+		void setup_default_weapon(const unsigned int index)
+		{
+			const auto* name = game::CL_GetConfigString(weapon_configstring(index));
 			if (!name || !*name || index != *game::g_weaponNameCount + 1)
 			{
 				return; // already registered (or not the next slot: nothing safe to do)
@@ -1002,6 +1120,14 @@ namespace weapon
 			xmodel_get_bone_index_hook.create(0x5C82B0_b, xmodel_get_bone_index_stub);
 			// keep the weapon table in step with the server (SS-DROP, see the stub)
 			cg_setup_weapon_hook.create(0x11B9E0_b, cg_setup_weapon_stub);
+
+			// W0: weapons 200..254 get configstrings too (0x1196..0x11CC, see weapon_configstring)
+			utils::hook::jump(0x41DBC0_b, g_set_weapon_configstrings_stub, true);
+			utils::hook::call(0x41B530_b, g_find_weapon_configstring_stub);
+			utils::hook::call(0x11B9F2_b, cl_get_weapon_configstring_stub);
+			utils::hook::call(0x180701_b, cl_get_weapon_configstring_stub);
+			cg_config_string_modified_hook.create(0xF2110_b, cg_config_string_modified_stub);
+			utils::hook::set<std::uint32_t>(0x90D6C_b + 2, mp_anim_cs_max); // mov r8d, 0xFF -> 0xC8
 			// make custom weapon index mismatch not drop in CG_SetupCustomWeapon
 			utils::hook::call(0x11B9AF_b, cw_mismatch_error_stub);
 			// make weapon index mismatch not drop in CG_SetupWeapon
@@ -1019,7 +1145,7 @@ namespace weapon
 			dvars::register_bool("sv_disableCustomClasses", false, game::DVAR_FLAG_REPLICATED, "Disable custom classes on server");
 			dvars::register_bool("mwx_debug_weapons", false, game::DVAR_FLAG_NONE,
 				"Log every weapon name the precache registers and the weapon assets per zone");
-			dvars::register_int("mwx_weapon_precache_limit", 230, 0, 4096, game::DVAR_FLAG_NONE,
+			dvars::register_int("mwx_weapon_precache_limit", 245, 0, 4096, game::DVAR_FLAG_NONE,
 				"Weapon name table budget: the precache stops registering new names at this count (0 = no budget, precache every weapon)");
 
 			// Q21B: swap heartbeatmwr -> heartbeat in the defs at the frontend as well, so the CAC
