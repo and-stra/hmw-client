@@ -624,7 +624,9 @@ $DEF_ATTACH_ADD = @{
             'h1_junlmg_mp' = @('reflexvarmwr', 'xmagmwr', 'longbarrelmwr')
             'h1_junsnp_mp' = @('thermalmwr')
             'h1_aprpst_mp' = @('xmagmwr', 'longbarrelmwr')
-            'h1_augpst_mp' = @('silencermwr', 'xmagmwr', 'longbarrelmwr')
+            # P31 (22 Dec): silencermwr dropped - the def already lists it (statstable), so the list
+            # gave the AUG-pistol the kit twice.
+            'h1_augpst_mp' = @('xmagmwr', 'longbarrelmwr')
         }
     }
 }

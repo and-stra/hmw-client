@@ -14,6 +14,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Columns of mp/attachkits.csv (HMW): 0 id, 1 ref, 2-5 attach1-4, 6 weapon classes, 7 GUID,
@@ -128,14 +129,42 @@ namespace attach_kits
 			};
 
 			std::vector<const kit_row*> rows;
+			// P31 (22 Dec, PLAYTEST-21DEC-FINDINGS): an attachment can already be offered by another
+			// row - HMW's silencer row lists attach1 "silencermwr" as well, so appending ours made the
+			// CAC show SILENCER twice on every DLC gun. Instead of appending, widen that row's class
+			// column (that is why our row existed: lmg/snp/sht). Applied after `result` exists.
+			std::vector<std::pair<int, const kit_row*>> merged;
+			const auto row_of_attachment = [&](const char* attach) -> int
+			{
+				if (!attach || !*attach)
+				{
+					return -1;
+				}
+				for (auto r = 1; r < old_rows; ++r)
+				{
+					if (equals_ignore_case(cell(r, 2), attach) || equals_ignore_case(cell(r, 3), attach))
+					{
+						return r;
+					}
+				}
+				return -1;
+			};
+
 			for (const auto& row : kit_rows)
 			{
-				if (row_of(row.ref) < 0)
+				if (row_of(row.ref) >= 0)
 				{
-					rows.push_back(&row);
+					continue;
 				}
+				const auto existing = row_of_attachment(row.attach1);
+				if (existing >= 0)
+				{
+					merged.emplace_back(existing, &row);
+					continue;
+				}
+				rows.push_back(&row);
 			}
-			if (rows.empty())
+			if (rows.empty() && merged.empty())
 			{
 				return nullptr;
 			}
@@ -187,6 +216,69 @@ namespace attach_kits
 
 			console::info("attach_kits: added %i MWR attachment kits to %s (ids %i-%i)\n",
 				static_cast<int>(rows.size()), table_name, first_id, first_id + static_cast<int>(rows.size()) - 1);
+
+			// P31: widen an existing row to the classes our (skipped) row would have added.
+			for (const auto& [row, kit] : merged)
+			{
+				std::string classes = cell(row, 6);
+				bool changed = false;
+				for (const char* p = kit->classes; p && *p;)
+				{
+					while (*p == ' ')
+					{
+						++p;
+					}
+					const char* start = p;
+					while (*p && *p != ' ')
+					{
+						++p;
+					}
+					if (p == start)
+					{
+						break;
+					}
+					const std::string token(start, p);
+					bool present = false;
+					for (size_t pos = 0; pos < classes.size();)
+					{
+						while (pos < classes.size() && classes[pos] == ' ')
+						{
+							++pos;
+						}
+						auto end = classes.find(' ', pos);
+						if (end == std::string::npos)
+						{
+							end = classes.size();
+						}
+						if (end - pos == token.size() &&
+							std::equal(token.begin(), token.end(), classes.begin() + static_cast<long>(pos),
+								[](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); }))
+						{
+							present = true;
+							break;
+						}
+						pos = end;
+					}
+					if (!present)
+					{
+						if (!classes.empty())
+						{
+							classes += ' ';
+						}
+						classes += token;
+						changed = true;
+					}
+				}
+				if (!changed)
+				{
+					console::info("attach_kits: %s already offered by %s, skipped\n", kit->ref, cell(row, 1));
+					continue;
+				}
+				auto& out = result->values[static_cast<size_t>(row) * cols + 6];
+				out.string = allocator.duplicate_string(classes.c_str());
+				out.hash = static_cast<int>(hash(out.string));
+				console::info("attach_kits: %s merged into %s (classes \"%s\")\n", kit->ref, cell(row, 1), classes.c_str());
+			}
 
 			// X20: HMW's heartbeat kit lists only the classes MW2 used, and the CAC reads this
 			// column, so the SMGs, shotguns and pistols never saw the kit.

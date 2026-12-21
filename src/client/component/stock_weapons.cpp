@@ -798,6 +798,59 @@ namespace stock_weapons
 		patched_stats = nullptr;
 	}
 
+	// P30 (22 Dec, PLAYTEST-21DEC-FINDINGS): HMW's killstreak menu locks a streak whose Challenge
+	// cell in mp/killstreaktable.csv is set and whose challenge is not Completed
+	// (ui_scripts/mp/killstreak/menu.lua 803-816), and a private match never completes challenges -
+	// so nearly every streak showed a lock icon and could not be picked. Stock MWR unlocks them in a
+	// private match, and HMW's own class editor already special-cases the mode
+	// (utils.lua:225, xblive_privatematch). Clear the cell for that mode only.
+	void patch_killstreak_locks(game::StringTable* table)
+	{
+		const auto* dvar = game::Dvar_FindVar("xblive_privatematch");
+		if (!dvar || !dvar->current.enabled)
+		{
+			return;
+		}
+		if (table->rowCount < 2 || table->columnCount < 2)
+		{
+			return;
+		}
+
+		const auto cell_at = [&](const int row, const int col) -> game::StringTableCell&
+		{
+			return table->values[static_cast<size_t>(row) * table->columnCount + col];
+		};
+
+		auto challenge_col = -1;
+		for (auto col = 0; col < table->columnCount; ++col)
+		{
+			const auto* text = cell_at(0, col).string;
+			if (text && _stricmp(text, "Challenge") == 0)
+			{
+				challenge_col = col;
+				break;
+			}
+		}
+		if (challenge_col < 0)
+		{
+			console::warn("stock weapons: mp/killstreaktable.csv has no Challenge column, streak locks stay\n");
+			return;
+		}
+
+		auto cleared = 0;
+		for (auto row = 1; row < table->rowCount; ++row)
+		{
+			auto& cell = cell_at(row, challenge_col);
+			if (cell.string && *cell.string)
+			{
+				cell.string = "";
+				cell.hash = 0;
+				++cleared;
+			}
+		}
+		console::info("stock weapons: private match: %i killstreak lock(s) cleared\n", cleared);
+	}
+
 	game::StringTable* patch(game::StringTable* original)
 	{
 		if (!original || !original->name)
@@ -822,6 +875,11 @@ namespace stock_weapons
 		}
 		if (name != "mp/statstable.csv" && name != "mp/customweapons.csv")
 		{
+			// P30: the killstreak menu's locks (private match only).
+			if (_stricmp(name.c_str(), "mp/killstreaktable.csv") == 0)
+			{
+				patch_killstreak_locks(original);
+			}
 			return original;
 		}
 
