@@ -33,16 +33,27 @@ MANUAL = {
     "distortion_scale_zfeather": "distortion_shade_legacydst_blurdst_mask_dat",
     # alpha-tested foliage (the community Castle port uses an alpha foliage techset for its fronds)
     "mc_treecanopy": "mc_l_sm_t0c0n0sd0_nfwpf",
+    # H1 keeps particle clouds as *_replace_ga techsets (the *_add_ga ones are for sparks)
+    "particle_cloud": "particle_cloud_replace_ga",
+    "particle_cloud_outdoor": "particle_cloud_replace_ga",
+    # found in H1's per-map techset zones (techsets_mp_*), so they are stock after all
+    "wc_sky": "wc_sky_cso_nfwpf",
+    "mc_sky_noncubemap": "wc_sky_cso_nfwpf",
+    "wc_default": "default",
+    "wc_shadowcaster": "m_shadowcaster",
+    "wc_tools": "m_tools_r0c0ct0_nocast",
+    "effect_zfeather_outdoor": "effect_zf_blend_ndw",
 }
 
-# No H1 stock techset exists (searched all 282): sky, water and the shadow-caster pass need a
-# custom techset in our zone, like the community port's dumped_techsets.
+# No H1 techset of that kind exists in the 1333 names of H1's techset zones (checked): a WaW
+# water surface has no counterpart, and neither has a rope.
 NO_STOCK = {
-    "wc_sky": "no H1 sky techset (the community Castle port builds wc_sky_cso_nfwpf)",
-    "mc_sky_noncubemap": "no H1 sky techset",
-    "wc_water": "no H1 water techset (the community Castle port builds wc_l_sm_lmpb_ndw_b0c0sd0_cltrans)",
-    "wc_default": "no H1 default techset",
-    "wc_shadowcaster": "no H1 shadow-caster techset (the community port builds wc_shadowcaster)",
+    "wc_water": "no H1 water-surface techset",
+    "wc_water_dynamic": "no H1 water-surface techset",
+    "water_dynamic": "no H1 water-surface techset",
+    "water_particle": "no H1 water-surface techset",
+    "mc_water_cutaway": "no H1 water-surface techset",
+    "m_rope": "no H1 rope techset",
 }
 
 
@@ -139,6 +150,13 @@ def main():
                 s += 0.15
             if want_variant and variant(h1_name) == want_variant:
                 s += 0.10
+            elif not want_variant:
+                # a WaW opaque material must not land on an additive or blend techset
+                cand_tokens = set(tokens(h1_name))
+                if "nfwpf" in cand_tokens:
+                    s += 0.08
+                if cand_tokens & {"add", "cltrans"}:
+                    s -= 0.12
             if s > score_value:
                 best, score_value = h1_name, s
         if best:
