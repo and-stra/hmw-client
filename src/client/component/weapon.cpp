@@ -465,9 +465,31 @@ namespace weapon
 			"h2_axe_mp", "h2_bizon_mp", "h2_boomhilda_mp", "h2_mors_mp", "h2_infect_mp",
 		};
 
+		// MERGE-10 (21 Dec): H1's own mode scripts give some of those stock guns by name: Gun Game
+		// (gun.gsc, the whole ladder), One in the Chamber-style party modes on _hodgepodge (slasher:
+		// h1_colt45 + h1_ak47, rpg) and Prop Hunt (_hodgepodge_ph: h1_ak47, h1_deserteagle, h1_p90).
+		// T2 failed in slasher/ph after the refusal. These modes have no killstreaks, so the 200
+		// network slots are not tight there: keep the stock guns registered in them.
+		bool gametype_uses_stock_guns()
+		{
+			const auto* gametype = game::Dvar_FindVar("g_gametype");
+			if (!gametype || !gametype->current.string)
+			{
+				return false;
+			}
+
+			const std::string_view type(gametype->current.string);
+			return type == "gun" || type == "slasher" || type == "ph" || type == "mprops" || type == "rpg";
+		}
+
 		bool is_unused_level_weapon(const char* name)
 		{
-			return unused_weapon_names.contains(name);
+			const std::string_view view(name);
+			if (!unused_weapon_names.contains(view))
+			{
+				return false;
+			}
+			return !(view.starts_with("h1_") && gametype_uses_stock_guns());
 		}
 
 		bool is_unused_weapon(const char* name, const std::unordered_set<std::string>& selectable)
@@ -477,7 +499,7 @@ namespace weapon
 				return false;
 			}
 			const std::string_view view(name);
-			return view.starts_with("h1_melee") || unused_weapon_names.contains(view);
+			return view.starts_with("h1_melee") || is_unused_level_weapon(name);
 		}
 
 		void g_setup_level_weapon_def_stub()

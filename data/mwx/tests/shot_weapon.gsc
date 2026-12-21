@@ -3,7 +3,7 @@
 // The listen host is spawned through the menu path (test_spawn_host), takes every weapon away, gets
 // mwx_test_weapon and switches to it; the script then stays in the match long enough for the harness
 // to take a first-person and a third-person screenshot. dvars:
-//   mwx_test_weapon   full weapon name, default h1_meleejun6_mp
+//   mwx_test_weapon   full weapon name, default h1_meleeshovel_mp (h1_meleejun6 was removed from the CAC, F7)
 //   mwx_test_third    "1" = switch cg_thirdperson on after the first-person shot window
 //   mwx_test_killfeed "1" = after the shots, kill one bot with the weapon so the feed shows its icon
 
@@ -56,7 +56,7 @@ main()
         return;
     }
 
-    weapon = getdvar("mwx_test_weapon", "h1_meleejun6_mp");
+    weapon = getdvar("mwx_test_weapon", "h1_meleeshovel_mp");
     test_step("give " + weapon);
     player takeallweapons();
     wait 0.2;

@@ -344,7 +344,7 @@
         "timeout_s":  180,
         "dvars":  {
                       "mwx_test_bots":  0,
-                      "mwx_test_weapon":  "h1_meleejun6_mp",
+                      "mwx_test_weapon":  "h1_meleeshovel_mp",
                       "mwx_test_third":  "1"
                   }
     },
