@@ -172,3 +172,29 @@ The converter now carries, for every stock WaW MP map:
 
 `zonetool -game iw3 verifyzone <map>` passes for all 23 maps and `dumpzone --target h1` writes
 their world set (`work\waw\pipeline\<map>\dump\`).
+
+## Pipeline (state 23:20, 21 Dec)
+
+```
+1. Unlinker.exe (x86) on D:\...\zone\english\<map>.ff   -> images (DDS), materials (json), maps\mp\*.gsc
+2. wawport.exe <map>.ff <map-iw3>.ff                     -> IW3 zone (world, images, xmodels,
+                                                            materials + techsets, sound aliases,
+                                                            optionally fx)
+3. zonetool -game iw3 verifyzone <map>
+4. zonetool -game iw3 -target_path "<GAME>" dumpzone <map> --target h1
+5. fix-waw-materials.py --only-fallbacks --apply         -> repair the 2d/unknown techsets
+6. gen-waw-scripts.py --bots-dir <bots> --write          -> H1 map script set
+7. waw-waypoints.py                                      -> <map>_bots.gsc + <map>_paths.csv
+```
+
+Environment variables of `wawport`: `WAWPORT_MATERIALS=1` (materials + techsets, on in the
+pipeline), `WAWPORT_IMAGE_DIR=<OAT images dir>` (real pixels), `WAWPORT_FX=1` (fx effect defs;
+mp_dome works, mp_airfield crashes the H1 fx converter - opt-in), `WAWPORT_DROP_VEHICLES=1` (strip
+the `script_vehicle` entities of the tank maps), `WAWPORT_ONLY=<assets>` and `WAWPORT_SKIP=<fields>`
+for debugging.
+
+`tools\waw-port\techset_map.py` builds the WaW -> H1 techset table from the real name sets (301 WaW
+techsets in the material dumps, 1333 H1 names in the techset zones) and writes
+`techset-overrides.txt` (295 mapped, 6 unmapped: the water family and `m_rope`).
+`fix-waw-materials.py` applies it to a dump; `--only-fallbacks` keeps x64-zt's own choice when it
+already produced a real H1 techset.
