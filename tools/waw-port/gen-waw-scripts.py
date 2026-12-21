@@ -51,7 +51,7 @@ def find(pattern, text, default=None):
     return m.group(1) if m.groups() else m.group(0)
 
 
-def generate(map_name, waw_script, oat_dir):
+def generate(map_name, waw_script, oat_dir, bots=False):
     fx = find(r'maps\\mp\\%s_fx::main\(\)' % map_name, waw_script)
     art = find(r'maps\\mp\\createart\\%s_art::main\(\)' % map_name, waw_script)
     amb = find(r'maps\\mp\\%s_amb::main\(\)' % map_name, waw_script)
@@ -70,8 +70,12 @@ def generate(map_name, waw_script, oat_dir):
     lines.append("{")
     lines.append("\tmaps\\mp\\%s_fx::main();" % map_name)
     lines.append("\tmaps\\mp\\%s_amb::main();" % map_name)
+    if bots:
+        lines.append("\tmaps\\mp\\%s_bots::setup();" % map_name)
     lines.append("\tmwx_mode_tags();")
     lines.append("\tmaps\\mp\\_load::main();")
+    if bots:
+        lines.append("\tmaps\\mp\\%s_bots::override_wander();" % map_name)
     lines.append('\tmaps\\mp\\_compass::setupminimap( "%s" );' % compass)
     lines.append('\tgame["allies"] = "%s";' % allies)
     lines.append('\tgame["axis"] = "%s";' % axis)
@@ -113,6 +117,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--map", dest="map_name")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--bots-dir", help="folder with <map>_bots.gsc from waw-waypoints.py; adds the "
+                                      "bot setup/override calls and copies the module into mp\\")
     args = ap.parse_args()
 
     mp_dir = os.path.join(args.oat, "maps", "mp")
@@ -127,7 +133,16 @@ def main():
     for script in scripts:
         map_name = os.path.splitext(script)[0]
         waw = read(os.path.join(mp_dir, script))
-        files = generate(map_name, waw, args.oat)
+        bots_path = None
+        if args.bots_dir:
+            candidate = os.path.join(args.bots_dir, "%s_bots.gsc" % map_name)
+            if os.path.isfile(candidate):
+                bots_path = candidate
+            else:
+                print("warning: no %s (bots stay engine-node only)" % candidate)
+        files = generate(map_name, waw, args.oat, bots=bots_path is not None)
+        if bots_path:
+            files[os.path.join("mp", "%s_bots.gsc" % map_name)] = read(bots_path)
         for rel, text in files.items():
             path = os.path.join(args.out, rel)
             if args.write:
