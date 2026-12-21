@@ -29,14 +29,16 @@ local out_of_scope = {
     h1_meleejun4 = true,   -- Tidal (its icon now belongs to the Shamrock Blade)
     h1_meleejun5 = true,   -- Tribal
     h1_meleejun6 = true,   -- Sarsaparilla
-    -- PT-FIX-2 (8 Dec): HMW's mp/customweapons.csv lists these five MW3 perks/deathstreaks as
+    -- PT-FIX-2 (8 Dec): HMW's mp/customweapons.csv lists these four MW3 perks/deathstreaks as
     -- Melee/Lethal rows. No weapon asset of that name exists in any zone of this install
     -- (tools\parity: "cac-row-without-asset"), so a pick gave nothing; they stay out.
+    -- P28 (21 Dec): specialty_tacticalinsertion was in this table with them, which was wrong: it is
+    -- not a weapon asset but HMW's lethal row that gives the marker flare_mp (weapon.cpp registers
+    -- flare_mp for the CAC since WEQUIP), so the row is back in the Lethal list.
     specialty_copycat = true,
     specialty_combathigh = true,
     specialty_grenadepulldeath = true,
     specialty_finalstand = true,
-    specialty_tacticalinsertion = true,
 }
 
 -- WEAPONS-1 (3 Dec 2026): the MWR stock guns HMW already offers as h2_* (D1). stock_weapons.cpp
