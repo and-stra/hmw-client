@@ -118,7 +118,11 @@ $PARTS = @{
         # into hmw_weapons - the startup list stays at 8 fastfiles. Only the base def and its
         # models/fx/sounds/scope images; the acog/reflex attachments are already in hmw_dlc.
         @{ part = 'aw_crossbow'; source = 'hmw_aw_weapons'; filter = 'all'
-           include = '^(iw5_exocrossbow_mp|vfx/explosion/frag_grenade_default|wep_shared_gray_swatch_col|weapon_red_cross_background|emblem_temp_col|.*crossbow.*)$'
+           # CP1-CROSSBOW-2 (21 Dec): mtl_iron_sights_color stays a row of this part. The crossbow's
+           # rim no longer uses it (m/mtl_crossbow_ring_col, see the ring step and $MATERIAL_FIXES),
+           # but HMW's own MP40/MORS and stock H1 models still name it, so it must not leave the zone
+           # (keeping is the default; a vanished name stops the build).
+           include = '^(iw5_exocrossbow_mp|vfx/explosion/frag_grenade_default|wep_shared_gray_swatch_col|weapon_red_cross_background|m/mtl_iron_sights_color|emblem_temp_col|.*crossbow.*)$'
            references = @('xmodel,,viewhands_tf141')
            # QUEUE-19 part 9 icons: rendered by tools\weapon-icons\make-icons.ps1 into the dump's
            # images\ + materials\ (not in the dumped zone manifest, so listed here).
@@ -483,6 +487,21 @@ $MATERIAL_FIXES = @{
                 drop_constants = @('reflectionRa')
                 state_from = 'm/mtl_attach_h1_optic_red_dot_glass'
             }
+            # CP1-CROSSBOW-2 (21 Dec): P4, the light/white rim around the built-in sight. The rim
+            # (surface 19 of vm_crossbow_base: the outer ring and its four brackets) is AW's
+            # m/mtl_iron_sights_color - an "nc" (vertex-colour, no colour map) iron-sight material,
+            # so it drew the mid-grey wep_shared_gray_swatch colour while the sight body is near
+            # black. That material is shared (H1's common zone, HMW's MP40/MORS), so the crossbow
+            # gets its own copy that uses the scope body's material, techset and state: the ring
+            # then samples the body's own texture (dark metal, gold tabs), i.e. looks like the rest
+            # of the sight as in AW. The model rename + the material copy are made by the ring step
+            # in the -Transients block below (before the transient scan), same-length string as the
+            # camo one.
+            'm/mtl_crossbow_ring_col' = @{
+                techset = 'm_l_sm_lmpb_r0c0n0sd0om0_nfwpf'
+                drop_constants = @('reflectionRa')
+                state_from = 'm/mtl_attach_h1_acog_base'
+            }
         }
     }
     # AW-FIX-2-2 (11 Dec): the AW maps' 2d UI materials (part aw_map_ui) came from the maps' zones on
@@ -627,7 +646,22 @@ $ANIM_HEIGHTS = @{
     }
 }
 
-foreach ($table in @($ATTACH_RENAMES, $MATERIAL_FIXES, $DEF_RENAMES, $DEF_ATTACH_ADD))
+# CP1-CROSSBOW-2 (21 Dec): P22, the built-in sight under a fitted optic. The sight's geometry (the
+# ring, lens, target plate and its reticle arcs) is rigid to tag_sight_front_on on the view model
+# and on the world model (fit-crossbow-tags.ps1), so an optic that hides that tag removes the whole
+# sight. HMW's own reflex/acog do the same to H1's guns. The crossbow's kits (acogcrossbow,
+# reflexcrossbow) shipped with empty hideTags.
+# Key: zone -> part -> attachment name -> @(tags to hide).
+$ATTACH_HIDE_TAGS = @{
+    mwx_weapons = @{
+        aw_crossbow = @{
+            'acogcrossbow'   = @('tag_sight_front_on')
+            'reflexcrossbow' = @('tag_sight_front_on')
+        }
+    }
+}
+
+foreach ($table in @($ATTACH_RENAMES, $MATERIAL_FIXES, $DEF_RENAMES, $DEF_ATTACH_ADD, $ATTACH_HIDE_TAGS))
 {
     if ($table.ContainsKey('hmw_weapons') -and -not $table.ContainsKey('mwx_weapons')) { $table['mwx_weapons'] = $table['hmw_weapons'] }
 }
@@ -745,6 +779,45 @@ if ($Transients)
         }
     }
     if ($renamed -gt 0) { Say ("crossbow camo: {0} model file(s) now name mtl_crossbow_camo" -f $renamed) }
+
+    # CP1-CROSSBOW-2 (21 Dec): P4, the light rim around the built-in sight. The rim is its own
+    # surface (19 of vm_crossbow_base) on AW's m/mtl_iron_sights_color, an "nc" iron-sight material
+    # without a colour map, so it drew the mid-grey swatch colour next to the near-black sight body.
+    # That material is shared (H1 common, HMW's MP40/MORS), so the crossbow gets its own copy of the
+    # scope body's material under a same-length name (the .xmb stores the name inline, so the byte
+    # length must not change - same rule as the camo rename above) and the view model points at it;
+    # $MATERIAL_FIXES then gives it the body's techset/state. It must exist before transients.py
+    # scans the model, which is why this sits inside the -Transients block. Idempotent.
+    $ringOld = 'm/mtl_iron_sights_color'
+    $ringNew = 'm/mtl_crossbow_ring_col'
+    if ($ringOld.Length -ne $ringNew.Length) { throw "crossbow ring: material name length differs" }
+    $ringModels = 0
+    foreach ($m in $crossbowModels)
+    {
+        $file = Join-Path (Join-Path $crossbowDump 'xmodel') ($m + '.xmb')
+        if (-not (Test-Path $file)) { continue }
+        $text = $enc.GetString([IO.File]::ReadAllBytes($file))
+        if (-not $text.Contains($ringOld)) { continue }
+        $new = $text.Replace($ringOld, $ringNew)
+        if ($new.Length -ne $text.Length) { throw "crossbow ring: rename changed the length of $file" }
+        if (-not $DryRun) { [IO.File]::WriteAllBytes($file, $enc.GetBytes($new)) }
+        $ringModels++
+    }
+    $ringDir = Join-Path (Join-Path $crossbowDump 'materials') 'm'
+    $ringSrc = Join-Path $ringDir 'mtl_crossbow_scope_base.json'
+    $ringDst = Join-Path $ringDir 'mtl_crossbow_ring_col.json'
+    if (-not (Test-Path $ringSrc)) { throw "crossbow ring: material $ringSrc missing" }
+    if (-not (Test-Path $ringDst))
+    {
+        if (-not $DryRun)
+        {
+            $json = [IO.File]::ReadAllText($ringSrc).Replace('"name": "m/mtl_crossbow_scope_base"',
+                '"name": "' + $ringNew + '"')
+            [IO.File]::WriteAllText($ringDst, $json, (New-Object System.Text.UTF8Encoding($false)))
+        }
+        Say ("crossbow ring: material {0} added" -f $ringNew)
+    }
+    if ($ringModels -gt 0) { Say ("crossbow ring: {0} model file(s) now name {1}" -f $ringModels, $ringNew) }
 
     $python = @()
     if ($env:PYTHON) { $python = @($env:PYTHON) }
@@ -1758,6 +1831,35 @@ function Edit-PartSource([string]$zoneName, $parts)
                 Say ("post {0}: {1} attachment(s) added to {2}" -f $partName, ($list.Count - $before), $r.name)
             }
             if ($changed -gt 0) { Say ("post {0}: {1} def attachment list(s) widened" -f $partName, $changed) }
+        }
+        if ($ATTACH_HIDE_TAGS.ContainsKey($zoneName) -and $ATTACH_HIDE_TAGS[$zoneName].ContainsKey($partName))
+        {
+            # CP1-CROSSBOW-2: write hideTags into the staged attachment JSONs (the kits' own files,
+            # never the dump). The asset keeps four slots; existing tags stay, new ones fill the rest.
+            $tags = $ATTACH_HIDE_TAGS[$zoneName][$partName]
+            $changed = 0
+            foreach ($r in $p.rows)
+            {
+                if ($r.type -ne 'attachment' -or -not $tags.ContainsKey($r.name)) { continue }
+                $file = Join-Path (Join-Path $target 'attachments') ($r.name + '.json')
+                if (-not (Test-Path $file)) { continue }
+                $json = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+                $list = New-Object System.Collections.Generic.List[string]
+                foreach ($t in @($json.hideTags)) { if ($t) { $list.Add([string]$t) } }
+                $add = @($tags[$r.name] | Where-Object { $list -notcontains $_ })
+                if ($add.Count -eq 0) { continue }
+                foreach ($t in $add) { $list.Add($t) }
+                while ($list.Count -lt 4) { $list.Add('') }
+                $json.hideTags = @($list)
+                if (-not $DryRun)
+                {
+                    [IO.File]::WriteAllText($file, ($json | ConvertTo-Json -Depth 12),
+                        (New-Object System.Text.UTF8Encoding($false)))
+                }
+                $changed++
+                Say ("post {0}: {1} hides {2}" -f $partName, $r.name, ($add -join ','))
+            }
+            if ($changed -gt 0) { Say ("post {0}: {1} attachment hideTags written" -f $partName, $changed) }
         }
     }
 }
