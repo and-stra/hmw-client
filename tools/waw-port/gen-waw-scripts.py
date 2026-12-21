@@ -104,8 +104,16 @@ def generate(map_name, waw_script, oat_dir, bots=False):
         os.path.join("mp", "createart", "%s_art.gsc" % map_name): "\n".join(
             ["// %s_art: WaW art/lighting script stub." % map_name, "main()", "{", "}", ""]),
         "%s.arena" % map_name: "\n".join([
-            "// %s (WaW port) - gametypes the map has entities for." % map_name,
-            "gametype dm war dom conf sd sab ctf twar",
+            "// %s (WaW port) - the mwx arena block (hmw-usermaps/<map>/<map>.arena)." % map_name,
+            "{",
+            '    map         "%s"' % map_name,
+            '    longname    "%s"' % map_name.replace("mp_", "").replace("_", " ").title(),
+            '    gametype    "%s"' % GAMETYPES,
+            '    description "World at War (ported)"',
+            '    mapimage    "compass_map_%s"' % map_name,
+            '    mapoverlay  "compass_overlay_map_%s"' % map_name.replace("mp_", ""),
+            '    mappack     "0"',
+            "}",
             "",
         ]),
     }
