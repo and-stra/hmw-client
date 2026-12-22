@@ -73,7 +73,7 @@ DESCRIPTIONS = {
     'mp_castle': 'A Japanese hilltop castle above the mist',
     'mp_courtyard': 'A burning Japanese courtyard and temple',
     'mp_docks': 'A harbour of submarine pens, cranes and deep water',
-    'mp_dome': 'A Berlin square around the Reichstag dome, roof included',
+    'mp_dome': 'The ruined top floor and dome of the Reichstag',
     'mp_downfall': 'The Reichstag in ruins under artillery fire',
     'mp_drum': 'A gun battery on a harbour at dusk',
     'mp_hangar': 'A vast aircraft hangar with a plane inside',
@@ -99,11 +99,31 @@ TEXT = """{{
 	description "{description}"
 	mapimage    "loadscreen_{map}"
 	mapoverlay  "compass_overlay_map_{short}"
-	allieschar  "marines"
-	axischar    "opfor"
+	allieschar  "{allies}"
+	axischar    "{axis}"
 	mappack     "0"
 }}
 """
+
+# WaW's own faction ref -> the row the client adds (src/client/component/factions.cpp). The WaW
+# allies get `marines_waw` (WaW's American flag) so the AW maps keep `marines` and its emblem.
+FACTION_ROWS = {
+    'marines': 'marines_waw',
+    'japanese': 'japanese',
+    'russian': 'russian',
+    'german': 'german',
+}
+
+
+def factions(script_path):
+    """The map script's own game["allies"] / game["axis"] (WAW-PILOT-1-18 item 5)."""
+    if not os.path.isfile(script_path):
+        return 'marines_waw', 'opfor'
+    text = io.open(script_path, encoding='latin-1', errors='replace').read()
+    allies = re.search(r'game\[\s*"allies"\s*\]\s*=\s*"([^"]+)"', text)
+    axis = re.search(r'game\[\s*"axis"\s*\]\s*=\s*"([^"]+)"', text)
+    return (FACTION_ROWS.get(allies.group(1), 'marines_waw') if allies else 'marines_waw',
+            FACTION_ROWS.get(axis.group(1), 'opfor') if axis else 'opfor')
 
 
 def counts(ents_path):
@@ -147,8 +167,9 @@ def main():
         name, source = NAMES.get(waw, (port.replace('mp_waw_', '').replace('_', ' ').title(), '-'))
         description = DESCRIPTIONS.get(waw, 'A World at War map')
         short = port[len('mp_'):]   # waw_dome: the renamed compass overlay is compass_overlay_map_waw_dome
+        allies, axis = factions(os.path.join(ROOT, port, 'oat', 'maps', 'mp', waw + '.gsc'))
         text = TEXT.format(map=port, name=name, description=description, short=short,
-                           modes=' '.join(mode_list))
+                           allies=allies, axis=axis, modes=' '.join(mode_list))
         path = os.path.join(ROOT, port, 'scripts', port + '.arena')
         if args.dry:
             print('would write %s: %s' % (os.path.basename(path), ' '.join(mode_list)))

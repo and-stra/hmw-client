@@ -29,7 +29,7 @@ local waw_all = {
     { loadName = "mp_waw_castle", name = "Castle", description = "A Japanese hilltop castle above the mist", image = "loadscreen_mp_waw_castle" },
     { loadName = "mp_waw_courtyard", name = "Courtyard", description = "A burning Japanese courtyard and temple", image = "loadscreen_mp_waw_courtyard" },
     { loadName = "mp_waw_docks", name = "Sub Pens", description = "A harbour of submarine pens, cranes and deep water", image = "loadscreen_mp_waw_docks" },
-    { loadName = "mp_waw_dome", name = "Dome", description = "A Berlin square around the Reichstag dome, roof included", image = "loadscreen_mp_waw_dome" },
+    { loadName = "mp_waw_dome", name = "Dome", description = "The ruined top floor and dome of the Reichstag", image = "loadscreen_mp_waw_dome" },
     { loadName = "mp_waw_downfall", name = "Downfall", description = "The Reichstag in ruins under artillery fire", image = "loadscreen_mp_waw_downfall" },
     { loadName = "mp_waw_drum", name = "Battery", description = "A gun battery on a harbour at dusk", image = "loadscreen_mp_waw_drum" },
     { loadName = "mp_waw_hangar", name = "Hangar", description = "A vast aircraft hangar with a plane inside", image = "loadscreen_mp_waw_hangar" },
