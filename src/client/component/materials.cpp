@@ -24,6 +24,7 @@ namespace materials
 		utils::hook::detour db_get_material_index_hook;
 		utils::hook::detour cl_drawstretchpic_hook;
 		utils::hook::detour CL_drawquadpicstperspective_hook;
+		utils::hook::detour r_addcmd_drawstretchpic_hook;
 
 		utils::hook::detour material_compare_hook;
 
@@ -144,6 +145,15 @@ namespace materials
 				return;
 			}
 			console::info("[compass] draw %s (scrambler %d)\n", name, is_scrambler_on() ? 1 : 0);
+		}
+
+		// SIDE-FIX-5: R_AddCmdDrawStretchPic (the renderer command; MP 0x33B2B0). The compass on
+		// mp_firingrange never reached cl_drawstretchpic/CL_drawquadpicstperspective, so log the
+		// material here as well - one line per compass_* name, then call through unchanged.
+		void r_addcmd_drawstretchpic_stub(float x, float y, float width, float height, float s0, float t0, float s1, float t1, float* color, game::Material* material)
+		{
+			log_compass_draw(material);
+			r_addcmd_drawstretchpic_hook.invoke<void>(x, y, width, height, s0, t0, s1, t1, color, material);
 		}
 
 		void cl_drawstretchpic_stub(const game::ScreenPlacement* a1, float a2, float a3, float a4, float a5, int a6, int a7, float s1, float t1, float s2, float t2, const float* color, game::Material* material)
@@ -327,6 +337,11 @@ namespace materials
 
 			cl_drawstretchpic_hook.create(0x33B110_b, cl_drawstretchpic_stub); //used for map selectors
 			CL_drawquadpicstperspective_hook.create(0x33AFE0_b, CL_drawquadpicstperspective_stub); //used for FULL minimap
+			// SIDE-FIX-5 (NIGHT-SIDE item 6): the compass on mp_firingrange draws a checker and never
+			// reached either hook above, so it is not drawn through the CL helpers. R_AddCmdDrawStretchPic
+			// (the renderer command the HUD uses, MP 0x33B2B0 per HMW's symbols) is the lower path:
+			// log the compass material there too.
+			r_addcmd_drawstretchpic_hook.create(0x33B2B0_b, r_addcmd_drawstretchpic_stub);
 			CG_CompassDrawPlayerPointers_MP_hook.create(0x2F9770_b, CG_CompassDrawPlayerPointers_MP_Stub);
 			CG_CompassDrawPlayer_hook.create(0x2F7860_b, CG_CompassDrawPlayer_Stub);
 			CG_CompassDrawFriendlies_hook.create(0x2FC610_b, CG_CompassDrawFriendlies_Stub);
