@@ -12,7 +12,9 @@
 param(
   [string]$Root = "",
   [switch]$Quiet,
-  [switch]$SkipRefs
+  [switch]$SkipRefs,
+  # extra .gsc tree to check (e.g. the pipeline's scripts dir of the WaW ports, outside the repo)
+  [string]$ExtraRoot = ""
 )
 
 if ($Root -eq "") {
@@ -26,6 +28,10 @@ $roots = @(
   (Join-Path $Root "..\COD-GSC-Source\H1-GSC"),
   (Join-Path $Root "..\COD-GSC-Source\HMW-GSC")
 ) | ForEach-Object { (Resolve-Path $_ -ErrorAction SilentlyContinue).Path } | Where-Object { $_ }
+if ($ExtraRoot -ne "") {
+  $extra = (Resolve-Path $ExtraRoot -ErrorAction SilentlyContinue).Path
+  if ($extra) { $roots = @($roots) + $extra }
+}
 
 if ($roots.Count -eq 0) {
   "no include roots found"
@@ -48,9 +54,24 @@ function Find-Script([string]$name) {
     foreach ($root in $roots) {
       $file = Join-Path $root ($candidate + ".gsc")
       if (Test-Path -LiteralPath $file) { return (Resolve-Path -LiteralPath $file).Path }
+      # a scripts dir that mirrors maps\ (pipeline\<map>\scripts\mp\... = maps\mp\...)
+      if ($candidate -match '^maps/') {
+        $stripped = Join-Path $root (($candidate -replace '^maps/', '') + ".gsc")
+        if (Test-Path -LiteralPath $stripped) { return (Resolve-Path -LiteralPath $stripped).Path }
+      }
     }
   }
   return $null
+}
+
+# A script that only the SINGLE PLAYER tree has (maps\<x>, not maps\mp\<x>) is not available to a
+# multiplayer zone: H1 MP zones ship maps\mp\* and the common scripts, not maps\* (WAW-PILOT-1-22:
+# maps\_utility::create_vision_set_fog linked fine here and broke every map in game).
+function Is-Single-Player-Only([string]$file) {
+  $normalized = Normalize $file
+  if ($normalized -match '/maps/mp/') { return $false }
+  if ($normalized -match '/H1-GSC/maps/' -or $normalized -match '/HMW-GSC/maps/') { return $true }
+  return $false
 }
 
 function Has-Function([string]$file, [string]$function) {
@@ -73,6 +94,9 @@ if (Test-Path $clientSrc) {
 }
 
 $files = Get-ChildItem -Path (Join-Path $Root "data") -Recurse -Filter *.gsc -File
+if ($ExtraRoot -ne "" -and (Test-Path -LiteralPath $ExtraRoot)) {
+  $files += Get-ChildItem -Path $ExtraRoot -Recurse -Filter *.gsc -File
+}
 $errors = 0
 $checks = 0
 
@@ -105,6 +129,12 @@ foreach ($file in $files) {
       if ($knownMissing.ContainsKey((Normalize $scriptName))) { continue }
       $errors++
       "{0}: missing script '{1}' (called {2}::{3})" -f $file.FullName.Replace($Root, '.'), $scriptName, $scriptName, $function
+      continue
+    }
+
+    if (Is-Single-Player-Only $target) {
+      $errors++
+      "{0}: calls {1}::{2} - single player script only ({3}), no multiplayer zone ships it" -f $file.FullName.Replace($Root, '.'), $scriptName, $function, $target
       continue
     }
 

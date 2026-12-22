@@ -91,33 +91,43 @@ def fog_and_vision(map_name, oat_dir, waw_name):
         # the vision carries the port's name (the map is renamed, so its vision file is too); the
         # WaW name inside it (mp_drum) would be an old-name reference the name check fails on
         vision = map_name
-    return {"near": near, "half": half, "rgb": rgb, "vision": vision, "vision_path": vision_path}
+    return {"near": near, "half": half, "rgb": rgb, "vision": vision,
+            "vision_shipped": False, "vision_path": vision_path}
 
 
 def fog_script(map_name, values, hdr):
-    lines = ["// %s_fog%s: WaW's own fog values in H1's form (tools\\waw-port\\gen-waw-scripts.py)."
+    # H1 MULTIPLAYER form (F:\cod-gsc-source\H1-GSC\maps\createart\mp_crash_fog.gsc): the fog set
+    # comes from maps\mp\_art::create_vision_set_fog. `maps\_utility` is a single player script and
+    # no MP zone ships it, so it broke the script link of every map (WAW-PILOT-1-22). setupfog() is
+    # empty in the stock files, and the _hdr variant adds hdrcolorintensity + the sun colour.
+    lines = ["// %s_fog%s: WaW's own fog values in H1's multiplayer form (tools\\waw-port\\gen-waw-scripts.py)."
              % (map_name, "_hdr" if hdr else "")]
-    lines += ["main()", "{", '\tent = maps\\_utility::create_vision_set_fog( "%s" );' % map_name,
-              "\tent.startDist = %s;" % values["near"],
-              "\tent.halfwayDist = %s;" % values["half"],
+    lines += ["main()", "{", '\tent = maps\\mp\\_art::create_vision_set_fog( "%s" );' % map_name,
+              "\tent.startdist = %s;" % values["near"],
+              "\tent.halfwaydist = %s;" % values["half"],
               "\tent.red = %s;" % values["rgb"][0],
               "\tent.green = %s;" % values["rgb"][1],
               "\tent.blue = %s;" % values["rgb"][2],
-              "\tent.maxOpacity = 1;",
-              "\tent.transitionTime = 0;",
-              "\tent.sunFogEnabled = 0;"]
+              "\tent.maxopacity = 1;",
+              "\tent.transitiontime = 0;",
+              "\tent.sunfogenabled = 0;"]
     if hdr:
-        lines.append("\tent.HDRColorIntensity = 3.0;")
-    lines += ["}", "", "setupfog()", "{", '\tsetDevDvar( "scr_fog_disable", "0" );', "}", ""]
+        lines += ["\tent.hdrcolorintensity = 12.0;", "\tent.sunred = 1;", "\tent.sungreen = 0;",
+                  "\tent.sunblue = 0;"]
+    lines += ["}", "", "setupfog()", "{", "}", ""]
     return lines
 
 
 def art_script(map_name, values):
-    lines = ["// %s_art: WaW's fog + vision, set the way H1's maps do it." % map_name, "main()", "{",
-             "\tlevel.tweakfile = 1;"]
+    lines = ["// %s_art: WaW's fog, set the way H1's multiplayer maps do it (mp_crash_art.gsc)." % map_name,
+             "main()", "{", "\tlevel.tweakfile = 1;"]
     if values is not None:
-        lines.append("\tmaps\\createart\\%s_fog_hdr::setupfog();" % map_name)
-        if values.get("vision"):
+        # the stock art script picks the HDR or the LDR fog by isusinghdr()
+        lines += ["\tif ( isusinghdr() )", "\t{",
+                  "\t\tmaps\\createart\\%s_fog_hdr::setupfog();" % map_name, "\t}", "\telse", "\t{",
+                  "\t\tmaps\\createart\\%s_fog::setupfog();" % map_name, "\t}"]
+        # visionsetnaked needs a vision file inside the zone: only call it once one is shipped
+        if values.get("vision_shipped"):
             lines.append('\tvisionsetnaked( "%s", 0 );' % values["vision"])
     lines += ["}", ""]
     return lines
