@@ -61,6 +61,68 @@ def find(pattern, text, default=None):
     return m.group(1) if m.groups() else m.group(0)
 
 
+def fog_and_vision(map_name, oat_dir, waw_name):
+    """WaW's fog values and vision, in H1's form (WAW-PILOT-1-20 item 1).
+
+    WaW: createart/<map>_art.gsc sets `scr_fog_*` dvars and calls
+    setVolFog(nearplane, exphalfplane, exphalfheight, baseheight, r, g, b, 0).
+    H1 (as the MW3 ports ship it): createart/<map>_fog.gsc + _fog_hdr.gsc with
+    maps\\_utility::create_vision_set_fog, and an art script that calls setupfog() + visionsetnaked().
+    """
+    art_path = os.path.join(oat_dir, "maps", "mp", "createart", "%s_art.gsc" % (waw_name or map_name))
+    art = read(art_path) if os.path.isfile(art_path) else ""
+    dvars = dict(re.findall(r'setdvar\(\s*"(scr_fog_\w+)"\s*,\s*"([^"]*)"\s*\)', art))
+    vol = re.search(r'setVolFog\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,'
+                    r'\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)', art)
+    near = dvars.get("scr_fog_nearplane")
+    half = dvars.get("scr_fog_exp_halfplane")
+    if vol:
+        v = vol.groups()
+        near = near or v[0]
+        half = half or v[1]
+        rgb = (v[4], v[5], v[6])
+    else:
+        rgb = (dvars.get("scr_fog_red"), dvars.get("scr_fog_green"), dvars.get("scr_fog_blue"))
+    if not near or not half or any(c is None for c in rgb):
+        return None
+    vision_path = os.path.join(oat_dir, "vision", "%s.vision" % (waw_name or map_name))
+    vision = None
+    if os.path.isfile(vision_path):
+        text = read(vision_path)
+        name = re.search(r'visionsetnaked\s*\(\s*"([^"]+)"', text, re.I)
+        vision = name.group(1) if name else (waw_name or map_name)
+    return {"near": near, "half": half, "rgb": rgb, "vision": vision, "vision_path": vision_path}
+
+
+def fog_script(map_name, values, hdr):
+    lines = ["// %s_fog%s: WaW's own fog values in H1's form (tools\\waw-port\\gen-waw-scripts.py)."
+             % (map_name, "_hdr" if hdr else "")]
+    lines += ["main()", "{", '\tent = maps\\_utility::create_vision_set_fog( "%s" );' % map_name,
+              "\tent.startDist = %s;" % values["near"],
+              "\tent.halfwayDist = %s;" % values["half"],
+              "\tent.red = %s;" % values["rgb"][0],
+              "\tent.green = %s;" % values["rgb"][1],
+              "\tent.blue = %s;" % values["rgb"][2],
+              "\tent.maxOpacity = 1;",
+              "\tent.transitionTime = 0;",
+              "\tent.sunFogEnabled = 0;"]
+    if hdr:
+        lines.append("\tent.HDRColorIntensity = 3.0;")
+    lines += ["}", "", "setupfog()", "{", '\tsetDevDvar( "scr_fog_disable", "0" );', "}", ""]
+    return lines
+
+
+def art_script(map_name, values):
+    lines = ["// %s_art: WaW's fog + vision, set the way H1's maps do it." % map_name, "main()", "{",
+             "\tlevel.tweakfile = 1;"]
+    if values is not None:
+        lines.append("\tmaps\\createart\\%s_fog_hdr::setupfog();" % map_name)
+        if values.get("vision"):
+            lines.append('\tvisionsetnaked( "%s", 0 );' % values["vision"])
+    lines += ["}", ""]
+    return lines
+
+
 def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     fx = find(r'maps\\mp\\%s_fx::main\(\)' % map_name, waw_script)
     art = find(r'maps\\mp\\createart\\%s_art::main\(\)' % map_name, waw_script)
@@ -70,6 +132,8 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     # the createfx placements: WaW's createfx file rewritten to H1's form (maps\createfx\<map>_fx.gsc
     # with createOneshotEffect/createLoopEffect from common_scripts\_createfx, as the MW3 ports do)
     createfx_lines = None
+    # WaW's fog + vision in H1's form (createart/<map>_fog.gsc / _fog_hdr.gsc + the art script)
+    fog = fog_and_vision(map_name, oat_dir, waw_name)
     waw_createfx = os.path.join(oat_dir, "maps", "mp", "createfx", "%s_fx.gsc" % (waw_name or map_name))
     if os.path.isfile(waw_createfx):
         createfx_body = read(waw_createfx)
@@ -97,6 +161,9 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     lines.append("main()")
     lines.append("{")
     lines.append("\tmaps\\mp\\%s_fx::main();" % map_name)
+    if fog is not None:
+        # WaW's main script calls its art script (fog + vision); H1 reads it from maps\createart
+        lines.append("\tmaps\\createart\\%s_art::main();" % map_name)
     lines.append("\tmaps\\mp\\%s_amb::main();" % map_name)
     if createfx_lines:
         lines.append("\tmaps\\createfx\\%s_fx::main();" % map_name)
@@ -153,8 +220,11 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
         os.path.join("createfx", "%s_fx.gsc" % map_name): "\n".join(
             createfx_lines if createfx_lines else ["// %s_fx: no WaW createfx script" % map_name, "main()", "{", "}", ""]),
         os.path.join("mp", "%s_amb.gsc" % map_name): "\n".join(amb_stub),
-        os.path.join("createart", "%s_art.gsc" % map_name): "\n".join(
-            ["// %s_art: WaW art/lighting script stub." % map_name, "main()", "{", "}", ""]),
+        os.path.join("createart", "%s_art.gsc" % map_name): "\n".join(art_script(map_name, fog)),
+        os.path.join("createart", "%s_fog.gsc" % map_name): "\n".join(fog_script(map_name, fog, False))
+        if fog else "",
+        os.path.join("createart", "%s_fog_hdr.gsc" % map_name): "\n".join(fog_script(map_name, fog, True))
+        if fog else "",
         "%s.arena" % map_name: "\n".join([
             "// %s (WaW port) - the mwx arena block (hmw-usermaps/<map>/<map>.arena)." % map_name,
             "{",
