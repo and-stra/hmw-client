@@ -51,11 +51,14 @@ def find(pattern, text, default=None):
     return m.group(1) if m.groups() else m.group(0)
 
 
-def generate(map_name, waw_script, oat_dir, bots=False):
+def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     fx = find(r'maps\\mp\\%s_fx::main\(\)' % map_name, waw_script)
     art = find(r'maps\\mp\\createart\\%s_art::main\(\)' % map_name, waw_script)
     amb = find(r'maps\\mp\\%s_amb::main\(\)' % map_name, waw_script)
     compass = find(r'setupMiniMap\(\s*"([^"]+)"', waw_script, "compass_map_mp_%s" % map_name)
+    # the compass image/material is map-owned: it follows the port name (mp_dome -> mp_waw_dome)
+    if waw_name and waw_name != map_name and compass:
+        compass = compass.replace(waw_name, map_name)
     allies = find(r'game\["allies"\]\s*=\s*"([^"]+)"', waw_script, "allies")
     axis = find(r'game\["axis"\]\s*=\s*"([^"]+)"', waw_script, "axis")
     attackers = find(r'game\["attackers"\]\s*=\s*"([^"]+)"', waw_script, "allies")
@@ -107,7 +110,8 @@ def generate(map_name, waw_script, oat_dir, bots=False):
             "// %s (WaW port) - the mwx arena block (hmw-usermaps/<map>/<map>.arena)." % map_name,
             "{",
             '    map         "%s"' % map_name,
-            '    longname    "%s"' % map_name.replace("mp_", "").replace("_", " ").title(),
+            # longname stays the WaW name: mp_waw_dome -> "Dome", not "Waw Dome"
+            '    longname    "%s"' % map_name.replace("mp_", "").replace("waw_", "").replace("_", " ").title(),
             '    gametype    "%s"' % GAMETYPES,
             '    description "World at War (ported)"',
             '    mapimage    "compass_map_%s"' % map_name,
@@ -123,7 +127,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("oat", help="OAT dump folder of the map (has maps/mp/<map>.gsc)")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--map", dest="map_name")
+    ap.add_argument("--map", dest="map_name", help="WaW map whose script is read (e.g. mp_dome)")
+    ap.add_argument("--name", dest="port_name",
+                    help="name of the port (e.g. mp_waw_dome); defaults to --map")
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--bots-dir", help="folder with <map>_bots.gsc from waw-waypoints.py; adds the "
                                       "bot setup/override calls and copies the module into mp\\")
@@ -139,7 +145,8 @@ def main():
         return 1
 
     for script in scripts:
-        map_name = os.path.splitext(script)[0]
+        waw_name = os.path.splitext(script)[0]
+        map_name = args.port_name or waw_name
         waw = read(os.path.join(mp_dir, script))
         bots_path = None
         if args.bots_dir:
@@ -148,7 +155,7 @@ def main():
                 bots_path = candidate
             else:
                 print("warning: no %s (bots stay engine-node only)" % candidate)
-        files = generate(map_name, waw, args.oat, bots=bots_path is not None)
+        files = generate(map_name, waw, args.oat, bots=bots_path is not None, waw_name=waw_name)
         if bots_path:
             files[os.path.join("mp", "%s_bots.gsc" % map_name)] = read(bots_path)
         for rel, text in files.items():
