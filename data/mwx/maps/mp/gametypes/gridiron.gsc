@@ -213,7 +213,6 @@ onstartgametype()
     level thread grballwatch();
     level thread grresetwatch();
     level thread grhud();
-    level thread grbotwatch();
 }
 
 initspawns()
@@ -663,10 +662,15 @@ grcarrierdisconnectwatch()
 }
 
 // melee = throw. Aiming at a teammate within GR_PASSANGLE turns it into a pass to him.
-grthrow(player)
+// aimpoint is for the bots (mwxgridironbotthrow): they cannot press a melee button from GSC.
+grthrow(player, aimpoint)
 {
-    origin = player.origin + anglesToForward(player.angles) * 24 + (0, 0, 48);
-    forward = anglesToForward(player.angles);
+    if (isdefined(aimpoint))
+        forward = vectornormalize(aimpoint - (player.origin + (0, 0, 48)));
+    else
+        forward = anglesToForward(player.angles);
+
+    origin = player.origin + forward * 24 + (0, 0, 48);
 
     target = grfindpasstarget(player, forward);
 
@@ -1110,69 +1114,9 @@ grhudtext(align, x, y, scale)
 
 // --- bots ------------------------------------------------------------------------------------
 //
-// H1 bots take script goals through the engine's botsetscriptgoal (used by H1's own
-// _bots_gametype_* scripts): loose ball -> go get it, carrier -> walk into the enemy goal,
-// enemy carrier -> chase him, teammate carrier -> push to the goal and offer a pass lane.
-
-grbotwatch()
-{
-    level endon("game_ended");
-    maps\mp\_utility::gameflagwait("prematch_done");
-
-    for (;;)
-    {
-        wait 0.5;
-
-        if (maps\mp\_utility::is_true(level.gameending))
-            continue;
-
-        foreach (player in level.players)
-        {
-            if (!isdefined(player) || !isplayer(player) || !isbot(player))
-                continue;
-            if (!isdefined(player.team) || !isalive(player))
-                continue;
-
-            goal = grbotgoal(player);
-
-            if (!isdefined(goal))
-            {
-                player botclearscriptgoal();
-                continue;
-            }
-
-            player botsetscriptgoal(goal, 0, "critical");
-        }
-    }
-}
-
-grbotgoal(player)
-{
-    if (!isdefined(level.gr_goals) || !isdefined(level.gr_goals[player.team]))
-        return undefined;
-
-    enemygoal = level.gr_goals[player.team]["origin"];
-
-    if (isdefined(level.gr_carrier) && level.gr_carrier == player)
-        return enemygoal;
-
-    if (isdefined(level.gr_carrier) && isalive(level.gr_carrier))
-    {
-        if (level.gr_carrier.team == player.team)
-        {
-            // support the carrier: move up towards the goal, keeping a pass lane
-            return level.gr_goals[player.team]["origin"];
-        }
-
-        // intercept the enemy carrier
-        return level.gr_carrier.origin;
-    }
-
-    if (isdefined(level.gr_ball))
-        return level.gr_ball.origin;
-
-    return enemygoal;
-}
+// The bot think lives in data\mwx\scripts\mp\mwx_bots_gridiron.gsc (installed through
+// level.bot_funcs["gametype_think"], the way H1's own _bots_gametype_* scripts work): it reads
+// level.gr_ball / level.gr_carrier / level.gr_goals from here and throws through mwxgridironbotthrow.
 
 // test hooks (phase B)
 mwxgridironball(pos)
@@ -1180,6 +1124,16 @@ mwxgridironball(pos)
     if (!isdefined(pos))
         pos = level.mapcenter + (0, 0, 40);
     level.gr_ball setorigin(pos);
+}
+
+// bots: the bot think aims the throw (bots cannot press a melee button through GSC)
+mwxgridironbotthrow(player, aimpoint)
+{
+    if (!isdefined(player) || !isdefined(level.gr_carrier) || level.gr_carrier != player)
+        return 0;
+
+    grthrow(player, aimpoint);
+    return 1;
 }
 
 mwxgridironpickup(team)
