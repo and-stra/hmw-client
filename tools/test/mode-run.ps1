@@ -14,6 +14,8 @@
 param(
     [string]$Map = 'mp_greenband',
     [string]$Gametype = '',
+    # the lobby group the mode lives in: Standard, Party (gunfight/gridiron/hunted), ...
+    [string]$Group = 'Standard',
     [int]$Bots = 0,
     [int]$Port = 27099,
     [int]$NetPort = 27030,
@@ -142,7 +144,7 @@ try {
             # rules in place, so sab ran with a 1 s bomb, no plant time and a score limit of 75.
             # The menu's own loader: gametype + the mode's default rules (+ our party mode defaults).
             $lua = "local label = Cac.GameModes.Data.Party.Label; mwx_choosing_mode = true; " +
-                "local ok, err = pcall(LUI.mp_menus.MPGameModeSelectMenu.LoadGameTypeRecipe, '$Gametype', Cac.GameModes.Group.Standard); mwx_choosing_mode = false; " +
+                "local ok, err = pcall(LUI.mp_menus.MPGameModeSelectMenu.LoadGameTypeRecipe, '$Gametype', Cac.GameModes.Group.$Group); mwx_choosing_mode = false; " +
                 "if not ok then return 'error: ' .. tostring(err) end; local s = '$Gametype'; " +
                 "for _, k in ipairs({'timeLimit', 'scoreLimit', 'numLives'}) do s = s .. ' ' .. k .. '=' .. tostring(MatchRules.GetData('commonOption', k)) end; return s"
             $rules = Rpc 'lua_eval' @{ code = $lua } 20
