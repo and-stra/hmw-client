@@ -13,7 +13,7 @@ Cac.GameModes.Group.Party = "Party"
 -- incomplete. Calling Engine.* here killed the client (0xC0000005 at 0x1400BCB13; the step trace
 -- stopped between "mod list" and "survival", i.e. at Engine.GetDvarString("mwx_show_survival")).
 -- Load only pure Lua; every engine call happens when a menu first reads the Party table.
-local base_party = { "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "ph", "mprops", "sas" }
+local base_party = { "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas" }
 local party = {
     Image = "h1_ui_icon_playlist_weekend"
 }
@@ -80,7 +80,11 @@ local mode_rules = {
     -- CF4-12 (21 Dec): HMW's Drop Zone (dz.gsc defaults: 10 minutes, 7500, no lives). The score
     -- steps have no LUA_MENU_RULES_* string, so they carry the literal number.
     dz = { time = 10, score = 7500, lives = 0,
-        scores = { UNLIMITED, N(2500), N(5000), N(7500), N(10000) } }
+        scores = { UNLIMITED, N(2500), N(5000), N(7500), N(10000) } },
+    -- PARALLEL-3 (the round length of Gunfight is the mode's own scr_gunfight_roundtime)
+    gunfight = { time = 10, score = 0, lives = 1 },
+    gridiron = { time = 10, score = 50, lives = 0, scores = { P(20), P(30), P(50), P(75), P(100) } },
+    hunted = { time = 10, score = 65, lives = 0, scores = { P(25), P(50), P(65), P(75), P(100) } }
 }
 
 local function selected_mode()

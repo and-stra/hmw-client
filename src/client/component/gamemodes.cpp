@@ -69,6 +69,10 @@ namespace gamemodes
 			// Sticks and Stones: native gametype (part C). It used to be the mods/sticksandstones
 			// PoC; the mod is gone and the crossbow comes from hmw_weapons.ff (aw_crossbow part).
 			{"sas", "dm", "MWX_GAMETYPE_SAS", "MWX_GAMETYPE_SAS_DESC", "0"},
+			// PARALLEL-3: Gunfight, Gridiron, Hunted (own scripts in data/mwx/maps/mp/gametypes)
+			{"gunfight", "war", "MWX_GAMETYPE_GUNFIGHT", "MWX_GAMETYPE_GUNFIGHT_DESC", "0"},
+			{"gridiron", "ctf", "MWX_GAMETYPE_GRIDIRON", "MWX_GAMETYPE_GRIDIRON_DESC"},
+			{"hunted", "war", "MWX_GAMETYPE_HUNTED", "MWX_GAMETYPE_HUNTED_DESC", "0"},
 		};
 
 		// built-in extra gametypes + the ones the loaded mod declares in its mod.json
@@ -103,6 +107,9 @@ namespace gamemodes
 			{"srescue", "Rounds, one life. A dead player drops a tag: a teammate revives by taking it, an enemy confirms the kill. Eliminate the enemy team."},
 			{"mugger", "Free-for-all. Kills drop tags: grab them to bank them. Melee kills steal the victim's banked tags. 30 tags."},
 			{"arena", "Rounds, one life. A neutral flag appears when the clock runs down or a team is down to one: capture it to win the round."},
+			{"gunfight", "2v2, rounds with one life. All four players share one random loadout. When the clock runs out the overtime flag decides, or the team with more health."},
+			{"gridiron", "One ball, two goals. Carry it in for 7, throw it in for 3. The carrier cannot shoot. 50 points."},
+			{"hunted", "A pistol with one magazine and a knife. Weapons come from timed drops and carry one magazine. 65 kills."},
 		};
 
 		// Item 6: HMW's frontend localization table has no stock OBJECTIVES_* entries (they load
@@ -1166,6 +1173,37 @@ namespace gamemodes
 			localized_strings::override("MWX_SAS_BANKRUPTED", "BANKRUPTED!");
 			localized_strings::override("MWX_SAS_BANKRUPT_ENEMY", "BANKRUPTED AN ENEMY!");
 			localized_strings::override("MWX_PARTY_CAPS", "PARTY");
+
+			// PARALLEL-3: Gunfight / Gridiron / Hunted
+			localized_strings::override("MWX_GAMETYPE_GUNFIGHT", "Gunfight");
+			localized_strings::override("MWX_GAMETYPE_GUNFIGHT_DESC",
+				"2v2, rounds with one life. All four players share one random loadout, new every 2 rounds. Overtime flag when the clock runs out.");
+			localized_strings::override("MWX_GAMETYPE_GRIDIRON", "Gridiron");
+			localized_strings::override("MWX_GAMETYPE_GRIDIRON_DESC",
+				"One ball, two goals. Carry it in for 7, throw it in for 3. The carrier cannot shoot. 50 points, 10 minutes.");
+			localized_strings::override("MWX_GAMETYPE_HUNTED", "Hunted");
+			localized_strings::override("MWX_GAMETYPE_HUNTED_DESC",
+				"A pistol with one magazine and a knife. Weapons come from timed drops, one magazine each. First team to 65 kills.");
+			localized_strings::override("MWX_GAMETYPE_GUNFIGHT_CAPS", "GUNFIGHT");
+			localized_strings::override("MWX_GAMETYPE_GRIDIRON_CAPS", "GRIDIRON");
+			localized_strings::override("MWX_GAMETYPE_HUNTED_CAPS", "HUNTED");
+			localized_strings::override("GUNFIGHT", "GUNFIGHT");
+			localized_strings::override("GRIDIRON", "GRIDIRON");
+			localized_strings::override("HUNTED", "HUNTED");
+			localized_strings::override("MWX_GUNFIGHT_OT", "OVERTIME");
+			localized_strings::override("MWX_GUNFIGHT_OT_FLAG", "OVERTIME FLAG SPAWNED - CAPTURE IT");
+			localized_strings::override("MWX_GRIDIRON_BALL", "BALL");
+			localized_strings::override("MWX_GRIDIRON_BALL_LOOSE", "BALL LOOSE");
+			localized_strings::override("MWX_GRIDIRON_HAS_BALL", "HAS THE BALL");
+			localized_strings::override("MWX_GRIDIRON_PASS", "PASS");
+			localized_strings::override("MWX_GRIDIRON_SCORE", "SCORE!");
+			localized_strings::override("MWX_GRIDIRON_BALL_DROPPED", "BALL DROPPED");
+			localized_strings::override("MWX_GRIDIRON_BALL_RESET", "BALL RESET");
+			localized_strings::override("MWX_GRIDIRON_THROW_HINT", "MELEE TO THROW - AIM AT A TEAMMATE TO PASS");
+			localized_strings::override("MWX_HUNTED_DROP", "WEAPON DROP INCOMING");
+			localized_strings::override("MWX_HUNTED_NEXT_DROP", "NEXT DROP");
+			localized_strings::override("MWX_GUNFIGHT_BIGMAP",
+				"GUNFIGHT: THIS MAP IS LARGER THAN THE GUNFIGHT ARENAS - SEE THE SMALL MAP LIST");
 
 			// real extra gametypes: Infected (our port), Drop Zone (HMW's dz.gsc)
 			localized_strings::override("MPUI_INFECT", "Infected");
