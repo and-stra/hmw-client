@@ -312,6 +312,7 @@ gfgiveloadout()
     self takeallweapons();
     self giveweapon(primary);
     self giveweapon(secondary);
+    self giveweapon("h1_meleeshovel_mp"); // MW2019 Gunfight has a melee attack; the empty class loadout has none
     self switchtoweapon(primary);
     self setspawnweapon(primary);
     self givestartammo(primary);

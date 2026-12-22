@@ -34,6 +34,7 @@
 #define HU_CRATEMODEL "com_plasticcase_friendly"
 #define HU_PISTOL "h2_m9"
 #define HU_KNIFE "iw9_throwknife_mp"
+#define HU_MELEE "h1_meleeshovel"
 
 main()
 {
@@ -201,9 +202,11 @@ husetloadout()
     level.hu_loadout = maps\mp\gametypes\_class::getemptyloadout();
     level.hu_loadout["loadoutPrimary"] = HU_PISTOL;
     level.hu_loadout["loadoutSecondary"] = "none";
-    level.hu_loadout["loadoutEquipment"] = HU_KNIFE;
+    level.hu_loadout["loadoutEquipment"] = "specialty_null";
     level.hu_loadout["loadoutOffhand"] = "none";
-    level.hu_loadout["loadoutMelee"] = "none";
+    // the melee slot needs a melee weapon (an iw9 throwing knife there has no melee anims); the
+    // throwing knife is given as an extra weapon on spawn instead
+    level.hu_loadout["loadoutMelee"] = HU_MELEE;
 }
 
 huclass()
@@ -265,6 +268,14 @@ huspawnfinished()
 
     self.hu_primary = weapon;
     self.hu_hasprimary = 0;
+
+    // BO3 Hunted's kit: pistol, the combat knife (melee slot) and a throwing knife
+    if (!self hasweapon(HU_KNIFE))
+    {
+        while (!self loadweapons(HU_KNIFE))
+            waitframe();
+        self giveweapon(HU_KNIFE);
+    }
 
     // bots only throw offhands (the knife) when encouraged (same as All or Nothing)
     if (isbot(self))
