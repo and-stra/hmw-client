@@ -70,3 +70,30 @@ effect_add_nofog_eo_ndw,effect_add_nofog_ndw
 # mp_nuked (22 Dec): 2 vehicle decals (police light, moving truck) - the same decal techset the map's own
 # military police decals use (mc_l_sm_ndw_b0c0_nfwpf_frt_im_aat exists in zonetool_paths)
 m_l_sm_a0c0_nfwpf_frt_aat,mc_l_sm_ndw_b0c0_nfwpf_frt_im_aat
+
+# --- SIDE-PLUT-PORT-1 (22 Dec): the 7 Plutonium MW3 maps ------------------------------------
+# Nearly all of their unmapped techsets already have a row above; this block records which row each
+# map uses (the local precedent) and adds the one that was missing. Counts from
+# work\nuked\check\<map>.unmapped.txt (fix-materials.py --report).
+# mp_cha_quad (4 materials, 2 techsets): mc_unlit_replace_lin_nfwpf + _nocast -> the hillside rows
+# mp_wasteland_sh (5/3): effect_zf_screen_ndw (hillside), mc_unlit_replace_lin_nfwpf (hillside),
+#   effect_add_nofog_eo_ndw (mp_overwatch)
+# mp_firingrange (7/4): mc_unlit_replace_lin_nfwpf (hillside), effect_zf_screen_ndw (hillside),
+#   effect_add_nofog_eo_ndw (mp_overwatch), m_l_sm_a0c0_nfwpf_frt_aat (mp_nuked decal row)
+# mp_raid (7/6): mc_unlit_replace_lin_nfwpf + _nocast (hillside), mc_unlit_add_lin_ndw_cltrans
+#   (mp_crosswalk_ss), mc_unlit_screen_lin_ndw_ua_cltrans (hillside), m_l_sm_a0c0_nfwpf_frt_aat
+#   (mp_nuked), mc_effect_zf_falloff_add_nofog_eo_ndw -> the mp_six_ss row below wins over the
+#   mp_hillside_ss row above (load_overrides keeps the last line for a name)
+# mp_melee_resort (10/5): mc_unlit_replace_lin_nfwpf + _nocast (hillside),
+#   wc_distortion_scale_legacydst (hillside), mc_unlit_screen_lin_ndw_ua_cltrans (hillside),
+#   particle_cloud_outdoor_add_ga (new row below)
+# mp_boomtown (11/5): mc_unlit_replace_lin_nfwpf + _nocast (hillside), effect_add_nofog_eo_ndw
+#   (mp_overwatch), mc_unlit_add_lin_ndw_cltrans (mp_crosswalk_ss), mc_unlit_blend_lin_ndw_nfwpf
+#   (mp_qadeem)
+# mp_tunisia (17/5): mc_unlit_replace_lin_nfwpf + _nocast (hillside), mc_effect_zf_add_nofog_ndw
+#   (mp_six_ss), mc_effect_zf_falloff_add_nofog_eo_ndw (mp_six_ss), mc_effect_zf_screen_nofog_spot_sm_ndw
+#   (mp_moab)
+# 1 material (mp_melee_resort water-drip cloud, iw5 particle_cloud_outdoor_add): H1 has the outdoor
+# replace techset but not outdoor add, and particle_cloud_add_ga is the same add techset without the
+# outdoor flag (in zonetool_paths, 23 H1 zones)
+particle_cloud_outdoor_add_ga,particle_cloud_add_ga
