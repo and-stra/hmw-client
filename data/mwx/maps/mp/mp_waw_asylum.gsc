@@ -10,8 +10,6 @@ main()
 	maps\mp\_load::main();
 	maps\mp\mp_waw_asylum_bots::mwx_bw_override_wander();
 	maps\mp\_compass::setupminimap( "compass_map_mp_waw_asylum" );
-	game["allies"] = "russian";
-	game["axis"] = "german";
 	game["attackers"] = "allies";
 	game["defenders"] = "axis";
 	setdvar( "compassmaxrange", "2100" );

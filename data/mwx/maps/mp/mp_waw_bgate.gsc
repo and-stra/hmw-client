@@ -10,8 +10,6 @@ main()
 	maps\mp\_load::main();
 	maps\mp\mp_waw_bgate_bots::mwx_bw_override_wander();
 	maps\mp\_compass::setupminimap( "compass_map_mp_waw_bgate" );
-	game["allies"] = "russian";
-	game["axis"] = "german";
 	game["attackers"] = "axis";
 	game["defenders"] = "allies";
 	setdvar( "compassmaxrange", "2100" );

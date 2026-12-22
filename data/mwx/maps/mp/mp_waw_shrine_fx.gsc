@@ -35,6 +35,4 @@ precacheFX()
 	level._effect["mp_water_drip"] = loadfx("maps/mp_maps/fx_mp_water_drip");
 	level._effect["mp_waterfall"] = loadfx("maps/mp_maps/fx_mp_water_fall_sm");
 	level._effect["mp_waterfall_splash"] = loadfx("maps/mp_maps/fx_mp_water_fall_puddle_splash");
-	level._effect["distant_muzzleflash"] = loadfx("weapon/muzzleflashes/heavy");
-	level._effect["flak_flash"] = loadfx("weapon/flak/fx_flak_cloudflash_night");
 }
