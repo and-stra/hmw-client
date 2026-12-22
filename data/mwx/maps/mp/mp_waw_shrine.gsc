@@ -4,6 +4,7 @@ main()
 {
 	maps\mp\mp_waw_shrine_fx::main();
 	maps\mp\mp_waw_shrine_amb::main();
+	maps\createfx\mp_waw_shrine_fx::main();
 	maps\mp\mp_waw_shrine_bots::mwx_bw_setup();
 	mwx_mode_tags();
 	maps\mp\_load::main();

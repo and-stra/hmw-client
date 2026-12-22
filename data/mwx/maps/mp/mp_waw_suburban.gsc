@@ -4,6 +4,7 @@ main()
 {
 	maps\mp\mp_waw_suburban_fx::main();
 	maps\mp\mp_waw_suburban_amb::main();
+	maps\createfx\mp_waw_suburban_fx::main();
 	maps\mp\mp_waw_suburban_bots::mwx_bw_setup();
 	mwx_mode_tags();
 	maps\mp\_load::main();

@@ -4,6 +4,7 @@ main()
 {
 	maps\mp\mp_waw_dome_fx::main();
 	maps\mp\mp_waw_dome_amb::main();
+	maps\createfx\mp_waw_dome_fx::main();
 	maps\mp\mp_waw_dome_bots::mwx_bw_setup();
 	mwx_mode_tags();
 	maps\mp\_load::main();
