@@ -1,6 +1,8 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "command.hpp"
+#include "console.hpp"
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
@@ -68,12 +70,40 @@ namespace thirdperson
 
 			scheduler::once([]()
 			{
-				cg_thirdPerson = dvars::register_bool("cg_thirdPerson", 0, 4, "Use third person view");
-				cg_thirdPersonAngle = dvars::register_float("cg_thirdPersonAngle", 356.0f, -180.0f, 360.0f, 4,
+				// SIDE-ATTACH-FIX-2 (22 Dec): flags 4 = DVAR_FLAG_CHEAT, and dvar_cheats.cpp refuses a
+				// CHEAT dvar from the console while sv_cheats is off - in a Release build sv_cheats is
+				// registered READ|REPLICATED, so `cg_thirdPerson 1` was silently dropped and the dvar
+				// stayed 0 (the attachment sheets could never take a 3P shot). These three are
+				// client-side view settings, not cheats: register them without the flag.
+				cg_thirdPerson = dvars::register_bool("cg_thirdPerson", 0, game::DVAR_FLAG_NONE, "Use third person view");
+				cg_thirdPersonAngle = dvars::register_float("cg_thirdPersonAngle", 356.0f, -180.0f, 360.0f, game::DVAR_FLAG_NONE,
 					"The angle of the camera from the player in third person view");
-				cg_thirdPersonRange = dvars::register_float("cg_thirdPersonRange", 120.0f, 0.0f, 1024.0f, 4,
+				cg_thirdPersonRange = dvars::register_float("cg_thirdPersonRange", 120.0f, 0.0f, 1024.0f, game::DVAR_FLAG_NONE,
 					"The range of the camera from the player in third person view");
 			}, scheduler::main);
+
+			// SIDE-ATTACH-FIX-2: one command for the test runs (and the debug interface/RPC), so a
+			// sheet script does not have to know the dvar names. "mwxThirdperson 1" + "mwxThirdperson 0".
+			command::add("mwxThirdperson", [](const command::params& params)
+			{
+				if (!cg_thirdPerson)
+				{
+					console::warn("mwxThirdperson: cg_thirdPerson is not registered yet\n");
+					return;
+				}
+
+				if (params.size() >= 2)
+				{
+					const auto value = std::atoi(params.get(1));
+					cg_thirdPerson->current.enabled = value != 0;
+				}
+
+				console::info("mwxThirdperson: cg_thirdPerson %s (angle %.1f, range %.1f)\n",
+					cg_thirdPerson->current.enabled ? "on" : "off",
+					cg_thirdPersonAngle ? cg_thirdPersonAngle->current.value : 0.0f,
+					cg_thirdPersonRange ? cg_thirdPersonRange->current.value : 0.0f);
+			});
+
 
 			utils::hook::jump(0x1D5950_b, update_third_person_stub);
 			utils::hook::call(0x10C26B_b, cg_offset_third_person_view_internal_stub);

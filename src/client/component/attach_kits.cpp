@@ -63,6 +63,16 @@ namespace attach_kits
 			{"heartbeatmwr", "heartbeatmwr", "", "", "heartbeat", nullptr, nullptr, nullptr},
 			{"masterkeymwr", "masterkeymwr", "masterkeypremwr", "ast", "sho", nullptr, nullptr, nullptr},
 			{"longbarrelmwr", "longbarrelmwr", "", "ast smg lmg snp sht pst", "fmj", "MPUI_MWX_LONGBARREL", "PERKS_DESC_MWX_LONGBARREL", nullptr},
+			// ATTACH-FIT-1 (22 Dec, decision 6): the tactical knife of the HMW pistols that have the
+			// animation set but no kit (stat-only, like tacknifem9; the 5 new attachment assets are
+			// copies of it, tools\zone\gen-tacknife-copies.py). h2_colt45's asset already ships
+			// (hmw_attachments) and only its kit row was missing.
+			{"tacknifeberetta393", "tacknifeberetta393", "", "pst", "tacknifem9", nullptr, nullptr, nullptr},
+			{"tacknifecolt45", "tacknifecolt45", "", "pst", "tacknifem9", nullptr, nullptr, nullptr},
+			{"tacknifefmg9", "tacknifefmg9", "", "pst", "tacknifem9", nullptr, nullptr, nullptr},
+			{"tacknifeglock", "tacknifeglock", "", "pst", "tacknifem9", nullptr, nullptr, nullptr},
+			{"tacknifepp2000", "tacknifepp2000", "", "pst", "tacknifem9", nullptr, nullptr, nullptr},
+			{"tacknifetmp", "tacknifetmp", "", "pst", "tacknifem9", nullptr, nullptr, nullptr},
 		};
 
 		bool equals_ignore_case(const char* a, const char* b)

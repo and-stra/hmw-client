@@ -40,6 +40,14 @@ namespace fastfiles
 		game::dvar_t* g_dump_scripts;
 		game::dvar_t* db_print_default_assets;
 
+		// ATTACH-FIT-1: the attachment asset lookup stock_weapons::patch_weapon_attachments uses
+		// (the original DB call, not the detour - we are inside it).
+		game::WeaponAttachment* find_attachment_asset(const char* name)
+		{
+			return db_find_xasset_header_hook.invoke<game::XAssetHeader>(
+				game::XAssetType::ASSET_TYPE_ATTACHMENT, name, 0).attachment;
+		}
+
 		utils::concurrency::container<std::vector<HANDLE>> fastfile_handles;
 		bool is_mod_pre_gfx = false;
 
@@ -197,18 +205,27 @@ namespace fastfiles
 
 				// X20: the MW3 heartbeat kit on every primary. The statstable row lists the kit and
 				// the def must carry the attachment, or the CAC hides it (SMGs, shotguns, pistols).
-				if (type == game::XAssetType::ASSET_TYPE_WEAPON && result.weapon && name &&
-					stock_weapons::is_primary_weapon(name))
+				// ATTACH-FIT-1: the approved kit adds/removes per gun, the same way.
+				// SIDE-ATTACH-FIX-2 (22 Dec, decision 9): per gun - the crossbow does not get it, the
+				// nine guns without a mount point get the model-less copy (stock_weapons.hpp).
+				if (type == game::XAssetType::ASSET_TYPE_WEAPON && result.weapon && name)
 				{
-					if (!heartbeat_attachment)
+					if (stock_weapons::is_primary_weapon(name))
 					{
-						heartbeat_attachment = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
-							game::XAssetType::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
+						if (!heartbeat_attachment)
+						{
+							heartbeat_attachment = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
+								game::XAssetType::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
+						}
+						if (auto* heartbeat = stock_weapons::heartbeat_variant(
+								name, heartbeat_attachment, find_attachment_asset))
+						{
+							result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat);
+						}
 					}
-					if (heartbeat_attachment)
-					{
-						result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat_attachment);
-					}
+
+					result.weapon = stock_weapons::patch_weapon_attachments(
+						result.weapon, name, find_attachment_asset);
 				}
 
 				if (type == game::XAssetType::ASSET_TYPE_STRINGTABLE)

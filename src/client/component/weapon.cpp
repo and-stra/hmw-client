@@ -5,6 +5,7 @@
 #include "console.hpp"
 #include "fastfiles.hpp"
 #include "scheduler.hpp"
+#include "stock_weapons.hpp"
 #include "version.hpp"
 
 #include "game/game.hpp"
@@ -450,20 +451,37 @@ namespace weapon
 					return;
 				}
 
+				// SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the gun's own variant - the model-less
+				// copy for the nine guns without a mount point, the normal sensor otherwise.
+				auto* variant = stock_weapons::heartbeat_variant(weapon->name,
+					const_cast<game::WeaponAttachment*>(heartbeat), [](const char* asset)
+					{
+						return game::DB_FindXAssetHeader(game::ASSET_TYPE_ATTACHMENT, asset, 0).attachment;
+					});
+
 				for (auto i = 0; i < weapon->numOfAttachments; i++)
 				{
 					auto* attachment = weapon->attachments[i];
-					if (attachment && attachment->name && !std::strcmp(attachment->name, "heartbeatmwr"))
+					// QUEUE-25 part 1: the level's own defs (hmw_mwr_weapons loads with the level) list
+					// the `heartbeat` asset itself, not MWR's `heartbeatmwr`, so the model-less copy
+					// never reached them and the sensor was drawn at the camera (a giant blur in 1P).
+					// Matching both names covers the level defs; for a gun whose sensor draws normally
+					// the variant IS the `heartbeat` pointer, so the swap changes nothing.
+					if (attachment && attachment->name &&
+						(!std::strcmp(attachment->name, "heartbeatmwr") || !std::strcmp(attachment->name, "heartbeat")))
 					{
-						weapon->attachments[i] = const_cast<game::WeaponAttachment*>(heartbeat);
-						swapped++;
+						if (variant)
+						{
+							weapon->attachments[i] = variant;
+							swapped++;
+						}
 					}
 				}
 			}, true);
 
 			if (swapped)
 			{
-				weapon_log("[weapon] heartbeat: %u def(s) heartbeatmwr -> heartbeat\n", swapped);
+				weapon_log("[weapon] heartbeat: %u def(s) heartbeatmwr/heartbeat -> heartbeat variant\n", swapped);
 			}
 		}
 
@@ -494,6 +512,56 @@ namespace weapon
 			return view.starts_with("h1_melee") || is_unused_level_weapon(name);
 		}
 
+		// SIDE-ATTACH-FIX-2 (22 Dec): the approved kit adds/removes must be on the def the *match*
+		// draws. The DB detour (fastfiles.cpp) patches a def when the game looks it up - which is how
+		// the CAC sees the kit - but a weapon zone that loads with the level brings its own def
+		// instances and those never go through a lookup ("weapon defs load with their zone"). The
+		// underbarrel masterkey on h1_aprast was offered in the CAC and never drawn in the match for
+		// exactly that reason: the level's def still listed the 5 kits HMW shipped. Patch every
+		// loaded def here, after the level weapons are precached and before anyone spawns.
+		void patch_loaded_weapon_attachments()
+		{
+			auto added = 0;
+			auto removed = 0;
+			auto defs = 0;
+			fastfiles::enum_assets(game::ASSET_TYPE_WEAPON, [&](game::XAssetHeader header)
+			{
+				auto* weapon = header.weapon;
+				if (!weapon || !weapon->name)
+				{
+					return;
+				}
+
+				const auto before = weapon->numWeaponAttachments;
+				weapon = stock_weapons::patch_weapon_attachments(weapon, weapon->name, [](const char* asset)
+				{
+					return game::DB_FindXAssetHeader(game::ASSET_TYPE_ATTACHMENT, asset, 0).attachment;
+				});
+				if (!weapon)
+				{
+					return;
+				}
+
+				const auto delta = weapon->numWeaponAttachments - before;
+				if (delta > 0)
+				{
+					added += delta;
+					defs++;
+				}
+				else if (delta < 0)
+				{
+					removed -= delta;
+					defs++;
+				}
+			}, true);
+
+			if (defs)
+			{
+				weapon_log("[weapon] attach fixes on the level defs: %i def(s), %i kit(s) added, %i removed\n",
+					defs, added, removed);
+			}
+		}
+
 		void g_setup_level_weapon_def_stub()
 		{
 			// precache level weapons first
@@ -502,6 +570,7 @@ namespace weapon
 			use_mw2_thermal_model();
 			use_mwx_models();
 			use_heartbeat_attachment();
+			patch_loaded_weapon_attachments();
 
 			const auto level_count = *game::g_weaponNameCount;
 
