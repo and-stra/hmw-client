@@ -167,8 +167,10 @@ The converter now carries, for every stock WaW MP map:
 | gfx_map (GfxWorld) | converted (cells+portals+cell aabb trees, surfaces, models, light grid, shadow geometry, light regions, sun) |
 | images | converted; the pixels come from the DDS that OAT dumps out of the `.iwd` (`WAWPORT_IMAGE_DIR`) |
 | xmodels | converted (surfaces, verts, lodInfo, collSurfs, boneInfo); the T4 script string table is copied so bone names resolve |
-| materials + techniquesets | **not yet** (opt-in `WAWPORT_MATERIALS=1`, still crashes; see `reports\WAW-PILOT-1-night.md`) |
-| fx, sounds, rawfiles | rawfiles convert 1:1; fx and snd_alias_list_t have no T4 converter yet |
+| materials + techniquesets | converted (`WAWPORT_MATERIALS=1`); the techset mapping covers 295 of 301 WaW techsets |
+| fx | converted (opt-in `WAWPORT_FX=1`): mp_dome dumps all 25 effects to H1; mp_airfield crashes the zone writer |
+| sound aliases | converted (18-27 lists/map); audio data only with `WAWPORT_SOUND_DATA=1`, and the H1 stage drops SOUND/LOADED_SOUND |
+| rawfiles | convert 1:1 |
 
 `zonetool -game iw3 verifyzone <map>` passes for all 23 maps and `dumpzone --target h1` writes
 their world set (`work\waw\pipeline\<map>\dump\`).
@@ -188,8 +190,7 @@ their world set (`work\waw\pipeline\<map>\dump\`).
 ```
 
 Environment variables of `wawport`: `WAWPORT_MATERIALS=1` (materials + techsets, on in the
-pipeline), `WAWPORT_IMAGE_DIR=<OAT images dir>` (real pixels), `WAWPORT_FX=1` (fx effect defs;
-mp_dome works, mp_airfield crashes the H1 fx converter - opt-in), `WAWPORT_DROP_VEHICLES=1` (strip
+pipeline), `WAWPORT_IMAGE_DIR=<OAT images dir>` (real pixels), `WAWPORT_FX=1` (fx effect defs; mp_dome works, mp_airfield's 45 effects crash the IW3 zone writer - opt-in), `WAWPORT_SOUND_DATA=1` (PCM LoadedSound data; the H1 stage has no SOUND/LOADED_SOUND case yet), `WAWPORT_FX_FILTER=<substrings;>` (convert only matching effects), `WAWPORT_DROP_VEHICLES=1` (strip
 the `script_vehicle` entities of the tank maps), `WAWPORT_ONLY=<assets>` and `WAWPORT_SKIP=<fields>`
 for debugging.
 
@@ -220,3 +221,4 @@ needs it (mp_dome: 166 materials had no WaW techset before, 0 after).
 
 `fix-waw-materials.py --require-techset` fails a map (exit 2) when any dumped material has no
 `techniqueSet->name`; `pipeline.ps1` runs it as step 6 and records `material check failed`.
+
