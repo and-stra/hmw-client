@@ -198,3 +198,25 @@ techsets in the material dumps, 1333 H1 names in the techset zones) and writes
 `techset-overrides.txt` (295 mapped, 6 unmapped: the water family and `m_rope`).
 `fix-waw-materials.py` applies it to a dump; `--only-fallbacks` keeps x64-zt's own choice when it
 already produced a real H1 techset.
+
+## Material references and the null-techset trap (22 Dec)
+
+A WaW map zone only *references* many materials (`material,,wc/decal_flag_nazi_dirty`); the real
+asset lives in a common zone. wawport resolves those by name from `common_mp`, `code_post_gfx_mp`,
+`common`, `ui_mp` and **`localized_common_mp`** (the last one holds mp_dome's three decal materials
+`wc/decal_flag_nazi_dirty`, `wc/decal_flag_nazi_burnt`, `wc/decal_german_propaganda`).
+
+If a reference still cannot be resolved, the material has **no techniqueSet** and the H1 build stops
+with `techniqueSet->name = null`. wawport therefore:
+- keeps the pointer valid while converting (no null material in a surface) but tracks it,
+- does not ship it as an asset (`DROPPED material without a techniqueSet: <name>` in the log),
+- nulls every gfx/xmodel surface reference to it,
+- clears the clipmap `dmaterial_t` name if it belongs to such a material (those names have no
+  `wc/`/`mc/` prefix; names H1 resolves itself stay).
+
+`wawport` also writes `<zone>.materials.tsv` (material -> WaW techset) next to the zone: materials
+pulled from an extra zone are not in the map's OAT dump, so `fix-waw-materials.py --waw-map <file>`
+needs it (mp_dome: 166 materials had no WaW techset before, 0 after).
+
+`fix-waw-materials.py --require-techset` fails a map (exit 2) when any dumped material has no
+`techniqueSet->name`; `pipeline.ps1` runs it as step 6 and records `material check failed`.
