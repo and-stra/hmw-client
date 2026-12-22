@@ -297,6 +297,8 @@ wc_l_sm_t0c0n0s0_sco,wc_l_sm_ndw_b0c0n0_nfwpf_frt_aat
 wc_l_sm_t0c0s0,wc_l_sm_t0c0_nfwpf_frt_aat
 wc_l_t0c0n0s0,wc_l_sm_ndw_b0c0n0_nfwpf_frt_aat
 wc_shadowcaster,wc_shadowcaster
+# WaW names this techset without the folder on some brush materials (dome's clipmap)
+shadowcaster,wc_shadowcaster
 wc_sky,wc_sky_cso_nfwpf
 wc_tools,m_tools_r0c0ct0_nocast
 wc_unlit,wc_unlit_cso_hss_multiply_lin_ndw_nfwpf_im
