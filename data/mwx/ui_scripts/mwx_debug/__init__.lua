@@ -791,8 +791,26 @@ function mwx_debug.mapselect()
         return mwx_debug.to_json({ ok = false, error = 'no LUI root' })
     end
 
+    -- DONE-Q26-3 item 1 (22 Dec): RequestAddMenu(nil, 'mapsetup_menu_main', ...) crashes the client
+    -- at 0x14028ED7B - the map screen builds its scoped data from its owner. HMW's own Setup Map
+    -- button (PrivatePartyHostSetupMapAction in mpgamesetupmenu.lua) passes the calling menu
+    -- (`RequestAddMenu(menu, "mapsetup_menu_main", true, controller, false, {rotationAllowed=true})`),
+    -- so look the open menu up and refuse instead of passing nil.
+    local owner = safe(function() return LUI.FlowManager.GetTopOpenAndVisibleMenu() end, nil)
+    if owner == nil then
+        owner = safe(function() return LUI.FlowManager.GetTopOpenAndVisibleMenuElement() end, nil)
+    end
+    if owner == nil then
+        return mwx_debug.to_json({
+            ok = false,
+            error = 'no open menu to own mapsetup_menu_main (open PLAY ONLINE / a menu first); ' ..
+                'RequestAddMenu(nil, ...) crashes the client (0x14028ED7B)',
+            menu = menu_name()
+        })
+    end
+
     local queued = queue_action(root, function()
-        LUI.FlowManager.RequestAddMenu(nil, 'mapsetup_menu_main', true, 0, false, { rotationAllowed = true })
+        LUI.FlowManager.RequestAddMenu(owner, 'mapsetup_menu_main', true, 0, false, { rotationAllowed = true })
     end)
 
     return mwx_debug.to_json({ ok = queued, queued = queued, opened = 'mapsetup_menu_main' })

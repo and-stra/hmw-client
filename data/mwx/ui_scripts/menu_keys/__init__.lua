@@ -258,11 +258,16 @@ function MWX.SelfTest()
 	local frontend, multiplayer = "?", "?"
 	pcall(function() frontend = tostring(Engine.InFrontend() and true or false) end)
 	pcall(function() multiplayer = tostring(Engine.IsMultiplayer() and true or false) end)
+	-- SIDE-FIX-5 (22 Dec): `buttonmap` read LUI.ButtonMap, which this build does not expose, so the
+	-- line always said false although nothing uses it. Report what Install() actually needs: the
+	-- MenuBuilder and its BuildRegisteredType (the function the MFTabManager wrap replaces).
+	local build = false
+	pcall(function() build = type(LUI.MenuBuilder.BuildRegisteredType) == "function" end)
 	return "MWXMenuKeys installed=" .. tostring(MWX.installed)
 		.. " frontend=" .. frontend
 		.. " multiplayer=" .. multiplayer
 		.. " builder=" .. tostring(LUI.MenuBuilder ~= nil)
-		.. " buttonmap=" .. tostring(LUI.ButtonMap ~= nil)
+		.. " build=" .. tostring(build)
 		.. " managers=" .. tostring(#MWX.managers)
 end
 
