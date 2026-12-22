@@ -11,3 +11,4 @@ dest_window_36x72_E_dmg0  # ber2
 dest_window_50x64_I_dmg0  # ber2
 dest_window_68x44_E_dmg0  # ber2
 dest_window_80x48_A_dmg0  # ber2
+dest_window_68x44_E_dmg1  # ber2
