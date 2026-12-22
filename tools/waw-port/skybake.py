@@ -134,7 +134,10 @@ def read_obj(path, mtl_path):
         if parts[0] == 'v':
             vertices.append(tuple(float(x) for x in parts[1:4]))
         elif parts[0] == 'vt':
-            uvs.append((float(parts[1]), float(parts[2])))
+            # OBJ v = 0 is the BOTTOM row of the texture, a DDS row 0 is the TOP row: flip once here,
+            # so both the raster path and the ray path sample with v=0 at the top
+            # (WAW-PILOT-1-27 item 0: the horizon band came out upside down without this)
+            uvs.append((float(parts[1]), 1.0 - float(parts[2])))
         elif parts[0] == 'o':
             current = Surface(parts[1] if len(parts) > 1 else 'surf')
             surfaces.append(current)
