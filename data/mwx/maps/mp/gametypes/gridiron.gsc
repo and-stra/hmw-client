@@ -56,6 +56,18 @@
 #define GR_SND_RESET "uplink_ball_reset"
 #define GR_SND_OOB "uplink_out_of_bounds"
 
+// Stock substitutes (22 Dec): the AW models, fx and the ball weapon live in the mwx_modes zone part,
+// which is not built yet, so with GR_AWASSETS 0 every one of those names would be a missing asset
+// (precachemodel / loadfx log an error and the mode fails its "nothing missing" gate). The stock
+// names below are used instead: the H1 DOM flag model (common_core_mp, loaded on every map) and no
+// carry weapon (the carrier's weapons are disabled instead). The six Uplink sound aliases ARE stock
+// MWR (common_mp.zone), so the sounds need no substitute.
+// The build that ships the zone part sets GR_AWASSETS 1 (or the dvar scr_gridiron_awassets 1).
+#define GR_AWASSETS 0
+#define GR_BALLMODEL_STOCK "h1_flag_mp_domination_default"
+#define GR_GOALMODEL_STOCK "h1_flag_mp_domination_default"
+#define GR_BALLWEAPON_STOCK "none"
+
 main()
 {
     if (getdvar("mapname") == "mp_background")
@@ -95,10 +107,21 @@ main()
     level.gr_goalheight = getdvarfloat("scr_gridiron_goalheight", GR_GOALHEIGHT);
     level.gr_throwspeed = getdvarfloat("scr_gridiron_throwspeed", GR_THROWSPEED);
     level.gr_throwup = getdvarfloat("scr_gridiron_throwup", GR_THROWUP);
+    // AW presentation only when the mwx_modes part is loaded (GR_AWASSETS / scr_gridiron_awassets);
+    // otherwise the stock substitutes, so nothing is missing at load on any map
+    level.gr_awassets = getdvarint("scr_gridiron_awassets", GR_AWASSETS);
+
     level.gr_ballmodel = getdvar("scr_gridiron_ballmodel");
     level.gr_goalmodel = getdvar("scr_gridiron_goalmodel");
     level.gr_goalfriendly = getdvar("scr_gridiron_goalmodelfriendly");
     level.gr_ballweapon = getdvar("scr_gridiron_ballweapon");
+
+    level.gr_snd_pickup = getdvar("scr_gridiron_snd_pickup");
+    level.gr_snd_throw = getdvar("scr_gridiron_snd_throw");
+    level.gr_snd_catch = getdvar("scr_gridiron_snd_catch");
+    level.gr_snd_score = getdvar("scr_gridiron_snd_score");
+    level.gr_snd_reset = getdvar("scr_gridiron_snd_reset");
+    level.gr_snd_oob = getdvar("scr_gridiron_snd_oob");
 
     level.gr_goalminsep = getdvarfloat("scr_gridiron_goalminsep", 700);
     if (level.gr_goalminsep <= 0)
@@ -109,16 +132,35 @@ main()
         level.gr_carrierarmor = 0;
 
     if (!isdefined(level.gr_ballmodel) || level.gr_ballmodel == "")
-        level.gr_ballmodel = GR_BALLMODEL;
+        level.gr_ballmodel = level.gr_awassets ? GR_BALLMODEL : GR_BALLMODEL_STOCK;
 
     if (!isdefined(level.gr_goalmodel) || level.gr_goalmodel == "")
-        level.gr_goalmodel = GR_GOALMODEL;
+        level.gr_goalmodel = level.gr_awassets ? GR_GOALMODEL : GR_GOALMODEL_STOCK;
 
     if (!isdefined(level.gr_goalfriendly) || level.gr_goalfriendly == "")
-        level.gr_goalfriendly = GR_GOALMODELFRIENDLY;
+        level.gr_goalfriendly = level.gr_awassets ? GR_GOALMODELFRIENDLY : GR_GOALMODEL_STOCK;
 
     if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "")
-        level.gr_ballweapon = GR_BALLWEAPON;
+        level.gr_ballweapon = level.gr_awassets ? GR_BALLWEAPON : GR_BALLWEAPON_STOCK;
+
+    // the six Uplink sound aliases are stock MWR (common_mp.zone), so they need no zone part
+    if (!isdefined(level.gr_snd_pickup) || level.gr_snd_pickup == "")
+        level.gr_snd_pickup = GR_SND_PICKUP;
+
+    if (!isdefined(level.gr_snd_throw) || level.gr_snd_throw == "")
+        level.gr_snd_throw = GR_SND_THROW;
+
+    if (!isdefined(level.gr_snd_catch) || level.gr_snd_catch == "")
+        level.gr_snd_catch = GR_SND_CATCH;
+
+    if (!isdefined(level.gr_snd_score) || level.gr_snd_score == "")
+        level.gr_snd_score = GR_SND_SCORE;
+
+    if (!isdefined(level.gr_snd_reset) || level.gr_snd_reset == "")
+        level.gr_snd_reset = GR_SND_RESET;
+
+    if (!isdefined(level.gr_snd_oob) || level.gr_snd_oob == "")
+        level.gr_snd_oob = GR_SND_OOB;
 
     if (level.gr_resettime <= 0)
         level.gr_resettime = GR_RESETTIME;
@@ -403,12 +445,17 @@ grspawnmodel(pos)
 //
 // Asset names from AW's own Uplink (S1X-GSC\maps\mp\gametypes\ball.gsc): ball model
 // prop_drone_sphere, goal models me/vfx_effects_uplink_goal(_friendly), the trail/idle/impact/score
-// fx and the uplink_* sounds. They ship in the mwx_modes zone part (work\p3\stage\mwx_modes), so
-// until that zone is built the fx handles are invalid and every call is a no-op.
+// fx and the uplink_* sounds. They ship in the mwx_modes zone part (work\p3\stage\mwx_modes); until
+// that part is loaded (level.gr_awassets 0) the fx are not loaded at all, because loadfx on a name
+// no loaded zone has logs a missing-asset error, and every grfx call is a no-op.
 
 grloadassets()
 {
     level.gr_fx = spawnstruct();
+
+    if (!isdefined(level.gr_awassets) || !level.gr_awassets)
+        return;
+
     level.gr_fx["trail"] = loadfx(GR_FX_TRAIL);
     level.gr_fx["idle"] = loadfx(GR_FX_IDLE);
     level.gr_fx["impact"] = loadfx(GR_FX_IMPACT);
@@ -571,7 +618,7 @@ grpickup(player)
     player notify("gr_pickup");
 
     grfxontag("trail", level.gr_ball);
-    grsoundlocal(player, GR_SND_PICKUP);
+    grsoundlocal(player, level.gr_snd_pickup);
 
     iPrintLnBold(&"MWX_GRIDIRON_HAS_BALL");
     maps\mp\_utility::playsoundonplayers("mp_war_objective_taken", player.team);
@@ -687,12 +734,12 @@ grthrow(player, aimpoint)
     {
         velocity = grvelocityto(origin, target.origin + (0, 0, 40));
         iPrintLnBold(&"MWX_GRIDIRON_PASS");
-        grsoundlocal(player, GR_SND_CATCH);
+        grsoundlocal(player, level.gr_snd_catch);
     }
     else
     {
         velocity = forward * level.gr_throwspeed + (0, 0, level.gr_throwup);
-        grsoundlocal(player, GR_SND_THROW);
+        grsoundlocal(player, level.gr_snd_throw);
     }
 
     grreleasecarrier(player);
@@ -805,7 +852,7 @@ grlaunch(origin, velocity, thrower)
         if (next[2] < level.mapcenter[2] - 2000)
         {
             // left the map: straight back to the centre
-            grsound(GR_SND_OOB, next);
+            grsound(level.gr_snd_oob, next);
             grresetball();
             return;
         }
@@ -900,7 +947,7 @@ grresetball()
         return;
 
     if (isdefined(level.gr_ball))
-        grsound(GR_SND_RESET, level.gr_ball.origin);
+        grsound(level.gr_snd_reset, level.gr_ball.origin);
 
     grspawnball();
     iPrintLnBold(&"MWX_GRIDIRON_BALL_RESET");
@@ -967,7 +1014,7 @@ grscore(team, points, scorer)
     if (isdefined(level.gr_goals) && isdefined(level.gr_goals[team]))
     {
         grfx("score", level.gr_goals[team]["origin"]);
-        grsound(GR_SND_SCORE, level.gr_goals[team]["origin"]);
+        grsound(level.gr_snd_score, level.gr_goals[team]["origin"]);
         level thread grballingoal(level.gr_goals[team]["origin"]);
     }
     else
