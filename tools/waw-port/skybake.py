@@ -170,18 +170,22 @@ FACES = ('px', 'nx', 'py', 'ny', 'pz', 'nz')
 
 
 def face_direction(face, u, v):
-    """u, v in [-1, 1]; the engine world is Z up, X forward, Y left. Side faces span the horizon
-    (v = up), +Z is the zenith and -Z the nadir, so a sky dome shows no horizon line on +Z."""
+    """The engine direction of a texel, u and v in [-1, 1] with v measured DOWN the image.
+
+    These are the plain D3D cube rules in engine axes (x forward, y left, z up), which is how H1
+    samples the world's sky cubemap (WAW-PILOT-1-26 item 1): on the X faces the horizon is a vertical
+    line in the image, on the Y faces a horizontal one.
+    """
     if face == 'px':
-        return (1.0, -u, v)
+        return (1.0, -v, -u)
     if face == 'nx':
-        return (-1.0, u, v)
+        return (-1.0, -v, u)
     if face == 'py':
         return (u, 1.0, v)
     if face == 'ny':
-        return (-u, -1.0, v)
+        return (u, -1.0, -v)
     if face == 'pz':
-        return (u, v, 1.0)
+        return (u, -v, 1.0)
     return (u, -v, -1.0)
 
 
@@ -238,19 +242,19 @@ def clip_plane(polygon, axis, sign):
 
 
 def project(face, position):
-    """cube face projection of an engine-space point, returns (u, v) in [-1, 1]"""
+    """cube face projection of an engine-space point, returns (u, v) in [-1, 1], v down"""
     x, y, z = position
     if face == 'px':
-        return (-y / x, z / x)
+        return (-z / x, -y / x)
     if face == 'nx':
-        return (y / -x, z / -x)
+        return (z / -x, -y / -x)
     if face == 'py':
         return (x / y, z / y)
     if face == 'ny':
-        return (x / -y, z / -y)
+        return (x / -y, -z / -y)
     if face == 'pz':
-        return (x / z, y / z)
-    return (-x / z, y / z)
+        return (x / z, -y / z)
+    return (-x / -z, -y / -z)
 
 
 def bake_raster(surfaces, images, size, model_up='y', yaw_offset=0.0):
@@ -293,9 +297,9 @@ def _raster(buffer, size, face, a, b, c, width, height, pixels):
     ax, ay = project(face, a[0])
     bx, by = project(face, b[0])
     cx, cy = project(face, c[0])
-    x0, y0 = (ax + 1.0) * 0.5 * size, (1.0 - ay) * 0.5 * size
-    x1, y1 = (bx + 1.0) * 0.5 * size, (1.0 - by) * 0.5 * size
-    x2, y2 = (cx + 1.0) * 0.5 * size, (1.0 - cy) * 0.5 * size
+    x0, y0 = (ax + 1.0) * 0.5 * size, (ay + 1.0) * 0.5 * size
+    x1, y1 = (bx + 1.0) * 0.5 * size, (by + 1.0) * 0.5 * size
+    x2, y2 = (cx + 1.0) * 0.5 * size, (cy + 1.0) * 0.5 * size
     area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
     if abs(area) < 1e-9:
         return
@@ -353,7 +357,7 @@ def bake(surfaces, images, size, origin=(0.0, 0.0, 0.0), model_up='y', yaw_offse
     for face in FACES:
         buffer = faces[face]
         for py in range(size):
-            v = 1.0 - (py + 0.5) / size * 2.0   # top row = up
+            v = (py + 0.5) / size * 2.0 - 1.0   # v runs DOWN the image
             for px in range(size):
                 u = (px + 0.5) / size * 2.0 - 1.0
                 direction = face_direction(face, u, v)
@@ -465,10 +469,12 @@ def mip_chain(rgba, size):
 
 
 def write_cubemap_dds(path, faces, size, min_level=4):
-    """DDS DXT1 cubemap, 6 faces in D3D order, one mip chain down to `min_level`.
+    """DDS BC1_UNORM cubemap, 6 faces in D3D order, one mip chain down to `min_level`.
 
-    The H1 build reads this through DirectXTex (`LoadFromDDSFile`), the path every other staged
-    image takes; a DDS cubemap becomes MAPTYPE_CUBE with the file's mip count.
+    The format is written with a DX10 header so it is exactly DXGI_FORMAT_BC1_UNORM (70, linear):
+    H1 samples the world sky as linear data (the stock skies are BC6H, the reference port's
+    `cobra_ft` is R8G8B8A8_UNORM with the display-referred values in it), so the bytes must NOT be
+    decoded a second time by an sRGB format (WAW-PILOT-1-26 item 2).
     """
     levels = []
     level = size
@@ -486,11 +492,12 @@ def write_cubemap_dds(path, faces, size, min_level=4):
     flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000   # caps|height|width|pixfmt|mips|linearsize
     header = struct.pack('<7I', 124, flags, size, size, size * size // 2, 0, len(levels))
     header += b'\x00' * 44
-    header += struct.pack('<2I', 32, 0x4) + b'DXT1' + b'\x00' * 20
+    header += struct.pack('<2I', 32, 0x4) + b'DX10' + b'\x00' * 20
     header += struct.pack('<4I', 0x8 | 0x1000 | 0x400000, 0xFE00, 0, 0)
     header += struct.pack('<I', 0)
+    dx10 = struct.pack('<5I', 70, 3, 0x4, 1, 0)           # BC1_UNORM, TEXTURE2D, TEXTURECUBE, 1, 0
     with open(path, 'wb') as handle:
-        handle.write(b'DDS ' + header + bytes(payload))
+        handle.write(b'DDS ' + header + dx10 + bytes(payload))
 
 
 def sun_azimuth(faces, size):
@@ -499,7 +506,7 @@ def sun_azimuth(faces, size):
     for face in FACES:
         buffer = faces[face]
         for py in range(0, size, 2):
-            v = 1.0 - (py + 0.5) / size * 2.0
+            v = (py + 0.5) / size * 2.0 - 1.0
             for px in range(0, size, 2):
                 u = (px + 0.5) / size * 2.0 - 1.0
                 o = (py * size + px) * 4

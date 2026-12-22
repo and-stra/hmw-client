@@ -51,13 +51,23 @@ def dds_image(path):
     alpha_mask, = struct.unpack_from('<I', data, 104)
     caps2, = struct.unpack_from('<I', data, 112)
     pixel_flags, = struct.unpack_from('<I', data, 80)
+    dxgi = None
+    if fourcc == b'DX10':
+        dxgi, = struct.unpack_from('<I', data, 128)
     faces = 6 if caps2 & 0x200 else 1
     size_ok = True
-    if fourcc in DDS:
+    if dxgi is not None:
+        block = 8 if dxgi in (70, 71) else 16
+        expected = dxt_size(width, height, levels, block) * faces
+        size_ok = os.path.getsize(path) == 148 + expected
+        fmt = DXGI.get(dxgi, 'dxgi%d' % dxgi)
+    elif fourcc in DDS:
         block = 8 if fourcc == b'DXT1' else 16
         expected = dxt_size(width, height, levels, block) * faces
         size_ok = os.path.getsize(path) == 128 + expected
-    if fourcc in DDS:
+    if dxgi is not None:
+        pass                                          # the DX10 header already gave the format
+    elif fourcc in DDS:
         fmt = DDS[fourcc]
     else:
         bits, = struct.unpack_from('<I', data, 88)
