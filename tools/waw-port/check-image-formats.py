@@ -73,8 +73,11 @@ def iwi_image(path):
     data = open(path, 'rb').read(32)
     if data[:3] != b'IWi':
         return None
-    # IWi format byte (x64-zt iwi.hpp): 0x1..0x5 bitmaps, 0x6..0xA wavelets, 0xB..0x16 DXT
+    # IWi format byte (x64-zt iwi.hpp): 0x1..0x5 bitmaps, 0x6..0xA wavelets (iwi_wavelet.hpp decodes
+    # them), 0xB..0x16 DXT
     fmt = {0x1: 'RGBA8', 0x2: 'RGB8', 0x3: 'L8A8', 0x4: 'L8', 0x5: 'A8',
+           0x6: 'WAVELET_RGBA', 0x7: 'WAVELET_RGB', 0x8: 'WAVELET_LUMINANCE_ALPHA',
+           0x9: 'WAVELET_LUMINANCE', 0xA: 'WAVELET_ALPHA',
            0xB: 'DXT1', 0xC: 'DXT3', 0xD: 'DXT5', 0xE: 'DXN'}.get(data[4], 'iwi0x%X' % data[4])
     width, height = struct.unpack_from('<2h', data, 8)
     return {'format': fmt, 'w': width, 'h': height, 'levels': 1, 'streamed': 0,
@@ -129,7 +132,9 @@ def main():
         # the formats H1 creates: everything the stock zones use, plus the plain bitmap ones the
         # custom .dds/.iwi path converts (L8, RGB8, RGBA8); B8G8R8X8_UNORM is the one that fails
         KNOWN = set(stock) | {'L8', 'RGB8', 'RGBA8', 'A8L8', 'L8A8', 'A8', 'BC1_UNORM', 'BC2_UNORM',
-                              'BC3_UNORM', 'DXT1', 'DXT3', 'DXT5', 'DXN'}
+                              'BC3_UNORM', 'DXT1', 'DXT3', 'DXT5', 'DXN',
+                              'WAVELET_RGBA', 'WAVELET_RGB', 'WAVELET_LUMINANCE_ALPHA',
+                              'WAVELET_LUMINANCE', 'WAVELET_ALPHA', 'R8G8B8A8_UNORM_SRGB'}
         unknown = [fmt for fmt in formats if fmt not in KNOWN]
         mark = '' if not unknown else '  UNKNOWN TO STOCK: ' + ', '.join(unknown)
         print('%-22s %3d images (%d cube, %2d single level): %s%s'
