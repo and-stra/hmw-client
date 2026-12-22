@@ -33,6 +33,10 @@ def scan_text_files(root, needle):
                 stripped = line.strip()
                 if stripped.startswith("//") or stripped.startswith(";"):
                     continue
+                # fx asset names are WaW asset names (maps/mp_maps/fx_mp_hangar_godray_...), not
+                # references to the map itself
+                if "loadfx(" in stripped or stripped.startswith("level._effect["):
+                    continue
                 hits.append("%s:%d: %s" % (os.path.relpath(path, root), number, stripped[:160]))
     return hits
 

@@ -60,6 +60,18 @@ function Has-Function([string]$file, [string]$function) {
   return [regex]::IsMatch($text, $pattern)
 }
 
+# GSC functions the client registers in C++ (gsc::function::add("name", ...)): a call to one of
+# them is not a missing script function.
+$builtins = @{}
+$clientSrc = Join-Path $Root "src"
+if (Test-Path $clientSrc) {
+  foreach ($source in (Get-ChildItem -Path $clientSrc -Recurse -Include *.cpp,*.hpp -File)) {
+    foreach ($match in [regex]::Matches((Get-Content -Raw -LiteralPath $source.FullName), 'gsc::function::add\("([A-Za-z0-9_]+)"')) {
+      $builtins[$match.Groups[1].Value] = $true
+    }
+  }
+}
+
 $files = Get-ChildItem -Path (Join-Path $Root "data") -Recurse -Filter *.gsc -File
 $errors = 0
 $checks = 0
@@ -100,6 +112,37 @@ foreach ($file in $files) {
       $errors++
       "{0}: missing function '{1}' in {2}" -f $file.FullName.Replace($Root, '.'), $function, $target.Replace($Root, '.')
     }
+  }
+}
+
+# Local calls (WAW-PILOT-1-12): the cross-file check above cannot see a call to a function that
+# should be in the same file. Our generated map scripts inline mwx_* helpers, and a missing helper
+# (mwx_hp_spawnpoint/mwx_koth_zone_bad were left out once) only shows up when the game compiles the
+# script. Every mwx_* call must be defined in the same file or in an included script.
+foreach ($file in $files) {
+  $text = Get-Content -Raw -LiteralPath $file.FullName
+  $clean = [regex]::Replace($text, '(?m)//.*$', '')
+  $clean = [regex]::Replace($clean, '"(?:\\.|[^"\\])*"', '""')
+  $defined = @{}
+  foreach ($definition in [regex]::Matches($clean, '(?m)^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(')) {
+    $defined[$definition.Groups[1].Value] = $true
+  }
+  $includes = @()
+  foreach ($include in [regex]::Matches($text, '(?m)^\s*#include\s+([A-Za-z0-9_\\/]+)')) {
+    $includes += $include.Groups[1].Value
+  }
+  $calls = [regex]::Matches($clean, '(?<![A-Za-z0-9_:.\\])(mwx_[A-Za-z0-9_]+)\s*\(')
+  foreach ($call in $calls) {
+    $name = $call.Groups[1].Value
+    if ($defined.ContainsKey($name) -or $builtins.ContainsKey($name)) { continue }
+    $found = $false
+    foreach ($include in $includes) {
+      $target = Find-Script $include
+      if ($target -and (Has-Function $target $name)) { $found = $true; break }
+    }
+    if ($found) { continue }
+    $errors++
+    "{0}: calls {1}() but does not define it (and no #include provides it)" -f $file.FullName.Replace($Root, '.'), $name
   }
 }
 

@@ -80,7 +80,17 @@ def main():
                 parts = line.rstrip("\n").split(",")
                 if len(parts) >= 2 and parts[0] == "xmodel":
                     have.add(parts[-1].lstrip(","))
+        known = set()
+        known_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "known-missing-models.txt")
+        if os.path.isfile(known_file):
+            for line in io.open(known_file, encoding="utf-8", errors="replace"):
+                entry = line.split("#")[0].strip()
+                if entry:
+                    known.add(entry)
         for name in sorted(names - have):
+            if name in known:
+                print("known gap: entity model %s (no loaded zone provides it)" % name)
+                continue
             problems.append("entity model %s is not in the dump" % name)
 
     vote = "compass_map_%s_vote" % map_name
