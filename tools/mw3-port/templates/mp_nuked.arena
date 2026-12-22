@@ -3,7 +3,7 @@
     longname    "Nuketown"
     gametype    "dm war sd dom conf sab koth hp dz infect gun slasher rpg oic aon cranked sharpshooter reinforce srescue mugger arena ph mprops sas"
     description "Plutonium MW3 port"
-    mapimage    "loadscreen_mp_radar"
+    mapimage    "loadscreen_mp_nuked"
     mapoverlay  "compass_overlay_map_blank"
     allieschar  "delta"
     axischar    "russian"
