@@ -25,7 +25,11 @@
 #define GR_CARRYSCORE 7
 #define GR_THROWSCORE 3
 #define GR_RESETTIME 15
+#define GR_HALFTIME 1
+#define GR_OVERTIME 3
+#define GR_SCOREFREEZE 10
 #define GR_PICKUPRADIUS 90
+#define GR_CATCHRADIUS 70
 #define GR_GOALRADIUS 220
 #define GR_GOALHEIGHT 180
 #define GR_GRAVITY 800
@@ -74,7 +78,8 @@ main()
         maps\mp\_utility::registerroundlimitdvar(level.gametype, 0);
         maps\mp\_utility::registerwinlimitdvar(level.gametype, 1);
         maps\mp\_utility::registernumlivesdvar(level.gametype, 0);
-        maps\mp\_utility::registerhalftimedvar(level.gametype, 0);
+        maps\mp\_utility::registerhalftimedvar(level.gametype, GR_HALFTIME);
+        maps\mp\_utility::setovertimelimitdvar(GR_OVERTIME);
         level.matchrules_damagemultiplier = 0;
         level.matchrules_vampirism = 0;
     }
@@ -127,6 +132,8 @@ main()
     level.onspawnplayer = ::onspawnplayer;
     level.getspawnpoint = ::getspawnpoint;
     level.onplayerkilled = ::onplayerkilled;
+    level.ontimelimit = ::ontimelimit;
+    level.onhalftime = ::onhalftime;
 
     if (level.matchrules_damagemultiplier || level.matchrules_vampirism)
         level.modifyplayerdamage = maps\mp\gametypes\_damage::gamemodemodifyplayerdamage;
@@ -145,8 +152,8 @@ initializematchrules()
     maps\mp\_utility::registerroundlimitdvar("gridiron", 0);
     setdynamicdvar("scr_gridiron_numlives", 0);
     maps\mp\_utility::registernumlivesdvar("gridiron", 0);
-    setdynamicdvar("scr_gridiron_halftime", 0);
-    maps\mp\_utility::registerhalftimedvar("gridiron", 0);
+    setdynamicdvar("scr_gridiron_halftime", GR_HALFTIME);
+    maps\mp\_utility::registerhalftimedvar("gridiron", GR_HALFTIME);
     setdynamicdvar("scr_game_hardpoints", 0);
 }
 
@@ -156,6 +163,18 @@ onstartgametype()
 
     if (!isdefined(game["switchedsides"]))
         game["switchedsides"] = 0;
+
+    // AW ball.gsc: every overtime half switches the sides, and overtime starts 0-0 (first score wins)
+    if (maps\mp\_utility::isovertimetext(game["status"]))
+        game["switchedsides"] = !game["switchedsides"];
+
+    if (isdefined(game["status"]) && game["status"] == "overtime")
+    {
+        game["teamScores"]["allies"] = 0;
+        setteamscore("allies", 0);
+        game["teamScores"]["axis"] = 0;
+        setteamscore("axis", 0);
+    }
 
     if (game["switchedsides"])
     {
@@ -312,8 +331,19 @@ grsetgoals()
     level.gr_goal_source = source;
 
     level.gr_goals = spawnStruct();
-    level.gr_goals["allies"] = grmakegoal(grfindground(best_axis));
-    level.gr_goals["axis"] = grmakegoal(grfindground(best_allies));
+
+    // after a side switch (halftime/overtime) the allies team spawns on the axis side, so the goal it
+    // attacks is the site on the allies side; the same swap the spawn code does (getspawnpoint)
+    if (isdefined(game["switchedsides"]) && game["switchedsides"])
+    {
+        level.gr_goals["allies"] = grmakegoal(grfindground(best_allies));
+        level.gr_goals["axis"] = grmakegoal(grfindground(best_axis));
+    }
+    else
+    {
+        level.gr_goals["allies"] = grmakegoal(grfindground(best_axis));
+        level.gr_goals["axis"] = grmakegoal(grfindground(best_allies));
+    }
 
     // visible markers: both goals use AW's goal model (the per-client enemy/friendly swap is a
     // phase-B nicety; the friendly variant is precached for it)
@@ -438,6 +468,7 @@ grspawnball()
     level.gr_loose = 1;
     level.gr_loosesince = gettime();
     level.gr_thrown = 0;
+    level.gr_freezeuntil = 0;
 
     grfxontag("idle", level.gr_ball);
 }
@@ -464,12 +495,18 @@ grballwatch()
         }
 
         // loose: nearest living player inside the pickup radius takes it
+        if (!isdefined(level.gr_loose) || !level.gr_loose)
+            continue; // in the air (grlaunch) or scoring (grscore) - that code owns the ball
+
         best = undefined;
         bestdist = undefined;
 
         foreach (player in level.players)
         {
             if (!isdefined(player.team) || !isalive(player))
+                continue;
+
+            if (!grcanpickup(player))
                 continue;
 
             dist = distancesquared(player.origin, level.gr_ball.origin);
@@ -502,17 +539,34 @@ grcarrierupdate()
         grscore(carrier.team, level.gr_carryscore, carrier);
 }
 
+// AW's ball_can_pickup, reduced to what H1 has: a player who is in a killstreak, on a turret, a
+// juggernaut, or who just dropped/threw the ball cannot take it back (500 ms, AW's
+// ball_carrier_cleanup nopickuptime).
+grcanpickup(player)
+{
+    if (isdefined(player.gr_nopickupuntil) && gettime() < player.gr_nopickupuntil)
+        return 0;
+
+    if (player isusingturret())
+        return 0;
+
+    if (maps\mp\_utility::isjuggernaut(player))
+        return 0;
+
+    return 1;
+}
+
 grpickup(player)
 {
     level.gr_carrier = player;
     level.gr_loose = 0;
     level.gr_thrown = 0;
+    level.gr_carrierteam = player.team;
 
     level.gr_ball unlink();
     level.gr_ball linkto(player, "tag_inhand", (0, 0, 0), (0, 0, 0));
 
     // carrier cannot shoot: AW's ball weapon is the viewmodel only (no ammo), melee throws
-    player takeallweapons();
     grgivecarrierweapon(player);
     grsetcarrierarmor(player, 1);
     player notify("gr_pickup");
@@ -527,12 +581,17 @@ grpickup(player)
     player thread grcarrierwatch();
 }
 
-// AW's carrier viewmodel/weapon (gamemode_ball): given for the hands, ammo zeroed so firing it can
-// never spawn a projectile; melee is the throw. A zone without the weapon leaves the hands empty.
+// AW's carrier: the carry weapon in the hands, no weapon switch (H1 _gameobjects::giveobject does
+// the same for the flag), the class loadout stays in the inventory and comes back on drop/throw.
 grgivecarrierweapon(player)
 {
+    player.gr_prevweapon = player getcurrentprimaryweapon();
+
     if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "none")
+    {
+        common_scripts\utility::_disableweapon();
         return;
+    }
 
     while (!player loadweapons(level.gr_ballweapon))
         waitframe();
@@ -540,33 +599,66 @@ grgivecarrierweapon(player)
     player giveweapon(level.gr_ballweapon);
     player setweaponammoclip(level.gr_ballweapon, 0);
     player setweaponammostock(level.gr_ballweapon, 0);
-    player switchtoweapon(level.gr_ballweapon);
+    player switchtoweaponimmediate(level.gr_ballweapon);
+    player disableweaponpickup();
+    common_scripts\utility::_disableweaponswitch();
 }
 
-grtakecarrierweapon(player)
+grreleasecarrier(player)
 {
-    if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "none")
+    if (!isdefined(player))
         return;
+
+    player.gr_nopickupuntil = gettime() + 500;
+
+    if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "none")
+    {
+        common_scripts\utility::_enableweapon();
+        return;
+    }
+
+    player enableweaponpickup();
+    common_scripts\utility::_enableweaponswitch();
 
     if (player hasweapon(level.gr_ballweapon))
         player takeweapon(level.gr_ballweapon);
+
+    if (isdefined(player.gr_prevweapon))
+    {
+        player switchtoweapon(player.gr_prevweapon);
+        player.gr_prevweapon = undefined;
+    }
 }
 
 grcarrierwatch()
 {
     self endon("death");
-    self endon("disconnect");
+    self endon("game_ended");
     level endon("game_ended");
 
-    for (;;)
-    {
-        self waittill("melee_fired");
+    self thread grcarrierdisconnectwatch();
 
-        if (!isdefined(level.gr_carrier) || level.gr_carrier != self)
-            return;
+    self waittill("melee_fired");
 
-        grthrow(self);
+    if (!isdefined(level.gr_carrier) || level.gr_carrier != self)
         return;
+
+    grthrow(self);
+}
+
+// AW player_on_disconnect / ball_carrier_cleanup: a carrier who leaves drops the ball; the model
+// cannot be attached to a gone player, so it goes home instead of hanging in the air
+grcarrierdisconnectwatch()
+{
+    self endon("death");
+    level endon("game_ended");
+
+    self waittill("disconnect");
+
+    if (isdefined(level.gr_carrier) && level.gr_carrier == self)
+    {
+        level.gr_carrier = undefined;
+        grresetball();
     }
 }
 
@@ -599,9 +691,9 @@ grthrow(player)
         grsoundlocal(player, GR_SND_THROW);
     }
 
-    grtakecarrierweapon(player);
+    grreleasecarrier(player);
 
-    level thread grlaunch(origin, velocity);
+    level thread grlaunch(origin, velocity, player);
 }
 
 grfindpasstarget(player, forward)
@@ -650,10 +742,14 @@ grvelocityto(from, to)
 }
 
 // server-side ballistic arc (H1 script models are server entities; the client physics API is
-// client-side only - physicslaunchclient - so the arc is integrated here and traced for collisions)
-grlaunch(origin, velocity)
+// client-side only - physicslaunchclient - so the arc is integrated here and traced for collisions).
+// AW's ball is a projectile any player can catch (pass complete) or intercept in the air.
+grlaunch(origin, velocity, thrower)
 {
     level endon("game_ended");
+
+    if (!isdefined(level.gr_ball))
+        return;
 
     level.gr_ball setorigin(origin);
 
@@ -665,11 +761,22 @@ grlaunch(origin, velocity)
     {
         wait 0.05;
 
+        if (!isdefined(level.gr_ball))
+            return;
+
         if (gettime() - starttime > 8000)
             break;
 
         next = pos + vel * 0.05;
         vel = (vel[0], vel[1], vel[2] - GR_GRAVITY * 0.05);
+
+        catch = grcatchcheck(next, thrower);
+        if (isdefined(catch))
+        {
+            level.gr_ball setorigin(next);
+            grpickup(catch);
+            return;
+        }
 
         trace = bullettrace(pos, next, 0, level.gr_ball);
 
@@ -709,6 +816,32 @@ grlaunch(origin, velocity)
         grfxontag("impact", level.gr_ball);
 }
 
+// AW ball_physics_*: a ball in the air can be taken by any player who touches it (pass complete for
+// the throwing team, interception for the other). The thrower cannot take his own throw back.
+grcatchcheck(pos, thrower)
+{
+    best = undefined;
+    bestdist = GR_CATCHRADIUS * GR_CATCHRADIUS;
+
+    foreach (player in level.players)
+    {
+        if (!isdefined(player.team) || !isalive(player) || player == thrower)
+            continue;
+
+        if (!grcanpickup(player))
+            continue;
+
+        dist = distancesquared(player.origin + (0, 0, 48), pos);
+        if (dist > bestdist)
+            continue;
+
+        best = player;
+        bestdist = dist;
+    }
+
+    return best;
+}
+
 grdrop(carrier)
 {
     if (isdefined(level.gr_ball))
@@ -718,7 +851,7 @@ grdrop(carrier)
     }
 
     grsetcarrierarmor(carrier, 0);
-    grtakecarrierweapon(carrier);
+    grreleasecarrier(carrier);
     grstopfxontag("trail", level.gr_ball);
 
     if (isdefined(level.gr_ball))
@@ -812,7 +945,12 @@ grscore(team, points, scorer)
     if (isdefined(level.gr_scoring) && level.gr_scoring)
         return;
 
+    // AW: one score per ball, 10 s of freeze after it (ball_touched_goal scorefrozenuntil)
+    if (isdefined(level.gr_freezeuntil) && gettime() < level.gr_freezeuntil)
+        return;
+
     level.gr_scoring = 1;
+    level.gr_freezeuntil = gettime() + GR_SCOREFREEZE * 1000;
 
     if (isdefined(scorer) && isplayer(scorer))
         scorer.score = scorer.score + points;
@@ -826,16 +964,90 @@ grscore(team, points, scorer)
     {
         grfx("score", level.gr_goals[team]["origin"]);
         grsound(GR_SND_SCORE, level.gr_goals[team]["origin"]);
+        level thread grballingoal(level.gr_goals[team]["origin"]);
+    }
+    else
+    {
+        grspawnball();
     }
 
-    grspawnball();
     level.gr_scoring = 0;
+
+    // overtime: the first score decides the match (BALL-MODE-PLAN section 1)
+    if (maps\mp\_utility::inovertime())
+        level thread maps\mp\gametypes\_gamelogic::endgame(team, game["end_reason"]["score_limit_reached"]);
+}
+
+// AW ball_score_event: the ball flies into the goal, spins, rises out of sight, then goes home
+grballingoal(goalorigin)
+{
+    level endon("game_ended");
+
+    if (!isdefined(level.gr_ball))
+    {
+        grspawnball();
+        return;
+    }
+
+    level.gr_carrier = undefined;
+    level.gr_loose = 0;
+    level.gr_loosesince = gettime();
+
+    ball = level.gr_ball;
+    ball unlink();
+    ball moveTo(goalorigin + (0, 0, 40), 0.4, 0, 0.4);
+    wait 0.4;
+    ball rotatevelocity((1080, 1080, 0), 1.2, 1.2, 0);
+    wait 1.2;
+    ball movez(4000, 1.0, 0.1, 0);
+    wait 1.0;
+
+    grspawnball();
 }
 
 onplayerkilled(einflictor, attacker, idamage, smeansofdeath, sweapon, vdir, shitloc, psoffsettime, deathanimduration, killid)
 {
     if (isdefined(level.gr_carrier) && level.gr_carrier == self)
         grdrop(self);
+}
+
+// --- time limit, halftime, overtime (AW ball.gsc: onhalftime/ontimelimit) ----------------------
+//
+// first half ends -> "halftime" (the map restarts with switchedsides); the second half's time limit
+// decides the winner, a tie goes to a 3 minute overtime whose first score wins (BALL-MODE-PLAN §1).
+
+onhalftime(reason)
+{
+    ontimelimit();
+}
+
+ontimelimit()
+{
+    level.finalkillcam_winner = "none";
+
+    if (game["status"] == "halftime")
+    {
+        if (game["teamScores"]["axis"] > game["teamScores"]["allies"])
+            level thread maps\mp\gametypes\_gamelogic::endgame("axis", game["end_reason"]["time_limit_reached"]);
+        else if (game["teamScores"]["allies"] > game["teamScores"]["axis"])
+            level thread maps\mp\gametypes\_gamelogic::endgame("allies", game["end_reason"]["time_limit_reached"]);
+        else
+            level thread maps\mp\gametypes\_gamelogic::endgame("overtime", game["end_reason"]["time_limit_reached"]);
+        return;
+    }
+
+    if (maps\mp\_utility::inovertime())
+    {
+        if (game["teamScores"]["axis"] > game["teamScores"]["allies"])
+            level thread maps\mp\gametypes\_gamelogic::endgame("axis", game["end_reason"]["time_limit_reached"]);
+        else if (game["teamScores"]["allies"] > game["teamScores"]["axis"])
+            level thread maps\mp\gametypes\_gamelogic::endgame("allies", game["end_reason"]["time_limit_reached"]);
+        else
+            level thread maps\mp\gametypes\_gamelogic::endgame("tie", game["end_reason"]["time_limit_reached"]);
+        return;
+    }
+
+    level thread maps\mp\gametypes\_gamelogic::endgame("halftime", game["end_reason"]["time_limit_reached"]);
 }
 
 // --- HUD -------------------------------------------------------------------------------------
