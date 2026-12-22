@@ -88,9 +88,9 @@ def fog_and_vision(map_name, oat_dir, waw_name):
     vision_path = os.path.join(oat_dir, "vision", "%s.vision" % (waw_name or map_name))
     vision = None
     if os.path.isfile(vision_path):
-        text = read(vision_path)
-        name = re.search(r'visionsetnaked\s*\(\s*"([^"]+)"', text, re.I)
-        vision = name.group(1) if name else (waw_name or map_name)
+        # the vision carries the port's name (the map is renamed, so its vision file is too); the
+        # WaW name inside it (mp_drum) would be an old-name reference the name check fails on
+        vision = map_name
     return {"near": near, "half": half, "rgb": rgb, "vision": vision, "vision_path": vision_path}
 
 
