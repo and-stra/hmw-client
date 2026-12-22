@@ -89,7 +89,10 @@ namespace stock_weapons
 		// have a def (tools\zone\gen-crossbow-variants.py): acogh2 (ACOG) and thermal. The old
 		// `reflex` kit was dead (attachkits: ast smg lmg sht pst, no snp), so a red dot could never
 		// be equipped anyway.
-		{ "6100", "10003", "weapon_sniper", "WEAPON_EXPLOSIVE_EXO_CROSSBOW", "iw5_exocrossbow", "", "wpn_iw5_exocrossbow_icon_cac", "WEAPON_EXPLOSIVE_EXO_CROSSBOW_DESC", "", "weapon_stow_mid_up", "", "acogh2", "reflex", "heartbeat", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "90", "65", "50", "50", "10", "", "", "", "-1", "", "", "", "0", "", "0", "0", "run_and_gun|cqb|camper", "recruit|regular|hardened|veteran", "", "0", "", "", "", "0", "0", "Gold", "" },
+		// SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the sensor left the crossbow - the X20 patch no
+		// longer appends the `heartbeat` kit to its def (fastfiles.cpp) and its stat cell is gone
+		// here, so the CAC neither offers nor lists it.
+		{ "6100", "10003", "weapon_sniper", "WEAPON_EXPLOSIVE_EXO_CROSSBOW", "iw5_exocrossbow", "", "wpn_iw5_exocrossbow_icon_cac", "WEAPON_EXPLOSIVE_EXO_CROSSBOW_DESC", "", "weapon_stow_mid_up", "", "acogh2", "reflex", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "90", "65", "50", "50", "10", "", "", "", "-1", "", "", "", "0", "", "0", "0", "run_and_gun|cqb|camper", "recruit|regular|hardened|veteran", "", "0", "", "", "", "0", "0", "Gold", "" },
 		// QUEUE-19 part 2: the AW combat knife row (6202, iw5_combatknife) is gone - the CAC no
 		// longer offers it (AW is out of scope; the knife was a pilot). iw5_combatknife stays an
 		// HMW-native enum member, so no enum slot is freed by this.

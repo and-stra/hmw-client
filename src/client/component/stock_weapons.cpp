@@ -939,6 +939,91 @@ namespace stock_weapons
 		return def;
 	}
 
+	namespace
+	{
+		// SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the nine guns whose models carry no heartbeat mount
+		// point (attach-check listed them: aprsmg, augsmg, junlmg, kam12, m60e4, rpd, skorpion, mp7,
+		// pm9). The kit stays - the class keeps it and its function does not change - but it draws no
+		// model: the def points at a copy of the `heartbeat` struct whose model slots are the
+		// stat-only grip's. `gripmwr` lists empty model names (work\dump\hmw_mwr_weapons\
+		// attachments\gripmwr.json) and the game draws it as nothing at all, so the sensor goes down
+		// exactly that path instead of hanging at the gun's origin.
+		game::WeaponAttachment* model_less_heartbeat = nullptr;
+
+		const std::unordered_set<std::string>& heartbeat_hidden_guns()
+		{
+			static const std::unordered_set<std::string> guns
+			{
+				"h1_aprsmg_mp", "h1_augsmg_mp", "h1_junlmg_mp", "h1_kam12_mp", "h1_m60e4_mp",
+				"h1_rpd_mp", "h1_skorpion_mp", "h2_mp7_mp", "h2_pm9_mp",
+			};
+			return guns;
+		}
+	}
+
+	heartbeat_draw heartbeat_for(const char* def_name)
+	{
+		const std::string name = def_name ? def_name : "";
+
+		// the user's decision of 22 Dec: the AW exo crossbow loses the sensor completely
+		if (_stricmp(name.c_str(), "iw5_exocrossbow_mp") == 0)
+		{
+			return heartbeat_draw::none;
+		}
+
+		if (heartbeat_hidden_guns().contains(name))
+		{
+			return heartbeat_draw::hidden;
+		}
+
+		return heartbeat_draw::drawn;
+	}
+
+	game::WeaponAttachment* heartbeat_variant(const char* def_name, game::WeaponAttachment* heartbeat,
+		attachment_lookup lookup)
+	{
+		if (!heartbeat)
+		{
+			return nullptr;
+		}
+
+		switch (heartbeat_for(def_name))
+		{
+		case heartbeat_draw::none:
+			return nullptr;
+		case heartbeat_draw::drawn:
+			return heartbeat;
+		case heartbeat_draw::hidden:
+		default:
+			break;
+		}
+
+		if (model_less_heartbeat)
+		{
+			return model_less_heartbeat;
+		}
+
+		const auto* grip = lookup ? lookup("gripmwr") : nullptr;
+		if (!grip)
+		{
+			// without the grip there is no proven "no model" slot set to copy; leave the sensor on
+			// the gun's normal mount rather than guess at a null model
+			console::warn("stock weapons: no `gripmwr` for the hidden heartbeat sensor, %s keeps the model\n",
+				def_name ? def_name : "(unnamed)");
+			return heartbeat;
+		}
+
+		auto* copy = utils::memory::get_allocator()->allocate<game::WeaponAttachment>();
+		*copy = *heartbeat;
+		copy->viewModels = grip->viewModels;
+		copy->worldModels = grip->worldModels;
+		model_less_heartbeat = copy;
+
+		console::info("stock weapons: hidden heartbeat sensor (no model) for %i gun(s)\n",
+			static_cast<int>(heartbeat_hidden_guns().size()));
+		return copy;
+	}
+
 	// PT-FIX-3 item 5: after the override replaces mp/camotable.csv, give the rows of the camos
 	// that have a statstable loot category the same GUID as their statstable row (columns 12..21,
 	// ARGuid..PGuid), so LUI.InventoryUtils.GetLootGuidForRef finds it and the tab filter works.
@@ -1072,6 +1157,8 @@ namespace stock_weapons
 		std::lock_guard<std::mutex> lock(tables_mutex);
 		tables.clear();
 		patched_stats = nullptr;
+		// KNOWN-OPEN 2b: a vid_restart frees the attachment assets the model-less copy was taken from
+		model_less_heartbeat = nullptr;
 	}
 
 	// P30 (22 Dec, PLAYTEST-21DEC-FINDINGS): HMW's killstreak menu locks a streak whose Challenge

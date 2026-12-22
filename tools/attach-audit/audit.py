@@ -102,6 +102,10 @@ Q20_FAMILY = {"acog": "acog", "reflex": "reflex", "reflexvar": "reflexvar", "hol
 #   Q21B (7 Dec) + X20 (10-11 Dec): the MWR sensor is retired (its kit row is offered for no
 #   weapon class) and every gun that had it uses HMW's MW2 `heartbeat` kit instead.
 RETIRED_KITS = {"heartbeatmwr": "heartbeat"}
+# SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the crossbow loses the heartbeat sensor completely (the
+# X20 def add skips it, its stat cell is gone). The dump predates the fix, so drop the kit from its
+# dumped list here - drop this line once cac-kits.txt is dumped again.
+DROPPED_KITS = {"iw5_exocrossbow": {"heartbeat"}}
 # attachment names that only MWR has - a HMW (h2_*/iw5_*) statstable row carrying one is a
 # copy of an MWR row (the kit names of that gun are different, so the CAC has no stat row)
 MWR_ONLY_NAMES = {"acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr",
@@ -139,6 +143,8 @@ def read_cac_kits(path):
                     ref = RETIRED_KITS.get(ref, ref)
                     attaches = "+".join(RETIRED_KITS.get(x, x) for x in attaches.split("+"))
                     kits[ref] = [a for a in attaches.split("+") if a]
+            for ref in DROPPED_KITS.get(c[2], ()):
+                kits.pop(ref, None)
             guns[c[2]] = (c[0], kits)
     return guns
 

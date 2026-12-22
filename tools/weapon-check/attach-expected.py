@@ -23,6 +23,8 @@ The proposal's tables are the source; this script applies the user decisions tha
   decision 8  M60E4/SAW/R700 silencer: remove (as proposed).
 X20/Q21B (10-11 Dec, before this task): the MW3 heartbeat kit is offered on every primary, so a
 heartbeat offer on an HMW primary is kept even where the proposal has no heartbeat column.
+SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the AW exocrossbow loses the sensor (def, kit list, stat
+row) - its row is a removal; the nine guns without a mount point keep the kit (no model drawn).
 
 usage: python -I attach-expected.py [--proposal F:\\hmw-workspace\\tasks\\ATTACH-PROPOSAL.md]
                                     [--out F:\\hmw-workspace\\work\\attach-audit]
@@ -115,6 +117,14 @@ def main():
     for role in ("acog", "reflex"):
         rows.append(["iw5_exocrossbow", "Secondary", role, "keep", "own kits, no class set",
                      "AW exo crossbow (no class, no action)"])
+
+    # SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the crossbow loses the heartbeat sensor completely
+    # (def add, kit list and stat row), so its X20 row becomes a removal - this overrides the keep
+    # above, which the old matrix (before the fix) still shows.
+    for r in rows:
+        if r[0] == "iw5_exocrossbow" and r[2] == "heartbeat":
+            r[3] = "remove"
+            r[4] = "decision 9: the crossbow loses the sensor (def, kit list, stat row)"
 
     os.makedirs(a.out, exist_ok=True)
     out = os.path.join(a.out, "expected.tsv")

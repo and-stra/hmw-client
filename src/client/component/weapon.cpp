@@ -5,6 +5,7 @@
 #include "console.hpp"
 #include "fastfiles.hpp"
 #include "scheduler.hpp"
+#include "stock_weapons.hpp"
 #include "version.hpp"
 
 #include "game/game.hpp"
@@ -450,13 +451,24 @@ namespace weapon
 					return;
 				}
 
+				// SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the gun's own variant - the model-less
+				// copy for the nine guns without a mount point, the normal sensor otherwise.
+				auto* variant = stock_weapons::heartbeat_variant(weapon->name,
+					const_cast<game::WeaponAttachment*>(heartbeat), [](const char* asset)
+					{
+						return game::DB_FindXAssetHeader(game::ASSET_TYPE_ATTACHMENT, asset, 0).attachment;
+					});
+
 				for (auto i = 0; i < weapon->numOfAttachments; i++)
 				{
 					auto* attachment = weapon->attachments[i];
 					if (attachment && attachment->name && !std::strcmp(attachment->name, "heartbeatmwr"))
 					{
-						weapon->attachments[i] = const_cast<game::WeaponAttachment*>(heartbeat);
-						swapped++;
+						if (variant)
+						{
+							weapon->attachments[i] = variant;
+							swapped++;
+						}
 					}
 				}
 			}, true);

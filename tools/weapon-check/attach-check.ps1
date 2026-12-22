@@ -64,6 +64,28 @@ foreach ($file in $loadFiles) {
 }
 if ($loaded.Count -eq 0) { throw "no load set found under $game (asset_listing\h1, zone_source)" }
 
+# SIDE-ATTACH-FIX-2: the mwx_ model copies are build output (work\dump\q20_mwx, part
+# `mwr_w1w3_models` of mwx_weapons). Before the zone is rebuilt they are not in the zone CSVs yet,
+# so count the part source as loaded: the check then describes the zone the build will produce.
+$partModels = New-Object 'System.Collections.Generic.HashSet[string]'
+$q20 = Join-Path $repo "..\hmw-workspace\work\dump\q20_mwx\xmodel"
+if (Test-Path $q20) {
+    foreach ($f in Get-ChildItem $q20 -Filter *.xmb) { [void]$partModels.Add($f.BaseName.ToLower()) }
+}
+
+# SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the guns whose heartbeat sensor keeps the kit but draws no
+# model - the client points them at a copy of the `heartbeat` attachment with the stat-only grip's
+# empty model slots (src\client\component\stock_weapons.cpp, heartbeat_hidden_guns). A cell is "stat"
+# there, like the grip itself. Keep this list in step with that table.
+$heartbeatHidden = @('h1_aprsmg', 'h1_augsmg', 'h1_junlmg', 'h1_kam12', 'h1_m60e4', 'h1_rpd',
+    'h1_skorpion', 'h2_mp7', 'h2_pm9')
+
+# SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the crossbow loses the heartbeat sensor completely (the
+# client does not add the kit to its def, its stat cell is gone). cac-kits.txt predates the fix, so
+# drop the kit from its dumped list here - the same rule as tools\attach-audit\audit.py
+# (DROPPED_KITS); drop both once the CAC is dumped again.
+$droppedKits = @{ 'iw5_exocrossbow' = @('heartbeat') }
+
 # --- Q20 part 8: same-name assets (a same-name asset never replaces one loaded earlier) -----------
 # Our zones may ship an asset under the same name as an HMW/MWR one; the engine keeps the first
 # loaded copy (guides/zones.md), so such an asset has no effect unless it is *found first* (the
@@ -155,6 +177,7 @@ foreach ($line in $lines) {
         foreach ($kit in $f[3].Split(",")) {
             if ($kit -like "ERR:*") { Add-Finding "error" $name "" "" "CAC kit query failed: $kit"; continue }
             $ref = $kit.Split("=")[0]
+            if ($droppedKits.ContainsKey($name) -and $droppedKits[$name] -contains $ref) { continue }
             foreach ($a in ($kit.Split("=")[1]).Split("+")) { if ($a) { $kitOf[$a] = $ref } }
             $atts += ($kit.Split("=")[1]).Split("+")
         }
@@ -189,6 +212,16 @@ foreach ($line in $lines) {
             if ($null -eq $t) { Add-Finding "error" $name "" $view "swapped model $gun (DEF_RENAMES) does not load"; continue }
             $tags = $t
         }
+        # SIDE-ATTACH-FIX-2: the client points the def at the resident `mwx_` copy of the model when
+        # mwx_weapons ships one (weapon.cpp use_mwx_models) - that copy is what the game draws, so
+        # its tags are the ones that count (the tagged W1-W3 copies, the foregrip-rail heartbeat).
+        $copy = "mwx_$($gun.ToLower())"
+        if ($loaded.Contains($copy) -or $partModels.Contains($copy)) {
+            $t = Get-ModelTags "mwx_$gun"
+            if ($null -eq $t) { Add-Finding "error" $name "" $view "mwx_ copy mwx_$gun does not load"; continue }
+            $gun = "mwx_$gun"
+            $tags = $t
+        }
         foreach ($a in $rep.attachments) {
             # the fit report returns every attachment of the def, not only the requested ones: a kit
             # the CAC does not offer for this gun must not appear in the matrix
@@ -199,6 +232,12 @@ foreach ($line in $lines) {
                 Set-Cell $name $kit $view "stat"
                 if ($a.note -and $a.note -notmatch '^no (view|world) model$') { Add-Finding "error" $name $a.name $view $a.note }
                 continue   # stat-only attachment (no model in the attachment asset)
+            }
+            # SIDE-ATTACH-FIX-2 (decision 9): the nine guns keep the heartbeat kit and its function but
+            # the client gives it the grip's empty model slots - nothing is drawn, nothing to mount.
+            if ($a.name -like "heartbeat*" -and $heartbeatHidden -contains $name) {
+                Set-Cell $name $kit $view "stat"
+                continue
             }
             $mounts++
             if (-not $world) { if (-not $visual.Contains($name)) { $visual[$name] = New-Object System.Collections.Generic.List[string] }; $visual[$name].Add($a.name) }

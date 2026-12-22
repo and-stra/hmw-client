@@ -206,6 +206,8 @@ namespace fastfiles
 				// X20: the MW3 heartbeat kit on every primary. The statstable row lists the kit and
 				// the def must carry the attachment, or the CAC hides it (SMGs, shotguns, pistols).
 				// ATTACH-FIT-1: the approved kit adds/removes per gun, the same way.
+				// SIDE-ATTACH-FIX-2 (22 Dec, decision 9): per gun - the crossbow does not get it, the
+				// nine guns without a mount point get the model-less copy (stock_weapons.hpp).
 				if (type == game::XAssetType::ASSET_TYPE_WEAPON && result.weapon && name)
 				{
 					if (stock_weapons::is_primary_weapon(name))
@@ -215,9 +217,10 @@ namespace fastfiles
 							heartbeat_attachment = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
 								game::XAssetType::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
 						}
-						if (heartbeat_attachment)
+						if (auto* heartbeat = stock_weapons::heartbeat_variant(
+								name, heartbeat_attachment, find_attachment_asset))
 						{
-							result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat_attachment);
+							result.weapon = stock_weapons::add_attachment(result.weapon, heartbeat);
 						}
 					}
 

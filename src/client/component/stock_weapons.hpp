@@ -52,4 +52,22 @@ namespace stock_weapons
 	using attachment_lookup = game::WeaponAttachment* (*)(const char*);
 	// Appends/removes the table entries of this gun on its def.
 	game::WeaponDef* patch_weapon_attachments(game::WeaponDef* def, const char* name, attachment_lookup lookup);
+
+	// SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the heartbeat sensor, per gun.
+	//   none   - the kit is not offered at all (the AW exocrossbow: def, kit list and stat row go);
+	//   hidden - the kit stays and keeps its function but draws no model (nothing at the gun origin);
+	//   drawn  - the sensor mounts on the gun's tag_heartbeat (the tagged mwx_ copies of h1_febsmg
+	//            and h1_saw carry it on the foregrip rail, tools\zone\gen-heartbeat-models.py).
+	enum class heartbeat_draw
+	{
+		none,
+		hidden,
+		drawn
+	};
+	heartbeat_draw heartbeat_for(const char* def_name);
+	// The attachment the def has to list: nullptr = do not offer the kit, the model-less copy for
+	// `hidden` (a copy of `heartbeat` with the stat-only grip's model slots), `heartbeat` itself
+	// otherwise. `lookup` is the caller's attachment lookup (the DB detour belongs to the caller).
+	game::WeaponAttachment* heartbeat_variant(const char* def_name, game::WeaponAttachment* heartbeat,
+		attachment_lookup lookup);
 }
