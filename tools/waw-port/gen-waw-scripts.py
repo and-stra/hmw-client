@@ -67,6 +67,19 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     amb = find(r'maps\\mp\\%s_amb::main\(\)' % map_name, waw_script)
     waw_fx_path = os.path.join(oat_dir, "maps", "mp", "%s_fx.gsc" % (waw_name or map_name))
     waw_fx_script = read(waw_fx_path) if os.path.isfile(waw_fx_path) else None
+    # the createfx placements: WaW's createfx file rewritten to H1's form (maps\createfx\<map>_fx.gsc
+    # with createOneshotEffect/createLoopEffect from common_scripts\_createfx, as the MW3 ports do)
+    createfx_lines = None
+    waw_createfx = os.path.join(oat_dir, "maps", "mp", "createfx", "%s_fx.gsc" % (waw_name or map_name))
+    if os.path.isfile(waw_createfx):
+        createfx_body = read(waw_createfx)
+        for helper in ("createOneshotEffect", "createLoopEffect"):
+            createfx_body = createfx_body.replace("maps\\mp\\_utility::" + helper + "(", helper + "(")
+        createfx_lines = ["// %s_fx: WaW createfx placements for H1 (tools\\waw-port\\gen-waw-scripts.py)." % map_name,
+                          "#include common_scripts\\utility;",
+                          "#include common_scripts\\_createfx;"]
+        createfx_lines += createfx_body.splitlines()
+        createfx_lines.append("")
     compass = find(r'setupMiniMap\(\s*"([^"]+)"', waw_script, "compass_map_mp_%s" % map_name)
     # the compass image/material is map-owned: it follows the port name (mp_dome -> mp_waw_dome)
     if waw_name and waw_name != map_name and compass:
@@ -85,6 +98,8 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     lines.append("{")
     lines.append("\tmaps\\mp\\%s_fx::main();" % map_name)
     lines.append("\tmaps\\mp\\%s_amb::main();" % map_name)
+    if createfx_lines:
+        lines.append("\tmaps\\createfx\\%s_fx::main();" % map_name)
     if bots:
         lines.append("\tmaps\\mp\\%s_bots::mwx_bw_setup();" % map_name)
     lines.append("\tmwx_mode_tags();")
@@ -131,6 +146,8 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     return {
         os.path.join("mp", "%s.gsc" % map_name): "\n".join(lines),
         os.path.join("mp", "%s_fx.gsc" % map_name): "\n".join(fx_stub),
+        os.path.join("mp", "createfx", "%s_fx.gsc" % map_name): "\n".join(
+            createfx_lines if createfx_lines else ["// %s_fx: no WaW createfx script" % map_name, "main()", "{", "}", ""]),
         os.path.join("mp", "%s_amb.gsc" % map_name): "\n".join(amb_stub),
         os.path.join("mp", "createart", "%s_art.gsc" % map_name): "\n".join(
             ["// %s_art: WaW art/lighting script stub." % map_name, "main()", "{", "}", ""]),

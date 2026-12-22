@@ -45,16 +45,25 @@ MANUAL = {
     "effect_zfeather_outdoor": "effect_zf_blend_ndw",
 }
 
-# No H1 techset of that kind exists in the 1333 names of H1's techset zones (checked): a WaW
-# water surface has no counterpart, and neither has a rope.
-NO_STOCK = {
-    "wc_water": "no H1 water-surface techset",
-    "wc_water_dynamic": "no H1 water-surface techset",
-    "water_dynamic": "no H1 water-surface techset",
-    "water_particle": "no H1 water-surface techset",
-    "mc_water_cutaway": "no H1 water-surface techset",
-    "m_rope": "no H1 rope techset",
+# Water and rope: H1 has no techset with "water"/"rope" in the name, but it has stock techsets of
+# the right *kind* (world/model lit, blended for water, alpha-tested for rope). The community H1
+# Castle port's own water techset (`wc_l_sm_lmpb_ndw_b0c0sd0_cltrans`) is the lmpb variant of the
+# stock `wc_l_sm_ndw_b0c0sd0_cltrans`, which is the precedent used here; the MW3 port mp_nuked
+# keeps water surfaces on a stock `wc_...` techset too.
+WATER = {
+    # world, lit, blended: water is transparent
+    "wc_water": "wc_l_sm_ndw_b0c0sd0_cltrans",
+    "wc_water_dynamic": "wc_l_sm_ndw_b0c0sd0_cltrans",
+    "water_dynamic": "wc_l_sm_ndw_b0c0sd0_cltrans",
+    # model, lit, blended: a cut-away water surface on a model
+    "mc_water_cutaway": "mc_l_sm_lmpb_ndw_b0c0n0sd0_cltrans",
+    # a particle (water spray): additive/blended effect techset
+    "water_particle": "effect_blend_ndw",
+    # a rope is a thin alpha-tested model surface
+    "m_rope": "m_l_sm_lmpb_t0c0_nfwpf",
 }
+
+NO_STOCK = {}
 
 
 def tokens(name):
@@ -142,6 +151,10 @@ def main():
         if exact:
             rows.append("%s\t%s\t%s\texact\t1.00" % (name, ",".join(sorted(f)), exact))
             counts["exact"] += 1
+            continue
+        if name in WATER:
+            rows.append("%s\t%s\t%s\twater\t1.00" % (name, ",".join(sorted(f)), WATER[name]))
+            counts["manual"] += 1
             continue
         if name in MANUAL:
             rows.append("%s\t%s\t%s\tmanual\t1.00" % (name, ",".join(sorted(f)), MANUAL[name]))

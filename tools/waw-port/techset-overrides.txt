@@ -214,11 +214,13 @@ l_sm_t0c0n0s0_t1c1n1s1,l_sm_lmpb_r0c0n0sld0_b1c1nl1sl1_b2c2nl2sl2_nfwpf
 l_sm_t0c0n0s0_t1c1s1,l_sm_lmpb_r0c0n0sld0_b1c1nl1sl1_b2c2nl2sl2_nfwpf
 l_sm_t0c0s0_b1c1,l_sm_b0c0nl0sld0_b1c1nl1sl1_nfwpf
 l_sm_t0c0s0_t1c1s1,l_sm_b0c0nl0sld0_b1c1nl1sl1_nfwpf
+m_rope,m_l_sm_lmpb_t0c0_nfwpf
 mc_ambient_r0c0_dfoliage_sco,mc_l_sm_r0c0_nfwpf
 mc_ambient_t0c0_dfoliage_sco,mc_l_sm_flagext_wv0wv1wv2_fuv_t0c0_nfwpf
 mc_ambient_t0c0_sco,mc_l_sm_flagext_wv0wv1wv2_fuv_t0c0_nfwpf
 mc_cooktorrance_sm,mc_l_sm_flagext_wv0wv1wv2_fuv_t0c0_nfwpf
 mc_l_sm_b0c0,mc_l_sm_flagext_wv0wv1wv2_fuv_t0c0_nfwpf
+mc_l_sm_b0c0_clothcharr,mc_l_sm_flagext_wv0wv1wv2_fuv_t0c0_nfwpf
 mc_l_sm_b0c0_markdf,mc_l_sm_flagext_wv0wv1wv2_fuv_t0c0_nfwpf
 mc_l_sm_b0c0n0,mc_l_sm_ndw_b0c0n0_nfwpf_frt_im_aat
 mc_l_sm_b0c0n0s0,mc_l_sm_ndw_b0c0n0_nfwpf_frt_im_aat
@@ -257,10 +259,13 @@ mc_sky_noncubemap_add,mc_unlit_add_lin_ct_ndw_cltrans_objective2
 mc_treecanopy,mc_l_sm_t0c0n0sd0_nfwpf
 mc_unlit,mc_unlit_cso_hss_multiply_lin_ndw_nfwpf_im
 mc_unlit_replace,mc_unlit_cso_hss_multiply_lin_ndw_nfwpf_im
+mc_water_cutaway,mc_l_sm_lmpb_ndw_b0c0n0sd0_cltrans
 particle_cloud,particle_cloud_replace_ga
 particle_cloud_add,particle_cloud_add_ga
 particle_cloud_outdoor,particle_cloud_replace_ga
 particle_cloud_outdoor_add,particle_cloud_add_ga
+water_dynamic,wc_l_sm_ndw_b0c0sd0_cltrans
+water_particle,effect_blend_ndw
 wc_default,default
 wc_l_sm_b0c0,wc_l_sm_t0c0_nfwpf_frt_aat
 wc_l_sm_b0c0_markdf,wc_l_sm_t0c0_nfwpf_frt_aat
@@ -297,11 +302,7 @@ wc_tools,m_tools_r0c0ct0_nocast
 wc_unlit,wc_unlit_cso_hss_multiply_lin_ndw_nfwpf_im
 wc_unlit_distfalloff,wc_unlit_cso_hss_multiply_lin_ndw_nfwpf_im
 wc_unlit_falloff_add,wc_unlit_add_lin_ndw_nfwpf
+wc_water,wc_l_sm_ndw_b0c0sd0_cltrans
+wc_water_dynamic,wc_l_sm_ndw_b0c0sd0_cltrans
 
 # unmapped: no H1 techset of that kind exists
-# m_rope - no H1 rope techset
-# mc_water_cutaway - no H1 water-surface techset
-# water_dynamic - no H1 water-surface techset
-# water_particle - no H1 water-surface techset
-# wc_water - no H1 water-surface techset
-# wc_water_dynamic - no H1 water-surface techset
