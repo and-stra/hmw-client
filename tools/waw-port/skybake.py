@@ -260,17 +260,30 @@ def project(face, position):
     return (-x / -z, -y / -z)
 
 
-def bake_raster(surfaces, images, size, model_up='y', yaw_offset=0.0):
+def is_cloud_layer(surface):
+    """the two tiled cloud domes of a WaW skybox model (mc/mtl_skybox_<x>_bot_clouds, _top_clouds)"""
+    name = surface.material or ''
+    return 'cloud' in name.lower()
+
+
+def bake_raster(surfaces, images, size, model_up='y', yaw_offset=0.0, keep_clouds=False):
     """same result as bake(), by rasterising the model instead of casting rays.
 
     Model space is Y up, engine space is Z up: a vertex (x, y, z) becomes (x, -z, y). A yaw offset
     turns the model under the camera. Every surface is drawn in model order with its texture alpha,
     clipped to each cube face plane and barycentric-filled; texture sampling is nearest (the sky
     textures are 1024 wide and so are the faces).
+
+    WAW-PILOT-1-28 item 3: the two cloud layers are skipped unless `keep_clouds` is set. Their UVs
+    are 6x-tiled radial maps squeezed into a 6 degree band, so baking them leaves hard tile edges
+    across the sky and a rectangular seam at the zenith (reports\WAW-PILOT-1\cloud-clouds-*.png);
+    the dome alone is the cleaner sky (cloud-dome-*.png).
     """
     faces = {name: bytearray(size * size * 4) for name in FACES}
     cos_yaw, sin_yaw = math.cos(math.radians(yaw_offset)), math.sin(math.radians(yaw_offset))
     for surface in surfaces:
+        if not keep_clouds and is_cloud_layer(surface):
+            continue
         image = images.get(surface.material)
         if image is None:
             continue
@@ -348,7 +361,7 @@ def _raster(buffer, size, face, a, b, c, width, height, pixels):
                                                 + buffer[target + channel] * inverse_alpha) // 255
 
 
-def bake(surfaces, images, size, origin=(0.0, 0.0, 0.0), model_up='y', yaw_offset=0.0):
+def bake(surfaces, images, size, origin=(0.0, 0.0, 0.0), model_up='y', yaw_offset=0.0, keep_clouds=False):
     """one RGBA buffer per face, surfaces alpha-blended in order.
 
     The cube faces are in ENGINE space (Z up), the skybox models are authored with Y up (their
@@ -375,6 +388,8 @@ def bake(surfaces, images, size, origin=(0.0, 0.0, 0.0), model_up='y', yaw_offse
                 r = g = b = 0.0
                 alpha = 0.0
                 for surface in surfaces:
+                    if not keep_clouds and is_cloud_layer(surface):
+                        continue
                     image = images.get(surface.material)
                     if image is None:
                         continue
@@ -472,12 +487,12 @@ def mip_chain(rgba, size):
 
 
 def write_cubemap_dds(path, faces, size, min_level=4):
-    """DDS BC1_UNORM cubemap, 6 faces in D3D order, one mip chain down to `min_level`.
+    """DDS BC1_UNORM_SRGB cubemap, 6 faces in D3D order, one mip chain down to `min_level`.
 
-    The format is written with a DX10 header so it is exactly DXGI_FORMAT_BC1_UNORM (70, linear):
-    H1 samples the world sky as linear data (the stock skies are BC6H, the reference port's
-    `cobra_ft` is R8G8B8A8_UNORM with the display-referred values in it), so the bytes must NOT be
-    decoded a second time by an sRGB format (WAW-PILOT-1-26 item 2).
+    The format is written with a DX10 header so it is exactly DXGI_FORMAT_BC1_UNORM_SRGB (71).
+    WAW-PILOT-1-26 item 2 wrote 70 (linear) and the sky went black on every ported map; the main
+    worker's test (DONE-NIGHT-SKY, 22 Dec 22:30) shows that 71 draws (clouds, horizon upright).
+    Do not change it back to 70 without a picture.
     """
     levels = []
     level = size
@@ -498,7 +513,7 @@ def write_cubemap_dds(path, faces, size, min_level=4):
     header += struct.pack('<2I', 32, 0x4) + b'DX10' + b'\x00' * 20
     header += struct.pack('<4I', 0x8 | 0x1000 | 0x400000, 0xFE00, 0, 0)
     header += struct.pack('<I', 0)
-    dx10 = struct.pack('<5I', 70, 3, 0x4, 1, 0)           # BC1_UNORM, TEXTURE2D, TEXTURECUBE, 1, 0
+    dx10 = struct.pack('<5I', 71, 3, 0x4, 1, 0)           # BC1_UNORM_SRGB, TEXTURE2D, TEXTURECUBE, 1, 0
     with open(path, 'wb') as handle:
         handle.write(b'DDS ' + header + dx10 + bytes(payload))
 
@@ -547,6 +562,8 @@ def main():
                     help='up axis of the skybox model (WaW sky models are Y up)')
     ap.add_argument('--align-sun', action='store_true',
                     help='turn the model so the brightest spot lands on the sundirection azimuth')
+    ap.add_argument('--keep-clouds', action='store_true',
+                    help='bake the tiled cloud layers too (they leave tile edges and a zenith seam)')
     ap.add_argument('--slow', action='store_true',
                     help='ray cast instead of rasterising (the reference for checking a bake)')
     ap.add_argument('--dry', action='store_true')
@@ -572,8 +589,9 @@ def main():
               % (args.mtl or '(none)'))
         return 2
 
-    faces = bake_raster(surfaces, images, args.size, model_up=args.model_up) if not args.slow \
-        else bake(surfaces, images, args.size, model_up=args.model_up)
+    faces = bake_raster(surfaces, images, args.size, model_up=args.model_up,
+                          keep_clouds=args.keep_clouds) if not args.slow \
+        else bake(surfaces, images, args.size, model_up=args.model_up, keep_clouds=args.keep_clouds)
     yaw, elevation, luma = sun_azimuth(faces, args.size)
     print('brightest spot at yaw %.1f pitch %.1f (luma %.0f)%s'
           % (yaw, elevation, luma, ', sundirection ' + args.sun if args.sun else ''))
