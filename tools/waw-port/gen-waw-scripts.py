@@ -282,8 +282,11 @@ def ambient_aliases(oat_dir, map_name):
             if name.startswith(prefix) and name not in chosen:
                 chosen.append(name)
                 break
-        if len(chosen) >= 2:
+        if len(chosen) >= 1:
             break
+    if not chosen:
+        # no preferred name: any amb_* alias (asylum has amb_wind_l, bgate amb_crowd_*, ...)
+        chosen = [n for n in sorted(names) if n.startswith('amb_')][:1]
     return chosen[:1]          # H1 keeps one ambient loop per call
 
 
