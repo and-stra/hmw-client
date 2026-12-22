@@ -90,6 +90,14 @@ def waw_techsets(pipeline):
                 techset = data.get("techniqueSet")
                 if isinstance(techset, str):
                     found.add(techset)
+        # wawport writes material -> WaW techset for everything it converted, including the
+        # materials it pulled in from an extra zone (not in the OAT dump above)
+        side = os.path.join(pipeline, map_name, "zone", "%s.ff.materials.tsv" % map_name)
+        if os.path.isfile(side):
+            for line in io.open(side, encoding="utf-8", errors="replace"):
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) >= 2 and parts[1]:
+                    found.add(parts[1])
     return sorted(found)
 
 

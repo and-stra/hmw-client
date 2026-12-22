@@ -72,6 +72,11 @@ def main():
     ap.add_argument("--dump", required=True)
     ap.add_argument("--overrides", required=True)
     ap.add_argument("--ref-tsv")
+    ap.add_argument("--waw-map", help="wawport's <zone>.materials.tsv (material -> WaW techset); "
+                                     "needed for materials that came from an extra zone and are "
+                                     "therefore not in the map's OAT dump")
+    ap.add_argument("--require-techset", action="store_true",
+                    help="fail (exit 2) when any dumped material has no techniqueSet->name")
     ap.add_argument("--h1-list", default=r"F:\hmw-workspace\work\waw\h1-techsets-all.txt")
     ap.add_argument("--only-fallbacks", action="store_true",
                     help="keep a material's techset when it is already a real H1 techset "
@@ -82,6 +87,11 @@ def main():
     h1_names = set(l.strip() for l in io.open(args.h1_list, encoding="utf-8", errors="replace") if l.strip())
 
     t4 = load_t4_techsets(args.t4_materials)
+    if args.waw_map:
+        for line in io.open(args.waw_map, encoding="utf-8", errors="replace"):
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 2 and parts[0] and parts[1]:
+                t4.setdefault(parts[0], parts[1])
     overrides = load_overrides(args.overrides)
     ref = load_ref(args.ref_tsv)
 
@@ -137,6 +147,23 @@ def main():
     if unmapped_names:
         print("unmapped/non-stock: %s" % ", ".join(sorted(unmapped_names)))
     print("applied" if args.apply else "dry run (pass --apply)")
+
+    if args.require_techset:
+        missing = []
+        for path in files:
+            try:
+                data = json.load(io.open(path, encoding="utf-8", errors="replace"))
+            except ValueError:
+                continue
+            name = data.get("name") or os.path.basename(path)[:-5]
+            techset = data.get("techniqueSet->name")
+            if not techset:
+                missing.append(name)
+        if missing:
+            print("FAIL %d material(s) without a techniqueSet: %s"
+                  % (len(missing), ", ".join(sorted(missing)[:12])))
+            return 2
+        print("all %d materials have a techniqueSet" % len(files))
     return 0
 
 
