@@ -43,22 +43,6 @@ MANUAL = {
     "wc_shadowcaster": "m_shadowcaster",
     "wc_tools": "m_tools_r0c0ct0_nocast",
     "effect_zfeather_outdoor": "effect_zf_blend_ndw",
-    # NIGHT 5b: WaW's additive effect techsets (the lamp glow sprites) went to the derived
-    # `effect_add_ct_nofog_ndw` and the lamps came out bright green. HMW's own glow sprites
-    # (fx_flare_manhole01_glw_add_fog0_nodepth) use `effect_add_nofog_ndw_s1` - the same blend,
-    # no colour-texture variant - so the additive family goes there. Test: hangar/airfield/seelow
-    # lamps should be white again.
-    "effect_add": "effect_add_ndw",
-    "effect_add_nofog": "effect_add_nofog_ndw_s1",
-    "effect_add_nofog_eyeoffset": "effect_add_nofog_ndw_s1",
-    "effect_zfeather_add": "effect_add_ndw",
-    "effect_zfeather_add_nofog": "effect_add_nofog_ndw_s1",
-    "effect_zfeather_add_nofog_eyeoffset": "effect_add_nofog_ndw_s1",
-    "effect_zfeather_falloff_add": "effect_add_ndw",
-    "effect_zfeather_falloff_add_nofog": "effect_add_nofog_ndw_s1",
-    "effect_falloff_add": "effect_add_ndw",
-    "effect_falloff_add_eyeoffset": "effect_add_ndw",
-    "effect_falloff_add_nofog_eyeoffset": "effect_add_nofog_ndw_s1",
 }
 
 # Water and rope: H1 has no techset with "water"/"rope" in the name, but it has stock techsets of
