@@ -153,6 +153,25 @@ def parse_repack_attach_add(path):
             for dm in re.finditer(r"'([a-z0-9_]+_mp)'\s*=\s*@\(([^)]*)\)", m.group(1))}
 
 
+def parse_stock_attach_fixes(path):
+    """stock_weapons.cpp: the ATTACH-FIT-1 add/remove tables (def + stat row) -> (adds, removes),
+    each a list of dicts {gun, kit, attach1, attach2}."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+
+    def table(name):
+        m = re.search(name + r"\[\]\s*=\s*\{(.*?)\n\t\t\};", text, re.S)
+        if not m:
+            return []
+        out = []
+        for rm in re.finditer(r'\{"([a-z0-9_]+)",\s*"([a-z0-9_]+)",\s*"([a-z0-9_]*)",\s*"([a-z0-9_]*)"\}', m.group(1)):
+            out.append({"gun": rm.group(1), "kit": rm.group(2), "attach1": rm.group(3),
+                        "attach2": rm.group(4)})
+        return out
+
+    return table("attachment_add_rows"), table("attachment_remove_rows")
+
+
 def parse_client_kits(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
@@ -265,13 +284,15 @@ def main():
     ap.add_argument("--dump", default=DUMP)
     ap.add_argument("--out", default=os.path.join(WORK, "work", "attach-audit"))
     ap.add_argument("--q20", default=Q20)
+    ap.add_argument("--expected", default=os.path.join(WORK, "work", "attach-audit", "expected.tsv"))
     a = ap.parse_args()
 
     kit_file = os.path.join(a.repo, "tools", "weapon-check", "cac-kits.txt")
     repack = os.path.join(a.repo, "tools", "zone", "repack.ps1")
     client = os.path.join(a.repo, "src", "client", "component", "attach_kits.cpp")
     statfile = os.path.join(a.repo, "src", "client", "component", "stock_weapons_data.hpp")
-    for p in (kit_file, repack, client, statfile):
+    stockweapons = os.path.join(a.repo, "src", "client", "component", "stock_weapons.cpp")
+    for p in (kit_file, repack, client, statfile, stockweapons):
         if not os.path.exists(p):
             print("missing input: " + p, file=sys.stderr)
             return 2
@@ -280,6 +301,7 @@ def main():
     def_add = parse_repack_attach_add(repack)
     client_kits = parse_client_kits(client)
     stat_rows = parse_stat_rows(statfile)
+    runtime_add, runtime_remove = parse_stock_attach_fixes(stockweapons)
     q20 = parse_q20(a.q20)
     table_names = load_attachtable(os.path.join(REFS_H1, "attachmenttable.csv"))
     stock_kits = {r["ref"]: r for r in load_attachkits(os.path.join(REFS_H1, "attachkits.csv"))}
@@ -321,6 +343,60 @@ def main():
             "def_attaches": sorted(set(in_def) | {x.lower() for x in added}),
             "added": added, "stat": stat,
         }
+
+    # --- ATTACH-FIT-1: the predicted offer after this task's code changes ----------------------
+    # The CAC dump is from 7 Dec: the def adds/removes and the new kit rows of the code are applied
+    # on top, so the audit describes the deployed state the fit task builds, not the old one.
+    # The kit table (ref -> attachments, weapon classes) comes from the dump itself (a kit one gun of
+    # a class offers is offered for that class) plus the rows the client adds (attach_kits.cpp).
+    kit_table = {}
+    for gun, g in info.items():
+        for ref, at in g["kits"].items():
+            entry = kit_table.setdefault(ref, {"attaches": [x.lower() for x in at], "classes": set()})
+            entry["classes"].add(g["class"])
+    for ref, row in client_kits.items():
+        entry = kit_table.setdefault(ref, {"attaches": [x for x in (row["attach1"], row["attach2"]) if x],
+                                           "classes": set()})
+        entry["classes"].update(row["classes"])
+
+    for gun, g in info.items():
+        def_attaches = set(g["def_attaches"])
+        for fix in runtime_add:
+            if fix["gun"] == gun:
+                def_attaches.add(fix["attach1"].lower())
+                if fix["attach2"]:
+                    def_attaches.add(fix["attach2"].lower())
+        removed = set()
+        for fix in runtime_remove:
+            if fix["gun"] == gun:
+                removed.add(fix["attach1"].lower())
+                def_attaches.discard(fix["attach1"].lower())
+
+        # a kit leaves when the def lost one of its attachments
+        kits = OrderedDict((ref, at) for ref, at in g["kits"].items()
+                           if not (set(x.lower() for x in at) & removed))
+        for fix in runtime_add:
+            if fix["gun"] != gun or fix["kit"] in kits:
+                continue
+            entry = kit_table.get(fix["kit"])
+            if not entry or g["class"] not in entry["classes"]:
+                continue
+            at = [x for x in (fix["attach1"], fix["attach2"]) if x]
+            if at and all(x.lower() in def_attaches for x in at):
+                kits[fix["kit"]] = at
+        g["kits"] = kits
+        g["def_attaches"] = sorted(def_attaches)
+
+        # the stat row the client ships (our .hpp row, patched by the same tables at runtime)
+        if g["stat"]:
+            attaches = list(g["stat"]["attaches"])
+            for fix in runtime_add:
+                if fix["gun"] == gun and fix["kit"] not in attaches:
+                    attaches.append(fix["kit"])
+            for fix in runtime_remove:
+                if fix["gun"] == gun and fix["kit"] in attaches:
+                    attaches.remove(fix["kit"])
+            g["stat"]["attaches"] = attaches
 
     # --- the class set: the roles most guns of the class already offer -------------------------
     # The MWR guns (h1_*) and HMW's ported MW2/MW3 guns (h2_*, iw5_*) are different attachment
@@ -400,6 +476,40 @@ def main():
                      "added": ",".join(g["added"]),
                      "stat_row": "yes" if g["stat"] else "?"})
 
+    # --- ATTACH-FIT-1: every gun against the approved table (expected.tsv) --------------------
+    diffs = []
+    expected_path = a.expected
+    if os.path.exists(expected_path):
+        exp = defaultdict(dict)
+        with open(expected_path, encoding="utf-8", errors="replace") as f:
+            for i, line in enumerate(f):
+                cells = line.rstrip("\n").split("\t")
+                if i == 0 or len(cells) < 4:
+                    continue
+                exp[cells[0]][cells[2]] = (cells[3], cells[4] if len(cells) > 4 else "")
+        for gun, g in info.items():
+            by_role = defaultdict(list)
+            for ref in g["kits"]:
+                by_role[role_of(ref)].append(ref)
+            for role in sorted(set(exp.get(gun, {})) | set(by_role)):
+                state, reason = exp.get(gun, {}).get(role, ("not-approved", ""))
+                offered = by_role.get(role, [])
+                if state == "not-approved":
+                    diffs.append([gun, role, state, "offered: " + ",".join(offered),
+                                  "role is not in the approved table"])
+                    continue
+                want = state in ("keep", "add")
+                if want and not offered:
+                    diffs.append([gun, role, state, "not offered", reason])
+                elif want and len(offered) > 1:
+                    diffs.append([gun, role, state, "two kits: " + ",".join(offered), reason])
+                elif not want and offered:
+                    diffs.append([gun, role, state, "offered: " + ",".join(offered), reason])
+                elif want and g["stat"] and not any(x in g["stat"]["attaches"] for x in offered):
+                    diffs.append([gun, role, state, "no stat row entry: " + ",".join(offered), reason])
+    else:
+        print("no expected table: " + expected_path, file=sys.stderr)
+
     # --- write --------------------------------------------------------------------------------
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "matrix.tsv"), "w", encoding="utf-8", newline="\n") as f:
@@ -461,6 +571,13 @@ def main():
                 f.write("duplicate attachment entry in the def\t%s\t%s\n" % (gun, ",".join(g["dup_entries"])))
 
     print("guns %d, rows %d, exempt %d" % (len(rows), len(details), len(exempt)))
+    with open(os.path.join(a.out, "differences.tsv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("gun\trole\texpected\tactual\treason\n")
+        for d in diffs:
+            f.write("\t".join(d) + "\n")
+    print("differences to the approved table: %d" % len(diffs))
+    for d in diffs[:15]:
+        print("  %-18s %-12s %-12s %s" % (d[0], d[1], d[2], d[3]))
     for key in sorted(total):
         print("  %-4s %-4s %2d guns  %s" % (key[0], key[1], total[key], " ".join(
             "%s=%d" % (k, summary[key][k]) for k in ("ok", "missing", "extra", "dup", "no-stats", "should-not"))))
