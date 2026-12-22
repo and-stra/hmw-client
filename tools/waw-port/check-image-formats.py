@@ -34,18 +34,39 @@ def h1_image(path):
             'levels': levels, 'streamed': streamed, 'size': os.path.getsize(path)}
 
 
+def dxt_size(width, height, levels, block):
+    total = 0
+    w, h = width, height
+    for _ in range(max(levels, 1)):
+        total += max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * block
+        w, h = max(w // 2, 1), max(h // 2, 1)
+    return total
+
+
 def dds_image(path):
     data = open(path, 'rb').read(128)
     height, width = struct.unpack_from('<II', data, 12)
     fourcc = data[84:88]
     levels, = struct.unpack_from('<I', data, 28)
+    alpha_mask, = struct.unpack_from('<I', data, 104)
+    caps2, = struct.unpack_from('<I', data, 112)
+    faces = 6 if caps2 & 0x200 else 1
+    size_ok = True
+    if fourcc in DDS:
+        block = 8 if fourcc == b'DXT1' else 16
+        expected = dxt_size(width, height, levels, block) * faces
+        size_ok = os.path.getsize(path) == 128 + expected
     if fourcc in DDS:
         fmt = DDS[fourcc]
     else:
         bits, = struct.unpack_from('<I', data, 88)
-        fmt = {8: 'L8', 16: 'A8L8', 24: 'RGB8', 32: 'R8G8B8A8_UNORM_SRGB'}.get(bits, 'bits%d' % bits)
-    return {'format': fmt, 'w': width, 'h': height, 'levels': levels or 1, 'streamed': 0,
-            'size': os.path.getsize(path)}
+        if bits == 32:
+            # no alpha mask = X8R8G8B8, the format H1 cannot create (WAW-PILOT-1-21 item 1)
+            fmt = 'B8G8R8X8_UNORM' if alpha_mask == 0 else 'B8G8R8A8_UNORM'
+        else:
+            fmt = {8: 'L8', 16: 'A8L8', 24: 'B8G8R8X8_UNORM'}.get(bits, 'bits%d' % bits)
+    return {'format': fmt, 'w': width, 'h': height, 'levels': levels, 'streamed': 0,
+            'faces': faces, 'size_ok': size_ok, 'size': os.path.getsize(path)}
 
 
 def iwi_image(path):
@@ -83,7 +104,7 @@ def main():
         if not os.path.isdir(images):
             continue
         formats = collections.Counter()
-        unstreamed = single = 0
+        unstreamed = single = cubes = 0
         for f in os.listdir(images):
             path = os.path.join(images, f)
             if f.endswith('.h1Image'):
@@ -99,10 +120,20 @@ def main():
                 unstreamed += 1
             if info['levels'] <= 1:
                 single += 1
-        unknown = [fmt for fmt in formats if fmt not in stock and not fmt.startswith(('L8', 'RGB8', 'RGBA8'))]
+            if info['levels'] == 0:
+                formats['ZERO LEVELS ' + info['format']] += 1
+            if info.get('faces', 1) == 6:
+                cubes += 1
+            if not info.get('size_ok', True):
+                formats['SIZE ' + info['format']] += 1
+        # the formats H1 creates: everything the stock zones use, plus the plain bitmap ones the
+        # custom .dds/.iwi path converts (L8, RGB8, RGBA8); B8G8R8X8_UNORM is the one that fails
+        KNOWN = set(stock) | {'L8', 'RGB8', 'RGBA8', 'A8L8', 'L8A8', 'A8', 'BC1_UNORM', 'BC2_UNORM',
+                              'BC3_UNORM', 'DXT1', 'DXT3', 'DXT5', 'DXN'}
+        unknown = [fmt for fmt in formats if fmt not in KNOWN]
         mark = '' if not unknown else '  UNKNOWN TO STOCK: ' + ', '.join(unknown)
-        print('%-22s %3d images, %2d single level: %s%s'
-              % (port, sum(formats.values()), single,
+        print('%-22s %3d images (%d cube, %2d single level): %s%s'
+              % (port, sum(formats.values()), cubes, single,
                  ', '.join('%s=%d' % kv for kv in formats.most_common()), mark))
         if unknown:
             problems += 1
