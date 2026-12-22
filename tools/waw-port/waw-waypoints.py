@@ -177,7 +177,10 @@ def main():
     links = link(nodes, args.link_radius, args.max_links)
 
     if args.gsc_out:
-        points = "\n".join("\tpoints[points.size] = (%.6g, %.6g, %.6g);" % n for n in nodes)
+        # WAW-PILOT-1-27 item 2: %.6g prints exponent notation for small values (8.74228e-08 on
+        # kwai), which GSC cannot parse ("syntax error, unexpected identifier"). Fixed point, and a
+        # value that rounds to zero is written as a plain 0.
+        points = "\n".join("\tpoints[points.size] = (%.6f, %.6f, %.6f);" % n for n in nodes)
         text = GSC_TEMPLATE.format(source=args.ents.name, count=len(nodes), points=points)
         args.gsc_out.parent.mkdir(parents=True, exist_ok=True)
         args.gsc_out.write_text(text, encoding="utf-8", newline="\n")
@@ -186,7 +189,7 @@ def main():
     if args.csv_out:
         out = [str(len(nodes))]
         for i, n in enumerate(nodes):
-            out.append(",".join(["%.6g %.6g %.6g" % n, " ".join(str(j) for j in links[i]),
+            out.append(",".join(["%.6f %.6f %.6f" % n, " ".join(str(j) for j in links[i]),
                                  "stand", "0 0 0"]))
         args.csv_out.parent.mkdir(parents=True, exist_ok=True)
         args.csv_out.write_text("\n".join(out) + "\n", encoding="utf-8")
