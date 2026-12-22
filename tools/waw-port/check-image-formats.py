@@ -50,6 +50,7 @@ def dds_image(path):
     levels, = struct.unpack_from('<I', data, 28)
     alpha_mask, = struct.unpack_from('<I', data, 104)
     caps2, = struct.unpack_from('<I', data, 112)
+    pixel_flags, = struct.unpack_from('<I', data, 80)
     faces = 6 if caps2 & 0x200 else 1
     size_ok = True
     if fourcc in DDS:
@@ -61,8 +62,12 @@ def dds_image(path):
     else:
         bits, = struct.unpack_from('<I', data, 88)
         if bits == 32:
-            # no alpha mask = X8R8G8B8, the format H1 cannot create (WAW-PILOT-1-21 item 1)
-            fmt = 'B8G8R8X8_UNORM' if alpha_mask == 0 else 'B8G8R8A8_UNORM'
+            # DirectXTex decides on DDPF_ALPHAPIXELS, not on the mask: a mask without the flag is
+            # read as X8 (format 88, the Create2DTexture failure, WAW-PILOT-1-24 item 4)
+            if not (pixel_flags & 0x1):
+                fmt = 'B8G8R8X8_UNORM'
+            else:
+                fmt = 'B8G8R8A8_UNORM'
         else:
             fmt = {8: 'L8', 16: 'A8L8', 24: 'B8G8R8X8_UNORM'}.get(bits, 'bits%d' % bits)
     return {'format': fmt, 'w': width, 'h': height, 'levels': levels, 'streamed': 0,

@@ -132,17 +132,26 @@ def normalise_dds(data):
     bits, = struct.unpack_from('<I', data, 88)
     fourcc = data[84:88]
     alpha_mask, = struct.unpack_from('<I', data, 104)
+    pixel_flags, = struct.unpack_from('<I', data, 80)
     if fourcc != b'\x00\x00\x00\x00':
         return data                                  # DXT, fine
     if bits not in (24, 32):
         return data
     if bits == 32 and alpha_mask != 0:
-        return data                                  # already has alpha
+        if pixel_flags & 0x1:
+            return data                              # already alpha, DirectXTex keeps B8G8R8A8
+        # the mask is there but DDPF_ALPHAPIXELS is not, so DirectXTex reads it as X8 (format 88,
+        # the Create2DTexture failure): set the flag, the pixel data stays
+        header = bytearray(data)
+        struct.pack_into('<I', header, 80, pixel_flags | 0x1)
+        return bytes(header)
     header = bytearray(data[:128])
     height, = struct.unpack_from('<I', header, 12)
     width, = struct.unpack_from('<I', header, 16)
     mips, = struct.unpack_from('<I', header, 28)
     mips = max(1, mips)
+    struct.pack_into('<I', header, 80, 0x1 | 0x40)   # DDPF_ALPHAPIXELS | DDPF_RGB (else DirectXTex
+                                                     # reads the image as X8, format 88)
     struct.pack_into('<I', header, 88, 32)           # 32 bit
     struct.pack_into('<I', header, 92, 0x00FF0000)   # r
     struct.pack_into('<I', header, 96, 0x0000FF00)   # g
