@@ -105,7 +105,9 @@ RETIRED_KITS = {"heartbeatmwr": "heartbeat"}
 # SIDE-ATTACH-FIX-2 (22 Dec, decision 9): the crossbow loses the heartbeat sensor completely (the
 # X20 def add skips it, its stat cell is gone). The dump predates the fix, so drop the kit from its
 # dumped list here - drop this line once cac-kits.txt is dumped again.
-DROPPED_KITS = {"iw5_exocrossbow": {"heartbeat"}}
+DROPPED_KITS = {"iw5_exocrossbow": {"heartbeat"},
+                # SIDE-ATTACH-FIX-2: white thermal ADS screen on the two ported ARs -> not offered
+                "h2_cm901": {"thermal"}, "h2_g36c": {"thermal"}}
 # attachment names that only MWR has - a HMW (h2_*/iw5_*) statstable row carrying one is a
 # copy of an MWR row (the kit names of that gun are different, so the CAC has no stat row)
 MWR_ONLY_NAMES = {"acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr",

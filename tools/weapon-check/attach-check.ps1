@@ -84,7 +84,9 @@ $heartbeatHidden = @('h1_aprsmg', 'h1_augsmg', 'h1_junlmg', 'h1_kam12', 'h1_m60e
 # client does not add the kit to its def, its stat cell is gone). cac-kits.txt predates the fix, so
 # drop the kit from its dumped list here - the same rule as tools\attach-audit\audit.py
 # (DROPPED_KITS); drop both once the CAC is dumped again.
-$droppedKits = @{ 'iw5_exocrossbow' = @('heartbeat') }
+$droppedKits = @{ 'iw5_exocrossbow' = @('heartbeat')
+    # SIDE-ATTACH-FIX-2: the thermal kit left the two ported ARs (white ADS screen)
+    'h2_cm901' = @('thermal'); 'h2_g36c' = @('thermal') }
 
 # --- Q20 part 8: same-name assets (a same-name asset never replaces one loaded earlier) -----------
 # Our zones may ship an asset under the same name as an HMW/MWR one; the engine keeps the first

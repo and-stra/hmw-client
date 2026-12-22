@@ -126,6 +126,14 @@ def main():
             r[3] = "remove"
             r[4] = "decision 9: the crossbow loses the sensor (def, kit list, stat row)"
 
+    # SIDE-ATTACH-FIX-2: the thermal scope on the two ported ARs shows a white ADS screen (asset,
+    # material, overlay, zoom and the def fields match the stock-good ak47/m4 - the ported model's
+    # `_thermal_ads` anim is the difference), so the kit is not offered there (user rule).
+    for r in rows:
+        if r[0] in ("h2_cm901", "h2_g36c") and r[2] == "thermal":
+            r[3] = "remove"
+            r[4] = "SIDE-ATTACH-FIX-2: white ADS screen, the ported model cannot mount it cleanly"
+
     os.makedirs(a.out, exist_ok=True)
     out = os.path.join(a.out, "expected.tsv")
     with open(out, "w", encoding="utf-8", newline="\n") as f:

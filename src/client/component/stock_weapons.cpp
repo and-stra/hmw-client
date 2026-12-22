@@ -40,9 +40,12 @@ namespace stock_weapons
 
 			// HMW guns: the kit ref differs from the attachment asset (acogh2 -> acog).
 			{"h2_aac", "fmj", "fmj", ""},
-			{"h2_cm901", "thermal", "thermal", ""},
+			// SIDE-ATTACH-FIX-2 (22 Dec): the thermal kit left h2_cm901 and h2_g36c - its ADS is a
+			// white screen on both (attachment asset, material, overlay, zoom and the def ADS fields
+			// are identical to the stock-good h2_ak47/h2_m4; the difference is the ported AR model
+			// and its `_thermal_ads` animation, which put the scope around the ADS camera). The user's
+			// rule: a kit that cannot be mounted cleanly is not offered. See attachment_remove_rows.
 			{"h2_fn2000", "reflex", "reflex", ""},
-			{"h2_g36c", "thermal", "thermal", ""},
 			{"h2_mp5", "thermal", "thermal", ""},
 			{"h2_mp5", "fastfire", "fastfire", ""},
 			{"h2_mp5", "akimbo", "akimbo", ""},
@@ -82,6 +85,9 @@ namespace stock_weapons
 			{"h1_saw", "silencermwr", "silencermwr", ""},
 			{"h1_remington700", "silencermwr", "silencermwr", ""},
 			{"h1_remington700", "heartbeat", "heartbeat", ""},
+			// SIDE-ATTACH-FIX-2: the thermal kit on the two ported ARs (see attachment_add_rows)
+			{"h2_cm901", "thermal", "thermal", ""},
+			{"h2_g36c", "thermal", "thermal", ""},
 		};
 	}
 
