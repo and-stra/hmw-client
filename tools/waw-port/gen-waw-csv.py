@@ -58,6 +58,18 @@ MAP_ASSETS = {
     'phys_worldmap': '.physmap',
 }
 
+# The map group is always written, in this order, like the working MW3 port's csv
+# (zone_source\mp_nuked.csv): every one of them is a hard requirement of the H1 build (a zone
+# without a PhysWorld crashes the game at 0x1404C3066), so a missing file fails the map.
+MAP_GROUP = ('com_map', 'fx_map', 'gfx_map', 'aipaths', 'map_ents', 'glass_map', 'phys_worldmap',
+             'col_map_mp')
+
+# The 24 netconststrings of a level zone, as generatecsv writes them for every H1 map: the client
+# dereferences them at load, so a zone without them is not complete either (BLOCKED-Q24-1-3).
+NETCONSTSTRINGS = ('mdl', 'mat', 'rmb', 'veh', 'vfx', 'loc', 'snd', 'sbx', 'snl', 'shk', 'mnu',
+                   'tag', 'hic', 'nps', 'mic', 'sel', 'wep', 'att', 'hnt', 'anm', 'fxt', 'acl',
+                   'lui', 'lsr')
+
 # Images the H1 converter adds to a material that WaW never had: H1's own, shipped by its zones
 # (checked with findstr in code_post_gfx_mp.ff, techsets_common_mp.ff, common_mp.ff). They are
 # referenced rows, never built: a built row would bake the red "not found" image.
@@ -107,8 +119,11 @@ def file_of(dump, kind, name):
         return os.path.join(dump, name + MAP_ASSETS[kind])
     if kind in FILES:
         folder, extension = FILES[kind]
-        return os.path.join(dump, name + extension) if folder is None \
-            else os.path.join(dump, folder, name + extension)
+        # the H1 build reads an asset's file under its cleaned name (`*10_11` -> `_10_11.json`,
+        # x64-zt clean_name), so the same substitution decides whether a row has a file
+        clean = name.replace('*', '_')
+        return os.path.join(dump, clean + extension) if folder is None \
+            else os.path.join(dump, folder, clean + extension)
     return None
 
 
@@ -152,6 +167,8 @@ def main():
         if kind == 'techset' or kind == 'game_map_mp':
             dropped[kind] += 1          # a material dependency / not an H1 asset type
             continue
+        if kind in MAP_ASSETS:
+            continue                    # the map group is written below, in the reference's order
         if kind == 'image':
             if file_of(dump, kind, name):
                 add('image,' + name)    # we ship the pixels: build them into the zone
@@ -170,12 +187,27 @@ def main():
             continue
         add(row)
 
-    # the pipeline stages these three but the dump does not list them
-    for kind, suffix in (('glass_map', '.d3dbsp.glassmap'), ('fx_map', '.d3dbsp.fxmap')):
-        if os.path.isfile(os.path.join(dump, 'maps', 'mp', map_name + suffix)):
-            add('%s,maps/mp/%s.d3dbsp' % (kind, map_name))
-    if os.path.isfile(os.path.join(dump, 'aipaths', map_name + '.csv')):
-        add('aipaths,aipaths/%s.csv' % map_name)
+    # the map group: always written, in the reference port's order, and a missing file fails the map
+    group_missing = []
+    out_rows.append('')
+    out_rows.append('// map assets')
+    for kind in MAP_GROUP:
+        if kind == 'aipaths':
+            name = 'aipaths/%s.csv' % map_name
+            path = os.path.join(dump, 'aipaths', map_name + '.csv')
+        else:
+            name = 'maps/mp/%s.d3dbsp' % map_name
+            path = os.path.join(dump, 'maps', 'mp', map_name + '.d3dbsp' + MAP_ASSETS[kind])
+        if not os.path.isfile(path):
+            group_missing.append('%s (%s)' % (kind, os.path.basename(path)))
+            continue
+        add('%s,%s' % (kind, name))
+
+    # the 24 netconststrings of a level zone, as generatecsv writes them
+    out_rows.append('')
+    out_rows.append('// netconststrings')
+    for entry in NETCONSTSTRINGS:
+        add('netconststrings,ncs_%s_level' % entry)
 
     # images only a material names (the dump csv does not list them): an H1 own image is a
     # reference, anything else has no pixels and would be built red
@@ -221,13 +253,15 @@ def main():
     for name in external:
         print('  image only a material names, no pixels: %s%s'
               % (name, ' (H1 own, referenced)' if name in H1_OWN_IMAGES else ''))
+    for name in group_missing:
+        print('  FAIL map group file missing: %s' % name)
 
     if args.dry:
-        return 0
+        return 1 if group_missing else 0
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     io.open(out, 'w', encoding='utf-8', newline='\n').write('\n'.join(out_rows) + '\n')
     print('wrote %s' % os.path.abspath(out))
-    return 0
+    return 1 if group_missing else 0
 
 
 if __name__ == '__main__':
