@@ -98,7 +98,7 @@ main()
     level.doprematch = 1;
     level.blockweapondrops = 1;
     level.quickmessagetoall = 1;
-    level.alwaysusestartspawns = 1;
+    level.usestartspawns = 1; // H1's name (gun.gsc: level.usestartspawns); the round has no respawns
     level.bypassclasschoicefunc = ::gfclass;
     level.onstartgametype = ::onstartgametype;
     level.onspawnplayer = ::onspawnplayer;
@@ -382,7 +382,9 @@ gfroundwatch()
 
         if (maps\mp\_utility::is_true(level.gameending) || level.ingraceperiod)
             continue;
-        if (!isdefined(level.hasspawned) || level.hasspawned["allies"] + level.hasspawned["axis"] < 2)
+        if (!isdefined(level.hasspawned) || !isdefined(level.alivecount) || !isdefined(level.livescount))
+            continue;
+        if (level.hasspawned["allies"] + level.hasspawned["axis"] < 2)
             continue;
 
         if (level.alivecount["allies"] <= 0 && level.livescount["allies"] <= 0 && level.alivecount["axis"] > 0)

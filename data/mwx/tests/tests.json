@@ -417,5 +417,25 @@
         "dvars":  {
                       "mwx_test_bots":  8
                   }
+    },
+    {
+        "name":  "gunfight",
+        "script":  "gunfight",
+        "gametype":  "gunfight",
+        "map":  "mp_rust",
+        "timeout_s":  420,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "hunted",
+        "script":  "hunted",
+        "gametype":  "hunted",
+        "map":  "mp_dome",
+        "timeout_s":  420,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
     }
 ]
