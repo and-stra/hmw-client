@@ -12,6 +12,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Map,
     [string]$Game = 'F:\games\Call of Duty Modern Warfare Remastered',
     [string]$Root = 'F:\hmw-workspace\work\waw',
+    [string]$Zonetool = '',
     [switch]$KeepZoneCopy,
     [switch]$NoBuild
 )
@@ -30,8 +31,8 @@ function Step($text) { Write-Output ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'
 foreach ($required in @($dump, $csv, $arena)) {
     if (-not (Test-Path $required)) { throw "missing $required - run the pipeline for $port first" }
 }
-$zonetool = Join-Path $Game 'x64zt.exe'
-if (-not $NoBuild -and -not (Test-Path $zonetool)) { throw "no x64zt.exe in $Game" }
+$zonetool = if ($Zonetool) { $Zonetool } else { Join-Path $Game 'x64zt.exe' }
+if (-not $NoBuild -and -not (Test-Path $zonetool)) { throw "no zonetool at $zonetool" }
 $freeGb = (Get-PSDrive F).Free / 1GB
 if ($freeGb -lt 15) { throw ("only {0:N1} GB free on F:, stop (DISK-FULL-22DEC)" -f $freeGb) }
 
