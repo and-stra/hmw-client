@@ -462,7 +462,13 @@ namespace weapon
 				for (auto i = 0; i < weapon->numOfAttachments; i++)
 				{
 					auto* attachment = weapon->attachments[i];
-					if (attachment && attachment->name && !std::strcmp(attachment->name, "heartbeatmwr"))
+					// QUEUE-25 part 1: the level's own defs (hmw_mwr_weapons loads with the level) list
+					// the `heartbeat` asset itself, not MWR's `heartbeatmwr`, so the model-less copy
+					// never reached them and the sensor was drawn at the camera (a giant blur in 1P).
+					// Matching both names covers the level defs; for a gun whose sensor draws normally
+					// the variant IS the `heartbeat` pointer, so the swap changes nothing.
+					if (attachment && attachment->name &&
+						(!std::strcmp(attachment->name, "heartbeatmwr") || !std::strcmp(attachment->name, "heartbeat")))
 					{
 						if (variant)
 						{
@@ -475,7 +481,7 @@ namespace weapon
 
 			if (swapped)
 			{
-				weapon_log("[weapon] heartbeat: %u def(s) heartbeatmwr -> heartbeat\n", swapped);
+				weapon_log("[weapon] heartbeat: %u def(s) heartbeatmwr/heartbeat -> heartbeat variant\n", swapped);
 			}
 		}
 
