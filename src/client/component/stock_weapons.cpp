@@ -21,6 +21,82 @@
 
 namespace stock_weapons
 {
+	// ATTACH-FIT-1 (22 Dec): the approved kit adds and removals of tasks\ATTACH-PROPOSAL.md after its
+	// "User decisions" (grip stays on the SMGs, AK-74u/MP5 included; Model 1887/Ranger keep FMJ +
+	// akimbo; M60E4/SAW/R700 lose the silencer; the MWR pistol tack knives). A gun whose def lives in
+	// an HMW zone (the stock MWR guns HMW ships as h1_*, and every h2_* gun) gets the def and the stat
+	// row patched when it loads - the CAC offers a kit only when the def lists all of its attachments,
+	// and draws no bars when the stat row does not list the kit.
+	namespace
+	{
+		constexpr attachment_fix attachment_add_rows[] =
+		{
+			// MWR (HMW's def): the class roles the proposal adds (def add + stat row).
+			{"h1_ak47", "reflexvarmwr", "reflexvarmwr", ""},
+			{"h1_aprast", "masterkeymwr", "masterkeymwr", "masterkeypremwr"},
+			{"h1_ak74u", "gripmwr", "gripmwr", ""},
+			{"h1_mp5", "reflexvarmwr", "reflexvarmwr", ""},
+			{"h1_mp5", "gripmwr", "gripmwr", ""},
+
+			// HMW guns: the kit ref differs from the attachment asset (acogh2 -> acog).
+			{"h2_aac", "fmj", "fmj", ""},
+			{"h2_cm901", "thermal", "thermal", ""},
+			{"h2_fn2000", "reflex", "reflex", ""},
+			{"h2_g36c", "thermal", "thermal", ""},
+			{"h2_mp5", "thermal", "thermal", ""},
+			{"h2_mp5", "fastfire", "fastfire", ""},
+			{"h2_mp5", "akimbo", "akimbo", ""},
+			{"h2_mp7", "fastfire", "fastfire", ""},
+			{"h2_mp7", "akimbo", "akimbo", ""},
+			{"h2_pm9", "thermal", "thermal", ""},
+			{"h2_pm9", "fastfire", "fastfire", ""},
+			{"h2_pm9", "akimbo", "akimbo", ""},
+			{"h2_aug", "acogh2", "acog", ""},
+			{"h2_pkm", "holo", "holo", ""},
+			{"h2_pkm", "foregrip", "foregrip", ""},
+			{"h2_pkm", "xmag", "xmag", ""},
+			{"h2_pkm", "fmj", "fmj", ""},
+			{"h2_m40a3", "xmag", "xmag", ""},
+			{"h2_ksg", "foregrip", "foregrip", ""},
+			{"h2_winchester1200", "xmag", "xmag", ""},
+			{"h2_beretta393", "tacknifeberetta393", "tacknifeberetta393", ""},
+			{"h2_colt45", "tacknifecolt45", "tacknifecolt45", ""},
+			{"h2_coltanaconda", "xmag", "xmag", ""},
+			{"h2_deserteagle", "silencerpistol", "silencerpistol", ""},
+			{"h2_deserteagle", "xmag", "xmag", ""},
+			{"h2_fmg9", "tacknifefmg9", "tacknifefmg9", ""},
+			{"h2_glock", "tacknifeglock", "tacknifeglock", ""},
+			{"h2_mp412", "xmag", "xmag", ""},
+			{"h2_pp2000", "akimbo", "akimbo", ""},
+			{"h2_pp2000", "tacknifepp2000", "tacknifepp2000", ""},
+			{"h2_tmp", "tacknifetmp", "tacknifetmp", ""},
+		};
+
+		// Kits that leave a gun (decision 8 and the grip-rule removals of the two MWR rifles): the def
+		// entry and the stat row cell both go, so the CAC neither offers nor lists them.
+		constexpr attachment_fix attachment_remove_rows[] =
+		{
+			{"h1_aprast", "gripmwr", "gripmwr", ""},
+			{"h1_augast", "gripmwr", "gripmwr", ""},
+			{"h1_m60e4", "silencermwr", "silencermwr", ""},
+			{"h1_saw", "silencermwr", "silencermwr", ""},
+			{"h1_remington700", "silencermwr", "silencermwr", ""},
+			{"h1_remington700", "heartbeat", "heartbeat", ""},
+		};
+	}
+
+	const attachment_fix* attachment_adds(int& count)
+	{
+		count = static_cast<int>(sizeof(attachment_add_rows) / sizeof(attachment_add_rows[0]));
+		return attachment_add_rows;
+	}
+
+	const attachment_fix* attachment_removes(int& count)
+	{
+		count = static_cast<int>(sizeof(attachment_remove_rows) / sizeof(attachment_remove_rows[0]));
+		return attachment_remove_rows;
+	}
+
 	namespace
 	{
 		struct cached
@@ -103,6 +179,26 @@ namespace stock_weapons
 				!game::DB_IsXAssetDefault(game::ASSET_TYPE_WEAPON, name.data());
 		}
 
+		// P32 (22 Dec): the attachkit rows of our kits (ak_<kit>) are not weapons - weapon_loaded()
+		// would skip them, and the CAC asks the statstable for "ak_<kit>" for the attribute bars.
+		bool is_attachkit_row(const std::string& ref)
+		{
+			return ref.rfind("ak_", 0) == 0;
+		}
+
+		bool row_exists(const game::StringTable* table, const char* ref)
+		{
+			for (auto r = 0; r < table->rowCount; ++r)
+			{
+				const auto text = table->values[static_cast<size_t>(r) * table->columnCount + 4].string;
+				if (text && _stricmp(text, ref) == 0)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
 		// WEAPONS-1 (3 Dec): the Create-a-Class scope (docs/subsystems/weapons/mwr.md, D1): the 11 MWR DLC
 		// guns, the 8 CoD4 guns HMW does not offer and the MWR melee weapons. Every other header
 		// row (h1_ak47, h1_ak74u, h1_rpg, ... - guns HMW already offers as h2_*) stays in the
@@ -183,6 +279,90 @@ namespace stock_weapons
 
 				console::info("stock weapons: %s: attachment columns %i..%i cleared\n", ref, first, last);
 				return;
+			}
+		}
+
+		// ATTACH-FIT-1 (22 Dec): the statstable row of a gun lists the kits its CAC list offers; a kit
+		// the row does not list has no stats, and one it lists but the def lost is a dead row entry
+		// (P32). The rows of the stock MWR guns and of HMW's own guns are HMW's (a later same-id row
+		// is not appended), so the approved add/remove table is applied to the loaded table in place,
+		// like clear_attachment_columns. Kit columns are 11..24.
+		void patch_stat_attachments(game::StringTable* table)
+		{
+			auto count = 0;
+			const auto* fixes = attachment_adds(count);
+			const auto hash = find_hash_internal(table);
+			auto added = 0;
+			for (auto f = 0; f < count; ++f)
+			{
+				const auto& fix = fixes[f];
+				for (auto row = 0; row < table->rowCount; ++row)
+				{
+					const auto& ref = table->values[static_cast<size_t>(row) * table->columnCount + 4];
+					if (!ref.string || _stricmp(ref.string, fix.gun) != 0)
+					{
+						continue;
+					}
+
+					auto present = false;
+					auto free_col = -1;
+					for (auto col = 11; col <= 24 && col < table->columnCount; ++col)
+					{
+						const auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
+						if (cell.string && _stricmp(cell.string, fix.kit) == 0)
+						{
+							present = true;
+						}
+						else if (free_col < 0 && (!cell.string || !cell.string[0]))
+						{
+							free_col = col;
+						}
+					}
+					if (present || free_col < 0)
+					{
+						break;
+					}
+
+					auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + free_col];
+					cell.string = const_cast<char*>(fix.kit);
+					cell.hash = hash ? static_cast<int>(hash(fix.kit)) : 0;
+					console::info("stock weapons: %s: stat row lists the kit %s\n", fix.gun, fix.kit);
+					++added;
+					break;
+				}
+			}
+
+			const auto* removes = attachment_removes(count);
+			auto removed = 0;
+			for (auto f = 0; f < count; ++f)
+			{
+				const auto& fix = removes[f];
+				for (auto row = 0; row < table->rowCount; ++row)
+				{
+					const auto& ref = table->values[static_cast<size_t>(row) * table->columnCount + 4];
+					if (!ref.string || _stricmp(ref.string, fix.gun) != 0)
+					{
+						continue;
+					}
+
+					for (auto col = 11; col <= 24 && col < table->columnCount; ++col)
+					{
+						auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
+						if (cell.string && _stricmp(cell.string, fix.kit) == 0)
+						{
+							cell.string = "";
+							cell.hash = 0;
+							console::info("stock weapons: %s: stat row drops the kit %s\n", fix.gun, fix.kit);
+							++removed;
+						}
+					}
+					break;
+				}
+			}
+
+			if (added || removed)
+			{
+				console::info("stock weapons: statstable kit columns: %i added, %i removed\n", added, removed);
 			}
 		}
 
@@ -395,6 +575,16 @@ namespace stock_weapons
 					// The weapon id is already used by an HMW weapon. For the HMW DLC rows this
 					// is their own statstable row (QUEUE-19): the stats are already there, so
 					// nothing is missing - do not keep the table rebuilding every 2 s.
+					continue;
+				}
+				// P32: an attachkit row is not a weapon (no def to wait for); it is added as soon
+				// as the table has no row of that ref.
+				if (is_attachkit_row(ref))
+				{
+					if (!row_exists(original, ref.c_str()))
+					{
+						add.push_back(i);
+					}
 					continue;
 				}
 				// HMW's own customweapons.csv already lists most of the MWR melee weapons and
@@ -663,6 +853,92 @@ namespace stock_weapons
 		return def;
 	}
 
+	game::WeaponDef* remove_attachment(game::WeaponDef* def, game::WeaponAttachment* attachment)
+	{
+		if (!def || !attachment || def->numWeaponAttachments <= 0)
+		{
+			return def;
+		}
+
+		auto found = -1;
+		for (auto i = 0; i < def->numWeaponAttachments; i++)
+		{
+			if (def->attachments[i] == attachment)
+			{
+				found = i;
+				break;
+			}
+		}
+		if (found < 0)
+		{
+			return def;
+		}
+
+		// Shift the rest down in place: the array is ours (add_attachment allocates it) or the zone's
+		// (written once per load, the entries after the removed one stay valid).
+		for (auto i = found; i + 1 < def->numWeaponAttachments; i++)
+		{
+			def->attachments[i] = def->attachments[i + 1];
+		}
+		def->numWeaponAttachments--;
+		return def;
+	}
+
+	game::WeaponDef* patch_weapon_attachments(game::WeaponDef* def, const char* name, attachment_lookup lookup)
+	{
+		if (!def || !name || !lookup)
+		{
+			return def;
+		}
+
+		const auto gun = std::string(name);
+		const auto has = [&gun](const attachment_fix& fix)
+		{
+			const auto ref = gun.size() > 3 && gun.compare(gun.size() - 3, 3, "_mp") == 0
+				? gun.substr(0, gun.size() - 3)
+				: gun;
+			return _stricmp(ref.c_str(), fix.gun) == 0;
+		};
+
+		auto count = 0;
+		const auto* adds = attachment_adds(count);
+		for (auto i = 0; i < count; ++i)
+		{
+			const auto& fix = adds[i];
+			if (!has(fix))
+			{
+				continue;
+			}
+			if (auto* attachment = lookup(fix.attach1))
+			{
+				def = add_attachment(def, attachment);
+			}
+			if (fix.attach2 && fix.attach2[0])
+			{
+				if (auto* attachment = lookup(fix.attach2))
+				{
+					def = add_attachment(def, attachment);
+				}
+			}
+		}
+
+		const auto* removes = attachment_removes(count);
+		for (auto i = 0; i < count; ++i)
+		{
+			const auto& fix = removes[i];
+			if (!has(fix))
+			{
+				continue;
+			}
+			if (auto* attachment = lookup(fix.attach1))
+			{
+				def = remove_attachment(def, attachment);
+			}
+		}
+
+		return def;
+	}
+
 	// PT-FIX-3 item 5: after the override replaces mp/camotable.csv, give the rows of the camos
 	// that have a statstable loot category the same GUID as their statstable row (columns 12..21,
 	// ARGuid..PGuid), so LUI.InventoryUtils.GetLootGuidForRef finds it and the tab filter works.
@@ -898,6 +1174,7 @@ namespace stock_weapons
 			{
 				patched_stats = original;
 				clear_attachment_columns(original, "h2_m320", 11, 24);
+				patch_stat_attachments(original);
 				assign_camo_guids(original);
 				use_mwx_icons(original);
 			}

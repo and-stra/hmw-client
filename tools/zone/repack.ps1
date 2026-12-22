@@ -180,6 +180,10 @@ $PARTS['mwx_attachments'] = @(
     # MWR's own is untextured as shipped. This zone loads after the stock patch zones, so its copy wins.
     @{ part = 'thermal_mwr'; source = 'mwx_fixes'; filter = 'all'; include = '^thermalmwr'
        note = 'W4: MWR thermal attachments use attach_h2_thermal_vm (gen-mwx-fixes.py)' }
+    # ATTACH-FIT-1 (22 Dec, decision 6): the tac knife of Beretta 393/FMG9/Glock/PP2000/TMP - copies
+    # of tacknifem9 (stat-only), tools\zone\gen-tacknife-copies.py.
+    @{ part = 'tacknife_copies'; source = 'mwx_tacknife'; filter = 'all'
+       note = 'ATTACH-FIT-1: 5 tacknifem9 copies for the HMW pistols without one' }
     # PT-FIX-3 follow-up item 2: the 5 weapon parts whose *_camo has no _<element> variant
     # (h2_m1014 stock/handguard/ironsight, h2_bolo_knife, weapon_honeybadger_360), 40 materials
     # made by tools\zone\gen-missing-elements.py. Built here (small zone) instead of mwx_weapons.
@@ -618,8 +622,11 @@ $DEF_ATTACH_ADD = @{
     hmw_weapons = @{
         mwr_dlc = @{
             'h1_aprsmg_mp' = @('reflexvarmwr', 'gripmwr', 'xmagmwr', 'longbarrelmwr')
-            'h1_aprast_mp' = @('holosightmwr', 'reflexvarmwr', 'thermalmwr', 'gripmwr', 'xmagmwr', 'longbarrelmwr', 'heartbeatmwr')
-            'h1_augast_mp' = @('reflexvarmwr', 'gripmwr', 'xmagmwr', 'longbarrelmwr', 'heartbeatmwr')
+            # ATTACH-FIT-1 (22 Dec): the approved MWR adds/removes (tasks\ATTACH-PROPOSAL.md after
+            # "User decisions"): the masterkey on the AUG rifle (fits 1P+3P, sheet mwr-ast.png), and
+            # the grip leaves both MWR rifles (decision 1: grip stays on the SMGs, not the rifles).
+            'h1_aprast_mp' = @('holosightmwr', 'reflexvarmwr', 'thermalmwr', 'masterkeymwr', 'masterkeypremwr', 'xmagmwr', 'longbarrelmwr', 'heartbeatmwr')
+            'h1_augast_mp' = @('reflexvarmwr', 'xmagmwr', 'longbarrelmwr', 'heartbeatmwr')
             'h1_augsmg_mp' = @('reflexvarmwr', 'gripmwr')
             'h1_junlmg_mp' = @('reflexvarmwr', 'xmagmwr', 'longbarrelmwr')
             'h1_junsnp_mp' = @('thermalmwr')
