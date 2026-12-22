@@ -446,3 +446,148 @@ mwx_mode_tags()
 		}
 	}
 }
+
+mwx_koth_spawn_radio( trig, model )
+{
+	// 20 Dec 2026: the stock crate's origin is its centre (bounds z -15.6 .. 14.1), so on the floor
+	// half of it was underground; the laptop's origin is its bottom
+	lift = 0;
+	if ( issubstr( model, "plasticcase" ) )
+	{
+		lift = 15.6;
+	}
+
+	floor = trig.origin[2] - 512;
+	trace = bulletTrace( trig.origin, trig.origin + ( 0, 0, -512 ), 0, undefined );
+	if ( isdefined( trace ) && trace["fraction"] < 1 )
+	{
+		floor = trace["position"][2];
+	}
+
+	for ( z = floor + lift; z < trig.origin[2] + 16 + lift; z += 16 )
+	{
+		radio = spawn( "script_model", ( trig.origin[0], trig.origin[1], z ) );
+		if ( radio istouching( trig ) )
+		{
+			return radio;
+		}
+		radio delete();
+	}
+	return undefined;
+}
+
+mwx_koth_zone_bad( mapname, origin )
+{
+	switch ( mapname )
+	{
+	case "mp_blackbox":
+		if ( distance( origin, (-1060, -456, 1148) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1600, 1332, 852) ) < 64 )
+			return 1;
+		break;
+	case "mp_climate_3":
+		if ( distance( origin, (42, 1260, 216) ) < 64 )
+			return 1;
+		if ( distance( origin, (288, -1361, 272) ) < 64 )
+			return 1;
+		break;
+	case "mp_clowntown3":
+		if ( distance( origin, (-1040, -1128, 256) ) < 64 )
+			return 1;
+		break;
+	case "mp_dam":
+		if ( distance( origin, (824, 2308, 44) ) < 64 )
+			return 1;
+		break;
+	case "mp_greenband":
+		if ( distance( origin, (-92, 636, 71) ) < 64 )
+			return 1;
+		if ( distance( origin, (-488, -572, 51) ) < 64 )
+			return 1;
+		break;
+	case "mp_highrise2":
+		if ( distance( origin, (588, 6400, 2892) ) < 64 )
+			return 1;
+		break;
+	case "mp_lab2":
+		if ( distance( origin, (-1548, -615, 460) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1020, 222, 383) ) < 64 )
+			return 1;
+		break;
+	case "mp_lair":
+		if ( distance( origin, (-434, -1236, 880) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1600, 32, 792) ) < 64 )
+			return 1;
+		break;
+	case "mp_laser2":
+		if ( distance( origin, (1664, 448, 378) ) < 64 )
+			return 1;
+		if ( distance( origin, (-8, 400, 312) ) < 64 )
+			return 1;
+		break;
+	case "mp_levity":
+		if ( distance( origin, (1371, -2558, 1521) ) < 64 )
+			return 1;
+		if ( distance( origin, (-2024, -1863, 1457) ) < 64 )
+			return 1;
+		break;
+	case "mp_liberty":
+		if ( distance( origin, (-1188, 224, 212) ) < 64 )
+			return 1;
+		if ( distance( origin, (584, 2076, 204) ) < 64 )
+			return 1;
+		break;
+	case "mp_perplex_1":
+		if ( distance( origin, (448, 368, 264) ) < 64 )
+			return 1;
+		if ( distance( origin, (-568, -408, 712) ) < 64 )
+			return 1;
+		if ( distance( origin, (744, 392, 712) ) < 64 )
+			return 1;
+		break;
+	case "mp_recovery":
+		if ( distance( origin, (-64, 604, 193) ) < 64 )
+			return 1;
+		break;
+	case "mp_sector17":
+		if ( distance( origin, (1030, 1765, 1262) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1344, 258, 1470) ) < 64 )
+			return 1;
+		if ( distance( origin, (-400, 1256, 1408) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1272, 2322, 1403) ) < 64 )
+			return 1;
+		break;
+	case "mp_seoul2":
+		if ( distance( origin, (-420, 2164, 263) ) < 64 )
+			return 1;
+		if ( distance( origin, (-1242, 1267, 404) ) < 64 )
+			return 1;
+		break;
+	case "mp_torqued":
+		if ( distance( origin, (-188, -954, 1082) ) < 64 )
+			return 1;
+		break;
+	case "mp_venus":
+		if ( distance( origin, (-1736, 744, 624) ) < 64 )
+			return 1;
+		break;
+	}
+
+	return 0;
+}
+
+mwx_hp_spawnpoint()
+{
+	level endon( "game_ended" );
+
+	for ( ;; )
+	{
+		level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
+		wait 0.05;
+	}
+}
