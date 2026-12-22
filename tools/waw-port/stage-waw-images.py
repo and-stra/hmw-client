@@ -26,6 +26,7 @@ import io
 import json
 import os
 import shutil
+import struct
 import sys
 import zipfile
 
@@ -118,6 +119,74 @@ def staged_names(images_dir):
             if f.lower().endswith(tuple(e.lower() for e in EXTENSIONS))}
 
 
+def normalise_dds(data):
+    """A DDS in a format H1 creates (WAW-PILOT-1-21 item 1).
+
+    `Sys_Error: Create2DTexture(fxt_env_water_ripple_add, 128, 128, 0, 88) failed`: 88 is
+    B8G8R8X8_UNORM, which H1 cannot create - WaW stores many fx/world images as X8R8G8B8 (32 bit,
+    alpha mask 0) or 24 bit RGB. Both are rewritten to A8R8G8B8 (alpha 255), a format the stock H1
+    zones use (R8G8B8A8_UNORM / B8G8R8A8_UNORM).
+    """
+    if len(data) < 128 or data[:4] != b'DDS ':
+        return data
+    bits, = struct.unpack_from('<I', data, 88)
+    fourcc = data[84:88]
+    alpha_mask, = struct.unpack_from('<I', data, 104)
+    if fourcc != b'\x00\x00\x00\x00':
+        return data                                  # DXT, fine
+    if bits not in (24, 32):
+        return data
+    if bits == 32 and alpha_mask != 0:
+        return data                                  # already has alpha
+    header = bytearray(data[:128])
+    height, = struct.unpack_from('<I', header, 12)
+    width, = struct.unpack_from('<I', header, 16)
+    mips, = struct.unpack_from('<I', header, 28)
+    mips = max(1, mips)
+    struct.pack_into('<I', header, 88, 32)           # 32 bit
+    struct.pack_into('<I', header, 92, 0x00FF0000)   # r
+    struct.pack_into('<I', header, 96, 0x0000FF00)   # g
+    struct.pack_into('<I', header, 100, 0x000000FF)  # b
+    struct.pack_into('<I', header, 104, 0xFF000000)  # a
+    struct.pack_into('<I', header, 20, width * 4)    # pitch of level 0
+    struct.pack_into('<I', header, 28, mips)
+    out = bytearray(header)
+    at = 128
+    for level in range(mips):
+        w, h = max(1, width >> level), max(1, height >> level)
+        if bits == 24:
+            src_size, dst_size = w * h * 3, w * h * 4
+            if at + src_size > len(data):
+                break
+            src = data[at:at + src_size]
+            dst = bytearray(dst_size)
+            for i in range(w * h):
+                b, g, r = src[i * 3], src[i * 3 + 1], src[i * 3 + 2]
+                dst[i * 4:i * 4 + 4] = bytes((b, g, r, 255))
+            out += dst
+            at += src_size
+        else:
+            src_size = w * h * 4
+            if at + src_size > len(data):
+                break
+            level_data = bytearray(data[at:at + src_size])
+            for i in range(3, src_size, 4):
+                level_data[i] = 255                  # X8 -> A8: opaque
+            out += level_data
+            at += src_size
+    out += data[at:]                                 # anything the loop did not cover
+    return bytes(out)
+
+
+def copy_image(source, target):
+    data = open(source, 'rb').read()
+    normalised = normalise_dds(data)
+    if normalised is not data:
+        open(target, 'wb').write(normalised)
+    else:
+        shutil.copyfile(source, target)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--dump', required=True, help='dump\\<map>')
@@ -172,7 +241,7 @@ def main():
                     target = os.path.join(images_dir, name + '.dds')
                     if not args.dry:
                         os.makedirs(images_dir, exist_ok=True)
-                        shutil.copyfile(source, target)
+                        copy_image(source, target)
                     copied.append((name, source))
                     done = True
                     break
