@@ -120,12 +120,13 @@ def staged_names(images_dir):
 
 
 def normalise_dds(data):
-    """A DDS in a format H1 creates (WAW-PILOT-1-21 item 1).
+    """A DDS in a format H1 creates (WAW-PILOT-1-21 item 1, -24 item 4).
 
     `Sys_Error: Create2DTexture(fxt_env_water_ripple_add, 128, 128, 0, 88) failed`: 88 is
-    B8G8R8X8_UNORM, which H1 cannot create - WaW stores many fx/world images as X8R8G8B8 (32 bit,
-    alpha mask 0) or 24 bit RGB. Both are rewritten to A8R8G8B8 (alpha 255), a format the stock H1
-    zones use (R8G8B8A8_UNORM / B8G8R8A8_UNORM).
+    B8G8R8X8_UNORM, which H1 cannot create. DirectXTex decides on DDPF_ALPHAPIXELS, not on the alpha
+    mask, so a DDS with a mask but no flag is read as X8 too. Every 24-bit and every non-DXT 32-bit
+    image is therefore rewritten to R8G8B8A8_UNORM - the 32-bit format stock H1 zones use - with the
+    bytes in RGBA order and the alpha kept (255 when the source had none).
     """
     if len(data) < 128 or data[:4] != b'DDS ':
         return data
@@ -137,14 +138,7 @@ def normalise_dds(data):
         return data                                  # DXT, fine
     if bits not in (24, 32):
         return data
-    if bits == 32 and alpha_mask != 0:
-        if pixel_flags & 0x1:
-            return data                              # already alpha, DirectXTex keeps B8G8R8A8
-        # the mask is there but DDPF_ALPHAPIXELS is not, so DirectXTex reads it as X8 (format 88,
-        # the Create2DTexture failure): set the flag, the pixel data stays
-        header = bytearray(data)
-        struct.pack_into('<I', header, 80, pixel_flags | 0x1)
-        return bytes(header)
+    keep_alpha = bits == 32 and (alpha_mask != 0 or (pixel_flags & 0x1))
     header = bytearray(data[:128])
     height, = struct.unpack_from('<I', header, 12)
     width, = struct.unpack_from('<I', header, 16)
@@ -153,9 +147,9 @@ def normalise_dds(data):
     struct.pack_into('<I', header, 80, 0x1 | 0x40)   # DDPF_ALPHAPIXELS | DDPF_RGB (else DirectXTex
                                                      # reads the image as X8, format 88)
     struct.pack_into('<I', header, 88, 32)           # 32 bit
-    struct.pack_into('<I', header, 92, 0x00FF0000)   # r
+    struct.pack_into('<I', header, 92, 0x000000FF)   # r (R8G8B8A8: the format stock H1 zones use)
     struct.pack_into('<I', header, 96, 0x0000FF00)   # g
-    struct.pack_into('<I', header, 100, 0x000000FF)  # b
+    struct.pack_into('<I', header, 100, 0x00FF0000)  # b
     struct.pack_into('<I', header, 104, 0xFF000000)  # a
     struct.pack_into('<I', header, 20, width * 4)    # pitch of level 0
     struct.pack_into('<I', header, 28, mips)
@@ -171,7 +165,7 @@ def normalise_dds(data):
             dst = bytearray(dst_size)
             for i in range(w * h):
                 b, g, r = src[i * 3], src[i * 3 + 1], src[i * 3 + 2]
-                dst[i * 4:i * 4 + 4] = bytes((b, g, r, 255))
+                dst[i * 4:i * 4 + 4] = bytes((r, g, b, 255))   # R8G8B8A8 byte order
             out += dst
             at += src_size
         else:
@@ -179,8 +173,10 @@ def normalise_dds(data):
             if at + src_size > len(data):
                 break
             level_data = bytearray(data[at:at + src_size])
-            for i in range(3, src_size, 4):
-                level_data[i] = 255                  # X8 -> A8: opaque
+            for i in range(0, src_size, 4):
+                level_data[i], level_data[i + 2] = level_data[i + 2], level_data[i]  # BGR(A) -> RGB(A)
+                if not keep_alpha:
+                    level_data[i + 3] = 255              # X8 -> A8: opaque
             out += level_data
             at += src_size
     out += data[at:]                                 # anything the loop did not cover

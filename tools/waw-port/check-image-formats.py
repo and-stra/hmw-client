@@ -64,8 +64,11 @@ def dds_image(path):
         if bits == 32:
             # DirectXTex decides on DDPF_ALPHAPIXELS, not on the mask: a mask without the flag is
             # read as X8 (format 88, the Create2DTexture failure, WAW-PILOT-1-24 item 4)
+            r_mask, = struct.unpack_from('<I', data, 92)
             if not (pixel_flags & 0x1):
                 fmt = 'B8G8R8X8_UNORM'
+            elif r_mask == 0xFF:
+                fmt = 'R8G8B8A8_UNORM'          # the staged form, stock H1 uses it
             else:
                 fmt = 'B8G8R8A8_UNORM'
         else:
