@@ -570,21 +570,21 @@ namespace stock_weapons
 				}
 
 				const std::string ref = rows[i][4];
+				if (is_attachkit_row(ref))
+				{
+					// P32: an attachkit row is not a weapon (no def to wait for, and its id is ours):
+					// it is added as soon as the table has no row of that ref.
+					if (!row_exists(original, ref.c_str()))
+					{
+						add.push_back(i);
+					}
+					continue;
+				}
 				if (is_stats && id_exists(original, rows[i][0]))
 				{
 					// The weapon id is already used by an HMW weapon. For the HMW DLC rows this
 					// is their own statstable row (QUEUE-19): the stats are already there, so
 					// nothing is missing - do not keep the table rebuilding every 2 s.
-					continue;
-				}
-				// P32: an attachkit row is not a weapon (no def to wait for); it is added as soon
-				// as the table has no row of that ref.
-				if (is_attachkit_row(ref))
-				{
-					if (!row_exists(original, ref.c_str()))
-					{
-						add.push_back(i);
-					}
 					continue;
 				}
 				// HMW's own customweapons.csv already lists most of the MWR melee weapons and
