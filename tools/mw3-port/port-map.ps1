@@ -33,9 +33,13 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $pathsFile = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'
-if (-not $Mw3 -and (Test-Path $pathsFile)) {
+$Ports = ''
+$PlutIwd = ''
+if (Test-Path $pathsFile) {
     $paths = Get-Content $pathsFile -Raw | ConvertFrom-Json
-    if ($paths.games.mw3Game) { $Mw3 = $paths.games.mw3Game }
+    if (-not $Mw3 -and $paths.games.mw3Game) { $Mw3 = $paths.games.mw3Game }
+    $Ports = [string]$paths.games.mw3Ports
+    $PlutIwd = [string]$paths.games.plutoniumIw5
 }
 if (-not $Mw3) { throw 'no MW3 run root (paths.json games.mw3Game or -Mw3)' }
 if ((Resolve-Path $Mw3).Path -match '^[Dd]:') { throw "the MW3 run root must stay on F: (got $Mw3)" }
@@ -99,17 +103,31 @@ if ($Csv) {
 if ($Textures) {
     Step 'textures from the iwds'
     if (-not (Test-Path $csvPath)) { throw "no CSV at $csvPath (pass -Csv)" }
-    # compass + both preview images are streamed like every other map texture: add them to the CSV
-    # so the extractor and the zone carry them.
-    foreach ($name in @("compass_map_$Map", "preview_$Map", "preview_${Map}_lobby")) {
-        $iwd = & $Python (Join-Path $PSScriptRoot 'mw3-extract-textures.py') --mw3 $Mw3 --tree $tree --csv $csvPath --list $name 2>&1
-        if (($iwd -join "`n") -match 'missing' -or -not (Test-Path (Join-Path $tree "images\$name.iwi"))) {
-            "   ${name}: not in the iwds (skip)"
-            continue
-        }
-        if (-not (Has-CsvRow "image,$name")) { Add-Content $csvPath "image,$name"; "   ${name}: CSV row added" }
+    # a Plutonium port ships its own textures in <map>.iwd; index it before the retail iwds
+    # (paths.json games.mw3Ports = the port dump roots, games.plutoniumIw5 = Plutonium's iw5 storage)
+    $iwdArgs = @()
+    foreach ($candidate in @(
+        (Join-Path $Ports "$Map\$Map.iwd"),
+        (Join-Path $Ports "$Map\$Map\$Map.iwd"),
+        (Join-Path $PlutIwd "$Map.iwd"),
+        (Join-Path $Work "..\nuked\$Map.iwd")
+    )) {
+        if ($candidate -and (Test-Path $candidate)) { $iwdArgs += @('--iwd', (Resolve-Path $candidate).Path) }
     }
-    Invoke-Python @((Join-Path $PSScriptRoot 'mw3-extract-textures.py'), '--mw3', $Mw3, '--tree', $tree, '--csv', $csvPath)
+    if ($iwdArgs.Count) { "   map iwd: $(($iwdArgs | Where-Object { $_ -ne '--iwd' }) -join ', ')" }
+    else { '   map iwd: none found (retail iwds only)' }
+    # compass + both preview images are streamed like every other map texture: add them to the CSV
+    # so the zone carries them. A plain image that no iwd has fails the extractor.
+    # only the compass image has to exist (the minimap); the card images come from the mwx_ui zone
+    $extra = @("compass_map_$Map")
+    Invoke-Python (@((Join-Path $PSScriptRoot 'mw3-extract-textures.py'), '--mw3', $Mw3, '--tree', $tree,
+        '--csv', $csvPath, '--list') + $extra + $iwdArgs)
+    foreach ($name in $extra) {
+        if (Test-Path (Join-Path $tree "images\$name.iwi")) {
+            if (-not (Has-CsvRow "image,$name")) { Add-Content $csvPath "image,$name"; "   ${name}: CSV row added" }
+        }
+        else { "   ${name}: not in the iwds (skip)" }
+    }
 }
 
 if ($Materials) {

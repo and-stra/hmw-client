@@ -139,3 +139,25 @@ maps\mp\mp_restrepo_ss_fx   # provided by the mp_restrepo_ss usermap .ff
 maps\mp\mp_village_precache   # provided by the mp_village usermap .ff
 maps\createart\mp_village_art   # provided by the mp_village usermap .ff
 maps\mp\mp_village_fx   # provided by the mp_village usermap .ff
+
+# Q23-2 (22 Dec): Plutonium MW3 Nuketown - the loose map script shadows the zone script, its
+# createfx/fx scripts stay in the map zone.
+maps\createfx\mp_nuked_fx   # provided by the mp_nuked usermap .ff (Q23-2)
+maps\mp\mp_nuked_fx   # provided by the mp_nuked usermap .ff (Q23-2)
+
+# SIDE-PLUT-PORT-1 (22 Dec): the 7 Plutonium MW3 maps - the loose map script shadows the zone
+# script, their createfx/fx scripts stay in the map zone.
+maps\createfx\mp_cha_quad_fx   # provided by the mp_cha_quad usermap .ff (SIDE-PLUT-PORT-1)
+maps\mp\mp_cha_quad_fx   # provided by the mp_cha_quad usermap .ff (SIDE-PLUT-PORT-1)
+maps\createfx\mp_wasteland_sh_fx   # provided by the mp_wasteland_sh usermap .ff (SIDE-PLUT-PORT-1)
+maps\mp\mp_wasteland_sh_fx   # provided by the mp_wasteland_sh usermap .ff (SIDE-PLUT-PORT-1)
+maps\createfx\mp_firingrange_fx   # provided by the mp_firingrange usermap .ff (SIDE-PLUT-PORT-1)
+maps\mp\mp_firingrange_fx   # provided by the mp_firingrange usermap .ff (SIDE-PLUT-PORT-1)
+maps\createfx\mp_raid_fx   # provided by the mp_raid usermap .ff (SIDE-PLUT-PORT-1)
+maps\mp\mp_raid_fx   # provided by the mp_raid usermap .ff (SIDE-PLUT-PORT-1)
+maps\createfx\mp_melee_resort_fx   # provided by the mp_melee_resort usermap .ff (SIDE-PLUT-PORT-1)
+maps\mp\mp_melee_resort_fx   # provided by the mp_melee_resort usermap .ff (SIDE-PLUT-PORT-1)
+maps\createfx\mp_boomtown_fx   # provided by the mp_boomtown usermap .ff (SIDE-PLUT-PORT-1)
+maps\mp\mp_boomtown_fx   # provided by the mp_boomtown usermap .ff (SIDE-PLUT-PORT-1)
+maps\createfx\mp_tunisia_fx   # provided by the mp_tunisia usermap .ff (SIDE-PLUT-PORT-1)
+maps\mp\mp_tunisia_fx   # provided by the mp_tunisia usermap .ff (SIDE-PLUT-PORT-1)
