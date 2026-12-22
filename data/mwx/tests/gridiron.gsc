@@ -58,7 +58,8 @@ main()
 
     test_step("carry-in scores 7");
     before = game["teamScores"]["allies"];
-    level.gr_carrier setorigin(level.gr_goals["allies"]["origin"] + (0, 0, 24));
+    if (isdefined(level.gr_carrier))
+        level.gr_carrier setorigin(level.gr_goals["allies"]["origin"] + (0, 0, 24));
 
     waited = 0;
     while (waited < 5 && game["teamScores"]["allies"] == before)
@@ -88,20 +89,21 @@ main()
     if (isdefined(level.gr_carrier))
     {
         goal = level.gr_goals[level.gr_carrier.team]["origin"];
+        team = level.gr_carrier.team;
         forward = vectorNormalize(goal - level.gr_carrier.origin);
         level.gr_carrier setorigin(goal - forward * 400 + (0, 0, 24));
         wait 0.5;
 
-        before = game["teamScores"]["allies"];
+        before = game["teamScores"][team];
         mwxgridironbotthrow(level.gr_carrier, goal);
 
         waited = 0;
-        while (waited < 5 && game["teamScores"]["allies"] == before)
+        while (waited < 5 && game["teamScores"][team] == before)
         {
             wait 0.25;
             waited = waited + 0.25;
         }
-        delta = game["teamScores"]["allies"] - before;
+        delta = game["teamScores"][team] - before;
         test_assert(delta == 3, "a throw-in scored 3", "3", delta);
     }
 
