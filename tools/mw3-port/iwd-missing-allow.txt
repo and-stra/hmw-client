@@ -7,3 +7,5 @@ $identitynormalmap	default normal map, never in an iwd
 watersetup0	water surface texture set up by the engine, not a map image
 # MW3 lobby preview (the H1 map card uses preview_<map>, the MW3 lobby its own _lobby copy)
 preview_mp_nuked_lobby	MW3 lobby preview, not shipped by Plutonium; the H1 card uses preview_mp_nuked
+fxt_smk_light	MW3 common smoke fx texture, not in the retail iwds of the run root; the effect keeps the default image
+fxt_smk_scattered	MW3 common smoke fx texture, not in the retail iwds of the run root; the effect keeps the default image
