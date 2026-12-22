@@ -109,13 +109,47 @@ namespace materials
 
 		bool is_scrambler_on()
 		{
-			auto omnvar_index = game::Omnvar_GetIndexByName("ui_uav_scrambler_on");
+			// SIDE-FIX-4 (22 Dec): cache the index and log it once - an unregistered omnvar made this
+			// read whatever its slot held, which would swap the compass map for compass_scrambled on
+			// every map. A missing slot now counts as "off".
+			static unsigned int omnvar_index = 0;
+			static bool index_known = false;
+			if (!index_known)
+			{
+				omnvar_index = game::Omnvar_GetIndexByName("ui_uav_scrambler_on");
+				index_known = true;
+				console::info("[compass] ui_uav_scrambler_on omnvar index %u\n", omnvar_index);
+			}
+
 			auto omnvar_data = game::CG_Omnvar_GetData(0, omnvar_index);
-			return omnvar_data->current.integer;
+			if (!omnvar_data)
+			{
+				return false;
+			}
+			return omnvar_data->current.integer != 0;
+		}
+
+		// SIDE-FIX-4: mp_firingrange draws a checker although compass_map_mp_firingrange resolves.
+		// One line per material name the compass actually asks for, so the log names what is drawn.
+		void log_compass_draw(const game::Material* material)
+		{
+			static std::unordered_set<std::string> logged;
+			const char* name = material && material->info.name ? material->info.name : "(no name)";
+			if (!utils::string::starts_with(name, "compass_") || logged.size() >= 16)
+			{
+				return;
+			}
+			if (!logged.emplace(name).second)
+			{
+				return;
+			}
+			console::info("[compass] draw %s (scrambler %d)\n", name, is_scrambler_on() ? 1 : 0);
 		}
 
 		void cl_drawstretchpic_stub(const game::ScreenPlacement* a1, float a2, float a3, float a4, float a5, int a6, int a7, float s1, float t1, float s2, float t2, const float* color, game::Material* material)
 		{
+			log_compass_draw(material);
+
 			if (utils::string::starts_with(material->info.name, "compass_map_"))
 			{
 				if (is_scrambler_on())
@@ -129,6 +163,8 @@ namespace materials
 
 		void CL_drawquadpicstperspective_stub(const game::ScreenPlacement* a1, const float(*a2)[4], float a3, float a4, float a5, float a6, const float* a7, game::Material* material)
 		{
+			log_compass_draw(material);
+
 			if (utils::string::starts_with(material->info.name, "compass_map_"))
 			{
 				if (is_scrambler_on())
