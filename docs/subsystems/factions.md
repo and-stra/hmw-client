@@ -36,6 +36,34 @@ Each row copies a template row of the stock table, then overrides columns. Colum
 - open: MW3 ports with MW3-specific factions (Delta/PMC/Africa style) are not implemented; `mw3-maps.md` item "the arena's chars" is the only source.
 - The MW2/MW3 stock maps keep their `mp/basemaps.arena` factions (mp_dome delta vs ic, mp_bootleg pmcmw3 vs africa).
 
+## WaW armies (SIDE-WAW-FACTIONS-1, 22 Dec)
+
+The four WaW rows (`marines_waw`, `japanese`, `russian`, `german`) also set the table's sound
+columns: 7 = voice prefix (`UW_`, `JW_`, `RW_`, `GW_`), 8 = spawn music, 9 = victory music.
+
+- H1's `_music_and_dialog::init` builds `game["music"]["spawn_*"/"victory_*"]` from
+  `getteamspawnmusic`/`getteamwinmusic` (columns 8/9) and `game["voice"][team] =
+  getteamvoiceprefix(team) + "1mc_"` (column 7), so the announcer alias is
+  `<prefix>1mc_<game["dialog"][event]>`.
+- WaW's own announcer prefixes are `US_`/`RU_` (H1's stock sets - must not be replaced) and
+  `JP_`/`GE_`; ours are `UW_`/`JW_`/`RW_`/`GW_` so the stock maps keep their voices.
+- WaW has 102 announcer lines per faction; H1 has 80 events. The 44 that match get WaW audio
+  (`<prefix>1mc_<event>`, part `waw_armies_sound`); the rest get an alias with a null primary and
+  the template faction's line as its `secondaryAliasName` (`GL_`/`AB_`/`RU_1mc_<event>`), so no
+  event is silent.
+- Music: WaW's `mp_spawn_<army>`/`mp_victory_<army>` (localized map zones) ship as
+  `waw_spawn_<ref>`/`waw_victory_<ref>`; the one shared defeat track ships as `waw_defeat`
+  (H1's `getteamlosemusic` returns the shared `mp_defeat`, so a per-faction defeat needs a GSC
+  hook - not done).
+- Audio: WaW keeps MP music and voices as streamed `.wav` in its `.iwd` files
+  (`sound/Stream/Music/mp/...`, `sound/voiceovers/mp/<lang>/...`, `sound/battlechatter/...`),
+  ADPCM 4-bit 44.1 kHz stereo; `tools\zone\stage-waw-armies-sound.py` converts them to flac with
+  the source rate kept and writes the alias table, `voice-table.tsv` (event -> H1 alias -> WaW
+  alias, per faction) and `audio-format.tsv` (source -> flac probe per file).
+- The alias -> audio mapping needs the streamed file name, which the stock `wawport` dropped:
+  `F:\hmw-workspace\work\waw-armies\oat` (branch `waw-armies`) carries `SAT_STREAMED` dir/name
+  into the IW3 zone, so the H1 dump of a converted WaW zone shows the real file.
+
 ## Environment
 
 - `environment "urban"` / `"desert"` etc. in the arena selects the customization/envmod group. The value comes back from `getmapcustom("environment")`; an empty value logs `Customization: Unknown environment group: <x>` in the console.

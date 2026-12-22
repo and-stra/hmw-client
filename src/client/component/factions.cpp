@@ -36,8 +36,10 @@ namespace factions
 			const char* short_name;   // localized short name (column 2)
 			// X19 tail (PARALLEL-1 P1): the AW faction's own art and stings. Empty = keep the
 			// template's value. Columns are mp/factiontable.csv's 0-based ones (header a0..u20):
-			// 5 emblem material, 8 spawn music alias, 9 victory music alias, 17 head icon material.
+			// 5 emblem material, 7 voice prefix (GSC appends "1mc_"), 8 spawn music alias,
+			// 9 victory music alias, 17 head icon material.
 			const char* emblem;
+			const char* voice_prefix;
 			const char* spawn_music;
 			const char* victory_music;
 			const char* head_icon;
@@ -45,8 +47,8 @@ namespace factions
 
 		constexpr faction_row faction_rows[] =
 		{
-			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT", "", "", "", ""},
-			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT", "faction_128_sas",
+			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT", "", "", "", "", ""},
+			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT", "faction_128_sas", "",
 				"mp_spawn_seals", "mp_victory_seals", "headicon_sas"},
 			// X19 (11 Dec): the 30 AW arenas name Atlas vs Sentinel. HMW's mp/factionTable.csv
 			// (hmw_pre_gfx, the only zone that ships it) has no rows for them, so the engine's
@@ -57,25 +59,36 @@ namespace factions
 			// `aw_factions` in mwx_ui) and stings (at_/se_spawn_music, at_/se_victory_music - H1's
 			// loaded common_mp already ships them, audio in soundfile46.pak). The head icon is the
 			// same 128px material H1 uses for its own rows.
-			{"atlas", "delta", "MP_ATLAS", "MP_ATLAS_SHORT_NAME", "faction_128_atlas",
+			{"atlas", "delta", "MP_ATLAS", "MP_ATLAS_SHORT_NAME", "faction_128_atlas", "",
 				"at_spawn_music", "at_victory_music", "faction_128_atlas"},
-			{"sentinel", "gign", "MP_SENTINEL", "MP_SENTINEL_SHORT_NAME", "faction_128_sentinel",
+			{"sentinel", "gign", "MP_SENTINEL", "MP_SENTINEL_SHORT_NAME", "faction_128_sentinel", "",
 				"se_spawn_music", "se_victory_music", "faction_128_sentinel"},
 			// WAW-PILOT-1-18 (user, 22 Dec): the 23 WaW maps name marines/japanese (Pacific) and
 			// russian/german (Europe), so those rows exist now - way 2 of
 			// handoff\PROPOSAL-WAW-FACTIONS.md, WaW's own 64x64 flag icons (hudicon_*_ctf_flag,
 			// staged as 2d materials in part `mwx_factions_waw`), the art unchanged. The AW maps
 			// keep the `marines` row and its template emblem, so the WaW allies get their own row
-			// (`marines_waw`) instead of changing `marines`. Voice, music and character models
-			// stay the template rows' for now (see the proposal for what WaW has).
+			// (`marines_waw`) instead of changing `marines`.
+			// WAW-ARMIES (22 Dec): the sound columns. WaW has per-faction music (`mp_spawn_*`,
+			// `mp_victory_*` in its localized map zones) and per-faction announcer sets
+			// (`US_/JP_/RU_/GE_1mc_<event>`). Ours ship as `waw_spawn_<ref>`/`waw_victory_<ref>`
+			// (part `waw_armies_sound`) and as `<prefix>1mc_<event>`: column 7 is the voice prefix
+			// H1's `_music_and_dialog::init` appends "1mc_" to. UW_/JW_/RW_/GW_ because WaW's own
+			// US_/RU_ prefixes are H1's stock announcer sets and must not be replaced. WaW has no
+			// line for ~36 of H1's 80 events; `scripts\mp\_waw_armies.gsc` keeps the template
+			// voice for those (soundexists fallback), so nothing is silent.
 			{"marines_waw", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT",
-				"hudicon_american_ctf_flag", "", "", "hudicon_american_ctf_flag"},
+				"hudicon_american_ctf_flag", "UW_", "waw_spawn_marines_waw", "waw_victory_marines_waw",
+				"hudicon_american_ctf_flag"},
 			{"japanese", "opfor", "MP_JAPANESE_NAME", "MPUI_JAPANESE_SHORT",
-				"hudicon_japanese_ctf_flag", "", "", "hudicon_japanese_ctf_flag"},
+				"hudicon_japanese_ctf_flag", "JW_", "waw_spawn_japanese", "waw_victory_japanese",
+				"hudicon_japanese_ctf_flag"},
 			{"russian", "spetsnaz", "MP_RUSSIAN_NAME", "MPUI_RUSSIAN_SHORT",
-				"hudicon_russian_ctf_flag", "", "", "hudicon_russian_ctf_flag"},
+				"hudicon_russian_ctf_flag", "RW_", "waw_spawn_russian", "waw_victory_russian",
+				"hudicon_russian_ctf_flag"},
 			{"german", "opfor", "MP_GERMAN_NAME", "MPUI_GERMAN_SHORT",
-				"hudicon_german_ctf_flag", "", "", "hudicon_german_ctf_flag"},
+				"hudicon_german_ctf_flag", "GW_", "waw_spawn_german", "waw_victory_german",
+				"hudicon_german_ctf_flag"},
 		};
 
 		// The column value a row overrides, or nullptr to keep the template's.
@@ -85,6 +98,7 @@ namespace factions
 			switch (column)
 			{
 			case 5: value = row.emblem; break;
+			case 7: value = row.voice_prefix; break;
 			case 8: value = row.spawn_music; break;
 			case 9: value = row.victory_music; break;
 			case 17: value = row.head_icon; break;
