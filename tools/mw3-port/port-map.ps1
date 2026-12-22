@@ -118,8 +118,8 @@ if ($Textures) {
     else { '   map iwd: none found (retail iwds only)' }
     # compass + both preview images are streamed like every other map texture: add them to the CSV
     # so the zone carries them. A plain image that no iwd has fails the extractor.
-    # the MW3 lobby preview (preview_<map>_lobby) is not needed by the H1 card and most maps do not ship it
-    $extra = @("compass_map_$Map", "preview_$Map")
+    # only the compass image has to exist (the minimap); the card images come from the mwx_ui zone
+    $extra = @("compass_map_$Map")
     Invoke-Python (@((Join-Path $PSScriptRoot 'mw3-extract-textures.py'), '--mw3', $Mw3, '--tree', $tree,
         '--csv', $csvPath, '--list') + $extra + $iwdArgs)
     foreach ($name in $extra) {
