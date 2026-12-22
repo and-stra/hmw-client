@@ -220,9 +220,21 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
         fx_lines.append('\tlevel._effect["%s"] = loadfx("%s");' % (alias, effect))
     fx_lines += ["}", ""]
     fx_stub = fx_lines
-    amb_stub = ["// %s_amb: WaW ambient script stub." % map_name,
-                "// Ambient sound needs the T4 snd_alias_list_t converter (see the night log).",
-                "main()", "{", "}", ""]
+    # NIGHT 6 (map sound): WaW's ambient packages (`script_ambientpackage` on the ambient_package
+    # triggers) are T4 assets we do not convert, but the *alias lists* behind them are (the dump's
+    # sounds/). Play the map's own ambient aliases as one loop; H1 has `ambientplay(alias, fade)`.
+    amb_aliases = ambient_aliases(oat_dir, map_name)
+    if amb_aliases:
+        amb_stub = ["// %s_amb: WaW's own ambient alias lists, played as H1 ambient loops." % map_name,
+                    "// The ambient *packages* (script_ambientpackage on the ambient_package triggers)",
+                    "// are T4 assets we do not convert; these are the alias lists the zone carries.",
+                    "main()", "{"]
+        for alias in amb_aliases:
+            amb_stub.append('\tambientplay("%s", 1);' % alias)
+        amb_stub += ["}", ""]
+    else:
+        amb_stub = ["// %s_amb: no WaW ambient alias list in the zone." % map_name,
+                    "main()", "{", "}", ""]
 
     return {
         os.path.join("mp", "%s.gsc" % map_name): "\n".join(lines),
@@ -250,6 +262,29 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
             "",
         ]),
     }
+
+
+def ambient_aliases(oat_dir, map_name):
+    """The ambient alias lists the built zone carries (the dump's sounds/*.json).
+
+    NIGHT 6: WaW's ambient *packages* are T4 assets we do not convert; the alias lists behind them
+    are converted (the dump's sounds/), so the amb script plays those directly.
+    """
+    dump = os.path.join(os.path.dirname(os.path.abspath(oat_dir)), "dump", map_name, "sounds")
+    if not os.path.isdir(dump):
+        return []
+    names = [os.path.splitext(f)[0] for f in os.listdir(dump) if f.endswith(".json")]
+    preferred = ("amb_wind", "amb_forest", "amb_creek", "amb_birds", "amb_insects", "amb_rain",
+                 "amb_distant", "amb_water")
+    chosen = []
+    for prefix in preferred:
+        for name in sorted(names):
+            if name.startswith(prefix) and name not in chosen:
+                chosen.append(name)
+                break
+        if len(chosen) >= 2:
+            break
+    return chosen[:1]          # H1 keeps one ambient loop per call
 
 
 def main():
