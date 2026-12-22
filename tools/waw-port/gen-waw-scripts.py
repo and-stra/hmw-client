@@ -107,8 +107,8 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     if bots:
         lines.append("\tmaps\\mp\\%s_bots::mwx_bw_override_wander();" % map_name)
     lines.append('\tmaps\\mp\\_compass::setupminimap( "%s" );' % compass)
-    lines.append('\tgame["allies"] = "%s";' % allies)
-    lines.append('\tgame["axis"] = "%s";' % axis)
+    # docs/subsystems/factions.md: a map script must not set game["allies"]/game["axis"]; the
+    # arena's allieschar/axischar decide the factions (removed 10 Dec for the AW ports)
     lines.append('\tgame["attackers"] = "%s";' % attackers)
     lines.append('\tgame["defenders"] = "%s";' % defenders)
     if compass_range:
