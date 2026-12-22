@@ -570,7 +570,7 @@ namespace stock_weapons
 				}
 
 				const std::string ref = rows[i][4];
-				if (is_attachkit_row(ref))
+				if (is_stats && is_attachkit_row(ref))
 				{
 					// P32: an attachkit row is not a weapon (no def to wait for, and its id is ours):
 					// it is added as soon as the table has no row of that ref.
