@@ -9,35 +9,43 @@
 -- Only installed usermaps are listed: the client writes the GAME\hmw-usermaps folder names into the
 -- mwx_usermaps dvar at startup (fastfiles.cpp, N35).
 --
--- description is one plain English line about the place (reviewed by the user, no em dashes);
--- image is the port's own loading screen (work\stage\mwx_ui_waw, loadscreen_mp_waw_<x>).
+-- name is the name WaW itself shows, read from the game's own localized tables
+-- (work\waw\waw_map_names.py): the MPUI_<ZONE> key of the base maps and, for the DLC maps, the retail
+-- name of the PATCH_<ZONE> key, because their MPUI_* entries are pre-release leftovers (mp_kwai is
+-- "Kwai" there, mp_docks "Docks", mp_stalingrad "Stalingrad" with the placeholder text "Stalingrad map
+-- description"; the retail names are Banzai, Sub Pens and Corrosion). The loadName stays the zone name.
+--
+-- description is one plain English line per map, written from the map's own loading screen and WaW's
+-- description, with the setting from the map script (marines vs japanese = Pacific, russian vs german
+-- = Europe). No em dashes. image is the port's own card (work\stage\mwx_ui_waw); docks and subway
+-- ship "Temp" placeholder art in WaW, so their card is the map's own compass picture instead.
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
 if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then return end
 
 local waw_all = {
-    { loadName = "mp_waw_airfield", name = "Airfield", description = "A wrecked Pacific airfield with a downed bomber in the middle", image = "loadscreen_mp_waw_airfield" },
-    { loadName = "mp_waw_asylum", name = "Asylum", description = "A dark hospital of wards, corridors and padded cells", image = "loadscreen_mp_waw_asylum" },
-    { loadName = "mp_waw_bgate", name = "Banzai", description = "A rain soaked Japanese gate and bunker line", image = "loadscreen_mp_waw_bgate" },
-    { loadName = "mp_waw_castle", name = "Castle", description = "A Japanese hilltop castle above a stone courtyard", image = "loadscreen_mp_waw_castle" },
-    { loadName = "mp_waw_courtyard", name = "Courtyard", description = "A burning Japanese courtyard with a temple gate", image = "loadscreen_mp_waw_courtyard" },
-    { loadName = "mp_waw_docks", name = "Docks", description = "A harbour of cranes, crates and deep water", image = "loadscreen_mp_waw_docks" },
-    { loadName = "mp_waw_dome", name = "Dome", description = "A walled Berlin compound around a shattered dome", image = "loadscreen_mp_waw_dome" },
+    { loadName = "mp_waw_airfield", name = "Airfield", description = "A wrecked plane on a Pacific beach at the end of the runway", image = "loadscreen_mp_waw_airfield" },
+    { loadName = "mp_waw_asylum", name = "Asylum", description = "Dark wards and corridors of an asylum at night", image = "loadscreen_mp_waw_asylum" },
+    { loadName = "mp_waw_bgate", name = "Breach", description = "A shelled gate and wet streets in Berlin", image = "loadscreen_mp_waw_bgate" },
+    { loadName = "mp_waw_castle", name = "Castle", description = "A Japanese hilltop castle above the mist", image = "loadscreen_mp_waw_castle" },
+    { loadName = "mp_waw_courtyard", name = "Courtyard", description = "A burning Japanese courtyard and temple", image = "loadscreen_mp_waw_courtyard" },
+    { loadName = "mp_waw_docks", name = "Sub Pens", description = "A harbour of submarine pens, cranes and deep water", image = "loadscreen_mp_waw_docks" },
+    { loadName = "mp_waw_dome", name = "Dome", description = "A Berlin square around the Reichstag dome, roof included", image = "loadscreen_mp_waw_dome" },
     { loadName = "mp_waw_downfall", name = "Downfall", description = "The Reichstag in ruins under artillery fire", image = "loadscreen_mp_waw_downfall" },
-    { loadName = "mp_waw_drum", name = "Drum", description = "A jungle clearing of huts and supply drums", image = "loadscreen_mp_waw_drum" },
-    { loadName = "mp_waw_hangar", name = "Hangar", description = "A vast aircraft hangar with a wrecked plane inside", image = "loadscreen_mp_waw_hangar" },
-    { loadName = "mp_waw_kneedeep", name = "Knee Deep", description = "Flooded trenches and palm trees in a swamp", image = "loadscreen_mp_waw_kneedeep" },
-    { loadName = "mp_waw_kwai", name = "Kwai", description = "A jungle bridge over a river gorge", image = "loadscreen_mp_waw_kwai" },
-    { loadName = "mp_waw_makin", name = "Makin", description = "A tropical beach of palm huts above a lagoon", image = "loadscreen_mp_waw_makin" },
+    { loadName = "mp_waw_drum", name = "Battery", description = "A gun battery on a harbour at dusk", image = "loadscreen_mp_waw_drum" },
+    { loadName = "mp_waw_hangar", name = "Hangar", description = "A vast aircraft hangar with a plane inside", image = "loadscreen_mp_waw_hangar" },
+    { loadName = "mp_waw_kneedeep", name = "Knee Deep", description = "Huts on stilts in a flooded swamp", image = "loadscreen_mp_waw_kneedeep" },
+    { loadName = "mp_waw_kwai", name = "Banzai", description = "A wooden bridge over a jungle river with a Japanese flag", image = "loadscreen_mp_waw_kwai" },
+    { loadName = "mp_waw_makin", name = "Makin", description = "A palm hut on a beach at dusk", image = "loadscreen_mp_waw_makin" },
     { loadName = "mp_waw_makin_day", name = "Makin Day", description = "Makin in daylight, white sand and shallow water", image = "loadscreen_mp_waw_makin_day" },
-    { loadName = "mp_waw_nachtfeuer", name = "Nightfire", description = "A burning village at night, lit by the fires", image = "loadscreen_mp_waw_nachtfeuer" },
-    { loadName = "mp_waw_outskirts", name = "Outskirts", description = "Rubble streets on the edge of Berlin with a tank", image = "loadscreen_mp_waw_outskirts" },
-    { loadName = "mp_waw_roundhouse", name = "Roundhouse", description = "A rail roundhouse of locomotives and coal", image = "loadscreen_mp_waw_roundhouse" },
-    { loadName = "mp_waw_seelow", name = "Seelow", description = "Open heights of trenches, a farmhouse and a river", image = "loadscreen_mp_waw_seelow" },
-    { loadName = "mp_waw_shrine", name = "Shrine", description = "A hillside shrine above a coastal village", image = "loadscreen_mp_waw_shrine" },
-    { loadName = "mp_waw_stalingrad", name = "Stalingrad", description = "The Stalingrad factory district in ruins", image = "loadscreen_mp_waw_stalingrad" },
-    { loadName = "mp_waw_suburban", name = "Suburban", description = "A Berlin suburb of houses, gardens and fences", image = "loadscreen_mp_waw_suburban" },
-    { loadName = "mp_waw_subway", name = "Subway", description = "A metro station under a ruined city", image = "loadscreen_mp_waw_subway" },
-    { loadName = "mp_waw_vodka", name = "Vodka", description = "A Russian village with a wooden church", image = "loadscreen_mp_waw_vodka" },
+    { loadName = "mp_waw_nachtfeuer", name = "Nightfire", description = "A burning Berlin street at night", image = "loadscreen_mp_waw_nachtfeuer" },
+    { loadName = "mp_waw_outskirts", name = "Outskirts", description = "A country village on the edge of Berlin", image = "loadscreen_mp_waw_outskirts" },
+    { loadName = "mp_waw_roundhouse", name = "Roundhouse", description = "A rail yard of sheds, trains and smoke", image = "loadscreen_mp_waw_roundhouse" },
+    { loadName = "mp_waw_seelow", name = "Seelow", description = "Trenches and a bridge over the river at Seelow", image = "loadscreen_mp_waw_seelow" },
+    { loadName = "mp_waw_shrine", name = "Cliffside", description = "Cliffs above the sea with a Japanese bunker", image = "loadscreen_mp_waw_shrine" },
+    { loadName = "mp_waw_stalingrad", name = "Corrosion", description = "A factory yard in Stalingrad", image = "loadscreen_mp_waw_stalingrad" },
+    { loadName = "mp_waw_suburban", name = "Upheaval", description = "A Berlin suburb of houses, gardens and fences", image = "loadscreen_mp_waw_suburban" },
+    { loadName = "mp_waw_subway", name = "Station", description = "A metro station under a ruined city", image = "loadscreen_mp_waw_subway" },
+    { loadName = "mp_waw_vodka", name = "Revolution", description = "A wooden church in a Russian village", image = "loadscreen_mp_waw_vodka" },
 }
 
 local waw_ready = false

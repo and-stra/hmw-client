@@ -25,6 +25,11 @@ STAGE = r'F:\hmw-workspace\work\stage\mwx_ui_waw'   # NOT work\stage\mwx_ui (the
 OUT = r'F:\hmw-workspace\reports\WAW-PILOT-1'
 LOAD_DUMP = os.path.join(ROOT, 'ui')
 
+# WaW ships "Temp" placeholder art as the loading screen of these two maps and no other picture
+# (its `loadscreen_mp_<map>_ig` material uses the same image), so their card is the map's own
+# compass/top-down image instead. Everything else uses the game's own loading screen.
+COMPASS_CARDS = {'mp_docks', 'mp_subway'}
+
 MATERIAL = """{
     "name": "%NAME%",
     "techniqueSet->name": "2d",
@@ -142,12 +147,23 @@ def main():
     for port in maps:
         waw = 'mp_' + port[len('mp_waw_'):]
         dds = os.path.join(LOAD_DUMP, 'load_' + waw[len('mp_'):], 'images', 'loadscreen_%s.dds' % waw)
-        if not os.path.isfile(dds):
-            report.append((port, 'MISSING %s' % dds))
+        source = dds
+        if waw in COMPASS_CARDS:
+            # WaW ships its own "Temp" placeholder art for these two (a red Temp on a sketch), so
+            # the card is the map's own compass/top-down picture, darkened to read as a map card
+            compass = os.path.join(ROOT, 'pipeline', port, 'oat', 'images',
+                                   'compass_map_%s.dds' % waw)
+            if os.path.isfile(compass):
+                source = compass
+        if not os.path.isfile(source):
+            report.append((port, 'MISSING %s' % source))
             continue
-        w, h, rgb = read_dds(dds)
+        w, h, rgb = read_dds(source)
+        if source != dds:
+            rgb = bytes(min(255, int(value * 0.45)) for value in rgb)
         thumbs.append((port, scale(w, h, rgb, 480, 270)))
-        report.append((port, '%dx%d %d bytes' % (w, h, os.path.getsize(dds))))
+        report.append((port, '%dx%d %s' % (w, h, 'compass card' if source != dds
+                                           else '%d bytes' % os.path.getsize(source))))
         if dry:
             continue
         open(os.path.join(STAGE, 'images', 'loadscreen_%s.iwi' % port), 'wb').write(write_iwi_rgb(w, h, rgb))
