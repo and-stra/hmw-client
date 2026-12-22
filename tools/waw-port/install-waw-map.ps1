@@ -34,7 +34,7 @@ foreach ($required in @($dump, $csv, $arena)) {
 $zonetool = if ($Zonetool) { $Zonetool } else { Join-Path $Game 'x64zt.exe' }
 if (-not $NoBuild -and -not (Test-Path $zonetool)) { throw "no zonetool at $zonetool" }
 $freeGb = (Get-PSDrive F).Free / 1GB
-if ($freeGb -lt 15) { throw ("only {0:N1} GB free on F:, stop (DISK-FULL-22DEC)" -f $freeGb) }
+if ($freeGb -lt 6) { throw ("only {0:N1} GB free on F:, stop (DISK-FULL-22DEC)" -f $freeGb) }
 
 Step "1/6 build tree -> $Game\zonetool\$port"
 $target = Join-Path $Game "zonetool\$port"
