@@ -97,7 +97,7 @@ def waw_techsets(pipeline):
             for line in io.open(side, encoding="utf-8", errors="replace"):
                 parts = line.rstrip("\n").split("\t")
                 if len(parts) >= 2 and parts[1]:
-                    found.add(parts[1])
+                    found.add(parts[1].lstrip(",").strip())
     return sorted(found)
 
 
