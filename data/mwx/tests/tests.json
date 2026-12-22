@@ -397,5 +397,25 @@
                       "mwx_test_group":  "melee",
                       "mwx_test_bots":  1
                   }
+    },
+    {
+        "name":  "gridiron",
+        "script":  "gridiron",
+        "gametype":  "gridiron",
+        "map":  "mp_afghan",
+        "timeout_s":  420,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "gridiron_bots",
+        "script":  "gridiron_bots",
+        "gametype":  "gridiron",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
     }
 ]
