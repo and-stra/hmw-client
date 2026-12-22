@@ -9,10 +9,17 @@
 --     (src\client\component\menu_keys.cpp) polls Q/E while a menu has the keyboard and calls
 --     LUI.MWXMenuKeys.OnKey("prev"/"next"). Q/E stay the player's lean keys in game: nothing is
 --     rebound and nothing is consumed.
---   * a left click on a tab name selects that tab.
+--   * a left click on a tab name selects that tab (MFTabManager does it itself).
 --   * a "Q / E" hint under the tab bar while the player is on keyboard/mouse.
 -- The gamepad path is untouched: the shoulder buttons still reach the manager's own handler, and
 -- splitscreen player 2 (gamepad) keeps using them.
+--
+-- SIDE-FIX-3 (22 Dec): the first version set tabSelected and called the tab's creator function
+-- itself. The tab bar moved but the content did not: MFTabManager only rebuilds the pane in its own
+-- LoadTab (ui\lui\mftabmanager.lua), which the shoulder handler reaches through ChangeTab. So send
+-- the manager the event its own bumper prompts send ("aar_button_prompt_shoulderr/l", registered by
+-- MBh.NewButtonPrompt in MFTabManager.new) and, when the prompt widgets are not built (keyboard
+-- only UI), call the handler that prompt is wired to (CoD.MFTabManager.buttonRightShoulder/Left).
 --
 -- Loaded like every mwx ui_script (data\mwx\ui_scripts\<name>\__init__.lua) after HMW's own.
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
@@ -76,39 +83,68 @@ local function wrap_index(index, count)
 	return index
 end
 
--- Switch with the manager's own documented interface: tabSelected + the addTab callback (the menu's
--- ChangeTab). refreshTab redraws the tab bar afterwards.
-function MWX.Select(manager, index, controller)
-	local callbacks = manager.mwx_callbacks
-	local count = manager.mwx_tab_count or 0
-	if not callbacks or count < 1 then return false end
-	index = wrap_index(index, count)
-	if manager.tabSelected == index then return true end
-	manager.tabSelected = index
-	local callback = callbacks[index]
-	if callback then
-		local ok, err = pcall(callback)
-		if not ok then return false end
-	end
-	if manager.refreshTab then
-		pcall(function() manager:refreshTab(controller or manager.mwx_controller or 0) end)
-	end
-	return true
+local function tab_count(manager)
+	local tabs = manager.tabsList
+	if type(tabs) ~= "table" then return 0 end
+	return #tabs
 end
 
--- One step left/right. The manager's own shoulder handler runs first (it also moves its highlight
--- and calls the tab callbacks); only when it did not react do we drive the interface above.
+local function manager_load_tab(manager, controller, index)
+	local load = CoD.MFTabManager and CoD.MFTabManager.LoadTab
+	if type(load) ~= "function" then return false end
+	local ok = pcall(load, manager, controller or 0, index)
+	return ok and manager.tabSelected == index
+end
+
+-- Select one tab the way a click on its header does: MFTabManager.TabClicked sets tabSelected and
+-- calls LoadTab, which closes the old pane, builds the new one and redraws the headers.
+function MWX.Select(manager, index, controller)
+	local count = tab_count(manager)
+	if count < 1 then return false end
+	index = wrap_index(index, count)
+	if manager.tabSelected == index then return true end
+	local controller_index = controller or manager.mwx_controller or 0
+	pcall(function()
+		manager:processEvent({ name = "tab_clicked", controller = controller_index, tabIndex = index })
+	end)
+	if manager.tabSelected == index then return true end
+	-- the tab_clicked handler is only registered on PC builds of the manager
+	return manager_load_tab(manager, controller_index, index)
+end
+
+-- One step left/right, through the manager's own bumper path.
 function MWX.Step(manager, delta, controller)
 	if not manager then return false end
 	local before = manager.tabSelected
-	manager:processEvent({
-		name = delta > 0 and "button_shoulderr" or "button_shoulderl",
-		controller = controller or 0
-	})
-	if manager.tabSelected ~= before then
-		return true
+	local controller_index = controller or manager.mwx_controller or 0
+
+	-- what the on-screen bumper prompts send (MBh.NewButtonPrompt in MFTabManager.new)
+	pcall(function()
+		manager:processEvent({
+			name = delta > 0 and "aar_button_prompt_shoulderr" or "aar_button_prompt_shoulderl",
+			controller = controller_index
+		})
+	end)
+	if manager.tabSelected ~= before then return true end
+
+	-- keyboard/mouse UI: the prompts are not built, so call the handler they are wired to
+	local handler = CoD.MFTabManager
+		and (delta > 0 and CoD.MFTabManager.buttonRightShoulder or CoD.MFTabManager.buttonLeftShoulder)
+	if type(handler) == "function" then
+		pcall(handler, manager, { controller = controller_index })
+		if manager.tabSelected ~= before then return true end
 	end
-	return MWX.Select(manager, (before or 1) + delta, controller)
+
+	-- last resort: the same wrap ChangeTab does, then the manager's own content rebuild
+	local count = tab_count(manager)
+	if count > 0 then
+		local index = wrap_index((before or 1) + delta, count)
+		if index ~= before and manager_load_tab(manager, controller_index, index) then
+			return true
+		end
+	end
+
+	return false
 end
 
 -- Called from the client while a menu has the keyboard (Q = "prev", E = "next").
@@ -118,31 +154,6 @@ function MWX.OnKey(direction)
 	if not manager then return end
 	if text_field_focused(manager) then return end
 	MWX.Step(manager, direction == "next" and 1 or -1, manager.mwx_controller)
-end
-
-local function bind_clicks(manager)
-	local list = manager.tabsList
-	if type(list) ~= "table" then return end
-	for index, entry in ipairs(list) do
-		local header = entry
-		if type(entry) == "table" and entry.tabHeader then
-			header = entry.tabHeader
-		end
-		if header and not entry.mwx_click_bound then
-			entry.mwx_click_bound = true
-			pcall(function() header:setHandleMouse(true) end)
-			-- addEventHandler chains with what the tab already does, so a header that is a real
-			-- button keeps its own click; the guard below stops a double switch
-			pcall(function()
-				header:addEventHandler("leftmouseup", function(element, event)
-					if manager.tabSelected ~= index then
-						MWX.Select(manager, index, event and event.controller)
-					end
-					return true
-				end)
-			end)
-		end
-	end
 end
 
 local function add_hint(manager)
@@ -169,32 +180,7 @@ end
 function MWX.Attach(manager, props)
 	if manager.mwx_attached then return end
 	manager.mwx_attached = true
-	manager.mwx_callbacks = {}
-	manager.mwx_tab_count = 0
 	manager.mwx_controller = (props and props.controller) or 0
-
-	local add_tab = manager.addTab
-	if add_tab then
-		manager.addTab = function(self, controller, label, callback)
-			local count = (self.mwx_tab_count or 0) + 1
-			self.mwx_tab_count = count
-			self.mwx_callbacks[count] = callback
-			self.mwx_controller = controller or self.mwx_controller
-			local result = add_tab(self, controller, label, callback)
-			pcall(bind_clicks, self)
-			return result
-		end
-	end
-
-	local refresh = manager.refreshTab
-	if refresh then
-		manager.refreshTab = function(self, controller)
-			local result = refresh(self, controller)
-			pcall(bind_clicks, self)
-			return result
-		end
-	end
-
 	table.insert(MWX.managers, manager)
 	add_hint(manager)
 end

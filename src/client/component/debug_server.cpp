@@ -694,9 +694,61 @@ namespace debug_server
 				return json{{"result", info}};
 			}
 
-			if (method == "wait_ready")
+			// SIDE-FIX-3 (22 Dec): MAP SELECT for the menu tests. ui_open cannot reach it - the
+			// private-match map screen is the registered type "mapsetup_menu_main", and it needs the
+			// scoped data the lobby's Setup Map button passes. The Lua helper opens it that way.
+			if (method == "ui_mapselect")
 			{
-				const auto timeout = std::chrono::milliseconds(int_param(params, "timeout_ms", 10000, 100, 55000));
+				const auto wait = params.value("wait", true);
+				const auto timeout = std::chrono::milliseconds(int_param(params, "timeout_ms", 15000, 100, 50000));
+				const auto expect_timeout = std::chrono::milliseconds(int_param(params, "expect_timeout_ms", 8000, 100, 20000));
+				const auto started = std::chrono::steady_clock::now();
+
+				if (wait)
+				{
+					wait_engine_ready(timeout);
+				}
+
+				int before = 0;
+				const auto count = on_pipeline(scheduler::pipeline::lui,
+					[] { return json{{"result", action_count()}}; }, timeout);
+				if (is_busy(count))
+				{
+					return count;
+				}
+				if (count.contains("result") && count["result"].is_number_integer())
+				{
+					before = count["result"].get<int>();
+				}
+
+				auto result = on_pipeline(scheduler::pipeline::lui,
+					[] { return json{{"result", ui_debug::mapselect()}}; }, timeout);
+				if (!wait || is_busy(result) || !result.contains("result"))
+				{
+					return result;
+				}
+
+				auto info = result["result"];
+				const auto processed = wait_action(before, expect_timeout);
+
+				std::string menu;
+				auto opened = false;
+				if (processed)
+				{
+					opened = wait_menu("mapsetup_menu_main", params.value("expect_element", ""), expect_timeout, menu);
+				}
+
+				info["processed"] = processed;
+				info["opened"] = opened;
+				info["engine_ready"] = processed && wait_engine_ready(expect_timeout);
+				info["menu"] = menu;
+				info["waited_ms"] = std::chrono::duration_cast<std::chrono::milliseconds>(
+					std::chrono::steady_clock::now() - started).count();
+				return json{{"result", info}};
+			}
+
+			if (method == "wait_ready")
+			{				const auto timeout = std::chrono::milliseconds(int_param(params, "timeout_ms", 10000, 100, 55000));
 				const auto started = std::chrono::steady_clock::now();
 				const auto deadline = started + timeout;
 

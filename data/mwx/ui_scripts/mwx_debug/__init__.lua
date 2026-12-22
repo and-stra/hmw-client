@@ -781,6 +781,23 @@ function mwx_debug.open(name)
     return mwx_debug.to_json({ ok = queued, queued = queued, opened = tostring(name) })
 end
 
+-- SIDE-FIX-3 (22 Dec): MAP SELECT for the test interface. The private-match map screen is the
+-- registered type "mapsetup_menu_main" (ui/lui/mp_menus/mpmapsetupmenu.lua); "map_setup" and the
+-- other names ui_open was tried with are not types. Open it the way the lobby's Setup Map button
+-- does (mpgamesetupmenu.lua PrivatePartyHostSetupMapAction), so it gets its scoped data.
+function mwx_debug.mapselect()
+    local root = get_root()
+    if root == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no LUI root' })
+    end
+
+    local queued = queue_action(root, function()
+        LUI.FlowManager.RequestAddMenu(nil, 'mapsetup_menu_main', true, 0, false, { rotationAllowed = true })
+    end)
+
+    return mwx_debug.to_json({ ok = queued, queued = queued, opened = 'mapsetup_menu_main' })
+end
+
 function mwx_debug.menu_open(name)
     local root = get_root()
     if root == nil or name == nil then

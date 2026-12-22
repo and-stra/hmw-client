@@ -70,6 +70,7 @@ ui_scripts and does nothing until one of these methods is called.
 | `ui_click` | `id` or `text`, `index`, `wait` (default true), `expect_menu`, `expect_element`, `timeout_ms` (15000), `expect_timeout_ms` (8000) | `{ok, id, full_id, clicked_id?, matches, queued, processed, expect_met, menu, waited_ms}` |
 | `ui_back` | `wait` (default true), `timeout_ms`, `expect_timeout_ms` | `{ok, left, processed, menu, waited_ms}` |
 | `ui_open` | `name`, `wait` (default true), `expect_element`, `timeout_ms`, `expect_timeout_ms` | `{ok, opened, processed, opened_ok, menu, waited_ms}` |
+| `ui_mapselect` | `wait` (default true), `expect_element`, `timeout_ms`, `expect_timeout_ms` | same as `ui_open`, opens the private-match MAP SELECT (`mapsetup_menu_main`); console command `mwx_ui_mapselect` does the same |
 | `wait_ready` | `timeout_ms` (10000) | `{ready, menu, open_menus, waited_ms}` or `{ready: false, status, stale_ms}` |
 | `lua_eval` | `code` | `{ok, result|error}` |
 
