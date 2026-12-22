@@ -179,6 +179,16 @@ if ($Bots) {
             "   dropped $dropped map node_pathnode entities (the waypoint set replaces them)"
         }
     }
+
+    # SIDE-FIX-3 (22 Dec): the spawn list H1 reads (x64zt h1 map_ents::parse_spawn_list). The
+    # converter builds it from the entity string but keeps every "mp_*_spawn*" classname, and H1's
+    # gametype scripts only use a fixed set: MW3's mp_war_spawn is H1's mp_twar_spawn, and names
+    # like mp_aon_spawn/mp_gun_spawn/mp_dom_spawn_flag_a are dead weight. tools\zone\spawnlist.py
+    # keeps the H1 set (and renames the modes H1 has under another name); it reports what it drops.
+    Step 'spawn list (H1 classnames)'
+    if (Test-Path $ents) {
+        Invoke-Python @((Join-Path (Split-Path -Parent $PSScriptRoot) 'zone\spawnlist.py'), $ents)
+    }
 }
 
 # MW3 misc_turret weapons (mp_park, mp_restrepo_ss: turret_minigun_mp) are not H1 weapons: the server
