@@ -36,6 +36,9 @@ MAPS = [
     # CF3-CRASH (17 Dec): Village had no template so its zone script never called mwx_mode_tags()
     # (hp crashed at 0x14050D195, L19 class)
     "mp_village",
+    # Q23-2 (22 Dec): Plutonium MW3 Nuketown (mp_nuked); its own script chain (precache ->
+    # nuked/_destructible_types) does not exist in H1, the template replaces it.
+    "mp_nuked",
 ]
 CALL = "mwx_mode_tags();"
 LOAD = "maps\\mp\\_load::main();"

@@ -77,5 +77,29 @@ foreach ($m in $list) {
         if (Ensure-Row $csv 'sound,ambient_mp_village') { "added sound,ambient_mp_village row to $m.csv" }
         if (Ensure-Row $csv 'sound,ambient_mp_village_sur') { "added sound,ambient_mp_village_sur row to $m.csv" }
     }
+    if ($m -eq 'mp_nuked') {
+        # Q23-2 (22 Dec): mp_nuked is a Plutonium map; its script asks for the glass-break alias every
+        # H1 map zone ships (mp_afghan's is the reference, like smallfire). Without the row the alias
+        # falls back to the default sound (mwx-logs\missing-assets.log: sound,glass_pane_breakout).
+        $dst = Join-Path $tree 'sounds\glass_pane_breakout.json'
+        if (-not (Test-Path $dst)) {
+            $tmp = 'F:\hmw-workspace\tmp\sound-gap-glassbreak'
+            if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+            New-Item -ItemType Directory -Force $tmp | Out-Null
+            $ff = Join-Path $GameDir 'hmw-usermaps\mp_afghan\mp_afghan.ff'
+            Push-Location $tmp
+            try {
+                $out = & $X64ZT -game h1 -path $GameDir dumpasset sound glass_pane_breakout "`"$ff`"" 2>&1
+                if (($out -join "`n") -notmatch 'dumped to') { throw "dumpasset sound glass_pane_breakout failed: $($out | Select-Object -Last 3)" }
+            } finally { Pop-Location }
+            $src = Join-Path $tmp 'dump\assets\sounds\glass_pane_breakout.json'
+            if (-not (Test-Path $src)) { throw "no $src from dumpasset" }
+            New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+            Copy-Item $src $dst -Force
+            Remove-Item -Recurse -Force $tmp
+            "staged $dst"
+        }
+        if (Ensure-Row (Join-Path $srcRoot "$m.csv") 'sound,glass_pane_breakout') { "added sound,glass_pane_breakout row to $m.csv" }
+    }
 }
 'stage-sound-gaps: done'
