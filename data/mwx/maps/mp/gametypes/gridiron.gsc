@@ -577,7 +577,12 @@ grcarrierupdate()
 
     if (!isdefined(carrier) || !isalive(carrier))
     {
-        level.gr_carrier = undefined;
+        // the kill path drops the ball (onplayerkilled -> grdrop); this is the fallback when a death
+        // arrives another way (environment, team switch), so the ball can never hang on a dead player
+        if (isdefined(carrier) && isdefined(level.gr_ball))
+            grdrop(carrier);
+        else
+            level.gr_carrier = undefined;
         return;
     }
 
@@ -837,7 +842,11 @@ grlaunch(origin, velocity, thrower)
             level.gr_ball setorigin(next);
 
             if (grgoaltouch(level.gr_throwteam, next))
+            {
+                grthrowscore(thrower);
+                grthrownlanded();
                 return;
+            }
 
             grfx("impact", next);
             break;
@@ -847,7 +856,11 @@ grlaunch(origin, velocity, thrower)
         pos = next;
 
         if (grgoaltouch(level.gr_throwteam, next))
+        {
+            grthrowscore(thrower);
+            grthrownlanded();
             return;
+        }
 
         if (next[2] < level.mapcenter[2] - 2000)
         {
@@ -858,6 +871,14 @@ grlaunch(origin, velocity, thrower)
         }
     }
 
+    // timeout: drop the ball on the floor under its last point instead of leaving it in the air
+    if (isdefined(level.gr_ball))
+    {
+        down = bullettrace(level.gr_ball.origin, level.gr_ball.origin - (0, 0, 512), 0, level.gr_ball);
+        if (isdefined(down) && down["fraction"] < 1)
+            level.gr_ball setorigin(down["position"] + (0, 0, 8));
+    }
+
     // landed: loose again
     level.gr_loose = 1;
     level.gr_loosesince = gettime();
@@ -865,6 +886,33 @@ grlaunch(origin, velocity, thrower)
 
     if (isdefined(level.gr_ball))
         grfxontag("impact", level.gr_ball);
+}
+
+// a thrown ball inside the enemy goal scores the throw (3). When the score is refused (the per-ball
+// freeze or the end of the match) the ball must still become loose, or it would hang in the goal.
+grthrowscore(thrower)
+{
+    team = level.gr_throwteam;
+    if (!isdefined(team) && isdefined(thrower))
+        team = thrower.team;
+
+    grscore(team, level.gr_throwscore, thrower);
+}
+
+grthrownlanded()
+{
+    if (isdefined(level.gr_carrier))
+        return;
+
+    if (isdefined(level.gr_loose) && level.gr_loose)
+        return;
+
+    if (!isdefined(level.gr_ball))
+        return;
+
+    level.gr_loose = 1;
+    level.gr_loosesince = gettime();
+    level.gr_thrown = 0;
 }
 
 // AW ball_physics_*: a ball in the air can be taken by any player who touches it (pass complete for
