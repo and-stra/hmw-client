@@ -409,7 +409,19 @@ $PARTS['mwx_factions'] = @(
     @{ part = 'waw_factions'; source = 'mwx_factions_waw'; filter = 'all'
        note = 'WaW armies: the four factions flag/HUD icons (hudicon_*_ctf_flag[_soft], headicon_*)' }
     @{ part = 'waw_bodies'; source = 'mwx_factions_waw_bodies'; filter = 'all'
-       note = 'WaW armies: 20 bodies + 20 heads + 6 viewhands (the costume rows in armies.cpp name them)' })
+       note = 'WaW armies: 20 bodies + 20 heads + 6 viewhands (the costume rows in armies.cpp name them)' }
+    # DAY3-SIDE item 2 (23 Dec): the AW soldiers of the 30 AW ports - Atlas and Sentinel. AW's MP
+    # soldier is assembled from items, but AW ships complete faction bodies and heads: Atlas
+    # `atlas_pmc_*` (seoul: 4 bodies, 4 heads, one per weapon class where AW has one), Sentinel
+    # `sentinel_body_a/b/c` + `sentinel_head_a/b/c` (sanfran), the 1P hands (`viewmodel_base_viewhands`
+    # already ships in common_mp; `viewhands_player_sentinel` is staged). 339 rows, 337.0 MB staged
+    # (287.4 MB textures, 49.1 MB the 5 LODs of the 15 models), staged by
+    # tools\zone\stage-aw-soldiers.py from the AW zonetool dump (`--target h1`, all LODs, all
+    # materials rewritten onto loaded H1 character techsets - an AW techset has no
+    # technique/vertexdecl/cso). The costume rows armies.cpp adds name these models, so a missing
+    # part is a missing asset on spawn (check: mwx-logs\missing-assets.log).
+    @{ part = 'aw_soldiers'; source = 'aw_soldiers'; filter = 'all'
+       note = 'AW soldiers: Atlas/Sentinel bodies + heads per class and the Sentinel viewhands' })
     # PT-FIX item E (11 Dec): the AW maps' own fx (explosions, sparks, trails) were in no loaded
     # zone. The fx-only part: the .fxe binaries reference materials that the map zone already
     # carries. The models/materials of item E stay parked - the AW materials need AW techsets and

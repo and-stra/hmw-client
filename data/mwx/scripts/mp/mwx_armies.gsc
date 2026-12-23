@@ -1,14 +1,16 @@
-// MWX: the WaW armies of the 23 WaW ports (SIDE-DAY2 item 2).
+// MWX: the WaW armies of the 23 WaW ports (SIDE-DAY2 item 2) and the AW soldiers of the 30 AW ports
+// (DAY3-SIDE item 2).
 //
 // The bodies, heads and 1P hands are chosen by the engine from mp/costumemodeltable.csv (see
 // src\client\component\armies.cpp): the rows carry the map's environment (`waw_pacific` /
-// `waw_europe`), the side and the weapon class, and the client answers that environment for the
-// 23 ports. This script only does what the table cannot:
-//   1. precache the models of the two armies in play (they ship in mwx_factions' waw bodies part),
+// `waw_europe` / `aw_soldiers`), the side and the weapon class, and the client answers that
+// environment for the ports. This script only does what the table cannot:
+//   1. precache the models of the two armies in play (they ship in mwx_factions' waw_bodies /
+//      aw_soldiers parts),
 //   2. log the pairing and, per spawn, which body/head/hands class a player should have - that is
-//      the line the in-game check reads (reports\DAY2-SIDE.md, item 3).
+//      the line the in-game check reads (reports\DAY2-SIDE.md item 3, READY-DAY3-SIDE-1).
 //
-// A stock map returns here: neither game["allies"] nor game["axis"] is a WaW army.
+// A stock map returns here: neither game["allies"] nor game["axis"] is one of our factions.
 
 init()
 {
@@ -43,7 +45,7 @@ mwx_armies_log(line)
     logprint(line);
 }
 
-// the faction table ref -> the army key the model names use ("" when it is not a WaW army)
+// the faction table ref -> the army key the model names use ("" when it is not one of our factions)
 mwx_army_key(faction)
 {
     if (!isdefined(faction))
@@ -55,6 +57,8 @@ mwx_army_key(faction)
         case "japanese": return "jap";
         case "russian": return "rus";
         case "german": return "ger";
+        case "atlas": return "atlas";
+        case "sentinel": return "sentinel";
         default: return "";
     }
 }
@@ -67,8 +71,52 @@ mwx_army_text(key)
         case "jap": return "japanese (Imperial Japanese Infantry)";
         case "rus": return "russian (Red Army Guard)";
         case "ger": return "german (Wehrmacht Heer)";
+        case "atlas": return "atlas (Atlas PMC)";
+        case "sentinel": return "sentinel (Sentinel Task Force)";
         default: return "none";
     }
+}
+
+// AW: the soldier is not one model per faction, so the tables below name each class's own model
+// (the same names armies.cpp writes into the costume rows).
+mwx_army_is_aw(key)
+{
+    return (key == "atlas" || key == "sentinel");
+}
+
+mwx_aw_bodies(key)
+{
+    if (key == "atlas")
+        return ["atlas_pmc_assault_gideon", "atlas_pmc_body", "atlas_pmc_body", "atlas_pmc_smg_asi",
+            "atlas_pmc_smg"];
+
+    return ["sentinel_body_a", "sentinel_body_b", "sentinel_body_c", "sentinel_body_c",
+        "sentinel_body_b"];
+}
+
+mwx_aw_heads(key)
+{
+    if (key == "atlas")
+        return ["head_m_gen_asi_kang_atlas_pmc", "head_m_gen_asi_kang_atlas_pmc",
+            "head_m_gen_cau_clark_atlas_pmc", "head_m_gen_cau_young_atlas_pmc",
+            "head_m_gen_cau_barton_atlas_pmc"];
+
+    return ["sentinel_head_a", "sentinel_head_b", "sentinel_head_c", "sentinel_head_c",
+        "sentinel_head_b"];
+}
+
+mwx_aw_hands(key)
+{
+    if (key == "atlas")
+        return "mwx_viewhands_atlas";
+
+    return "viewhands_player_sentinel";
+}
+
+// MWR's own weapon classes, the order of mwx_aw_bodies/mwx_aw_heads
+mwx_aw_classes()
+{
+    return ["assault", "shotgun", "lmg", "sniper", "smg"];
 }
 
 mwx_army_prefix(key)
@@ -109,16 +157,31 @@ mwx_armies_precache()
     if (level.mwx_army_axis != "" && level.mwx_army_axis != level.mwx_army_allies)
         armies[armies.size] = level.mwx_army_axis;
 
-    classes = mwx_army_classes();
     for (i = 0; i < armies.size; i++)
     {
-        prefix = mwx_army_prefix(armies[i]);
+        army = armies[i];
+
+        if (mwx_army_is_aw(army))
+        {
+            bodies = mwx_aw_bodies(army);
+            heads = mwx_aw_heads(army);
+            for (c = 0; c < bodies.size; c++)
+            {
+                precachemodel(bodies[c]);
+                precachemodel(heads[c]);
+            }
+            precachemodel(mwx_aw_hands(army));
+            continue;
+        }
+
+        classes = mwx_army_classes();
+        prefix = mwx_army_prefix(army);
         for (c = 0; c < classes.size; c++)
         {
             precachemodel(prefix + "body_" + classes[c]);
             precachemodel(prefix + "head_" + classes[c]);
         }
-        precachemodel(mwx_army_hands(armies[i]));
+        precachemodel(mwx_army_hands(army));
     }
 
     // the Japanese rifle class has its own ghillie hands (armies.cpp adds the matching row)
@@ -148,6 +211,21 @@ mwx_armies_watch()
             continue;
 
         weapon = player getcurrentweapon();
+        if (!isdefined(weapon))
+            continue;
+
+        if (mwx_army_is_aw(army))
+        {
+            class = mwx_aw_class(weapon);
+            bodies = mwx_aw_bodies(army);
+            heads = mwx_aw_heads(army);
+            index = mwx_aw_class_index(class);
+            mwx_armies_log("[mwx-armies] " + player.name + " (" + player.team + ", " + army + "): " +
+                weapon + " -> body " + bodies[index] + ", head " + heads[index] + ", hands " +
+                mwx_aw_hands(army));
+            continue;
+        }
+
         class = mwx_army_class(weapon);
         if (!isdefined(class))
             continue;
@@ -179,5 +257,38 @@ mwx_army_class(weapon)
         case "weapon_sniper": return "rifle";
         case "weapon_smg": return "smg";
         default: return "assault";
+    }
+}
+
+// the AW rows use MWR's own weapon classes (group3 of the costume row), so the log names them as
+// they are
+mwx_aw_class(weapon)
+{
+    weapon_class = tablelookup("mp/statstable.csv", 4, weapon, 2);
+    if (!isdefined(weapon_class))
+        weapon_class = weaponclass(weapon);
+
+    switch (weapon_class)
+    {
+        case "weapon_assault": return "assault";
+        case "weapon_shotgun": return "shotgun";
+        case "weapon_lmg":
+        case "weapon_heavy": return "lmg";
+        case "weapon_sniper": return "sniper";
+        case "weapon_smg": return "smg";
+        default: return "assault";
+    }
+}
+
+mwx_aw_class_index(class)
+{
+    switch (class)
+    {
+        case "assault": return 0;
+        case "shotgun": return 1;
+        case "lmg": return 2;
+        case "sniper": return 3;
+        case "smg": return 4;
+        default: return 0;
     }
 }
