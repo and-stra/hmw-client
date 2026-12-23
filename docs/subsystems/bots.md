@@ -25,6 +25,31 @@ Source: `F:\hmw-workspace\docs\tools\hmw-game-notes.md`, section "Bot objective 
 - GSC trap: an entity keeps its old bounds until the next frame, so `setorigin` + `istouching` in one frame tests the old place. Spawn a new entity at the spot instead.
 - Installed from `init()`; scripts/mp `init()` runs before the gametype `main()` and also in the frontend, so it checks the map name first.
 
+### The WaW ports (NIGHT2-MODES, 23 Dec 2026)
+
+The 22 WaW maps have **no map script of ours**, so `mwx_mode_tags()` - which does all of the above for
+the AW/MW3 ports - never runs there. They ship WaW's own HQ set and nothing else
+(`work\p3\ents\mp_waw_*.ents`: 5-7 `hq_hardpoint` radios, each inside its own `radiotrigger` brush,
+0 `hp_zone_center`, 0 `hp_zone_trigger` on every map):
+
+- **koth:** nothing added the gametype to the radios' `script_gameobjectname` (still `"hq"`), so
+  `_gameobjects::main()` deletes the hill the gametype paired and no capture registers.
+  `mwx_bots_objectives.gsc` now does the `mode_tags` retag from scripts/mp init. The pathing is fine:
+  every castle radio has a path node within 0-48 units (588 nodes,
+  `GAME\zonetool\mp_waw_castle\aipaths`).
+- **hp:** `level.zones` is built only by `mode_tags` on ports, so it stayed undefined and
+  `hardpointmainloop()` had nothing to activate (`games_mp.log`: `[mwx-hp] <map>: h1 path 0, zones 0,
+  spawns tdm`). `mwx_hp_aw.gsc` seeds `level.globalvariable[0] = "hp"` and builds the zone list from
+  the HQ radios (`mwx_hp_port_zones`).
+- **Diagnosis switch:** `set mwx_modes_debug 1` prints `[mwx-obj] <map> <mode>: radios N [origin trig
+  1 <trigger origin> size <x y z> in <players inside>] ..., zones N <origins>, hp zones N, bots N in
+  zone N` every 10 s. On mp_waw_makin_day 3-4 players stood within 100 units of a radio for 75 s and
+  the score stayed 0 - so check "players inside" before blaming the bots.
+- **Arena trap:** a WaW map *rebuild* writes the arena from the WaW template, which lists 8 modes
+  (`dm war dom conf sd sab ctf twar`): koth and hp vanish from the lobby. 7 maps lost them on 22-23
+  Dec. Repair without a rebuild: `tools\mw3-port\add-modes-to-arenas.ps1 -Modes koth,hp -Map <maps>
+  -Apply` (dry run by default).
+
 ## Sources for a new bot script (port, do not write from scratch)
 
 Decompiled dumps in `F:\cod-gsc-source`, in this order:
