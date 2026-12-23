@@ -237,6 +237,15 @@ $PARTS['mwx_gameplay'] = @(
     # (IW5 zonetool dump) extracts the mp3s, converts them to flac and writes the H1 aliases.
     @{ part = 'faction_stings'; source = 'faction_stings'; filter = 'all'
        note = 'HMW faction spawn/victory stings from MW3 localized_common_mp' }
+    # WAW-ARMIES (22 Dec): the WaW factions' own music and announcer lines. WaW keeps its MP
+    # music and voices as streamed .wav in the .iwd files (sound/Stream/Music/mp, sound/voiceovers,
+    # sound/battlechatter); the aliases live in its localized map zones. stage-waw-armies-sound.py
+    # reads the alias table from the H1 dump of the converted zones (the patched wawport carries
+    # the streamed file names), converts the audio to flac and writes `waw_spawn_<ref>` /
+    # `waw_victory_<ref>` / `waw_defeat` plus the `<prefix>1mc_<event>` announcer sets for the
+    # UW_/JW_/RW_/GW_ prefixes factions.cpp puts in the table's voice column.
+    @{ part = 'waw_armies_sound'; source = 'waw_armies_sound'; filter = 'all'
+       note = 'WaW armies: per-faction spawn/victory/defeat music and announcer lines (UW_/JW_/RW_/GW_1mc_*)' }
     # AW-LAST A4 + EVENING-1 E1 + AW-FINISH F2: PARKED - the staged set (4 fx + 2 models + their AW
     # techsets) built and passed the asset gate (63 adds), but every match start died in the H1
     # renderer (0xC0000005 at 0x1406AE7C5, before the first frame). Bisect (handoff\DONE-EVENING-1-a4.md):
