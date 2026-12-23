@@ -27,5 +27,4 @@ precacheFX()
 	level._effect["mp_smoke_ambiance_indoor"] = loadfx("maps/mp_maps/fx_mp_smoke_ambiance_indoor");
 	level._effect["mp_smoke_column_tall"] = loadfx("maps/mp_maps/fx_mp_smoke_column_tall");
 	level._effect["mp_smoke_column_short"] = loadfx("maps/mp_maps/fx_mp_smoke_column_short");
-	level._effect["mp_cherry_leaves_falling"] = loadfx("maps/mp_maps/fx_mp_waw_castle_cherry_leaves");
 }

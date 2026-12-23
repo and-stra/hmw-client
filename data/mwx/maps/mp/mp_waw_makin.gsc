@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_makin_fx::main();
+	maps\createart\mp_waw_makin_art::main();
 	maps\mp\mp_waw_makin_amb::main();
 	maps\createfx\mp_waw_makin_fx::main();
 	maps\mp\mp_waw_makin_bots::mwx_bw_setup();

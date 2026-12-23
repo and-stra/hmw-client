@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_seelow_fx::main();
+	maps\createart\mp_waw_seelow_art::main();
 	maps\mp\mp_waw_seelow_amb::main();
 	maps\createfx\mp_waw_seelow_fx::main();
 	maps\mp\mp_waw_seelow_bots::mwx_bw_setup();

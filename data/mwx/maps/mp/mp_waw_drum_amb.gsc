@@ -1,5 +1,4 @@
-// mp_waw_drum_amb: WaW ambient script stub.
-// Ambient sound needs the T4 snd_alias_list_t converter (see the night log).
+// mp_waw_drum_amb: no WaW ambient alias list in the zone.
 main()
 {
 }

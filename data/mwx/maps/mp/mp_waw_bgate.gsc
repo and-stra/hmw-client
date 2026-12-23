@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_bgate_fx::main();
+	maps\createart\mp_waw_bgate_art::main();
 	maps\mp\mp_waw_bgate_amb::main();
 	maps\createfx\mp_waw_bgate_fx::main();
 	maps\mp\mp_waw_bgate_bots::mwx_bw_setup();

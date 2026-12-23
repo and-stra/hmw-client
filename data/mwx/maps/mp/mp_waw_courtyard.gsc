@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_courtyard_fx::main();
+	maps\createart\mp_waw_courtyard_art::main();
 	maps\mp\mp_waw_courtyard_amb::main();
 	maps\createfx\mp_waw_courtyard_fx::main();
 	maps\mp\mp_waw_courtyard_bots::mwx_bw_setup();

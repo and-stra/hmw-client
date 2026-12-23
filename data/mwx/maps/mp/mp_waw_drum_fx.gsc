@@ -26,7 +26,6 @@ precacheFX()
 	level._effect["mp_water_wake_wide"] = loadfx("maps/mp_maps/fx_mp_water_wake_wide");
 	level._effect["mp_water_shimmers"] = loadfx("maps/mp_maps/fx_mp_water_shimmers");
 	level._effect["mp_water_wake_pillar"] = loadfx("maps/mp_maps/fx_mp_water_wake_pillar");
-	level._effect["mp_wavebreak_runner"] = loadfx("impacts/large_waterhit");
 	level._effect["mp_dust_motes"] = loadfx("maps/mp_maps/fx_mp_ray_motes_lg");
 	level._effect["mp_dust_motes_md"] = loadfx("maps/mp_maps/fx_mp_ray_motes_md");
 	level._effect["mp_light_glow_indoor_short_red"] = loadfx("maps/mp_maps/fx_mp_light_glow_indoor_short_red");

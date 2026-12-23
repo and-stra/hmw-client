@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_subway_fx::main();
+	maps\createart\mp_waw_subway_art::main();
 	maps\mp\mp_waw_subway_amb::main();
 	maps\createfx\mp_waw_subway_fx::main();
 	maps\mp\mp_waw_subway_bots::mwx_bw_setup();

@@ -142,6 +142,10 @@ def main():
                     dirty = True
         for texture in material.get('textureTable') or []:
             name = texture.get('image') or ''
+            if texture.get('semantic') == SPECULAR and name == '$identitynormalmap':
+                texture['image'] = '$black'  # a normal map in a specular slot shines blue
+                dirty = True
+                continue
             if texture.get('semantic') != SPECULAR or name.startswith(('$', PREFIX)):
                 continue
             if name not in made:

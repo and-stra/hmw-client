@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_hangar_fx::main();
+	maps\createart\mp_waw_hangar_art::main();
 	maps\mp\mp_waw_hangar_amb::main();
 	maps\createfx\mp_waw_hangar_fx::main();
 	maps\mp\mp_waw_hangar_bots::mwx_bw_setup();

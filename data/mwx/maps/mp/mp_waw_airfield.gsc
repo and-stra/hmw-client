@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_airfield_fx::main();
+	maps\createart\mp_waw_airfield_art::main();
 	maps\mp\mp_waw_airfield_amb::main();
 	maps\createfx\mp_waw_airfield_fx::main();
 	maps\mp\mp_waw_airfield_bots::mwx_bw_setup();

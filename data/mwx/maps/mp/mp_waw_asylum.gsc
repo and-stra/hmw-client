@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_asylum_fx::main();
+	maps\createart\mp_waw_asylum_art::main();
 	maps\mp\mp_waw_asylum_amb::main();
 	maps\createfx\mp_waw_asylum_fx::main();
 	maps\mp\mp_waw_asylum_bots::mwx_bw_setup();

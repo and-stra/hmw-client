@@ -18,7 +18,6 @@ precacheFX()
 	level._effect["mp_battlesmoke_small"] = loadfx("maps/mp_maps/fx_mp_battlesmoke_thick_small_area");
 	level._effect["mp_fog_rolling_large"] = loadfx("maps/mp_maps/fx_mp_fog_rolling_thick_large_area");
 	level._effect["mp_fog_rolling_small"] = loadfx("maps/mp_maps/fx_mp_fog_rolling_thick_small_area");
-	level._effect["mp_godray_white_large2"] = loadfx("maps/mp_maps/fx_mp_hangar_godray_white_large");
 	level._effect["mp_godray_white_large"] = loadfx("maps/mp_maps/fx_mp_godray_white_large");
 	level._effect["mp_godray_white_medium"] = loadfx("maps/mp_maps/fx_mp_godray_white_medium");
 	level._effect["mp_godray_white_small"] = loadfx("maps/mp_maps/fx_mp_godray_white_small");

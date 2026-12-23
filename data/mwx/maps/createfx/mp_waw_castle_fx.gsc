@@ -287,59 +287,14 @@ main()
      	ent.v[ "fxid" ] = "mp_smoke_column_short";
      	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 3497.13, -972.188, -301.126 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 3870.65, -975.021, -256.865 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 4127.62, -1105.76, -243.922 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 3900.4, -661.862, -340.069 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 3437.18, -667.119, -327.306 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 3482.71, -1224.46, -218.648 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 4108.46, -1552.88, -166.312 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 3942.12, -1768.87, -106.687 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_cherry_leaves_falling" );
-     	ent.v[ "origin" ] = ( 3232.89, -1118.5, -320.261 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_cherry_leaves_falling";
-     	ent.v[ "delay" ] = -15;
  
      	ent = createOneshotEffect( "mp_insects_swarm" );
      	ent.v[ "origin" ] = ( 2759.14, -1066.88, -558 );

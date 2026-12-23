@@ -242,6 +242,9 @@ foreach ($map in $maps) {
         & (Join-Path $py 'python.exe') (Join-Path $client 'tools\waw-port\fix-portals.py') --map-file (Join-Path $dumpDir "maps\mp\$port.d3dbsp.gfxmap") --write 2>&1 | Set-Content (Join-Path $dir 'portals.log')
         if ($LASTEXITCODE -ne 0) { $state = 'portals not resolved' }
 
+        # 7h. omni-lit surfaces are black on the WaW ports: their lightmap alone until the cause is known
+        & (Join-Path $py 'python.exe') (Join-Path $client 'tools\waw-port\omni-to-lightmap.py') --commap (Join-Path $dumpDir "maps\mp\$port.d3dbsp.commap.json") --write 2>&1 | Set-Content (Join-Path $dir 'omni.log')
+
         # 7d. the cull tree (wawport prints it): no node may reach itself and every surface/static
         #     model must be in a node (the 40 -> 44 byte childrenOffset made the tree point into
         #     itself and the cull workers never finished)

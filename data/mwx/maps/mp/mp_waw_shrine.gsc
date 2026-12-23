@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_shrine_fx::main();
+	maps\createart\mp_waw_shrine_art::main();
 	maps\mp\mp_waw_shrine_amb::main();
 	maps\createfx\mp_waw_shrine_fx::main();
 	maps\mp\mp_waw_shrine_bots::mwx_bw_setup();

@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_makin_day_fx::main();
+	maps\createart\mp_waw_makin_day_art::main();
 	maps\mp\mp_waw_makin_day_amb::main();
 	maps\createfx\mp_waw_makin_day_fx::main();
 	maps\mp\mp_waw_makin_day_bots::mwx_bw_setup();

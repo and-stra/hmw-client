@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_castle_fx::main();
+	maps\createart\mp_waw_castle_art::main();
 	maps\mp\mp_waw_castle_amb::main();
 	maps\createfx\mp_waw_castle_fx::main();
 	maps\mp\mp_waw_castle_bots::mwx_bw_setup();

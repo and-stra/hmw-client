@@ -1409,34 +1409,9 @@ main()
      	ent.v[ "fxid" ] = "mp_sea_mist_rolling";
      	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_wavebreak_runner" );
-     	ent.v[ "origin" ] = ( 8739.58, -3073.5, -250 );
-     	ent.v[ "angles" ] = ( 270, 0, 87 );
-     	ent.v[ "fxid" ] = "mp_wavebreak_runner";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_wavebreak_runner" );
-     	ent.v[ "origin" ] = ( 9508.33, -3081.75, -251 );
-     	ent.v[ "angles" ] = ( 270, 0, 87 );
-     	ent.v[ "fxid" ] = "mp_wavebreak_runner";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_wavebreak_runner" );
-     	ent.v[ "origin" ] = ( 10631.6, -3066.21, -251 );
-     	ent.v[ "angles" ] = ( 270, 338.199, 101.801 );
-     	ent.v[ "fxid" ] = "mp_wavebreak_runner";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_wavebreak_runner" );
-     	ent.v[ "origin" ] = ( 11397, -3016.51, -253 );
-     	ent.v[ "angles" ] = ( 270, 0, 87 );
-     	ent.v[ "fxid" ] = "mp_wavebreak_runner";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_wavebreak_runner" );
-     	ent.v[ "origin" ] = ( 12139.1, -3234.84, -238 );
-     	ent.v[ "angles" ] = ( 271, 156, -90 );
-     	ent.v[ "fxid" ] = "mp_wavebreak_runner";
-     	ent.v[ "delay" ] = -15;
  
 }

@@ -8,9 +8,6 @@ main()
 
 precacheFX()
 {
-	level._effect["mortar_point"] = loadfx("vfx/explosion/rocket_explosion_dirt");
-	level._effect["mortar_sw_hills"] = loadfx("vfx/explosion/rocket_explosion_default");
-	level._effect["mortar_east_hill"] = loadfx("vfx/explosion/rocket_explosion_default");
 	level._effect["mp_fire_small_detail"] = loadfx("maps/mp_maps/fx_mp_fire_small_detail");
 	level._effect["mp_fire_small"] = loadfx("maps/mp_maps/fx_mp_fire_small");
 	level._effect["mp_fire_medium"] = loadfx("maps/mp_maps/fx_mp_fire_medium");

@@ -5,23 +5,8 @@
 main()
 {
 // CreateFX entities placed: 149
-     	ent = createOneshotEffect( "mp_light_glow_indoor_short_loop" );
-     	ent.v[ "origin" ] = ( -10516.4, -20400.1, 166.125 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_light_glow_indoor_short_loop";
-     	ent.v[ "delay" ] = -2;
  
-     	ent = createOneshotEffect( "mp_light_glow_indoor_short_loop" );
-     	ent.v[ "origin" ] = ( -10032.4, -20291.9, 166.125 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_light_glow_indoor_short_loop";
-     	ent.v[ "delay" ] = -3;
  
-     	ent = createOneshotEffect( "mp_light_glow_indoor_short_loop" );
-     	ent.v[ "origin" ] = ( -10719.7, -14166.1, 240.125 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_light_glow_indoor_short_loop";
-     	ent.v[ "delay" ] = -4;
  
      	ent = createOneshotEffect( "mp_water_wake_flow" );
      	ent.v[ "origin" ] = ( -7621.69, -16987, 187.726 );
@@ -629,11 +614,6 @@ main()
      	ent.v[ "fxid" ] = "mp_ray_sun_md_1sd";
      	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_light_glow_indoor_short_loop" );
-     	ent.v[ "origin" ] = ( -9792.37, -16806.6, 244.25 );
-     	ent.v[ "angles" ] = ( 270, 0, 0 );
-     	ent.v[ "fxid" ] = "mp_light_glow_indoor_short_loop";
-     	ent.v[ "delay" ] = -15;
  
      	ent = createOneshotEffect( "mp_ray_sun_md" );
      	ent.v[ "origin" ] = ( -10896.9, -15765.9, 88.125 );
@@ -659,17 +639,7 @@ main()
      	ent.v[ "fxid" ] = "mp_light_glow_lantern";
      	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_smoke_crater" );
-     	ent.v[ "origin" ] = ( -10495.6, -14596.6, 49.6549 );
-     	ent.v[ "angles" ] = ( 284, 220, 72 );
-     	ent.v[ "fxid" ] = "mp_smoke_crater";
-     	ent.v[ "delay" ] = -15;
  
-     	ent = createOneshotEffect( "mp_smoke_crater" );
-     	ent.v[ "origin" ] = ( -10420.4, -19654.6, 33.1619 );
-     	ent.v[ "angles" ] = ( 286.12, 212.784, 78.8655 );
-     	ent.v[ "fxid" ] = "mp_smoke_crater";
-     	ent.v[ "delay" ] = -15;
  
      	ent = createOneshotEffect( "mp_insects_swarm" );
      	ent.v[ "origin" ] = ( -11405, -19238.2, -10.9405 );

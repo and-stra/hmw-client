@@ -53,29 +53,9 @@ main()
      	ent.v[ "fxid" ] = "mp_godray_white_large";
      	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 606.057, -302.5, 642.621 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 507.903, -765.801, 662.459 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 778.403, -902.963, 637.973 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 684.346, 69.8573, 681.243 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
      	ent = createLoopEffect( "mp_godray_white_large" );
      	ent.v[ "origin" ] = ( 459.245, 898.38, 680.793 );
@@ -113,29 +93,9 @@ main()
      	ent.v[ "fxid" ] = "mp_godray_white_large";
      	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 407.032, 120.022, 687.727 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 337.639, -557.702, 661 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 739.945, -602.033, 662 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
-     	ent = createLoopEffect( "mp_godray_white_large2" );
-     	ent.v[ "origin" ] = ( 621.12, 244.213, 667 );
-     	ent.v[ "angles" ] = ( 318, 42, -180 );
-     	ent.v[ "fxid" ] = "mp_godray_white_large2";
-     	ent.v[ "delay" ] = 0.1;
  
      	ent = createLoopEffect( "mp_godray_white_large" );
      	ent.v[ "origin" ] = ( 1575.19, 150.647, 624.1 );

@@ -781,14 +781,31 @@ namespace weapon
 		}
 
 		utils::hook::detour xmodel_get_bone_index_hook;
+		// A map change frees the old map's models while an effect bolted to one of its entities can still
+		// ask for a tag: the model's struct is readable (it lives in the asset pool), its bone name list is
+		// not (23 Dec, 0x1405C82C0, asylum -> docks). The answer for a model that is gone is "no such bone".
+		int get_bone_index_guarded(game::XModel* model, const game::scr_string_t name, const unsigned int offset,
+			char* index)
+		{
+			__try
+			{
+				return xmodel_get_bone_index_hook.invoke<int>(model, name, offset, index);
+			}
+			__except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION
+				? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
+			{
+				return 0;
+			}
+		}
+
 		int xmodel_get_bone_index_stub(game::XModel* model, game::scr_string_t name, unsigned int offset, char* index)
 		{
 			if (!attach_probe::enabled(attach_probe::hook_bone_index))
 			{
-				return xmodel_get_bone_index_hook.invoke<int>(model, name, offset, index);
+				return get_bone_index_guarded(model, name, offset, index);
 			}
 
-			auto result = xmodel_get_bone_index_hook.invoke<int>(model, name, offset, index);
+			auto result = get_bone_index_guarded(model, name, offset, index);
 			if (result)
 			{
 				return result;
@@ -801,7 +818,7 @@ namespace weapon
 				name == game::SL_FindString("tag_knife_attach"))
 			{
 				const auto tag_weapon = game::SL_FindString("tag_weapon");
-				result = xmodel_get_bone_index_hook.invoke<int>(model, tag_weapon, offset, index);
+				result = get_bone_index_guarded(model, tag_weapon, offset, index);
 				if (result)
 				{
 					console::debug("using tag_weapon instead of %s (%s, %d, %d)\n", game::SL_ConvertToString(name), model->name, offset, *index);

@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_waw_roundhouse_fx::main();
+	maps\createart\mp_waw_roundhouse_art::main();
 	maps\mp\mp_waw_roundhouse_amb::main();
 	maps\createfx\mp_waw_roundhouse_fx::main();
 	maps\mp\mp_waw_roundhouse_bots::mwx_bw_setup();
