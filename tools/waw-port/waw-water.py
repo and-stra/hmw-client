@@ -73,6 +73,9 @@ def main():
         normal = next((t['image'] for t in material['textureTable'] if t['semantic'] == 5 and not t['image'].startswith('$')), None)
         own = {c['name']: c['literal'] for c in material.get('constantTable') or []}
         colour = (own.get('waterColor') or [.2, .2, .16, 1])[:3]
+        if max(colour) - min(colour) > 0.6:
+            # `water_dynamic`: 1 0 0. A placeholder WaW never shows, our water would be bright red
+            colour = [.17, .19, .17]
         image = 'mwx_' + os.path.basename(material['name'])
         table = []
         for texture in donor['textureTable']:

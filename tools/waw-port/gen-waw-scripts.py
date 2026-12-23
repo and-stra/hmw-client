@@ -122,7 +122,10 @@ def fog_and_vision(map_name, oat_dir, waw_name):
             density = 0.5 ** ((z - float(baseheight)) / float(halfheight))
         except (TypeError, ValueError):
             density = 1.0
-    if density > 0.02:
+    # Dome's fog lies 1600 units under the map (halving every 215): at eye height next to nothing is
+    # left of it. Without the height the 190 units would hide the whole map.
+    density = max(density, 0.001)
+    if density > 0:
         half = "%.3f" % (float(half) / density)
     vision_path = os.path.join(oat_dir, "vision", "%s.vision" % (waw_name or map_name))
     vision = None
