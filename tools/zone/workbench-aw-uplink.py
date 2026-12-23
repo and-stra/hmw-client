@@ -14,7 +14,7 @@ import os
 import shutil
 
 STAGE = r"F:\hmw-workspace\work\stage\aw_uplink"
-OUT = r"F:\hmw-workspace\work\dump\aw_uplink"
+OUT = r"F:\hmw-workspace\work\dump\aw_uplink_view"
 LISTING = r"F:\games\Call of Duty Modern Warfare Remastered\asset_listing\h1"
 
 
