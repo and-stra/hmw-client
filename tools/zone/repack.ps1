@@ -195,15 +195,16 @@ $PARTS['mwx_attachments'] = @(
     # precedent: mwx_attachments is the smallest startup zone that already carries techsets + fx +
     # xmodels (26/18/39) and it is loaded in every match; mwx_weapons is taken by the SIDE worker
     # tonight and mwx_gameplay is excluded by the task. Stage prep: tools\zone\audit-aw-uplink.py.
-    # OFF until the stage is complete - the audit of the 13 Dec stage (work\p3\stage\mwx_modes)
-    # says: no .xsb surface for any of the 12 models (a .xmb is a header only, so the ball and the
-    # goals would be invisible), 18 of the 25 AW techsets exist in no loaded zone and the staged
-    # techsets carry no .technique/.vertexdecl/.cso (the AW-FINISH F2 crash class), 5
-    # mw3/weapons/* loaded_sound rows have no audio. Re-enable after the surfaces are dumped
-    # (zonetool listzone/dumpasset xmodelsurfs from AW common_mp) and the materials are pointed at
-    # loaded H1 techsets (14 of 25 have a twin without the _s1 suffix).
-    # @{ part = 'aw_uplink'; source = 'aw_uplink'; stage = 'aw_uplink'; filter = 'all'
-    #    note = 'AW Uplink presentation (NIGHT2-MODES): ball + goal models, 6 vfx, carry weapon, sounds' }
+    # NIGHT3-MODES (23 Dec): ON. The two gaps the audit named are closed - the models now carry
+    # their geometry (the AW zonetool dumps it with `dumpasset xmodelsurfs * common_mp --target h1`,
+    # 545 surfaces; tools\zone\stage-aw-uplink.py stages the 10 a model names, 7 models) and no AW
+    # techset ships (all 31 materials point at a loaded H1 techset). Stage: work\stage\aw_uplink
+    # (214 rows, 157 zone assets, 103 MB). zone-check: 0 collisions, 0 duplicates with the 8 startup
+    # zones. Build and test in the same session (handoff\READY-NIGHT3-MODES-1.md): the AW-FINISH F2
+    # class (0xC0000005 at 0x1406AE7C5 on match start) came from a model whose materials did not
+    # resolve, so the first build needs a match before it is merged.
+    @{ part = 'aw_uplink'; source = 'aw_uplink'; stage = 'aw_uplink'; filter = 'all'
+       note = 'AW Uplink presentation (NIGHT2/3-MODES): ball + goal models with surfaces, 6 vfx, carry weapon, sounds' }
 )
 $PARTS['mwx_gameplay'] = @(
     # PT-FIX round 2 (10 Dec): prop hunt's madprops models (maps\mp\gametypes\_hodgepodge_ph.gsc
