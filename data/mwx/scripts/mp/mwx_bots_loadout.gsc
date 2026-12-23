@@ -100,6 +100,14 @@ mwx_bots_watch()
 
 			player.classcallback = ::mwx_bot_class_callback;
 			player.bot_class = "callback";
+
+			// already through class_select (it joined and spawned between two polls): the class sits in
+			// pers and bot_class is not read again, so switch that too - it counts from the next spawn
+			if ( isdefined( player.pers["class"] ) && player.pers["class"] == "class0" )
+			{
+				player.pers["class"] = "callback";
+				player.class = "callback";
+			}
 		}
 	}
 }
