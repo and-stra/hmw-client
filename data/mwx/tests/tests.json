@@ -480,6 +480,26 @@
                   }
     },
     {
+        "name":  "reinforce_bots",
+        "script":  "reinforce_bots",
+        "gametype":  "reinforce",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "srescue_bots",
+        "script":  "srescue_bots",
+        "gametype":  "srescue",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
         "name":  "gunfight",
         "script":  "gunfight",
         "gametype":  "gunfight",
