@@ -429,11 +429,32 @@
                   }
     },
     {
+        "name":  "gunfight_bots",
+        "script":  "gunfight_bots",
+        "gametype":  "gunfight",
+        "map":  "mp_rust",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "scr_gunfight_roundtime":  5
+                  }
+    },
+    {
         "name":  "hunted",
         "script":  "hunted",
         "gametype":  "hunted",
         "map":  "mp_dome",
         "timeout_s":  420,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "hunted_bots",
+        "script":  "hunted_bots",
+        "gametype":  "hunted",
+        "map":  "mp_dome",
+        "timeout_s":  600,
         "dvars":  {
                       "mwx_test_bots":  4
                   }
