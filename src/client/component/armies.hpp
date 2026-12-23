@@ -4,7 +4,8 @@
 
 namespace armies
 {
-	// MWX: the four WaW armies of the 23 WaW ports (SIDE-DAY2 item 2).
+	// MWX: the WaW armies of the 23 WaW ports (SIDE-DAY2 item 2) and the AW soldiers of the 30 AW
+	// ports (DAY3-SIDE item 2).
 	//
 	// MWR picks a player's 3P body, 3P head and 1P hands from mp/costumemodeltable.csv: every row
 	// carries the groups the player must match (environment, side, weapon class, gender) and the
@@ -16,12 +17,13 @@ namespace armies
 	// WaW's rifle -> MWR's sniper).
 	game::StringTable* patch_stringtable(game::StringTable* original);
 
-	// The environment the 23 WaW ports answer for `getmapcustom("environment")`, so the costume
-	// rows above only match on those maps (a stock map keeps its own environment and its own
-	// bodies). nullptr for every other map.
+	// The environment the 23 WaW ports and the 30 AW ports answer for `getmapcustom("environment")`
+	// (`waw_pacific` / `waw_europe` / `aw_soldiers`), so the costume rows above only match on those
+	// maps (a stock map keeps its own environment and its own bodies). nullptr for every other map.
 	const char* environment_for_map(const char* mapname);
 
-	// "marines_waw"/"japanese"/"russian"/"german" -> the army key used in the model names, or
-	// nullptr when the faction is not a WaW army. For the GSC log line.
+	// "marines_waw"/"japanese"/"russian"/"german" -> the army key used in the model names ("usa",
+	// "jap", "rus", "ger"), "atlas"/"sentinel" for the AW armies, or nullptr when the faction is not
+	// one of ours. For the GSC log line.
 	const char* army_for_faction(const char* faction);
 }

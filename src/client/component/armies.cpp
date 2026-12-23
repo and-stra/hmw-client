@@ -95,6 +95,56 @@ namespace armies
 			{"smg", "smg"},
 		};
 
+		// AW's own pairings: every AW port names Atlas (allies) vs Sentinel (axis). AW's MP soldier
+		// is not one model: the game assembles the 3P soldier from items, but AW ships complete
+		// faction soldier bodies and heads (atlas_pmc_* in seoul, sentinel_body_* in sanfran), one
+		// set per weapon class for Atlas and three bodies/heads for Sentinel. The 30 AW arenas carry
+		// `environment "urban"` etc., which a stock MWR map also uses, so the rows are scoped by
+		// `aw_soldiers` instead - arena.cpp answers that for the 30 AW ports (environment_for_map).
+		struct aw_class_def
+		{
+			const char* weapon_class;
+			const char* body;
+			const char* head;
+		};
+
+		constexpr aw_class_def atlas_classes[] =
+		{
+			{"assault", "atlas_pmc_assault_gideon", "head_m_gen_asi_kang_atlas_pmc"},
+			{"shotgun", "atlas_pmc_body", "head_m_gen_asi_kang_atlas_pmc"},
+			{"lmg", "atlas_pmc_body", "head_m_gen_cau_clark_atlas_pmc"},
+			{"sniper", "atlas_pmc_smg_asi", "head_m_gen_cau_young_atlas_pmc"},
+			{"smg", "atlas_pmc_smg", "head_m_gen_cau_barton_atlas_pmc"},
+		};
+
+		constexpr aw_class_def sentinel_classes[] =
+		{
+			{"assault", "sentinel_body_a", "sentinel_head_a"},
+			{"shotgun", "sentinel_body_b", "sentinel_head_b"},
+			{"lmg", "sentinel_body_c", "sentinel_head_c"},
+			{"sniper", "sentinel_body_c", "sentinel_head_c"},
+			{"smg", "sentinel_body_b", "sentinel_head_b"},
+		};
+
+		struct aw_army_def
+		{
+			const char* faction;
+			const char* side;         // group2: "ally" / "!ally"
+			const char* hands;        // gloves row viewmodel
+			const aw_class_def* classes;
+			size_t class_count;
+		};
+
+		constexpr aw_army_def aw_armies[] =
+		{
+			{"atlas", "ally", "mwx_viewhands_atlas", atlas_classes,
+				sizeof(atlas_classes) / sizeof(atlas_classes[0])},
+			{"sentinel", "!ally", "viewhands_player_sentinel", sentinel_classes,
+				sizeof(sentinel_classes) / sizeof(sentinel_classes[0])},
+		};
+
+		constexpr auto aw_environment = "aw_soldiers";
+
 		// The 23 WaW ports and the army pairing of each (the arenas' allieschar/axischar; the same
 		// table gen-waw-arenas.py writes from WaW's own map scripts). Only the environment is
 		// answered here - the factions themselves come from the arena.
@@ -129,6 +179,37 @@ namespace armies
 			{"mp_waw_suburban", "waw_europe"},
 			{"mp_waw_subway", "waw_europe"},
 			{"mp_waw_vodka", "waw_europe"},
+			// the 30 AW ports: Atlas vs Sentinel, both from AW's own soldier models
+			{"mp_bigben2", aw_environment},
+			{"mp_blackbox", aw_environment},
+			{"mp_climate_3", aw_environment},
+			{"mp_clowntown3", aw_environment},
+			{"mp_comeback", aw_environment},
+			{"mp_dam", aw_environment},
+			{"mp_detroit", aw_environment},
+			{"mp_fracture", aw_environment},
+			{"mp_greenband", aw_environment},
+			{"mp_highrise2", aw_environment},
+			{"mp_instinct", aw_environment},
+			{"mp_kremlin", aw_environment},
+			{"mp_lab2", aw_environment},
+			{"mp_lair", aw_environment},
+			{"mp_laser2", aw_environment},
+			{"mp_levity", aw_environment},
+			{"mp_liberty", aw_environment},
+			{"mp_lost", aw_environment},
+			{"mp_perplex_1", aw_environment},
+			{"mp_prison", aw_environment},
+			{"mp_recovery", aw_environment},
+			{"mp_refraction", aw_environment},
+			{"mp_sector17", aw_environment},
+			{"mp_seoul2", aw_environment},
+			{"mp_solar", aw_environment},
+			{"mp_spark", aw_environment},
+			{"mp_terrace", aw_environment},
+			{"mp_torqued", aw_environment},
+			{"mp_urban", aw_environment},
+			{"mp_venus", aw_environment},
 		};
 
 		bool equals_ignore_case(const char* a, const char* b)
@@ -188,6 +269,22 @@ namespace armies
 					rows.push_back({"tag_origin", "gloves", army.hands_sniper, army.environment, army.side,
 						"sniper", "", false});
 				}
+			}
+
+			// AW's Atlas and Sentinel: 5 bodies + 5 heads each, plus the faction's own 1P hands
+			for (const auto& army : aw_armies)
+			{
+				for (size_t c = 0; c < army.class_count; ++c)
+				{
+					const auto& cls = army.classes[c];
+					rows.push_back({cls.body, "shirt", "", aw_environment, army.side,
+						cls.weapon_class, "!female", true});
+					rows.push_back({cls.head, "head", "", aw_environment, army.side,
+						cls.weapon_class, "", false});
+				}
+
+				rows.push_back({"tag_origin", "gloves", army.hands, aw_environment, army.side,
+					"", "", false});
 			}
 
 			return rows;
@@ -287,7 +384,7 @@ namespace armies
 				put(col_production, "Gold");
 			}
 
-			console::info("armies: added %zu WaW costume row(s) to %s (%i -> %i rows)\n",
+			console::info("armies: added %zu costume row(s) to %s (%i -> %i rows)\n",
 				missing.size(), costume_table, old_rows, new_rows);
 
 			return result;
@@ -349,6 +446,14 @@ namespace armies
 			if (equals_ignore_case(army.faction, faction))
 			{
 				return army.key;
+			}
+		}
+
+		for (const auto& army : aw_armies)
+		{
+			if (equals_ignore_case(army.faction, faction))
+			{
+				return army.faction;
 			}
 		}
 

@@ -108,6 +108,45 @@ hook in `arena.cpp`.
 - open: `self.voice` (battlechatter) is left stock; WaW's own battlechatter sets are not staged
   (only the announcer lines and the music are, see above).
 
+## AW soldiers: Atlas and Sentinel (DAY3-SIDE item 2, 23 Dec)
+
+The 30 AW ports get AW's own soldiers instead of the X19 stand-ins (marines/SAS models). Same
+mechanism as the WaW armies: `armies.cpp` appends costume rows, `arena.cpp` answers the environment,
+`mwx_armies.gsc` precaches and logs.
+
+| what | Atlas (allies) | Sentinel (axis) |
+|---|---|---|
+| 3P body per class (assault / shotgun / lmg / sniper / smg) | `atlas_pmc_assault_gideon`, `atlas_pmc_body`, `atlas_pmc_body`, `atlas_pmc_smg_asi`, `atlas_pmc_smg` | `sentinel_body_a`, `sentinel_body_b`, `sentinel_body_c`, `sentinel_body_c`, `sentinel_body_b` |
+| 3P head per class | `head_m_gen_asi_kang_atlas_pmc`, `head_m_gen_asi_kang_atlas_pmc`, `head_m_gen_cau_clark_atlas_pmc`, `head_m_gen_cau_young_atlas_pmc`, `head_m_gen_cau_barton_atlas_pmc` | `sentinel_head_a`, `sentinel_head_b`, `sentinel_head_c`, `sentinel_head_c`, `sentinel_head_b` |
+| 1P hands | `mwx_viewhands_atlas` (AW's Atlas viewhands, an `mwx_` copy: AW's name `viewmodel_base_viewhands` is H1's own model) | `viewhands_player_sentinel` |
+| zone part | `aw_soldiers` (part of `mwx_factions`) | same part |
+| source zone (AW) | `seoul` | `sanfran` |
+
+- **Why not one model per faction like WaW:** AW's MP soldier is assembled at runtime from items
+  (shirt/top, pants, gloves, boots, head, headgear, exo, gear - the `mp_shirt_NNN_tr`,
+  `mp_pants_NNN_tr` ... streaming zones each hold one part). No AW zone ships a complete MP soldier
+  body except `mp_body_fso_vest_c_dirty` (one, `common_mp`). The complete faction bodies AW *does*
+  ship are the ones above (campaign/MP soldier sets, also referenced by the MP map zones
+  `mp_urban`/`mp_prison_z`), so those are what the costume rows name.
+- **Per class:** AW has a body per weapon class only for Atlas (assault/smg/lmg, and `atlas_pmc_body`
+  is the LMG-geared base body). Sentinel has three bodies (`a/b/c`) and three heads; the class rows
+  repeat them (documented as an assumption - AW itself has no per-class Sentinel body).
+- **Environment:** the 30 AW arenas carry `environment "urban"` etc., which stock MWR maps use too,
+  so the rows are scoped by `aw_soldiers`; `arena.cpp` answers that for the 30 AW maps
+  (`armies::environment_for_map`, one `arena: fallback environment <map> -> aw_soldiers` line).
+  `environment` only feeds the customization lookup, not `envmod` (wet/rain), so the maps' look is
+  unchanged.
+- **Techsets:** no AW techset ships (no technique/vertexdecl/cso - the AW-FINISH F2 crash class).
+  `tools\zone\stage-aw-soldiers.py` rewrites every material onto a loaded H1 character techset:
+  `mc_l_sm_r0c0_nfwpf` (plain), `mc_l_sm_r0c0n0sd0_nfwpf` (specular), `mc_l_sm_r0c0d0n0sd0p0_nfwpf`
+  (detail), `mc_l_sm_ndw_b0c0n0_nfwpf_frt_im_aat` (blend/alpha test), `m_unlit_replace_lin_nfwpf`,
+  `effect_add_ct_nofog_ndw` (additive screens).
+- **Part size:** 339 rows, 337.0 MB staged (287.4 MB textures, 49.1 MB the 5 LODs of the 15 models,
+  0.3 MB materials). `zone-check`: 339 assets, 0 identical duplicates, 0 collisions with the 8
+  startup zones. Images a loaded zone already ships are skipped, not duplicated (one name, one zone).
+- open: the part is always loaded with `mwx_factions`; a per-faction split (like the WaW note) would
+  need 2 more fastfiles. Open decision for the orchestrator.
+
 ## Environment
 
 - `environment "urban"` / `"desert"` etc. in the arena selects the customization/envmod group. The value comes back from `getmapcustom("environment")`; an empty value logs `Customization: Unknown environment group: <x>` in the console.
