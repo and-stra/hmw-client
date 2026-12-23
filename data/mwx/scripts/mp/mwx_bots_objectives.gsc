@@ -76,16 +76,21 @@ mwx_objectives_debug()
 			{
 				inside = 0;
 				has = 0;
+				at = "";
+				size = "";
 				if ( isdefined( radio.trig ) )
 				{
 					has = 1;
+					at = "" + radio.trig.origin;
+					if ( isdefined( radio.trig.maxs ) && isdefined( radio.trig.mins ) )
+						size = "" + ( radio.trig.maxs - radio.trig.mins );
 					foreach ( player in level.players )
 					{
 						if ( isalive( player ) && player istouching( radio.trig ) )
 							inside++;
 					}
 				}
-				line = line + " [" + radio.origin + " trig " + has + " in " + inside + "]";
+				line = line + " [" + radio.origin + " trig " + has + " " + at + " size " + size + " in " + inside + "]";
 			}
 		}
 		else
@@ -94,7 +99,14 @@ mwx_objectives_debug()
 		}
 
 		if ( isdefined( level.zones ) )
+		{
 			line = line + ", zones " + level.zones.size;
+			foreach ( zone in level.zones )
+			{
+				if ( isdefined( zone.origin ) )
+					line = line + " " + zone.origin;
+			}
+		}
 		if ( isdefined( level.all_hp_zones ) )
 			line = line + ", hp zones " + level.all_hp_zones.size;
 
