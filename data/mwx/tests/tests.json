@@ -397,5 +397,86 @@
                       "mwx_test_group":  "melee",
                       "mwx_test_bots":  1
                   }
+    },
+    {
+        "name":  "gridiron",
+        "script":  "gridiron",
+        "gametype":  "gridiron",
+        "map":  "mp_afghan",
+        "timeout_s":  420,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "gridiron_bots",
+        "script":  "gridiron_bots",
+        "gametype":  "gridiron",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "gunfight",
+        "script":  "gunfight",
+        "gametype":  "gunfight",
+        "map":  "mp_rust",
+        "timeout_s":  420,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "gunfight_bots",
+        "script":  "gunfight_bots",
+        "gametype":  "gunfight",
+        "map":  "mp_rust",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "scr_gunfight_roundtime":  5
+                  }
+    },
+    {
+        "name":  "hunted",
+        "script":  "hunted",
+        "gametype":  "hunted",
+        "map":  "mp_dome",
+        "timeout_s":  420,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "hunted_bots",
+        "script":  "hunted_bots",
+        "gametype":  "hunted",
+        "map":  "mp_dome",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "hp_waw",
+        "script":  "hp_waw",
+        "gametype":  "hp",
+        "map":  "mp_waw_castle",
+        "timeout_s":  300,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "koth_waw",
+        "script":  "koth_waw",
+        "gametype":  "koth",
+        "map":  "mp_waw_castle",
+        "timeout_s":  300,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
     }
 ]

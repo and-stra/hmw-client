@@ -190,6 +190,21 @@ $PARTS['mwx_attachments'] = @(
     # PT-FIX-3 follow-up 4: the elemental camos are removed; this part is off (REMOVALS-2.md).
     # @{ part = 'missing_elemental_camos'; source = 'mwx_camos2'; filter = 'all'
     #    note = 'elemental camo materials of the 5 parts gen-elemental-camos.py missed' }
+    # NIGHT2-MODES (23 Dec): AW Uplink presentation for Gridiron (ball, both goal models, the
+    # 6 vfx, the gamemode_ball carry weapon, the uplink sounds). Target zone chosen by size and by
+    # precedent: mwx_attachments is the smallest startup zone that already carries techsets + fx +
+    # xmodels (26/18/39) and it is loaded in every match; mwx_weapons is taken by the SIDE worker
+    # tonight and mwx_gameplay is excluded by the task. Stage prep: tools\zone\audit-aw-uplink.py.
+    # NIGHT3-MODES (23 Dec): ON. The two gaps the audit named are closed - the models now carry
+    # their geometry (the AW zonetool dumps it with `dumpasset xmodelsurfs * common_mp --target h1`,
+    # 545 surfaces; tools\zone\stage-aw-uplink.py stages the 10 a model names, 7 models) and no AW
+    # techset ships (all 31 materials point at a loaded H1 techset). Stage: work\stage\aw_uplink
+    # (214 rows, 157 zone assets, 103 MB). zone-check: 0 collisions, 0 duplicates with the 8 startup
+    # zones. Build and test in the same session (handoff\READY-NIGHT3-MODES-1.md): the AW-FINISH F2
+    # class (0xC0000005 at 0x1406AE7C5 on match start) came from a model whose materials did not
+    # resolve, so the first build needs a match before it is merged.
+    @{ part = 'aw_uplink'; source = 'aw_uplink'; stage = 'aw_uplink'; filter = 'all'
+       note = 'AW Uplink presentation (NIGHT2/3-MODES): ball + goal models with surfaces, 6 vfx, carry weapon, sounds' }
 )
 $PARTS['mwx_gameplay'] = @(
     # PT-FIX round 2 (10 Dec): prop hunt's madprops models (maps\mp\gametypes\_hodgepodge_ph.gsc
@@ -1232,13 +1247,18 @@ function Stage-Source([hashtable]$part)
     $types = @{ attachments = 'attachment'; weapons = 'weapon'; images = 'image'; materials = 'material'
         techsets = 'techset'; effects = 'fx'; sounds = 'sound'; loaded_sound = 'loaded_sound'
         xmodel = 'xmodel'; xsurface = 'xmodelsurfs'
+        # AW source formats (NIGHT2-MODES): an AW model is a .xmb header plus separate .xsb
+        # surfaces, an animation is a .xab and a physics preset a .pp - the same files
+        # stage-aw-stock-gaps.py ships. Without these two the stager throws on the folder.
+        xanim = 'xanim'; physpreset = 'physpreset'
         # AW-LAST A4: a rawfile keeps its path (maps\mp\gametypes\x.gsc -> rawfile,maps/mp/gametypes/x.gsc)
         maps = 'rawfile'
         # streamed images (header + _streamN.pixels) are image rows like images/
         streamed_images = 'image' }
     $assetExt = @{ attachments = '.json'; weapons = '.json'; images = '.h1Image'; materials = '.json'
         techsets = '.techset'; effects = '.json'; sounds = '.json'; loaded_sound = '.json'
-        xmodel = '.json'; xsurface = '.json'; streamed_images = '.h1Image' }
+        xmodel = '.json'; xsurface = '.json'; streamed_images = '.h1Image'
+        xanim = '.xab'; physpreset = '.pp' }
     $rows = New-Object System.Collections.Generic.List[string]
     foreach ($sub in Get-ChildItem $from -Directory)
     {

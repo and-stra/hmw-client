@@ -658,7 +658,7 @@ $arena = Join-Path $usermap "$Map.arena"
 # entities, everything else needs none.
 $modes = @('dm', 'war', 'sd', 'dom', 'conf', 'sab', 'hp', 'dz',
     'infect', 'gun', 'slasher', 'rpg', 'oic', 'aon', 'cranked', 'sharpshooter', 'reinforce',
-    'srescue', 'mugger', 'arena', 'ph', 'mprops', 'sas')
+    'srescue', 'mugger', 'arena', 'gunfight', 'gridiron', 'hunted', 'ph', 'mprops', 'sas')
 $entsFile = Join-Path $source "maps\mp\$Map.d3dbsp.ents"
 if (Test-Path $entsFile) {
     $entsText = [IO.File]::ReadAllText($entsFile)

@@ -33,6 +33,27 @@ init()
 
 	gametype = getdvar( "g_gametype" );
 
+	// NIGHT2-MODES (23 Dec 2026): a map that carries no map script of ours (the WaW ports) never
+	// runs mwx_mode_tags(), so its HQ radios keep `script_gameobjectname "hq"` and
+	// _gameobjects::main() deletes them once the gametype has paired them - the hill is then a
+	// trigger with no radio, and no capture ever registers. Tag them with the running gametype the
+	// way mode_tags does for the AW/MW3 ports (idempotent: issubstr guards a second pass).
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		if ( isdefined( radios ) )
+		{
+			foreach ( radio in radios )
+			{
+				name = "";
+				if ( isdefined( radio.script_gameobjectname ) )
+					name = radio.script_gameobjectname;
+				if ( !issubstr( name, gametype ) )
+					radio.script_gameobjectname = name + " " + gametype;
+			}
+		}
+	}
+
 	// hp and koth are the two modes that build their node sets through this function; the other
 	// gametypes keep the stock one
 	if ( gametype == "hp" || gametype == "koth" )
@@ -49,6 +70,88 @@ init()
 
 	if ( gametype == "dom" || gametype == "sd" || gametype == "sab" || gametype == "conf" )
 		level thread mwx_mode_bots_install( gametype );
+
+	// NIGHT2-MODES (23 Dec 2026): `set mwx_modes_debug 1` prints, every 10 s, everything a koth/hp
+	// capture depends on (radios, their triggers, who stands inside, the zone lists), so one run
+	// says which link is broken instead of only "team score 0". The thread waits for the dvar, so
+	// it can be set before or during the match.
+	level thread mwx_objectives_debug();
+}
+
+// One line per hill: origin, whether the gametype paired a trigger to it, how many players stand
+// inside it (bots included), and the zone counts hp/koth read. Off unless mwx_modes_debug is 1 -
+// but the thread always starts and waits for the dvar (NIGHT3-MODES, 23 Dec: the switch was read
+// once in init(), and a dvar set from the lobby or during the match came too late, so a 120 s run
+// printed nothing and the run told us nothing).
+mwx_objectives_debug()
+{
+	level endon( "game_ended" );
+
+	while ( getdvarint( "mwx_modes_debug", 0 ) == 0 )
+		wait 2.0;
+
+	wait 5.0;
+
+	for ( ;; )
+	{
+		line = "[mwx-obj] " + getdvar( "mapname" ) + " " + getdvar( "g_gametype" );
+
+		if ( isdefined( level.radios ) )
+		{
+			line = line + ": radios " + level.radios.size;
+			foreach ( radio in level.radios )
+			{
+				inside = 0;
+				has = 0;
+				at = "";
+				size = "";
+				if ( isdefined( radio.trig ) )
+				{
+					has = 1;
+					at = "" + radio.trig.origin;
+					if ( isdefined( radio.trig.maxs ) && isdefined( radio.trig.mins ) )
+						size = "" + ( radio.trig.maxs - radio.trig.mins );
+					foreach ( player in level.players )
+					{
+						if ( isalive( player ) && player istouching( radio.trig ) )
+							inside++;
+					}
+				}
+				line = line + " [" + radio.origin + " trig " + has + " " + at + " size " + size + " in " + inside + "]";
+			}
+		}
+		else
+		{
+			line = line + ": radios undefined";
+		}
+
+		if ( isdefined( level.zones ) )
+		{
+			line = line + ", zones " + level.zones.size;
+			foreach ( zone in level.zones )
+			{
+				if ( isdefined( zone.origin ) )
+					line = line + " " + zone.origin;
+			}
+		}
+		if ( isdefined( level.all_hp_zones ) )
+			line = line + ", hp zones " + level.all_hp_zones.size;
+
+		bots = 0;
+		homed = 0;
+		foreach ( player in level.players )
+		{
+			if ( !isai( player ) || !isalive( player ) )
+				continue;
+			bots++;
+			if ( isdefined( player.current_zone ) )
+				homed++;
+		}
+		line = line + ", bots " + bots + " in zone " + homed;
+
+		mwx_bots_log( line );
+		wait 10.0;
+	}
 }
 
 // CF4-PRE (18 Dec): dom, sd, sab and conf had the hp/koth fault too. The mode's main() runs, but

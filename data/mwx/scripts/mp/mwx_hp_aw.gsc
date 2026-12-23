@@ -29,6 +29,16 @@ init()
 	if ( getdvar( "g_gametype" ) != "hp" )
 		return;
 
+	// NIGHT2-MODES (23 Dec 2026): the WaW ports carry no map script of ours, so mwx_mode_tags()
+	// never runs there and hp loses the two things it gets on the AW/MW3 ports: the keep list
+	// entry that stops _gameobjects::main() from deleting the `script_gameobjectname "hq"` radios
+	// (H1's hp writes level.globalvariable[0] only for its own map names) and level.zones. The
+	// entry is set here, before hp's onstartgametype reads it; zones are built in setupzones.
+	if ( !isdefined( level.globalvariable ) )
+		level.globalvariable = [];
+	if ( !isdefined( level.globalvariable[0] ) )
+		level.globalvariable[0] = "hp";
+
 	replacefunc( maps\mp\gametypes\hp::ish1map, ::mwx_hp_ish1map );
 	replacefunc( maps\mp\gametypes\hp::initspawns, ::mwx_hp_initspawns );
 	replacefunc( maps\mp\gametypes\hp::setupzones, ::mwx_hp_setupzones );
@@ -148,6 +158,15 @@ mwx_hp_setupzones()
 	// with hp::matchzonestotriggers(); keep them (this copy only holds the H1 hp_zone branch).
 	if ( !mwx_hp_ish1map() )
 	{
+		// NIGHT2-MODES (23 Dec 2026): the WaW ports carry no map script of ours, so mode_tags' hp
+		// block never ran and level.zones stayed undefined: hardpointmainloop() then had no zone to
+		// activate and the team score stayed 0 on every WaW map (games_mp.log "h1 path 0, zones 0"
+		// on mp_waw_castle/airfield/dome/hangar/makin_day). They ship neither hp_zone_center nor
+		// hp_zone_trigger (work\p3\ents\mp_waw_*.ents: 0 of both on all 22), only WaW's own HQ set,
+		// so build the list from those radios here, where hp is about to read it.
+		if ( !isdefined( level.zones ) )
+			level.zones = mwx_hp_port_zones();
+
 		level.all_hp_zones = level.zones;
 		return 1;
 	}
@@ -199,6 +218,69 @@ mwx_hp_setupzones()
 	level.all_hp_zones = level.zones;
 	return 1;
 }
+
+// NIGHT2-MODES (23 Dec 2026): the hp zone list of a map that has no hp_zone_center and no map
+// script of ours - the WaW ports. mwx_mode_tags() never runs there, so nothing built level.zones;
+// setupzones() then handed an undefined list to hardpointmainloop() and no zone ever activated,
+// so the team score stayed 0 on every WaW map (games_mp.log: "h1 path 0, zones 0" on
+// mp_waw_castle/airfield/dome/hangar/makin_day). The maps ship WaW's HQ set - 7 `hq_hardpoint`
+// radios, each inside its own `radiotrigger` brush (work\p3\ents\mp_waw_castle.ents) - which is
+// exactly what H1's hardpoint needs, so the gametype's own matcher builds the zones from them.
+mwx_hp_port_zones()
+{
+	mapname = getdvar( "mapname" );
+	radios = getentarray( "hq_hardpoint", "targetname" );
+	if ( !isdefined( radios ) || radios.size == 0 )
+	{
+		line = "[mwx-hp] " + mapname + ": no hp zone and no hq radio, hp has nothing to score on";
+		print( line );
+		logprint( line );
+		return undefined;
+	}
+
+	// a radio that no radiotrigger touches is dropped by the matcher: give it a radius trigger
+	// (mode_tags does the same for the MW3 ports)
+	spawned = 0;
+	foreach ( radio in radios )
+	{
+		covered = 0;
+		trigs = getentarray( "radiotrigger", "targetname" );
+		if ( isdefined( trigs ) )
+		{
+			foreach ( trig in trigs )
+			{
+				if ( radio istouching( trig ) )
+				{
+					covered = 1;
+					break;
+				}
+			}
+		}
+		if ( !covered )
+		{
+			trig = spawn( "trigger_radius", radio.origin, ( 0, 0, 0 ), 96, 96 );
+			trig.targetname = "radiotrigger";
+			spawned++;
+		}
+	}
+
+	// the matcher creates the zone useobjects (with objective ids); _gameobjects::init() resets
+	// level.objidstart to 0 later, so keep our ids above that range (mode_tags does the same)
+	if ( !isdefined( level.objidstart ) )
+		level.objidstart = 100;
+
+	zones = maps\mp\gametypes\hp::matchzonestotriggers( radios, getentarray( "radiotrigger", "targetname" ) );
+	count = 0;
+	if ( isdefined( zones ) )
+		count = zones.size;
+
+	line = "[mwx-hp] " + mapname + ": port zones " + count + " from " + radios.size + " hq radios (triggers spawned " + spawned + ")";
+	print( line );
+	logprint( line );
+
+	return zones;
+}
+
 
 // CF3-OBJ: the AW ports keep AW's own hardpoint spots, and AW's path graph joins its cliff-top /
 // rooftop hardpoints to the ground only through NEGOTIATION_BEGIN/END links (AW exo-suit boosts:

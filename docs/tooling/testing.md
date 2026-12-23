@@ -325,6 +325,17 @@ the clock itself is the thing under test, or sets a state field to its last step
 | sas | sas | mp_shipment | sas (+mod) | crossbow/hatchet/throwing knife, throwing knife kill and suicide bankrupt |
 | infect_rust / war_rust | infect / war | mp_rust | infect / war | HMW usermap loading |
 | war_terrace | war | mp_terrace | war | AW port (factions, helicopter) |
+| gridiron | gridiron | mp_afghan | gridiron | ball, goals, carry/throw/reset, scoring |
+| gridiron_bots | gridiron_bots | mp_afghan | gridiron | a bot takes the ball and a team scores without the test touching it |
+| gunfight | gunfight | mp_rust | gunfight | one shared loadout, one life, no respawn, the overtime flag |
+| gunfight_bots | gunfight_bots | mp_rust | gunfight | every bot carries the shared loadout and a bot kills a bot (8 bots, 5 min round) |
+| hunted | hunted | mp_dome | hunted | start pistol without reserve ammo, crate weapon with one magazine, kill scores |
+| hunted_bots | hunted_bots | mp_dome | hunted | the drop timer's crate, and a bot walks to it and takes the weapon |
+| hp_waw | hp_waw | mp_waw_castle | hp | `level.all_hp_zones` from the map's HQ radios, radios kept + tagged + paired |
+| koth_waw | koth_waw | mp_waw_castle | koth | koth's radios survive the gameobject cleanup, tagged, each with its trigger |
+
+The four `*_bots` rows are the mode gates: the mode's own bot logic has to produce the result, the
+test never moves a player and never kills anyone (DAY-MODES, 23 Dec 2026).
 
 ## First full run
 

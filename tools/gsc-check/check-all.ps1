@@ -8,6 +8,18 @@
 #   - the HMW dump names maps\mp\gametypes\_gamescore as _gamescores.gsc: both are accepted
 # Exits 1 when something is missing. This is the check that runs in the regression check; it does
 # not compile the scripts (that needs gsct, see build.sh).
+#
+# NIGHT3-MODES (23 Dec 2026): two call rules the path check above cannot see are checked by
+# tools\gsc-check\check-calls.py, which this script runs:
+#   - a bare call to a function that only another script defines (the caller cannot type it:
+#     `mwxgridironbotthrow` in scripts/mp, which stopped the whole bot script from loading);
+#   - a method name the client's compiler cannot resolve (the `player sethealth(...)` class).
+# DAY-MODES (23 Dec): the method rule no longer guesses from the reference GSC sources - it uses
+# the tables the client really compiles with (deps\gsc-tool h1_func/h1_meth + every
+# function::add/method::add in src\, listed in client-builtins.txt and verified here), and a
+# builtin method called as a function is the third rule. --self-test proves all three still fire.
+# A real compile still needs gsct (build.sh, GCC or clang): MSVC rejects gsc-tool's parser.hpp
+# `emplace(const T&)` (it copies a unique_ptr), so there is no Windows build of it yet.
 
 param(
   [string]$Root = "",
@@ -105,6 +117,46 @@ foreach ($file in $files) {
 
 if (-not $Quiet) {
   "checked {0} files, {1} cross-file calls, {2} problems" -f $files.Count, $checks, $errors
+}
+
+# NIGHT3-MODES: the three call rules the path check above cannot see - a bare call to a function
+# that only another script defines (the compiler then cannot type the call and the whole script
+# fails to load: `mwxgridironbotthrow` in scripts/mp, 23 Dec), a method name the client's compiler
+# has no table entry for, and a builtin method called as a function.
+# tools\gsc-check\check-calls.py documents all three and its own self-test.
+$calls = Join-Path $PSScriptRoot "check-calls.py"
+$python = $env:PYTHON
+if (-not $python) {
+  # a checkout directly under a drive root has no grandparent path, so try the known places
+  $workspace = Split-Path -Parent $Root
+  foreach ($candidate in @(
+      (Join-Path $workspace 'hmw-workspace\tools\python\python.exe'),
+      'F:\hmw-workspace\tools\python\python.exe')) {
+    if (Test-Path -LiteralPath $candidate) { $python = $candidate; break }
+  }
+}
+if ($calls -and $python -and (Test-Path $calls) -and (Test-Path $python)) {
+  $callOut = & $python $calls --root $Root --verify-list 2>&1
+  $callExit = $LASTEXITCODE
+  if ($callExit -ne 0) {
+    $errors++
+    $callOut | Where-Object { $_ -match 'cannot resolve|stale' } | ForEach-Object { $_ }
+    "unresolved GSC calls (see tools\gsc-check\check-calls.py)"
+  } elseif (-not $Quiet) {
+    "calls: $callOut"
+  }
+  # the gate itself: the three rules must still catch their bug (a silently broken check is worse
+  # than none)
+  $selfOut = & $python $calls --root $Root --self-test 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    $errors++
+    $selfOut | ForEach-Object { $_ }
+    "the calls gate's self-test failed"
+  } elseif (-not $Quiet) {
+    "calls: $selfOut"
+  }
+} elseif (-not $Quiet) {
+  "calls: skipped (no check-calls.py or python)"
 }
 
 # W0 reference lint (CLEANUP-PLAN.md): names our content references that no loaded zone
