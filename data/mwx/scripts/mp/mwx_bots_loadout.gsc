@@ -35,6 +35,13 @@
 // bot's player card plus the two "apply to weapon/character" flags H1's getloadout reads for an
 // agent. Nothing is written to playerdata (see the comment on that function).
 
+main()
+{
+	// _bots.gsc sets self.classcallback to this function after our watcher saw the bot (it waits for the
+	// CSV loadouts first), so setting the field was a race we lost: replace the function itself
+	replacefunc( maps\mp\bots\_bots_loadout::bot_loadout_class_callback, ::mwx_bot_class_callback );
+}
+
 init()
 {
 	// scripts/mp also load in the frontend (virtual lobby); only run for a real map
@@ -75,7 +82,7 @@ mwx_bots_watch()
 
 	for ( ;; )
 	{
-		wait 0.25;
+		wait 0.05;
 
 		// the mode hands out its own weapon/loadout (oic, gun, infect, aon, sas, sharpshooter,
 		// oldschool, the hodgepodge modes, gunfight, hunted) or its bot script picks the class
@@ -85,8 +92,20 @@ mwx_bots_watch()
 
 		foreach ( player in level.players )
 		{
-			if ( !isdefined( player ) || !isai( player ) || isdefined( player.mwx_bot_class ) )
+			if ( !isdefined( player ) || !isai( player ) )
 				continue;
+
+			// a default class picked behind our back (HMW's spawnbot sends class0..class4, before or after
+			// this loop saw the bot): ours counts from its next spawn
+			if ( isdefined( player.mwx_bot_class ) )
+			{
+				if ( isdefined( player.mwx_bot_ours ) && isdefined( player.pers["class"] ) && issubstr( player.pers["class"], "class" ) )
+				{
+					player.pers["class"] = "callback";
+					player.class = "callback";
+				}
+				continue;
+			}
 
 			player.mwx_bot_class = 1;
 			player thread mwx_bot_apply_card();
@@ -98,16 +117,9 @@ mwx_bots_watch()
 			if ( isdefined( player.bot_class ) && player.bot_class != "class0" )
 				continue;
 
+			player.mwx_bot_ours = 1;
 			player.classcallback = ::mwx_bot_class_callback;
 			player.bot_class = "callback";
-
-			// already through class_select (it joined and spawned between two polls): the class sits in
-			// pers and bot_class is not read again, so switch that too - it counts from the next spawn
-			if ( isdefined( player.pers["class"] ) && player.pers["class"] == "class0" )
-			{
-				player.pers["class"] = "callback";
-				player.class = "callback";
-			}
 		}
 	}
 }
