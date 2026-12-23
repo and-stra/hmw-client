@@ -411,8 +411,11 @@ surfaces are on env 0/1, i.e. the two sun lights.
 after the rewrite. Stock H1 keeps `0x1F` (`mp_shipment`: 38 of 10928 surfaces), so the rewrite does
 erase a real value, and only a converter log can say how many surfaces a map has.
 
-Next steps, cheapest first (no rebuild done):
+`work\mw3-port\gfxmap.py <map>.gfxmap [--near x y z --radius 600 --commap <map>.commap.json]` lists the
+surfaces around a point with their material, env (and the light type behind it), lightmap and flags, so
+a spot from a screenshot can be answered in one call once its `setviewpos` is known.
 
+Next steps, cheapest first (no rebuild done):
 1. Log in `iw5_h1\assets\gfxworld.cpp` the count of surfaces with source `lightmapIndex == 0x1F`, per
    map. One dump, no rebuild.
 2. Give the env table stock shape: build the envs as *sets* from the surfaces (a first pass over
