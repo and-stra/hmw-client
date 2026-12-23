@@ -626,17 +626,19 @@ gfhealthwinner()
 
 // --- HUD -------------------------------------------------------------------------------------
 
-// MW2019 layout: round score top centre, one card per player (name + health bar) down the two
-// sides, overtime banner. Cards are server HUD elements, so they are replicated like every other
-// mode's HUD (H1 has no per-client mode HUD hook for us).
+// MW2019 layout (NIGHT2-MODES 23 Dec): round score top centre, the two players of each team as a
+// name + health bar block flanking it (allies left, axis right, names facing the score), overtime
+// banner under the score and "MATCH POINT" when a team is one round from the win. Cards are server
+// HUD elements, so they are replicated like every other mode's HUD (H1 has no per-client mode HUD
+// hook for us).
 gfhud()
 {
     level endon("game_ended");
 
-    level.gf_hud_score = gfmaketext("TOPCENTER", 0, 64, 1.6);
+    level.gf_hud_score = gfmaketext("TOPCENTER", 0, 64, 1.6, "center");
     level.gf_hud_score.label = "0 - 0";
 
-    level.gf_hud_banner = gfmaketext("TOPCENTER", 0, 100, 1.2);
+    level.gf_hud_banner = gfmaketext("TOPCENTER", 0, 100, 1.2, "center");
     level.gf_hud_banner.label = "";
     level.gf_hud_banner.alpha = 0;
 
@@ -674,6 +676,13 @@ gfhud()
             level.gf_hud_banner.alpha = 1;
             level.gf_hud_banner.label = &"MWX_GUNFIGHT_OT";
         }
+        else if (gfmatchpoint(allieswon, axiswon))
+        {
+            // MW2019 shows MATCH POINT for the team that can close the match this round; the mod is
+            // English only, so the label is a plain string (a localize key would need a client build)
+            level.gf_hud_banner.alpha = 1;
+            level.gf_hud_banner.label = "MATCH POINT";
+        }
         else
         {
             level.gf_hud_banner.alpha = 0;
@@ -681,6 +690,14 @@ gfhud()
 
         wait 0.25;
     }
+}
+
+gfmatchpoint(allieswon, axiswon)
+{
+    winlimit = getdvarint("scr_gunfight_winlimit", GF_WINLIMIT);
+    if (winlimit <= 1)
+        return 0;
+    return allieswon == winlimit - 1 || axiswon == winlimit - 1;
 }
 
 gfupdatehudteam(team, players, side)
@@ -730,37 +747,40 @@ gfcreatecard(team, side, index)
 {
     card = spawnstruct();
 
-    x = 56;
-    y = 150 + index * 46;
-    align = "TOPLEFT";
+    // MW2019 (NIGHT2-MODES): the two blocks sit at the top, flanking the round score, names facing
+    // it - allies right-aligned left of the score, axis left-aligned right of it.
+    x = -150;
+    y = 46 + index * 34;
+    align = "TOPRIGHT";
+    alignx = "right";
     color = (0.35, 0.65, 1);
 
     if (side == 2)
     {
-        x = -56;
-        align = "TOPRIGHT";
+        x = 150;
+        align = "TOPLEFT";
+        alignx = "left";
         color = (1, 0.45, 0.35);
     }
 
-    card.name = gfmaketext(align, x, y, 1.1);
+    card.name = gfmaketext(align, x, y, 1.1, alignx);
     card.name.label = "";
-    card.name.alignx = "left";
-
-    if (side == 2)
-        card.name.alignx = "right";
 
     card.bar = maps\mp\gametypes\_hud_util::createserverbar(color, 120, 5);
-    card.bar setpoint(align, undefined, x, y + 18);
+    card.bar setpoint(align, undefined, x, y + 14);
     card.bar.frac = 1;
 
     return card;
 }
 
-gfmaketext(align, x, y, scale)
+gfmaketext(align, x, y, scale, alignx)
 {
     elem = maps\mp\gametypes\_hud_util::createserverfontstring("default", scale);
     elem setpoint(align, undefined, x, y);
-    elem.alignx = "left";
+    if (isdefined(alignx))
+        elem.alignx = alignx;
+    else
+        elem.alignx = "left";
     elem.aligny = "middle";
     elem.horzalign = "center_adjustable";
     elem.vertalign = "top_adjustable";
