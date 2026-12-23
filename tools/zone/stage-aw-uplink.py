@@ -83,6 +83,9 @@ TECHSETS = {
 # (melee_swing_small, weap_c4detpack_*) and play from common_mp; the uplink-only melee/raise sounds
 # stay silent until someone stages the MW3 files. Keeping the row would only log a missing asset.
 DROP = (
+    # a dump artifact of the 13 Dec stage: an asset named "null" (the zone CSV of mwx_attachments
+    # carries the same junk row from its own dump - it builds and is ignored, we simply do not add one)
+    "loaded_sound,null",
     "loaded_sound,mw3/weapons/c4_detpack/weap_detpack_trigger",
     "loaded_sound,mw3/weapons/melee/h2h_knife_stab1",
     "loaded_sound,mw3/weapons/melee/h2h_knife_stab2",
