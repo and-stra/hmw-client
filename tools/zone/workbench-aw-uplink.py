@@ -83,7 +83,6 @@ def main():
         shutil.rmtree(OUT)
     for sub in ("xmodel", "xsurface", "materials", "streamed_images"):
         os.makedirs(os.path.join(OUT, sub))
-
     def put(src, sub, rel):
         dst = os.path.join(OUT, sub, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -97,6 +96,12 @@ def main():
         put(used_materials[m], "materials", m + ".json")
     for i in have_images:
         put(images[i], "streamed_images", i + ".h1Image")
+    # the carry weapon and the anims it plays: small, and the workbench renders the weapon too
+    for folder, ext in (("weapons", ".json"), ("xanim", ".xab")):
+        for name, path in names(folder, ext).items():
+            dst = os.path.join(OUT, folder, name + ext)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(path, dst)
     print("wrote %s" % OUT)
     return 0
 
