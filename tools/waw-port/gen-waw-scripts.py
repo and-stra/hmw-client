@@ -61,6 +61,25 @@ def find(pattern, text, default=None):
     return m.group(1) if m.groups() else m.group(0)
 
 
+def spawn_height(ents_path):
+    """mean z of the info_player_* spawns - the height the fog is looked at from (NIGHT2 4)"""
+    text = read(ents_path)
+    zs = []
+    for block in re.findall(r'\{(.*?)\}', text, re.S):
+        if not re.search(r'"classname"\s+"info_player', block):
+            continue
+        origin = re.search(r'"origin"\s+"([-\d.eE+ ]+)"', block)
+        if not origin:
+            continue
+        parts = origin.group(1).split()
+        if len(parts) >= 3:
+            try:
+                zs.append(float(parts[2]))
+            except ValueError:
+                pass
+    return sum(zs) / len(zs) if zs else 0.0
+
+
 def fog_and_vision(map_name, oat_dir, waw_name):
     """WaW's fog values and vision, in H1's form (WAW-PILOT-1-20 item 1).
 
@@ -74,17 +93,37 @@ def fog_and_vision(map_name, oat_dir, waw_name):
     dvars = dict(re.findall(r'setdvar\(\s*"(scr_fog_\w+)"\s*,\s*"([^"]*)"\s*\)', art))
     vol = re.search(r'setVolFog\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,'
                     r'\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)', art)
+    # `setVolFog(...)` is called after the dvars, so its numbers are the ones the engine ends with
+    # (castle: dvars 601.593 / 3759.28, setVolFog 814.911 / 1763.99 - NIGHT2 4)
     near = dvars.get("scr_fog_nearplane")
     half = dvars.get("scr_fog_exp_halfplane")
     if vol:
         v = vol.groups()
-        near = near or v[0]
-        half = half or v[1]
+        near = v[0]
+        half = v[1]
         rgb = (v[4], v[5], v[6])
     else:
         rgb = (dvars.get("scr_fog_red"), dvars.get("scr_fog_green"), dvars.get("scr_fog_blue"))
     if not near or not half or any(c is None for c in rgb):
         return None
+    # NIGHT2 4: WaW's `exphalfplane` is the distance where the fog reaches HALF, and the fog density
+    # halves every `exphalfheight` above `baseheight`. H1's vision set has no height term, so the
+    # halfway distance absorbs it: halfway = exphalfplane / density(eye height). Without this the
+    # ported fog is too thick wherever the map's fog pools low (castle view 3, airfield).
+    halfheight = dvars.get("scr_fog_exp_halfheight")
+    baseheight = dvars.get("scr_fog_baseheight")
+    if vol:
+        halfheight = vol.group(3)          # setVolFog wins over the dvars (it runs after them)
+        baseheight = vol.group(4)
+    density = 1.0
+    if halfheight and baseheight:
+        try:
+            z = spawn_height(os.path.join(oat_dir, "maps", "mp", "%s.d3dbsp.ents" % (waw_name or map_name)))
+            density = 0.5 ** ((z - float(baseheight)) / float(halfheight))
+        except (TypeError, ValueError):
+            density = 1.0
+    if density > 0.02:
+        half = "%.3f" % (float(half) / density)
     vision_path = os.path.join(oat_dir, "vision", "%s.vision" % (waw_name or map_name))
     vision = None
     if os.path.isfile(vision_path):
