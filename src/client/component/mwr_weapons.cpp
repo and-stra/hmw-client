@@ -46,6 +46,14 @@ namespace mwr_weapons
 			{"WEAPON_L118A", "L118A"},
 			{"WEAPON_D25S", "D25S"},
 			{"WEAPON_MP412", "MP412"},
+			// N23 (23 Dec): the other four names of HMW's DLC gun rows. No english zone we load
+			// defines them (asset_listing\h1\english: eng_patch_code_post_gfx_mp.zone carries 241
+			// WEAPON_* keys, none of these), so the CAC showed the raw keys. L118A/D25S above are
+			// the same case and were already covered.
+			{"WEAPON_AS50", "AS50"},
+			{"WEAPON_MSR", "MSR"},
+			{"WEAPON_CM901", "CM901"},
+			{"WEAPON_IW5ACR", "ACR 6.8"},
 			// QUEUE-19: the other three unreleased DLC guns. HMW's strings are "unknown" (BIZON,
 			// removed in N36), "PP90M1" for the PM9 and "MP7"/"FMG9"; give each its own row name.
 			{"WEAPON_MP7", "MP7"},

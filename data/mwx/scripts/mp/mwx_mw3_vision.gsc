@@ -6,6 +6,8 @@
 // - 20 Dec: white after an EMP, black after black_bw: the killstreaks end with "", which keeps their look
 // So "" becomes "default" in the helpers the killstreaks use, and every player gets the "default" look (H1's colours, the same picture as before) once they are in the match; a call
 // from the map script is too early, the client does not see it. The maps' own MW3 look is not used (user, 20 Dec).
+// P19 (23 Dec): not while a remote killstreak is running - its "" is the "keep black_bw" the Chopper
+// Gunner's grey view is built on (see mwx_visionsetnakedforplayer below).
 init()
 {
     // P33 (22 Dec, PLAYTEST-21DEC-FINDINGS): on every map, not only the port list. "Carnival" (the user's
@@ -17,6 +19,13 @@ init()
     level thread mwx_vision_connect();
 }
 
+// P19 (23 Dec): "" means "keep the last look" in stock H1, and two killstreaks rely on that on purpose:
+// the Chopper Gunner, the Reaper and the AC-130 set black_bw and then "" so the black & white base stays
+// for the whole streak (the thermal overlay on top is what the grey view is). Turning every "" into
+// "default" replaced that base with H1's colours, so the Chopper Gunner lost its grey view. Only a ""
+// outside a remote killstreak is the broken case (near death, EMP, a streak that ended): there the last
+// look would stay forever. mwx_vision_restore below already puts "default" back after a streak, so
+// keeping "" while isusingremote() is true leaves the end-of-streak case covered.
 mwx_visionsetnaked(visionset, time)
 {
     if (visionset == "")
@@ -26,7 +35,7 @@ mwx_visionsetnaked(visionset, time)
 
 mwx_visionsetnakedforplayer(visionset, time)
 {
-    if (visionset == "")
+    if (visionset == "" && !self maps\mp\_utility::isusingremote())
         visionset = "default";
     self visionsetnakedforplayer(visionset, time);
 }
