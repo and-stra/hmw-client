@@ -85,7 +85,7 @@ TECHSET_DEFAULT = "mc_l_sm_r0c0_nfwpf"
 TECHSET_SPEC = "mc_l_sm_r0c0n0sd0_nfwpf"
 TECHSET_DETAIL = "mc_l_sm_r0c0d0n0sd0p0_nfwpf"
 TECHSET_BLEND = "mc_l_sm_ndw_b0c0n0_nfwpf_frt_im_aat"
-TECHSET_ADD = "effect_add_ct_nofog_ndw"
+TECHSET_ADD = "effect_add_nofog_ndw"
 TECHSET_UNLIT = "m_unlit_replace_lin_nfwpf"
 
 
