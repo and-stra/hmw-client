@@ -265,9 +265,14 @@ def main():
                 if img not in images:
                     missing.append("image " + img)
                     continue
-                for path in glob.glob(os.path.join(images[img], img + ".h1Image")) + \
-                        glob.glob(os.path.join(images[img], img + "_stream*.pixels")):
-                    rel = os.path.join("streamed_images", os.path.basename(path))
+                head = glob.glob(os.path.join(images[img], img + ".h1Image"))
+                pixels = glob.glob(os.path.join(images[img], img + "_stream*.pixels"))
+                # an image whose dump carries no _streamN.pixels is not streamed: stage it as a
+                # resident image (images\<name>.h1Image carries the data inline), else the build
+                # stops with "streamed image <x> has no _streamN.pixels files"
+                folder = "streamed_images" if pixels else "images"
+                for path in head + pixels:
+                    rel = os.path.join(folder, os.path.basename(path))
                     put(path, rel, "image")
                 rows.append("image,%s" % img)
 
