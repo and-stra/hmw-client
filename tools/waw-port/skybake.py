@@ -271,8 +271,7 @@ def bake_raster(surfaces, images, size, model_up='y', yaw_offset=0.0, keep_cloud
 
     Model space is Y up, engine space is Z up: a vertex (x, y, z) becomes (x, -z, y). A yaw offset
     turns the model under the camera. Every surface is drawn in model order with its texture alpha,
-    clipped to each cube face plane and barycentric-filled; texture sampling is nearest (the sky
-    textures are 1024 wide and so are the faces).
+    clipped to each cube face plane and barycentric-filled; texture sampling is bilinear.
 
     WAW-PILOT-1-28 item 3: the two cloud layers are skipped unless `keep_clouds` is set. Their UVs
     are 6x-tiled radial maps squeezed into a 6 degree band, so baking them leaves hard tile edges
@@ -326,9 +325,14 @@ def _raster(buffer, size, face, a, b, c, width, height, pixels):
     max_y = min(size - 1, int(max(y0, y1, y2)) + 1)
     if min_x > max_x or min_y > max_y:
         return
-    u0, v0 = a[1]
-    u1, v1 = b[1]
-    u2, v2 = c[1]
+    # Perspective: a texture coordinate is linear on the model's triangle, not on the cube face. Divide
+    # by the depth, interpolate, multiply back. Without it (until 23 Dec 2026) each face had its own
+    # distortion and the sky broke at the four vertical corners of the cube (45, 135, 225, 315 degrees).
+    axis = FACE_AXIS[face][0]
+    q0, q1, q2 = 1.0 / abs(a[0][axis]), 1.0 / abs(b[0][axis]), 1.0 / abs(c[0][axis])
+    u0, v0 = a[1][0] * q0, a[1][1] * q0
+    u1, v1 = b[1][0] * q1, b[1][1] * q1
+    u2, v2 = c[1][0] * q2, c[1][1] * q2
     for py in range(min_y, max_y + 1):
         fy = py + 0.5
         row = py * size
@@ -339,26 +343,37 @@ def _raster(buffer, size, face, a, b, c, width, height, pixels):
             w2 = 1.0 - w0 - w1
             if w0 < -1e-6 or w1 < -1e-6 or w2 < -1e-6:
                 continue
-            tu = u0 * w0 + u1 * w1 + u2 * w2
-            tv = v0 * w0 + v1 * w1 + v2 * w2
-            sx = int((tu - math.floor(tu)) * width)
-            sy = int((tv - math.floor(tv)) * height)
-            if sx >= width:
-                sx = width - 1
-            if sy >= height:
-                sy = height - 1
-            source = (sy * width + sx) * 4
-            alpha = pixels[source + 3]
-            if alpha == 0:
+            depth = 1.0 / (q0 * w0 + q1 * w1 + q2 * w2)
+            tu = (u0 * w0 + u1 * w1 + u2 * w2) * depth
+            tv = (v0 * w0 + v1 * w1 + v2 * w2) * depth
+            # bilinear: a sky texel covers several cube texels, nearest sampling showed them as blocks.
+            # Across the picture the texture wraps, up and down it does not (sky would bleed into ground).
+            gx = (tu - math.floor(tu)) * width - 0.5
+            gy = (tv - math.floor(tv)) * height - 0.5
+            sx = math.floor(gx)
+            sy = math.floor(gy)
+            tx = gx - sx
+            ty = gy - sy
+            nx = (sx + 1) % width
+            sx %= width
+            ny = min(height - 1, sy + 1)
+            sy = max(0, sy)
+            s00 = (sy * width + sx) * 4
+            s10 = (sy * width + nx) * 4
+            s01 = (ny * width + sx) * 4
+            s11 = (ny * width + nx) * 4
+            f11 = tx * ty
+            f10 = tx - f11
+            f01 = ty - f11
+            f00 = 1.0 - tx - ty + f11
+            alpha = (pixels[s00 + 3] * f00 + pixels[s10 + 3] * f10 + pixels[s01 + 3] * f01 + pixels[s11 + 3] * f11) / 255.0
+            if alpha <= 0.002:
                 continue
             target = (row + px) * 4
-            if alpha == 255:
-                buffer[target:target + 3] = pixels[source:source + 3]
-            else:
-                inverse_alpha = 255 - alpha
-                for channel in range(3):
-                    buffer[target + channel] = (pixels[source + channel] * alpha
-                                                + buffer[target + channel] * inverse_alpha) // 255
+            for channel in (0, 1, 2):
+                value = (pixels[s00 + channel] * f00 + pixels[s10 + channel] * f10
+                         + pixels[s01 + channel] * f01 + pixels[s11 + channel] * f11)
+                buffer[target + channel] = min(255, int(value * alpha + buffer[target + channel] * (1.0 - alpha) + 0.5))
 
 
 def bake(surfaces, images, size, origin=(0.0, 0.0, 0.0), model_up='y', yaw_offset=0.0, keep_clouds=False):
