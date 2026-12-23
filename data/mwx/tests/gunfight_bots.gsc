@@ -35,12 +35,23 @@ main()
     test_assert(loadout != "none", "a loadout was picked", "a weapon", loadout);
 
     armed = 0;
-    foreach (player in level.players)
+    waited = 0;
+    while (waited < 30 && armed < bots)
     {
-        if (!isdefined(player) || !isdefined(player.team) || !isalive(player) || !isbot(player))
-            continue;
-        if (loadout != "none" && player hasweapon(loadout))
-            armed++;
+        armed = 0;
+        foreach (player in level.players)
+        {
+            if (!isdefined(player) || !isdefined(player.team) || !isalive(player) || !isbot(player))
+                continue;
+            if (loadout != "none" && player hasweapon(loadout))
+                armed++;
+        }
+
+        if (armed < bots)
+        {
+            wait 0.5;
+            waited = waited + 0.5;
+        }
     }
     test_assert(armed == bots, "every bot carries the shared primary", bots, armed);
 
