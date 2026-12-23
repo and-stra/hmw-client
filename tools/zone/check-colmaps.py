@@ -116,6 +116,7 @@ def check(path):
         r.string()
     nodes, node_start = r.array(LEAFBRUSHNODE_SIZE)
     bad = []
+    bad_offsets = []        # byte offsets of the offending u16 values (for --fix)
     for i in range(nodes or 0):
         off = node_start + i * LEAFBRUSHNODE_SIZE
         count = struct.unpack_from("<h", data, off + 2)[0]
@@ -128,23 +129,57 @@ def check(path):
         over = [v for v in values if v >= brushes]
         if over:
             bad.append((i, count, over))
+            bad_offsets += [start + 2 * k for k, v in enumerate(values) if v >= brushes]
     leafbrushes, start = r.array(LEAFBRUSH_SIZE)
     leaf_bad = 0
     if leafbrushes:
         leaf_bad = sum(1 for k in range(leafbrushes)
                        if struct.unpack_from("<H", data, start + 2 * k)[0] >= brushes)
+        bad_offsets += [start + 2 * k for k in range(leafbrushes)
+                        if struct.unpack_from("<H", data, start + 2 * k)[0] >= brushes]
     return {
         "planes": planes, "materials": materials, "nodes": node_count,
         "leafbrushes": leafbrush_count, "brush_sides": brush_sides, "brush_edges": brush_edges,
         "brushes": brushes, "bad_nodes": bad, "leafbrush_bad": leaf_bad,
+        "bad_offsets": bad_offsets, "data": data,
     }
+
+
+def fix(source, target):
+    """Write a copy of the dump with every out-of-range leaf brush index clamped to numBrushes-1.
+
+    Same byte layout and size, so the copy is a drop-in replacement for the dump the zone build
+    reads (the game keeps a brush index below numBrushes: the engine crashed on 29888 in
+    handoff\\BLOCKED-...-cha_quad, 0x1404D2801). Only a script writes this - never by hand.
+    """
+    result = check(source)
+    if not result["bad_offsets"]:
+        print("%s: nothing to clamp" % os.path.basename(source))
+        return 0
+    data = bytearray(result["data"])
+    limit = result["brushes"] - 1
+    for off in result["bad_offsets"]:
+        struct.pack_into("<H", data, off, limit)
+    io.open(target, "wb").write(bytes(data))
+    print("%s: clamped %d entries to %d -> %s" % (os.path.basename(source), len(result["bad_offsets"]), limit, target))
+    after = check(target)
+    print("re-check: %d node lists, %d leafbrushes out of range"
+          % (len(after["bad_nodes"]), after["leafbrush_bad"]))
+    return 0
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--colmap", help="one .colmap file (verbose)")
     ap.add_argument("--root", default=DEFAULT_ROOT, help="the zonetool folder to scan")
+    ap.add_argument("--fix", metavar="OUT", help="write a copy of --colmap with the out-of-range "
+                    "leaf brush indices clamped to numBrushes-1 (never edits the source)")
     args = ap.parse_args()
+
+    if args.fix:
+        if not args.colmap:
+            ap.error("--fix needs --colmap")
+        return fix(args.colmap, args.fix)
 
     if args.colmap:
         result = check(args.colmap)
