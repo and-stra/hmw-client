@@ -173,6 +173,17 @@ namespace gamemodes
 			{"dz", "Hold the Drop Zone for Team Points and Care Packages. First team to 7500 points wins",
 				"Hold the Drop Zone for Team Points and Care Packages. First team to 7500 points wins",
 				"Get to the Drop Zone!"},
+			// NIGHT2-MODES (23 Dec 2026): the three new modes have no gametype zone, so their
+			// OBJECTIVES_* keys exist nowhere and the in-game objective line showed the raw key.
+			{"gunfight", "2v2, one life per round. Everyone carries the same loadout.",
+				"2v2, one life per round. First team to win &&1 rounds wins.",
+				"Eliminate the enemy team, or capture the overtime flag."},
+			{"gridiron", "Carry the ball into the enemy goal for 7 points, or throw it in for 3.",
+				"Carry the ball into the enemy goal for 7 points, or throw it in for 3. First team to &&1 points wins.",
+				"Take the ball to the enemy goal."},
+			{"hunted", "Eliminate enemy players. Weapons come from timed drops and carry one magazine.",
+				"Eliminate enemy players. First team to &&1 kills wins.",
+				"Eliminate enemy players and take the weapons from the drops."},
 		};
 
 		void override_both_cases(const std::string& key, const char* value)
