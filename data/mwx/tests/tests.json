@@ -419,6 +419,16 @@
                   }
     },
     {
+        "name":  "infect_bots",
+        "script":  "infect_bots",
+        "gametype":  "infect",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
         "name":  "gunfight",
         "script":  "gunfight",
         "gametype":  "gunfight",
