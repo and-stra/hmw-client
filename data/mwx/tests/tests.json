@@ -449,6 +449,16 @@
                   }
     },
     {
+        "name":  "knife_bots",
+        "script":  "knife_bots",
+        "gametype":  "aon",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
         "name":  "gunfight",
         "script":  "gunfight",
         "gametype":  "gunfight",
