@@ -86,8 +86,8 @@ mwx_army_key(faction)
         case "japanese": return "jap";
         case "russian": return "rus";
         case "german": return "ger";
-        case "atlas": return "atlas";
-        case "sentinel": return "sentinel";
+        // "atlas" / "sentinel": off until the aw_soldiers part is in mwx_factions (armies.cpp,
+        // aw_soldiers_shipped)
         default: return "";
     }
 }

@@ -146,6 +146,11 @@ namespace armies
 
 		constexpr auto aw_environment = "aw_soldiers";
 
+		// The Atlas/Sentinel models (part `aw_soldiers` of mwx_factions) are not in the shipped zone yet.
+		// Until they are, the AW ports keep the bodies of their own environment: rows that name missing
+		// models gave default characters on every AW map (mp_dam, 23 Dec). Same switch in mwx_armies.gsc.
+		constexpr auto aw_soldiers_shipped = false;
+
 		// The 23 WaW ports and the army pairing of each (the arenas' allieschar/axischar; the same
 		// table gen-waw-arenas.py writes from WaW's own map scripts). Only the environment is
 		// answered here - the factions themselves come from the arena.
@@ -275,6 +280,11 @@ namespace armies
 			// AW's Atlas and Sentinel: 5 bodies + 5 heads each, plus the faction's own 1P hands
 			for (const auto& army : aw_armies)
 			{
+				if (!aw_soldiers_shipped)
+				{
+					break;
+				}
+
 				for (size_t c = 0; c < army.class_count; ++c)
 				{
 					const auto& cls = army.classes[c];
@@ -454,6 +464,10 @@ namespace armies
 		{
 			if (equals_ignore_case(map.map, mapname))
 			{
+				if (!aw_soldiers_shipped && equals_ignore_case(map.environment, aw_environment))
+				{
+					return nullptr;
+				}
 				return map.environment;
 			}
 		}
