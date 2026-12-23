@@ -53,6 +53,8 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [subsystems/ports/common.md](subsystems/ports/common.md) | shared port toolchain (x64-zt, scripts), stock gaps, the compat gate, e2e checker |
 | [subsystems/ports/aw-maps.md](subsystems/ports/aw-maps.md) | AW (S1) map porting |
 | [subsystems/ports/mw3-maps.md](subsystems/ports/mw3-maps.md) | MW3 (IW5) map porting: toolchain, dump, CSV, techsets, usermap, menu, checklist |
+| [subsystems/ports/faction-table.md](subsystems/ports/faction-table.md) | every MW3/AW port's factions: arena, names, emblem, bodies, hands, voice, music, crate (generated: `tools\factions\faction-table.ps1`, data in `faction-table.tsv`) |
+| [subsystems/ports/map-texts.md](subsystems/ports/map-texts.md) | every MW3/AW port's map text + game line (generated: `tools\map-texts\map-texts.ps1`, data in `map-texts.tsv`) |
 
 ## Tooling and tests
 

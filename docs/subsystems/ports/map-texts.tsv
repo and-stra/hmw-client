@@ -1,0 +1,62 @@
+kind	map	name	description	length	game	status	source
+AW	mp_bigben2	mp_bigben2	Cargo ship on the Thames. Ship fights, long dock sightlines.	60	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_BIGBEN2
+AW	mp_blackbox	mp_blackbox	Crashed space craft at Mt. Rushmore. Tight interiors, open flanks.	66	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_BLACKBOX
+AW	mp_climate_3	mp_climate_3	Climate-controlled pod above the earth. Frantic gun battles.	60	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_CLIMATE_3
+AW	mp_clowntown3	mp_clowntown3	Abandoned motel under Devil's Tower. Tight clown inn fights.	60	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_CLOWNTOWN3
+AW	mp_comeback	mp_comeback	Downtown Lagos. Hold the high ground on a circular map.	55	Advanced Warfare	ok	key MPUI_DESC_MAP_COMEBACK
+AW	mp_dam	mp_dam	Hydroelectric dam. Open sightlines and close quarters combat.	61	Advanced Warfare	ok	key MPUI_DESC_MAP_DAM
+AW	mp_detroit	mp_detroit	Downtown Detroit. Open main street, safe outer lanes.	53	Advanced Warfare	ok	key MPUI_DESC_MAP_DETROIT
+AW	mp_fracture	mp_fracture	Antarctic glacier dig site. Several mid to long range lanes.	60	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_FRACTURE
+AW	mp_greenband	mp_greenband	Highrise park in Seoul. Clean lanes and quick flanks.	53	Advanced Warfare	ok	key MPUI_DESC_MAP_GREENBAND
+AW	mp_highrise2	mp_highrise2	Rooftop office block by the Acropolis. Fast, open layout.	57	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_HIGHRISE2
+AW	mp_instinct	mp_instinct	Mining site in a stepped pyramid. Open terrain, contested center.	65	Advanced Warfare	ok	key MPUI_DESC_MAP_INSTINCT
+AW	mp_kremlin	mp_kremlin	Moscow citadel. Long central vantage and a mined side lane.	59	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_KREMLIN
+AW	mp_lab2	mp_lab2	Bioengineering facility in Monument Valley. Fast vertical fights.	65	Advanced Warfare	ok	key MPUI_DESC_MAP_LAB2
+AW	mp_lair	mp_lair	Ceremony hall above New Baghdad. Long perimeter sightlines.	59	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_LAIR
+AW	mp_laser2	mp_laser2	Air defense base. Quick flanks through a tight center.	54	Advanced Warfare	ok	key MPUI_DESC_MAP_LASER2
+AW	mp_levity	mp_levity	Drone facility in the Icelandic highlands. Chaotic center hangar.	65	Advanced Warfare	ok	key MPUI_DESC_MAP_LEVITY
+AW	mp_liberty	mp_liberty	Primate testing facility on Liberty Island. All weapon ranges.	62	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_LIBERTY
+AW	mp_lost	mp_lost	Ruined fusion plant in the Gobi desert. Long range or tunnels.	62	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_LOST
+AW	mp_perplex_1	mp_perplex_1	Multi-level apartment complex. Tight fights on every floor.	59	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_PERPLEX_1
+AW	mp_prison	mp_prison	A rioted prison. Clear lanes for head-to-head combat.	53	Advanced Warfare	ok	key MPUI_DESC_MAP_PRISON
+AW	mp_recovery	mp_recovery	Observatory on a volcano rim. Fast fights, tight choke points.	62	Advanced Warfare	ok	key MPUI_DESC_MAP_RECOVERY
+AW	mp_refraction	mp_refraction	Space elevator platform. Long top deck, tight bottom deck.	58	Advanced Warfare	ok	key MPUI_DESC_MAP_REFRACTION
+AW	mp_sector17	mp_sector17	Atlas training compound in Denver. Fast exo movement.	53	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_SECTOR17
+AW	mp_seoul2	mp_seoul2	Rebuilt Seoul. Long street sightlines, tight center interiors.	62	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_SEOUL2
+AW	mp_solar	mp_solar	Solar array near New Baghdad. Rooftop fights, mixed sightlines.	63	Advanced Warfare	ok	key MPUI_DESC_MAP_SOLAR
+AW	mp_spark	mp_spark	Black market exoskeleton plant. Fast fights in a tight map.	59	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_SPARK
+AW	mp_terrace	mp_terrace	Cliff tops of Santorini. Enclosed center, dynamic side lanes.	61	Advanced Warfare	ok	key MPUI_DESC_MAP_TERRACE
+AW	mp_torqued	mp_torqued	Ski resort in the Rockies. Contested overwatch and a carousel.	62	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_TORQUED
+AW	mp_urban	mp_urban	Dallas mega structure. Close quarters free-for-all.	51	Advanced Warfare DLC	ok	key MPUI_DESC_MAP_URBAN
+AW	mp_venus	mp_venus	Atlas retreat in the Guilin Mountains. Exo movement everywhere.	63	Advanced Warfare	ok	key MPUI_DESC_MAP_VENUS
+MW3	mp_aground_ss	mp_aground_ss	Stranded ship on a rocky coast. Fights across the wreck and cliffs.	67	Modern Warfare 3 DLC	ok	written
+MW3	mp_boardwalk	mp_boardwalk	Seaside boardwalk. Open beach lanes and tight shop fronts.	58	Modern Warfare 3 DLC	ok	written
+MW3	mp_boomtown	mp_boomtown	Western town of timber fronts. Close fights on a dusty main street.	67	Modern Warfare 3	ok	written
+MW3	mp_burn_ss	mp_burn_ss	Desert scrap yard. Fast fights between wrecks and containers.	61	Modern Warfare 3 DLC	ok	written
+MW3	mp_carbon	mp_carbon	Hillside oil refinery. Tight interiors and open loading yards.	62	Modern Warfare 3	ok	written
+MW3	mp_cement	mp_cement	Cement plant. Fights among silos, catwalks and conveyor belts.	62	Modern Warfare 3 DLC	ok	written
+MW3	mp_cha_quad	mp_cha_quad	Cliff-side monastery. Long courtyards and tight cloister lanes.	63	Modern Warfare 3	ok	written
+MW3	mp_crosswalk_ss	mp_crosswalk_ss	City alley crossing. Tight corners and short sightlines.	56	Modern Warfare 3 DLC	ok	written
+MW3	mp_exchange	mp_exchange	New York financial district. Long sightlines down the main street.	66	Modern Warfare 3	ok	written
+MW3	mp_firingrange	mp_firingrange	Narrow jungle shooting lanes. Fast duels with little cover.	59	Modern Warfare 3	ok	written
+MW3	mp_hillside_ss	mp_hillside_ss	Hillside villa with a pool. Tight fights in and around the house.	65	Modern Warfare 3 DLC	ok	written
+MW3	mp_interchange	mp_interchange	Desert highway interchange. Fast fights around parked traffic.	62	Modern Warfare 3	ok	written
+MW3	mp_italy	mp_italy	Italian seaside town. Narrow streets around a sunlit piazza.	60	Modern Warfare 3 DLC	ok	written
+MW3	mp_melee_resort	mp_melee_resort	Hillside resort hotel. Tight rooms and a pool terrace.	54	Modern Warfare 3	ok	written
+MW3	mp_meteora	mp_meteora	Monastery on a cliff top. Long drops and tight stone paths.	59	Modern Warfare 3 DLC	ok	written
+MW3	mp_moab	mp_moab	Desert village and oil field. Long sightlines and tight huts.	61	Modern Warfare 3 DLC	ok	written
+MW3	mp_morningwood	mp_morningwood	Air Force One crash site. Very open map with a few homes that provide cover.	76	Modern Warfare 3 DLC	ok	key MPUI_DESC_MAP_MORNINGWOOD
+MW3	mp_nola	mp_nola	New Orleans parish. Fights around a church and flooded streets.	63	Modern Warfare 3 DLC	ok	written
+MW3	mp_nuked	mp_nuked	Twin suburban houses on a test street. Frantic close fights.	60	Modern Warfare 3	ok	written
+MW3	mp_overwatch	mp_overwatch	Unfinished top of a skyscraper. Tense objective matches.	56	Modern Warfare 3 DLC	ok	key MPUI_DESC_MAP_OVERWATCH
+MW3	mp_park	mp_park	Central Park at night. Open lawns and long bridge sightlines.	61	Modern Warfare 3 DLC	ok	written
+MW3	mp_qadeem	mp_qadeem	Desert oasis resort. Pools, terraces and open sightlines.	57	Modern Warfare 3 DLC	ok	written
+MW3	mp_radar	mp_radar	Large Siberian airbase. Great for epic large battles.	53	Modern Warfare 3	ok	key MPUI_DESC_MAP_RADAR
+MW3	mp_raid	mp_raid	Beverly Hills estate. Fast fights around the mansion and pool.	62	Modern Warfare 3	ok	written
+MW3	mp_restrepo_ss	mp_restrepo_ss	Afghan hilltop outpost. Steep paths and tight fights.	53	Modern Warfare 3 DLC	ok	written
+MW3	mp_roughneck	mp_roughneck	Oil rig at sea. Tight walkways above open water.	48	Modern Warfare 3 DLC	ok	written
+MW3	mp_shipbreaker	mp_shipbreaker	Ship-breaking yard. Fights across beached hulls and scrap.	58	Modern Warfare 3 DLC	ok	written
+MW3	mp_six_ss	mp_six_ss	Farmland under a tornado. Tight fights around the wreckage.	59	Modern Warfare 3 DLC	ok	written
+MW3	mp_tunisia	mp_tunisia	North African town. Rooftop lanes above narrow alleys.	54	Modern Warfare 3	ok	written
+MW3	mp_village	mp_village	Medium sized African village. Great for all game modes.	55	Modern Warfare 3	ok	key MPUI_DESC_MAP_VILLAGE
+MW3	mp_wasteland_sh	mp_wasteland_sh	Wasteland cut down. Open field with a few concrete shelters.	60	Modern Warfare 3	ok	written

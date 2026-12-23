@@ -56,6 +56,17 @@ local mw3_all = {
     { loadName = "mp_interchange", name = "Interchange", description = "Desert highway interchange. Fast fights around parked traffic.", game = "Modern Warfare 3", image = "loadscreen_mp_interchange" },
     { loadName = "mp_radar", name = "Outpost", description = "MPUI_DESC_MAP_RADAR", game = "Modern Warfare 3", image = "loadscreen_mp_radar" },
     { loadName = "mp_village", name = "Village", description = "MPUI_DESC_MAP_VILLAGE", game = "Modern Warfare 3", image = "loadscreen_mp_village" },
+    -- P2 (23 Dec): the eight Plutonium MW3 ports (MERGE-11 plut-maps) were never in this table, so
+    -- the MW3 tab could not list them and their arena carried the game name "Plutonium MW3 port" as
+    -- the only text. Written texts, one line of stock-MWR length like the rows above.
+    { loadName = "mp_boomtown", name = "Western Paradise", description = "Western town of timber fronts. Close fights on a dusty main street.", game = "Modern Warfare 3", image = "loadscreen_mp_boomtown" },
+    { loadName = "mp_cha_quad", name = "Monastery", description = "Cliff-side monastery. Long courtyards and tight cloister lanes.", game = "Modern Warfare 3", image = "loadscreen_mp_cha_quad" },
+    { loadName = "mp_firingrange", name = "Firing Range", description = "Narrow jungle shooting lanes. Fast duels with little cover.", game = "Modern Warfare 3", image = "loadscreen_mp_firingrange" },
+    { loadName = "mp_melee_resort", name = "Melee Resort", description = "Hillside resort hotel. Tight rooms and a pool terrace.", game = "Modern Warfare 3", image = "loadscreen_mp_melee_resort" },
+    { loadName = "mp_nuked", name = "Nuketown", description = "Twin suburban houses on a test street. Frantic close fights.", game = "Modern Warfare 3", image = "loadscreen_mp_nuked" },
+    { loadName = "mp_raid", name = "Raid", description = "Beverly Hills estate. Fast fights around the mansion and pool.", game = "Modern Warfare 3", image = "loadscreen_mp_raid" },
+    { loadName = "mp_tunisia", name = "Tunisia", description = "North African town. Rooftop lanes above narrow alleys.", game = "Modern Warfare 3", image = "loadscreen_mp_tunisia" },
+    { loadName = "mp_wasteland_sh", name = "Short Wasteland", description = "Wasteland cut down. Open field with a few concrete shelters.", game = "Modern Warfare 3", image = "loadscreen_mp_wasteland_sh" },
 }
 
 local mw3_ready = false

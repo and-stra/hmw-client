@@ -251,6 +251,10 @@ mwx_bots_build_tables()
 		if ( !isdefined( diff ) )
 			diff = "";
 
+		// the class validators also accept HMW's dummy "inspect" weapon; a bot with it cannot shoot
+		if ( ref == "h2_inspect" )
+			continue;
+
 		if ( maps\mp\gametypes\_class::isvalidprimary( ref, 0 ) )
 		{
 			level.mwx_bot_primary[level.mwx_bot_primary.size] = ref;
