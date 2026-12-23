@@ -16,7 +16,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TEMPLATE = os.path.join(REPO, "tools", "mw3-port", "templates", "mp_hillside_ss.gsc")
-GAMETYPES = "dm war dom conf sd sab ctf twar"
+GAMETYPES = "dm war dom conf sd sab ctf koth hp twar"
 
 
 def read(path):

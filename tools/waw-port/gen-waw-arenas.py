@@ -155,11 +155,13 @@ def modes(counter):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--root', default=ROOT, help='the batch folder of the ports (pipeline.ps1 passes its -Batch)')
     args = ap.parse_args()
+    root = args.root
 
-    for port in sorted(d for d in os.listdir(ROOT) if d.startswith('mp_waw_')):
+    for port in sorted(d for d in os.listdir(root) if d.startswith('mp_waw_')):
         waw = 'mp_' + port[len('mp_waw_'):]
-        ents = os.path.join(ROOT, port, 'oat', 'maps', 'mp', waw + '.d3dbsp.ents')
+        ents = os.path.join(root, port, 'oat', 'maps', 'mp', waw + '.d3dbsp.ents')
         if not os.path.isfile(ents):
             print('%s: no ents, skipped' % port)
             continue
@@ -167,10 +169,10 @@ def main():
         name, source = NAMES.get(waw, (port.replace('mp_waw_', '').replace('_', ' ').title(), '-'))
         description = DESCRIPTIONS.get(waw, 'A World at War map')
         short = port[len('mp_'):]   # waw_dome: the renamed compass overlay is compass_overlay_map_waw_dome
-        allies, axis = factions(os.path.join(ROOT, port, 'oat', 'maps', 'mp', waw + '.gsc'))
+        allies, axis = factions(os.path.join(root, port, 'oat', 'maps', 'mp', waw + '.gsc'))
         text = TEXT.format(map=port, name=name, description=description, short=short,
                            allies=allies, axis=axis, modes=' '.join(mode_list))
-        path = os.path.join(ROOT, port, 'scripts', port + '.arena')
+        path = os.path.join(root, port, 'scripts', port + '.arena')
         if args.dry:
             print('would write %s: %s' % (os.path.basename(path), ' '.join(mode_list)))
             continue

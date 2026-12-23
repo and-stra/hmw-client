@@ -42,6 +42,21 @@ MANUAL = {
     "wc_default": "default",
     "wc_shadowcaster": "m_shadowcaster",
     "wc_tools": "m_tools_r0c0ct0_nocast",
+    # NIGHT2 1: the additive effect family (fires, sparks, lamp glows) was mapped to
+    # `effect_add_ct_nofog_ndw`, which exists in **no** H1 zone - the engine fell back and every
+    # additive effect drew bright green (suburban's fires, the lamp glows). These are the real H1
+    # techsets (the MW3 ports use effect_add_nofog_ndw / effect_zf_falloff_add_nofog_ndw).
+    "effect_add": "effect_add_ndw",
+    "effect_add_nofog": "effect_add_nofog_ndw",
+    "effect_add_nofog_eyeoffset": "effect_add_nofog_ndw",
+    "effect_zfeather_add": "effect_zf_add_ndw",
+    "effect_zfeather_add_nofog": "effect_zf_add_nofog_ndw",
+    "effect_zfeather_add_nofog_eyeoffset": "effect_zf_add_nofog_ndw",
+    "effect_zfeather_falloff_add": "effect_zf_falloff_add_ndw",
+    "effect_zfeather_falloff_add_nofog": "effect_zf_falloff_add_nofog_ndw",
+    "effect_falloff_add": "effect_zf_falloff_add_ndw",
+    "effect_falloff_add_eyeoffset": "effect_zf_falloff_add_ndw",
+    "effect_falloff_add_nofog_eyeoffset": "effect_zf_falloff_add_nofog_ndw",
     "effect_zfeather_outdoor": "effect_zf_blend_ndw",
 }
 
