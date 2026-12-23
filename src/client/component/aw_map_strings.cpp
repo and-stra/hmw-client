@@ -80,6 +80,31 @@ namespace aw_map_strings
 			{"MPUI_DESC_MAP_CLIMATE_3", "Climate-controlled pod above the earth. Frantic gun battles."},
 			{"MPUI_DESC_MAP_CLOWNTOWN3", "Abandoned motel under Devil's Tower. Tight clown inn fights."},
 			{"MPUI_DESC_MAP_PERPLEX_1", "Multi-level apartment complex. Tight fights on every floor."},
+			// the World at War ports: only the maps that fit the engine's arena table had a name in
+			// CHANGE TEAM (mp_waw_nachtfeuer showed its load name); same names as ui_scripts/waw_maps
+			{"MPUI_WAW_AIRFIELD", "Airfield"},
+			{"MPUI_WAW_ASYLUM", "Asylum"},
+			{"MPUI_WAW_BGATE", "Breach"},
+			{"MPUI_WAW_CASTLE", "Castle"},
+			{"MPUI_WAW_COURTYARD", "Courtyard"},
+			{"MPUI_WAW_DOCKS", "Sub Pens"},
+			{"MPUI_WAW_DOME", "Dome"},
+			{"MPUI_WAW_DOWNFALL", "Downfall"},
+			{"MPUI_WAW_DRUM", "Battery"},
+			{"MPUI_WAW_HANGAR", "Hangar"},
+			{"MPUI_WAW_KNEEDEEP", "Knee Deep"},
+			{"MPUI_WAW_KWAI", "Banzai"},
+			{"MPUI_WAW_MAKIN", "Makin"},
+			{"MPUI_WAW_MAKIN_DAY", "Makin Day"},
+			{"MPUI_WAW_NACHTFEUER", "Nightfire"},
+			{"MPUI_WAW_OUTSKIRTS", "Outskirts"},
+			{"MPUI_WAW_ROUNDHOUSE", "Roundhouse"},
+			{"MPUI_WAW_SEELOW", "Seelow"},
+			{"MPUI_WAW_SHRINE", "Cliffside"},
+			{"MPUI_WAW_STALINGRAD", "Corrosion"},
+			{"MPUI_WAW_SUBURBAN", "Upheaval"},
+			{"MPUI_WAW_SUBWAY", "Station"},
+			{"MPUI_WAW_VODKA", "Revolution"},
 		};
 	}
 
