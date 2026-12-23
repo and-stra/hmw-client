@@ -88,10 +88,13 @@ def main():
         STAGE = sys.argv[1]
     listing = build_listing()
     staged = staged_files()
-    rows = [l.strip() for l in open(os.path.join(STAGE, "rows-part.txt"), encoding="utf-8")
-            if l.strip() and not l.startswith("#")]
-    rows += [l.strip() for l in open(os.path.join(STAGE, "rows.txt"), encoding="utf-8")
-             if l.strip() and not l.startswith("#")]
+    rows = []
+    for fn in ("rows-part.txt", "rows.txt"):
+        path = os.path.join(STAGE, fn)
+        if not os.path.exists(path):
+            continue
+        rows += [l.strip() for l in open(path, encoding="utf-8")
+                 if l.strip() and not l.startswith("#")]
     seen, uniq = set(), []
     for r in rows:
         if r not in seen:
