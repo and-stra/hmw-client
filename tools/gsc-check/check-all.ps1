@@ -8,6 +8,16 @@
 #   - the HMW dump names maps\mp\gametypes\_gamescore as _gamescores.gsc: both are accepted
 # Exits 1 when something is missing. This is the check that runs in the regression check; it does
 # not compile the scripts (that needs gsct, see build.sh).
+#
+# NIGHT3-MODES (23 Dec 2026): two call rules the path check above cannot see are checked by
+# tools\gsc-check\check-calls.py, which this script runs:
+#   - a bare call to a function that only another of our scripts defines (the caller cannot type it:
+#     `mwxgridironbotthrow` in scripts/mp, which stopped the whole bot script from loading);
+#   - a method name that is in neither the compiler's table nor the reference GSC sources (the
+#     `player sethealth(...)` class - giveperk/isjuggernaut/setextrascore0 all appear in the
+#     references, so they stay quiet).
+# A real compile still needs gsct (build.sh, GCC or clang): MSVC rejects gsc-tool's parser.hpp
+# `emplace(const T&)` (it copies a unique_ptr), so there is no Windows build of it yet.
 
 param(
   [string]$Root = "",
