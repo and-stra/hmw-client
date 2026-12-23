@@ -8,7 +8,7 @@ colours -> the material's first colour map, constants -> the value stock materia
 """
 import argparse, collections, glob, json, os, sys
 
-NORMAL, COLOR, SPEC = 5, 2, 8
+NORMAL, COLOR, SPEC, CONSTANT = 5, 2, 8, 3
 
 ENVBRDF_HASH = 3447584578
 ENVBRDF = {"image": "~envbrdflut_ggx_16-rg", "semantic": 15, "samplerState": 226,
@@ -18,9 +18,34 @@ NORMAL_FALLBACK = {"image": "$identitynormalmap", "semantic": 5, "samplerState":
 SPEC_FALLBACK = {"image": "$black", "semantic": 8, "samplerState": 19,
                  "lastCharacter": 107, "firstCharacter": 98}
 
+_stock_constants = None
 
-def fix_entry(typ, h, material):
-    """the entry to add for a missing input, or None when it is not a texture we can fill"""
+
+def stock_constants(paths):
+    """hash -> (name, literal) of the value stock materials use most (WAW 5: envMapParms etc.)"""
+    global _stock_constants
+    if _stock_constants is not None:
+        return _stock_constants
+    seen = {}
+    for folder in glob.glob(os.path.join(paths, "*", "materials")):
+        for path in glob.glob(os.path.join(folder, "**", "*.json"), recursive=True):
+            try:
+                material = json.load(open(path, encoding="utf-8"))
+            except (ValueError, OSError):
+                continue
+            for constant in material.get("constantTable") or []:
+                name_hash = constant.get("nameHash")
+                literal = tuple(round(float(v), 4) for v in constant.get("literal") or [])
+                if name_hash is None or len(literal) != 4:
+                    continue
+                counts = seen.setdefault(name_hash, collections.Counter())
+                counts[(constant.get("name"), literal)] += 1
+    _stock_constants = {h: c.most_common(1)[0][0] for h, c in seen.items()}
+    return _stock_constants
+
+
+def fix_entry(typ, h, material, paths=None):
+    """the entry to add for a missing input, or None when it cannot be filled"""
     if h == ENVBRDF_HASH:
         return dict(ENVBRDF)
     if typ == NORMAL:
@@ -33,6 +58,11 @@ def fix_entry(typ, h, material):
             first = dict(colours[0])
             first["typeHash"] = h
             return first
+    if typ == CONSTANT and paths:
+        stock = stock_constants(paths).get(h)
+        if stock is not None:
+            name, literal = stock
+            return {"name": name, "nameHash": h, "literal": list(literal)}
     return None
 
 
@@ -77,10 +107,14 @@ def main():
             if h in tex or h in con:
                 continue
             if a.fix:
-                entry = fix_entry(typ, h, j)
+                entry = fix_entry(typ, h, j, a.paths)
                 if entry is not None:
-                    j.setdefault("textureTable", []).append(entry)
-                    tex.add(h)
+                    if typ == CONSTANT:
+                        j.setdefault("constantTable", []).append(entry)
+                        con.add(h)
+                    else:
+                        j.setdefault("textureTable", []).append(entry)
+                        tex.add(h)
                     changed = True
                     added += 1
                     continue

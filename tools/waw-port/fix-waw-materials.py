@@ -46,8 +46,8 @@ def load_t4_techsets(materials_dir):
 def load_overrides(path):
     out = {}
     for line in io.open(path, encoding="utf-8", errors="replace"):
-        line = line.strip()
-        if not line or line.startswith("#") or "," not in line:
+        line = line.split("#", 1)[0].strip()
+        if not line or "," not in line:
             continue
         waw, h1 = [p.strip() for p in line.split(",", 1)]
         if h1:
