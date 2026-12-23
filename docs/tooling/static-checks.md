@@ -54,6 +54,7 @@ The client compiles every script under `data\` from disk itself (`script_loading
 | method position | `obj name(...)` where `name` is not a builtin method and not defined in the script or an `#include`: `player sethealth(x)`, `elem setpoint(...)`, `self giveperk(...)` (giveperk is `maps\mp\_utility`'s script function) |
 | bare cross-file call | `name(...)` where `name` is defined in another scriptfile (ours or H1/HMW's): the caller must write `maps\mp\...::name(...)` |
 | method as function | `getvelocity(x)`: the assembler asks `func_id("getvelocity")` and only a method id exists |
+| unresolved `#include` | `#include mwx\tests\nope`: the compiler reads the include at compile time and the whole script fails |
 
 `check-calls.py --self-test` feeds one snippet per class (plus the fixed forms) through the same
 code, and check-all runs it: a silently broken gate is worse than none. A real compile still needs

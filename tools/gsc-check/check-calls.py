@@ -29,6 +29,10 @@ Rules:
 3. **method called as a function** (default): `getvelocity(x)` compiles as a builtin call but the
    assembler asks `func_id("getvelocity")` and there is only a method id - the script never loads.
    The same name in both tables (`kill`, `delete`) stays quiet.
+4. **unresolved `#include`** (default): the compiler reads the included script at compile time, so a
+   name no root has (`#include mwx\tests\nope`) fails the whole script. The roots are the ones the
+   game and `check-all.ps1` use: `data\\mwx`, `data`, `data\\cdata\\scripts`, `data\\mods`, H1-GSC,
+   HMW-GSC.
 
     python tools\\gsc-check\\check-calls.py [--root <repo>] [-v]
     python tools\\gsc-check\\check-calls.py --list          # write client-builtins.txt
@@ -230,7 +234,9 @@ def main():
 
     for path in files:
         rel = os.path.relpath(path, args.root)
-        problems += check_code(rel, path, sources.text(path), sources.local(path),
+        code = sources.text(path)
+        problems += check_includes(rel, code, sources.resolve)
+        problems += check_code(rel, path, code, sources.local(path),
                                funcs, meths, owner, reference, args.no_methods)
 
     for rel, no, kind, name, note in problems:
@@ -283,24 +289,42 @@ def check_code(rel, path, code, local, funcs, meths, owner, reference, no_method
     return problems
 
 
+def check_includes(rel, code, resolve):
+    """Every #include must name a script the compiler can read (it fails the whole script)."""
+    problems = []
+    for no, line in enumerate(code.splitlines(), 1):
+        m = re.match(r"\s*#include\s+([^\s;]+)", line)
+        if not m:
+            continue
+        if resolve(m.group(1)) is None:
+            problems.append((rel, no, "include", m.group(1),
+                             "no such script in the include roots: " + line.strip()))
+    return problems
+
+
 SELF_TEST = [
     # the three classes that cost game slots (BLOCKED-NIGHT2-GRIDIRON-1, 23 Dec 2026)
     ("method", "test() { player sethealth( player.maxhealth ); }"),
     ("method", "test() { player logprint( \"x\" ); }"),          # a builtin function as a method
     ("cross-file", "test() { mwxgridironbotthrow( self, 1, 2 ); }"),
     ("function", "test() { getvelocity( self ); }"),
+    ("include", "#include mwx\\tests\\nope\n\ntest() { }"),
     # the fixed forms must stay quiet
     (None, "test() { player.health = player.maxhealth; }"),
     (None, "test() { self maps\\mp\\gametypes\\_hud_util::setPoint( 0, 0 ); }"),
     (None, "test() { self getvelocity(); }"),
     (None, "test() { level.players[0] getvelocity(); }"),
+    (None, "#include mwx\\tests\\_test;\n\ntest() { }"),
 ]
 
 
 def self_test(funcs, meths, owner, reference):
     failed = 0
+    # a stand-in for Sources.resolve: every include exists except the one the include case names
+    resolve = lambda name: None if "nope" in name else "x"
     for want, code in SELF_TEST:
         got = check_code("selftest.gsc", "selftest.gsc", code, defines(code), funcs, meths, owner, reference)
+        got += check_includes("selftest.gsc", code, resolve)
         kinds = {p[2] for p in got}
         if want is None:
             if got:
