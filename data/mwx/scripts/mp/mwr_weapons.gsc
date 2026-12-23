@@ -316,6 +316,20 @@ mwx_isvalidprimary(weapon, flag)
         case "h2_aug":
         case "h2_m240":
         case "h2_inspect":
+        // CLEAN-NIGHT (23 Dec): this list REPLACES HMW's, and these guns of HMW's own list were not in it.
+        // A refused gun becomes the class table's default, the L86 LSW (ACR 6.8, Honey Badger, MP5, ...).
+        // Keep the list a superset of refs hmw_files custom_weapons.gsc isvalidprimary/isvalidsecondary.
+        case "h2_aac":
+        case "h2_as50":
+        case "h2_cm901":
+        case "h2_d25s":
+        case "h2_g36c":
+        case "h2_iw5acr":
+        case "h2_l118a":
+        case "h2_mp5":
+        case "h2_msr":
+        case "h2_pkm":
+        case "h2_usr":
         // QUEUE-19: two of the unreleased HMW DLC guns (the other two are in
         // isvalidsecondary); HMW's own validators do not know them. N36: h2_bizon removed.
         case "h2_mp7":
@@ -386,6 +400,9 @@ mwx_isvalidsecondary(weapon, flag, isdefault)
         // QUEUE-19: the two unreleased HMW DLC secondaries (machine pistol + revolver)
         case "h2_fmg9":
         case "h2_mp412":
+        // CLEAN-NIGHT (23 Dec): in HMW's own list, missing here (see mwx_isvalidprimary)
+        case "h2_ksg":
+        case "h2_m320":
         // MWR DLC pistols
         case "h1_aprpst":
         case "h1_augpst":
