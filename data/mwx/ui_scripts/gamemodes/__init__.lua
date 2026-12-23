@@ -217,6 +217,49 @@ local function hook_choose_action()
     return false
 end
 
+-- P14 (PLAYTEST-20DEC): the mode select menu (LUI.ModeSelect, HMW's mpgamemodeselectmenu) was made
+-- for the 11 modes of the Standard group. Our Party group has 15, and with all rows on one page the
+-- last one is drawn over the "ESC Back" hint. Page the list at the number of rows that fit above the
+-- hint when a group is longer; HMW's own long lists page the same way (ListPaging.InitList, see
+-- hmw_files ui_scripts/mp/patches/mpcustomclassrestrictions.lua:288).
+local MODE_LIST_ROWS = 12
+local function hook_mode_list()
+    if mwx_mode_list_hooked then
+        return
+    end
+    local mode_select = LUI and LUI.ModeSelect
+    if type(mode_select) ~= "table" or type(rawget(mode_select, "AddModeButtons")) ~= "function" then
+        return
+    end
+    if type(ListPaging) ~= "table" or type(ListPaging.InitList) ~= "function" then
+        return
+    end
+    local original = rawget(mode_select, "AddModeButtons")
+    rawset(mode_select, "AddModeButtons", function(menu, group, panel)
+        original(menu, group, panel)
+        if menu == nil or menu.list == nil then
+            return
+        end
+        local ok, count = pcall(function() return menu.list:getNumChildren() end)
+        if not ok or type(count) ~= "number" or count <= MODE_LIST_ROWS then
+            return
+        end
+        pcall(function()
+            ListPaging.InitList(menu.list, MODE_LIST_ROWS, MODE_LIST_ROWS, false, false,
+                { enabled = true }, nil)
+        end)
+        if type(mwx_trace) == "function" then
+            mwx_trace("gamemodes: mode list paged at " .. MODE_LIST_ROWS .. " (" .. count .. " rows)")
+        end
+    end)
+    mwx_mode_list_hooked = true
+    if type(mwx_trace) == "function" then mwx_trace("gamemodes: mode list hook") end
+end
+
+-- installed at load (the menu module is there before our scripts run); install_hooks retries in case
+-- this LUI start loaded HMW's menus after ours
+hook_mode_list()
+
 local hooks_done = false
 local function install_hooks()
     if hooks_done then
@@ -225,6 +268,7 @@ local function install_hooks()
     hooks_done = true
     -- before any chooser is built: its rows capture button_action when the menu is built
     hook_choose_action()
+    hook_mode_list()
 
     if not mwx_gametype_capture then
         mwx_gametype_capture = true
