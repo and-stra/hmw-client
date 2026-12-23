@@ -32,6 +32,27 @@ function Lua([string]$code) {
     if ($r.result -and $r.result.ok) { return [string]$r.result.result }
     return ""
 }
+function Wait-Menu([string]$want, [int]$seconds = 60) {
+    for ($i = 0; $i -lt $seconds; $i++) {
+        if ((Menu) -eq $want) { return $true }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}
+function Open-Lobby {
+    # the lobby menu builds after the click: click by id, then wait, then retry by text once
+    Rpc "ui_click" @{ id = "mp_main_menu_play_online"; wait = $false } 20 | Out-Null
+    if (Wait-Menu "menu_xboxlive" 30) { return $true }
+    Rpc "ui_click" @{ text = "PLAY ONLINE"; wait = $false } 20 | Out-Null
+    return (Wait-Menu "menu_xboxlive" 30)
+}
+function Open-Cac {
+    for ($t = 0; $t -lt 3; $t++) {
+        Rpc "ui_click" @{ text = "CREATE A CLASS"; wait = $false } 20 | Out-Null
+        if (Wait-Menu "CacMenu" 20) { return $true }
+    }
+    return $false
+}
 function Click($params, [string]$label) {
     for ($try = 1; $try -le 4; $try++) {
         $a = Rpc "ui_click" $params 40
@@ -50,7 +71,11 @@ for ($i = 0; $i -lt 180; $i++) {
     Start-Sleep -Seconds 1
 }
 if (-not $ready) { throw "no main menu" }
-Click @{ text = "PLAY ONLINE"; expect_timeout_ms = 40000 } "play online" | Out-Null
+if (-not (Open-Lobby)) { throw "the lobby menu did not open" }
+Start-Sleep -Seconds 3
+# the CAC's own list, not the lobby's raw table: ui_scripts\cac_weapons rebuilds it when the class
+# menu opens (drops the out-of-scope rows and the stock MWR duplicates the ports replace)
+if (-not (Open-Cac)) { throw "the class menu did not open" }
 Start-Sleep -Seconds 3
 
 # every row the CAC offers, with the name the editor shows (may be "")
@@ -59,14 +84,17 @@ local res = {}
 for _, cat in ipairs({ 'Primary', 'Secondary' }) do
   local cats = Cac.Weapons[cat]
   if type(cats) == 'table' then
-    for _, l in pairs(cats) do
+    -- the editor's rows are the numbered lists (1..n); the named tables (weapon_assault,
+    -- DisplayNames, Indices, Keys, streak) repeat them or hold other data
+    for key = 1, 40 do
+      local l = cats[key]
       if type(l) == 'table' then
         for i, it in ipairs(l) do
           local n = type(it) == 'table' and it[1] or it
           if type(n) == 'string' and n ~= '' and n ~= 'none' then
             local shown = tostring(Cac.GetWeaponName(cat, n))
             shown = shown:gsub('[\1-\31]', '')
-            res[#res+1] = cat .. '\t' .. n .. '\t' .. tostring(i) .. '\t' .. shown
+            res[#res+1] = cat .. '\t' .. n .. '\t' .. tostring(i) .. '\t' .. shown .. '\t' .. tostring(key)
           end
         end
       end
