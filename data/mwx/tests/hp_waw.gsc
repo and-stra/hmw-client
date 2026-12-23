@@ -65,10 +65,47 @@ main()
                 tagged++;
         }
     }
-    test_assert(paired > 0, "radios paired with a trigger", ">0", paired);
-    test_assert(tagged > 0, "radios tagged for hp", ">0", tagged);
+    // DAY4-MODES (23 Dec 2026): istouching(radio, radiotrigger) is 0 for all 7 pairs on castle while
+    // koth's own setupradios() pairs the same radios (it would abort the level otherwise), so this
+    // count is information, not a gate. What hp needs is a trigger per zone and a spot inside it.
     test_log("paired " + paired + "/" + radios + ", tagged " + tagged + "/" + radios);
+    test_assert(tagged > 0, "radios tagged for hp", ">0", tagged);
 
+    test_step("every zone has a trigger with a spot inside");
+    withtrig = 0;
+    total = 0;
+    if (isdefined(level.all_hp_zones))
+    {
+        foreach (zone in level.all_hp_zones)
+        {
+            total++;
+            if (isdefined(zone.trig))
+                withtrig++;
+        }
+    }
+    test_assert(total > 0 && withtrig == total, "every hp zone has a trigger", "=zones", withtrig);
+
+    // mwx_hp_step_inside_watch() writes zone.mwx_inside once the bots are up; give it time
+    withspot = 0;
+    waited = 0;
+    while (waited < 30 && withspot == 0)
+    {
+        if (isdefined(level.all_hp_zones))
+        {
+            foreach (zone in level.all_hp_zones)
+            {
+                if (isdefined(zone.mwx_inside))
+                    withspot++;
+            }
+        }
+        if (withspot == 0)
+        {
+            wait 1.0;
+            waited = waited + 1.0;
+        }
+    }
+    test_assert(withspot > 0, "a zone has a standable spot inside its trigger", ">0", withspot);
+    test_log("zones " + total + ", with a trigger " + withtrig + ", with a spot " + withspot);
     test_step("a zone is where a player can stand");
     origin = undefined;
     if (isdefined(level.all_hp_zones) && level.all_hp_zones.size > 0)

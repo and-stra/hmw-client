@@ -258,12 +258,18 @@ onstartgametype()
     allowed[0] = level.gametype;
     maps\mp\gametypes\_gameobjects::main(allowed);
 
-    precachemodel(level.gr_ballmodel);
-    precachemodel(level.gr_goalmodel);
-    precachemodel(level.gr_goalfriendly);
-    grloadassets();
+    // DAY4-MODES (23 Dec 2026): an AW name that no loaded zone has ends the caller
+    // (precachemodel/setmodel -> "Could not find model"), and the uplink part is a separate zone.
+    // With scr_gridiron_awassets 1 on a build without that part onstartgametype() died here, so no
+    // goal and no ball were ever created (gridiron test 3/11, 23 Dec). The stock substitutes are in
+    // common_core_mp on every map: precache them here, spawn with them, and let a thread of its own
+    // try the AW model afterwards - if that name is missing only that thread ends.
+    precachemodel(GR_BALLMODEL_STOCK);
+    precachemodel(GR_GOALMODEL_STOCK);
+    if (level.gr_awassets)
+        level thread grprecacheaw();
+    level thread grloadassets();
     grsetgoals();
-
     level thread grballwatch();
     level thread grresetwatch();
     level thread grhud();
@@ -411,8 +417,10 @@ grsetgoals()
 grspawnmodelat(pos, modelname)
 {
     model = spawn("script_model", pos);
-    model setmodel(modelname);
+    model setmodel(GR_GOALMODEL_STOCK);
     model.angles = (0, 0, 0);
+    if (isdefined(level.gr_awassets) && level.gr_awassets)
+        level thread grtrymodel(model, modelname);
     return model;
 }
 
@@ -448,9 +456,28 @@ grmakegoal(origin)
 grspawnmodel(pos)
 {
     model = spawn("script_model", pos);
-    model setmodel(level.gr_ballmodel);
+    model setmodel(GR_BALLMODEL_STOCK);
     model.angles = (0, 0, 0);
+    if (isdefined(level.gr_awassets) && level.gr_awassets)
+        level thread grtrymodel(model, level.gr_ballmodel);
     return model;
+}
+
+// The AW model of a goal or of the ball, on a thread of its own: setmodel() of a name that no loaded
+// zone has ends the calling thread, and the entity then keeps the stock model it was spawned with.
+grtrymodel(model, name)
+{
+    wait 0.05;
+    if (!isdefined(model) || !isdefined(name) || name == "")
+        return;
+    model setmodel(name);
+}
+
+grprecacheaw()
+{
+    precachemodel(level.gr_ballmodel);
+    precachemodel(level.gr_goalmodel);
+    precachemodel(level.gr_goalfriendly);
 }
 
 // --- AW presentation -------------------------------------------------------------------------

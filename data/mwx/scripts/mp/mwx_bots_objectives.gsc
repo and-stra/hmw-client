@@ -143,7 +143,34 @@ mwx_objectives_debug()
 			}
 		}
 		if ( isdefined( level.all_hp_zones ) )
+		{
 			line = line + ", hp zones " + level.all_hp_zones.size;
+			// DAY4-MODES (23 Dec 2026): the capture needs a player inside the zone's trigger, so print
+			// the trigger box, who stands in it and the floor spot the bots are sent to
+			foreach ( zone in level.all_hp_zones )
+			{
+				has = 0;
+				at = "";
+				bounds = "";
+				inside = 0;
+				spot = "none";
+				if ( isdefined( zone.trig ) )
+				{
+					has = 1;
+					at = "" + zone.trig.origin;
+					if ( isdefined( zone.trig.mins ) && isdefined( zone.trig.maxs ) )
+						bounds = "" + zone.trig.mins + ".." + zone.trig.maxs;
+					foreach ( player in level.players )
+					{
+						if ( isalive( player ) && player istouching( zone.trig ) )
+							inside++;
+					}
+				}
+				if ( isdefined( zone.mwx_inside ) )
+					spot = "" + zone.mwx_inside;
+				line = line + " [hp " + zone.origin + " trig " + has + " " + at + " " + bounds + " in " + inside + " spot " + spot + "]";
+			}
+		}
 
 		bots = 0;
 		homed = 0;
@@ -328,6 +355,19 @@ mwx_hp_bots_install()
 	// CF3-KOTH: same respawn watchdog as koth: keep hp's callbacks installed and re-thread the
 	// hp think on every bot so a respawned bot never falls back to the war think.
 	level thread mwx_hp_think_watch();
+	level thread mwx_hp_step_inside_watch();
+
+	// DAY4-MODES (23 Dec 2026): level.all_hp_zones is written by hp::setupzones() in
+	// onstartgametype(), i.e. after this thread starts on a map without a map script of ours (the
+	// WaW ports). A one-shot check found it undefined, so only setup_callbacks() ran,
+	// level.bot_gametype_precaching_done stayed unset and bot_hp_think waited for it forever: every
+	// bot kept the war think and no team ever scored (hp castle 7 zones, score 0/0, 23 Dec).
+	waited = 0;
+	while ( waited < 120 && !isdefined( level.all_hp_zones ) )
+	{
+		wait 1.0;
+		waited = waited + 1.0;
+	}
 
 	if ( !isdefined( level.bot_gametype_precaching_done ) && isdefined( level.all_hp_zones ) )
 	{
@@ -386,22 +426,80 @@ mwx_koth_think_watch()
 // goal (mwx_zone_nearest_nodes), and that node is outside the trigger: on mp_exchange the bots stood
 // 100 units from the radio at -522 84 258 and never took it. For those radios only, a bot that is
 // close walks on to a spot on the floor inside the trigger and stays there.
+// DAY4-MODES (23 Dec 2026): the node sets are filled by setup_bot_koth(), which runs after this
+// thread starts; the old single 5 s look found no nodes, gave up for the whole match ("found == 0"
+// returned) and no hill got a step-inside spot. It now retries, and a radio with no nodes at all
+// falls back to the trigger's own floor (mwx_zone_inside_spot).
 mwx_koth_step_inside_watch()
 {
 	level endon( "game_ended" );
 
-	// the node sets are filled by the precache; give it time
-	wait 5.0;
+	wait 2.0;
 	found = 0;
-	foreach ( radio in level.radios )
+	for ( attempt = 0; attempt < 20 && found == 0; attempt++ )
 	{
-		radio.mwx_inside = mwx_koth_inside_spot( radio );
-		if ( isdefined( radio.mwx_inside ) )
+		found = 0;
+		foreach ( radio in level.radios )
 		{
-			found++;
-			mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radio " + radio.origin + " has fewer than two nodes inside, bots step to " + radio.mwx_inside );
+			if ( !isdefined( radio.nodes ) || radio.nodes.size == 0 )
+				radio.mwx_inside = mwx_zone_inside_spot( radio );
+			else
+				radio.mwx_inside = mwx_koth_inside_spot( radio );
+
+			if ( isdefined( radio.mwx_inside ) )
+			{
+				found++;
+				mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": radio " + radio.origin + " has fewer than two nodes inside, bots step to " + radio.mwx_inside );
+			}
+		}
+		if ( found == 0 )
+			wait 1.0;
+	}
+	if ( found == 0 )
+	{
+		mwx_bots_log( "[mwx-koth] " + getdvar( "mapname" ) + ": no radio needs a step-inside spot" );
+		return;
+	}
+
+	for ( ;; )
+	{
+		wait 0.5;
+		foreach ( player in level.players )
+		{
+			if ( !isai( player ) || !isalive( player ) || !isdefined( player.current_zone ) || !isdefined( player.current_zone.mwx_inside ) )
+				continue;
+
+			if ( distance( player.origin, player.current_zone.mwx_inside ) < 320 )
+				player botsetscriptgoal( player.current_zone.mwx_inside, 24, "critical" );
 		}
 	}
+}
+
+// DAY4-MODES (23 Dec 2026): hp has no step-inside watch (koth's is mwx_koth_step_inside_watch). hp
+// zones are the map's radios, and the radio is not the capture volume: bot_capture_hp_zone() sends
+// the bot to zone.origin, so on the WaW ports every bot stood around the radio and no player was
+// ever inside a trigger (hp castle: 7 zones, 0/0). One run prints both numbers in the debug line.
+mwx_hp_step_inside_watch()
+{
+	level endon( "game_ended" );
+
+	waited = 0;
+	while ( waited < 120 && !isdefined( level.all_hp_zones ) )
+	{
+		wait 1.0;
+		waited = waited + 1.0;
+	}
+	if ( !isdefined( level.all_hp_zones ) )
+		return;
+
+	found = 0;
+	foreach ( zone in level.all_hp_zones )
+	{
+		zone.mwx_inside = mwx_zone_inside_spot( zone );
+		if ( isdefined( zone.mwx_inside ) )
+			found++;
+	}
+	mwx_bots_log( "[mwx-hp] " + getdvar( "mapname" ) + ": " + found + "/" + level.all_hp_zones.size + " hp zones have a spot inside the trigger" );
 	if ( found == 0 )
 		return;
 
@@ -417,6 +515,38 @@ mwx_koth_step_inside_watch()
 				player botsetscriptgoal( player.current_zone.mwx_inside, 24, "critical" );
 		}
 	}
+}
+
+// A standable point inside the entity's own capture trigger, from the trigger's real bounds: the
+// engine links a brush entity, so trig.mins/trig.maxs are the world box the touch test uses.
+// 1. the floor under the box centre, when it touches the trigger; 2. a path node inside the box.
+mwx_zone_inside_spot( zone )
+{
+	if ( !isdefined( zone ) || !isdefined( zone.trig ) )
+		return undefined;
+
+	trig = zone.trig;
+	centre = trig.origin;
+	if ( isdefined( trig.mins ) && isdefined( trig.maxs ) )
+		centre = ( trig.mins + trig.maxs ) * 0.5;
+
+	trace = bullettrace( centre + ( 0, 0, 48 ), centre - ( 0, 0, 384 ), 0, trig );
+	if ( trace["fraction"] < 1 && canspawn( trace["position"] + ( 0, 0, 2 ) ) )
+	{
+		if ( mwx_point_touches( trace["position"] + ( 0, 0, 24 ), trig ) )
+			return trace["position"];
+	}
+
+	if ( isdefined( zone.nodes ) && zone.nodes.size > 0 )
+	{
+		foreach ( node in zone.nodes )
+		{
+			if ( mwx_point_touches( node.origin + ( 0, 0, 20 ), trig ) )
+				return node.origin;
+		}
+	}
+
+	return undefined;
 }
 
 // 20 Dec 2026: the radios our AW map scripts spawn (target "mwx_hq_visual") have to touch their trigger
@@ -590,6 +720,17 @@ mwx_koth_bots_install()
 
 	maps\mp\bots\_bots_util::bot_waittill_bots_enabled();
 	wait 1.0;
+
+	// DAY4-MODES (23 Dec 2026): koth's setupradios() is a thread of onstartgametype(), so on a map
+	// without a map script of ours (the WaW ports) level.radios appears after this thread started.
+	// The old single check logged "no radios" and returned, the shipped koth setup never ran and no
+	// bot walked into a hill (koth castle 0/0, 23 Dec). Wait for the list instead.
+	waited = 0;
+	while ( waited < 120 && ( !isdefined( level.radios ) || level.radios.size == 0 ) )
+	{
+		wait 1.0;
+		waited = waited + 1.0;
+	}
 
 	if ( !isdefined( level.radios ) || level.radios.size == 0 )
 	{
