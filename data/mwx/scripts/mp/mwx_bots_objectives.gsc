@@ -49,6 +49,70 @@ init()
 
 	if ( gametype == "dom" || gametype == "sd" || gametype == "sab" || gametype == "conf" )
 		level thread mwx_mode_bots_install( gametype );
+
+	// NIGHT2-MODES (23 Dec 2026): `set mwx_modes_debug 1` prints, every 10 s, everything a koth/hp
+	// capture depends on (radios, their triggers, who stands inside, the zone lists), so one run
+	// says which link is broken instead of only "team score 0".
+	if ( getdvarint( "mwx_modes_debug", 0 ) )
+		level thread mwx_objectives_debug();
+}
+
+// One line per hill: origin, whether the gametype paired a trigger to it, how many players stand
+// inside it (bots included), and the zone counts hp/koth read. Off unless mwx_modes_debug is 1.
+mwx_objectives_debug()
+{
+	level endon( "game_ended" );
+
+	wait 5.0;
+
+	for ( ;; )
+	{
+		line = "[mwx-obj] " + getdvar( "mapname" ) + " " + getdvar( "g_gametype" );
+
+		if ( isdefined( level.radios ) )
+		{
+			line = line + ": radios " + level.radios.size;
+			foreach ( radio in level.radios )
+			{
+				inside = 0;
+				has = 0;
+				if ( isdefined( radio.trig ) )
+				{
+					has = 1;
+					foreach ( player in level.players )
+					{
+						if ( isalive( player ) && player istouching( radio.trig ) )
+							inside++;
+					}
+				}
+				line = line + " [" + radio.origin + " trig " + has + " in " + inside + "]";
+			}
+		}
+		else
+		{
+			line = line + ": radios undefined";
+		}
+
+		if ( isdefined( level.zones ) )
+			line = line + ", zones " + level.zones.size;
+		if ( isdefined( level.all_hp_zones ) )
+			line = line + ", hp zones " + level.all_hp_zones.size;
+
+		bots = 0;
+		homed = 0;
+		foreach ( player in level.players )
+		{
+			if ( !isai( player ) || !isalive( player ) )
+				continue;
+			bots++;
+			if ( isdefined( player.current_zone ) )
+				homed++;
+		}
+		line = line + ", bots " + bots + " in zone " + homed;
+
+		mwx_bots_log( line );
+		wait 10.0;
+	}
 }
 
 // CF4-PRE (18 Dec): dom, sd, sab and conf had the hp/koth fault too. The mode's main() runs, but
