@@ -2,7 +2,7 @@
 	map         "mp_cha_quad"
 	longname    "Monastery"
 	gametype    "dm war dom sd sab ctf conf gun infect oic aon cranked sharpshooter rpg slasher mugger sas arena reinforce srescue dd"
-	description "Plutonium MW3 port"
+	description "Modern Warfare 3"
 	mapimage    "loadscreen_mp_cha_quad"
 	mapoverlay  "compass_overlay_map_blank"
 	allieschar  "delta"
