@@ -1,10 +1,22 @@
-"""Stage WaW's own faction flag icons as 2d materials for the WaW faction rows (WAW-PILOT-1-18 item 5).
+"""Stage WaW's own faction flag icons as 2d materials for the WaW faction rows (WAW-PILOT-1-18 item 5,
+DAY-SIDE item 5).
 
 Way 2 of PROPOSAL-WAW-FACTIONS.md: the four 64x64 `hudicon_*_ctf_flag` icons WaW ships in
 `localized_common_mp.ff` (DXT3, with alpha), unchanged, as 2d materials plus an RGBA `.iwi` each, in
-`work\\stage\\mwx_factions_waw` - adds only, the main worker builds that zone. Also renders
+`work\\stage\\mwx_factions_waw` - adds only, the main worker builds that part. Also renders
 `reports\\WAW-PILOT-1\\flags.png`: the four icons at 4x over a checkerboard, so size and alpha are
 visible.
+
+DAY-SIDE (23 Dec) adds what H1's HUD asks for beyond the flag itself:
+
+  - `hudicon_<x>_ctf_flag_soft` - H1 appends `_soft` to a faction emblem material name for the soft
+    (blended) variant; WaW ships none, so the same pixels go out under that name (`mwx-logs\\
+    missing-assets.log` had `material,_soft` from the empty-name lookup of the same path).
+  - the rest of WaW's own per-faction HUD set, unchanged: `hudicon_<x>_ctf_flag_carry`, `_x`,
+    `hudicon_<x>_ctf_map_grey`, `hudicon_<x>_war`, `hudicon_<x>_war_grey`, `headicon_<x>` (and
+    `hudicon_neutral`, `headicon_dead`).
+  - `mwx_factions_waw.csv`: the part file (image + material rows) the main worker adds to
+    `mwx_factions` (never a 10th zone).
 
     python tools\\waw-port\\gen-waw-flags.py [--dry]
 """
@@ -19,14 +31,32 @@ ROOT = r'F:\hmw-workspace\work\waw'
 SOURCE = os.path.join(ROOT, 'common_localized_common_mp', 'images')
 STAGE = r'F:\hmw-workspace\work\stage\mwx_factions_waw'
 OUT = r'F:\hmw-workspace\reports\WAW-PILOT-1'
+PART = 'mwx_factions_waw'
 
-# ref -> the image WaW ships for it
+# ref -> the image WaW ships for it (the faction row's emblem and head icon)
 FLAGS = {
     'marines_waw': 'hudicon_american_ctf_flag',
     'japanese': 'hudicon_japanese_ctf_flag',
     'russian': 'hudicon_russian_ctf_flag',
     'german': 'hudicon_german_ctf_flag',
 }
+
+# every other HUD icon of the same four factions, by the suffix WaW names it with
+FACTION_ICONS = {
+    'american': ['hudicon_american_ctf_flag_carry', 'hudicon_american_ctf_flag_x',
+                 'hudicon_american_ctf_map_grey', 'hudicon_american_war',
+                 'hudicon_american_war_grey', 'headicon_american'],
+    'japanese': ['hudicon_japanese_ctf_flag_carry', 'hudicon_japanese_ctf_flag_x',
+                 'hudicon_japanese_ctf_map_grey', 'hudicon_japanese_war',
+                 'hudicon_japanese_war_grey', 'headicon_japanese'],
+    'russian': ['hudicon_russian_ctf_flag_carry', 'hudicon_russian_ctf_flag_x',
+                'hudicon_russian_ctf_map_grey', 'hudicon_russian_war',
+                'hudicon_russian_war_grey', 'headicon_russian'],
+    'german': ['hudicon_german_ctf_flag_carry', 'hudicon_german_ctf_flag_x',
+               'hudicon_german_ctf_map_grey', 'hudicon_german_war',
+               'hudicon_german_war_grey', 'headicon_german'],
+}
+NEUTRAL_ICONS = ['hudicon_neutral', 'headicon_dead']
 
 MATERIAL = """{
     "name": "%NAME%",
@@ -151,25 +181,49 @@ def main():
     os.makedirs(os.path.join(STAGE, 'materials'), exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
 
-    tiles = []
+    wanted = []
     for ref, image in FLAGS.items():
+        wanted.append((ref, image, image + '_soft'))
+    for _faction, icons in FACTION_ICONS.items():
+        for image in icons:
+            wanted.append(('', image, None))
+    for image in NEUTRAL_ICONS:
+        wanted.append(('', image, None))
+
+    tiles = []
+    rows = []
+    for ref, image, soft in wanted:
         path = os.path.join(SOURCE, image + '.dds')
         if not os.path.isfile(path):
-            print('%s: missing %s' % (ref, path))
+            print('%s: missing %s' % (image, path))
             return 1
         w, h, rgba = read_dds_rgba(path)
         opaque = sum(1 for i in range(3, len(rgba), 4) if rgba[i] > 0)
-        print('%-12s %s %dx%d, %d%% of the pixels opaque' % (ref, image, w, h, opaque * 100 // (w * h)))
-        tiles.append((ref, image, w, h, rgba))
-        if args.dry:
-            continue
-        io.open(os.path.join(STAGE, 'images', image + '.iwi'), 'wb').write(write_iwi_rgba(w, h, rgba))
-        material = MATERIAL.replace('%NAME%', image).replace('%IMAGE%', image)
-        io.open(os.path.join(STAGE, 'materials', image + '.json'), 'w', newline='\n').write(material)
+        print('%-34s %dx%d, %3d%% opaque%s' % (image, w, h, opaque * 100 // (w * h),
+                                               '  (faction %s)' % ref if ref else ''))
+        if ref:
+            tiles.append((ref, image, w, h, rgba))
+        names = [(image, image)]
+        if soft:
+            names.append((soft, image))      # same pixels, the name H1 asks for
+        for name, source_image in names:
+            rows.append('image,%s' % name)
+            rows.append('material,%s' % name)
+            if args.dry:
+                continue
+            io.open(os.path.join(STAGE, 'images', name + '.iwi'), 'wb').write(write_iwi_rgba(w, h, rgba))
+            material = MATERIAL.replace('%NAME%', name).replace('%IMAGE%', name)
+            io.open(os.path.join(STAGE, 'materials', name + '.json'), 'w', newline='\n').write(material)
+
+    csv = ('// part "%s" of zone "mwx_factions" - WaW faction flag icons (DAY-SIDE 5)\n'
+           '// source: WaW localized_common_mp.ff, images unchanged (2d materials); generated by\n'
+           '// tools\\waw-port\\gen-waw-flags.py, do not edit by hand\n' % PART) + '\n'.join(rows) + '\n'
+    if not args.dry:
+        io.open(os.path.join(STAGE, PART + '.csv'), 'w', encoding='utf-8', newline='\n').write(csv)
 
     if args.dry:
         return 0
-    # contact sheet: 4 tiles at 4x, side by side
+    # contact sheet: the four flags at 4x, side by side
     factor = 4
     scaled = [scale(w, h, rgba, factor) for _ref, _image, w, h, rgba in tiles]
     gap = 12
@@ -184,8 +238,9 @@ def main():
             sheet[d:d + sw * 3] = rgb[s:s + sw * 3]
         x += sw + gap
     png(os.path.join(OUT, 'flags.png'), tw, th, bytes(sheet))
-    print('wrote %s (%dx%d: %s)' % (os.path.join(OUT, 'flags.png'), tw, th,
-                                    ', '.join(r for r, *_ in tiles)))
+    print('wrote %s (%dx%d: %s) and %s (%d rows)' % (
+        os.path.join(OUT, 'flags.png'), tw, th, ', '.join(r for r, *_ in tiles),
+        os.path.join(STAGE, PART + '.csv'), len(rows)))
     return 0
 
 
