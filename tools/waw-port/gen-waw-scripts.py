@@ -138,7 +138,11 @@ def fog_script(map_name, values, hdr):
     # H1 MULTIPLAYER form (F:\cod-gsc-source\H1-GSC\maps\createart\mp_crash_fog.gsc): the fog set
     # comes from maps\mp\_art::create_vision_set_fog. `maps\_utility` is a single player script and
     # no MP zone ships it, so it broke the script link of every map (WAW-PILOT-1-22). setupfog() is
-    # empty in the stock files, and the _hdr variant adds hdrcolorintensity + the sun colour.
+    # empty in the stock files.
+    # DAY 23 Dec 4: no hdrcolorintensity here. WaW's setVolFog colour is a final screen colour, H1
+    # multiplies the fog by hdrcolorintensity BEFORE the tonemap (a stock 12.0 made 26% fog read as
+    # pure white); _art::set_fog -> utility::set_fog_to_ent_values -> convertlegacyfog derives the
+    # intensity from the legacy colour, so a full-fog pixel keeps WaW's RGB.
     lines = ["// %s_fog%s: WaW's own fog values in H1's multiplayer form (tools\\waw-port\\gen-waw-scripts.py)."
              % (map_name, "_hdr" if hdr else "")]
     lines += ["main()", "{", '\tent = maps\\mp\\_art::create_vision_set_fog( "%s" );' % map_name,
@@ -150,9 +154,6 @@ def fog_script(map_name, values, hdr):
               "\tent.maxopacity = 1;",
               "\tent.transitiontime = 0;",
               "\tent.sunfogenabled = 0;"]
-    if hdr:
-        lines += ["\tent.hdrcolorintensity = 12.0;", "\tent.sunred = 1;", "\tent.sungreen = 0;",
-                  "\tent.sunblue = 0;"]
     lines += ["}", "", "setupfog()", "{", "}", ""]
     return lines
 
