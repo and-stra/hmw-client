@@ -14,6 +14,7 @@
 #include "factions.hpp"
 #include "arena.hpp"
 #include "attach_kits.hpp"
+#include "attach_probe.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
@@ -210,7 +211,7 @@ namespace fastfiles
 				// nine guns without a mount point get the model-less copy (stock_weapons.hpp).
 				if (type == game::XAssetType::ASSET_TYPE_WEAPON && result.weapon && name)
 				{
-					if (stock_weapons::is_primary_weapon(name))
+					if (stock_weapons::is_primary_weapon(name) && attach_probe::enabled(attach_probe::hook_heartbeat))
 					{
 						if (!heartbeat_attachment)
 						{

@@ -536,6 +536,38 @@ checks that the weapon's statstable attachment array contains the ref
 [HMW-GSC/scripts/mp_patches/custom_weapons.gsc:1243-1338]. **Unverified**: the per-weapon attachment
 array in HMW's own statstable (column 8 onwards in the H1 dump has the same idea).
 
+### 2.7 Under-barrel attachments (launcher, masterkey) - what draws the model
+
+A weapon def lists the *kit* names (`glmwr`, `masterkeymwr`, ...); the model comes from the
+attachment **asset** and the engine mounts it on the view/world model's tag named after the
+attachment model's own root bone (SIDE-FIX-3, 22 Dec: hmw-workbench `load_weapon` reports it as
+`required_tag`; `attach_h1_launcher_m203_vm` -> `tag_m203`, `viewmodel_shotgun` -> `tag_shotgun`).
+Stock MWR ships the under-barrel assets **per gun** (`glmwrm16`, `glpremwrm16`, `glmwraprast`,
+`glpremwraprast`, ...) and only the masterkey as one generic pair (`masterkeymwr` +
+`masterkeypremwr`, both in `common_mp`); the per-gun GL assets carry the gun's own model and hide
+`tag_under` (`glmwrm16.hideTags = ["tag_under"]`, generic `glmwr` has none) - so the engine resolves
+the gun-suffixed name first and falls back to the plain one. HMW's own MW2 guns do the same
+(`gl` + `glak47`/`glpre`, `sho` for the masterkey, in `hmw_attachments`).
+
+Consequences for a port:
+
+- The def may list a kit only when the asset resolves *and* the gun's model has the tag
+  (`hmw-workbench -fit-report`, `tools\weapons\attach-check`). `h1_aprast` (BOS14 model) has
+  `tag_shotgun` and `tag_m203`; `h1_m16` has `tag_m203`/`tag_shotgun` too.
+- Do not put two under-barrel kits on one def when testing: the engine applies one under-barrel
+  slot, so a broken kit can mask a working one (the QUEUE-25 "stock M16 draws nothing" check gave
+  the M16 masterkey *and* GL at once).
+- The type-3 partner (`glpremwr`, `masterkeypremwr`) carries the alt-mode anims and no model; a
+  type-1 asset with empty `viewModels`/`worldModels` (the stat-only `gripmwr`) draws nothing at all
+  (SIDE-ATTACH-FIX-2 uses exactly that for the nine guns without a heartbeat mount).
+
+**Open (SIDE-FIX-3)**: `h1_aprast` + `masterkeymwr` (new on 22 Dec, ATTACH-FIT-1) and the stock
+M16's `glmwr` drew nothing in the 22 Dec build, while the workbench mounts both on the model's tag
+and the built def/zone carry them (the 21 Dec zone def had no `masterkeymwr` at all, so the
+masterkey is new and the M16 case is old). The probes that settle it are in
+`handoff\READY-SIDE-FIX-3.md`: give the M16 the GL alone (not together with the masterkey) and read
+the model the def points at.
+
 ## 3. Perks
 
 ### 3.1 HMW uses MW2 slots - `validateperk` decides

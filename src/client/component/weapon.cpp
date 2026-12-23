@@ -3,6 +3,7 @@
 
 #include "command.hpp"
 #include "console.hpp"
+#include "attach_probe.hpp"
 #include "fastfiles.hpp"
 #include "scheduler.hpp"
 #include "stock_weapons.hpp"
@@ -253,6 +254,13 @@ namespace weapon
 		// in every attachment asset, overridden ones included; the zone override covers the rest.
 		void use_mw2_thermal_model()
 		{
+			// SIDE-FIX-4: switchable for the under-barrel probe run (mwx_attach_hooks bit 4)
+			if (!attach_probe::enabled(attach_probe::hook_thermal_model))
+			{
+				weapon_log("[weapon] thermal model swap off (mwx_attach_hooks)");
+				return;
+			}
+
 			const auto* mw2 = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL, "attach_h2_thermal_vm", 0).model;
 			if (!mw2)
 			{
@@ -299,6 +307,13 @@ namespace weapon
 		// ships the copies resident (repack part `mwr_w1w3_models`), so they are always loaded.
 		void use_mwx_models()
 		{
+			// SIDE-FIX-4: switchable for the under-barrel probe run (mwx_attach_hooks bit 1)
+			if (!attach_probe::enabled(attach_probe::hook_mwx_models))
+			{
+				weapon_log("[weapon] mwx_ model swap off (mwx_attach_hooks)");
+				return;
+			}
+
 			std::unordered_map<std::string, game::XModel*> cache;
 			auto swapped = 0u;
 
@@ -417,6 +432,13 @@ namespace weapon
 		// run at the frontend (on_game_initialized) before the class menu opens.
 		void use_heartbeat_attachment()
 		{
+			// SIDE-FIX-4: switchable for the under-barrel probe run (mwx_attach_hooks bit 16)
+			if (!attach_probe::enabled(attach_probe::hook_heartbeat))
+			{
+				weapon_log("[weapon] heartbeat swap off (mwx_attach_hooks)");
+				return;
+			}
+
 			const auto* heartbeat = game::DB_FindXAssetHeader(game::ASSET_TYPE_ATTACHMENT, "heartbeat", 0).attachment;
 			if (!heartbeat)
 			{
@@ -521,6 +543,13 @@ namespace weapon
 		// loaded def here, after the level weapons are precached and before anyone spawns.
 		void patch_loaded_weapon_attachments()
 		{
+			// SIDE-FIX-4: switchable for the under-barrel probe run (mwx_attach_hooks bit 8)
+			if (!attach_probe::enabled(attach_probe::hook_def_attachments))
+			{
+				weapon_log("[weapon] level def attachment fixes off (mwx_attach_hooks)");
+				return;
+			}
+
 			auto added = 0;
 			auto removed = 0;
 			auto defs = 0;
@@ -754,6 +783,11 @@ namespace weapon
 		utils::hook::detour xmodel_get_bone_index_hook;
 		int xmodel_get_bone_index_stub(game::XModel* model, game::scr_string_t name, unsigned int offset, char* index)
 		{
+			if (!attach_probe::enabled(attach_probe::hook_bone_index))
+			{
+				return xmodel_get_bone_index_hook.invoke<int>(model, name, offset, index);
+			}
+
 			auto result = xmodel_get_bone_index_hook.invoke<int>(model, name, offset, index);
 			if (result)
 			{

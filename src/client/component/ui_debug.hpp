@@ -17,6 +17,9 @@ namespace ui_debug
 	// params: { name: string } - menu name as used by LUI.FlowManager.RequestAddMenu
 	nlohmann::json open(const nlohmann::json& params);
 
+	// the private-match MAP SELECT screen ("mapsetup_menu_main")
+	nlohmann::json mapselect();
+
 	// params: { code: string } -> {ok, result, error}
 	nlohmann::json lua_eval(const nlohmann::json& params);
 

@@ -9,20 +9,34 @@
 --     (src\client\component\menu_keys.cpp) polls Q/E while a menu has the keyboard and calls
 --     LUI.MWXMenuKeys.OnKey("prev"/"next"). Q/E stay the player's lean keys in game: nothing is
 --     rebound and nothing is consumed.
---   * a left click on a tab name selects that tab.
+--   * a left click on a tab name selects that tab (MFTabManager does it itself).
 --   * a "Q / E" hint under the tab bar while the player is on keyboard/mouse.
 -- The gamepad path is untouched: the shoulder buttons still reach the manager's own handler, and
 -- splitscreen player 2 (gamepad) keeps using them.
 --
+-- SIDE-FIX-3 (22 Dec): the first version set tabSelected and called the tab's creator function
+-- itself. The tab bar moved but the content did not: MFTabManager only rebuilds the pane in its own
+-- LoadTab (ui\lui\mftabmanager.lua), which the shoulder handler reaches through ChangeTab. So send
+-- the manager the event its own bumper prompts send ("aar_button_prompt_shoulderr/l", registered by
+-- MBh.NewButtonPrompt in MFTabManager.new) and, when the prompt widgets are not built (keyboard
+-- only UI), call the handler that prompt is wired to (CoD.MFTabManager.buttonRightShoulder/Left).
+--
+-- SIDE-FIX-4 (22 Dec): in game LUI.MWXMenuKeys was nil, so every Q/E went nowhere. The helper
+-- returned at load time unless Engine.InFrontend(), Engine.IsMultiplayer() and LUI.ButtonMap were
+-- already true, and ui_scripts load while LUI boots. The guard is gone: the table always exists,
+-- the BuildRegisteredType wrap is installed as soon as LUI.MenuBuilder is a table (MWX.Install),
+-- retried on the first menu open and on every key, and a tab bar built before the wrap is picked
+-- up by a walk of the open menu tree (MWX.Scan). MWX.SelfTest() prints the state for the console.
+--
 -- Loaded like every mwx ui_script (data\mwx\ui_scripts\<name>\__init__.lua) after HMW's own.
-if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
-if not LUI or not LUI.MenuBuilder or not LUI.ButtonMap then return end
+if not LUI then return end
 
 LUI.MWXMenuKeys = LUI.MWXMenuKeys or {}
 local MWX = LUI.MWXMenuKeys
 
 MWX.managers = MWX.managers or {}
 MWX.blocked = MWX.blocked or false
+MWX.installed = MWX.installed or false
 
 -- Menus with a text field call this while the field has focus (Q/E must not change tabs then).
 function MWX.Block(value)
@@ -76,77 +90,92 @@ local function wrap_index(index, count)
 	return index
 end
 
--- Switch with the manager's own documented interface: tabSelected + the addTab callback (the menu's
--- ChangeTab). refreshTab redraws the tab bar afterwards.
-function MWX.Select(manager, index, controller)
-	local callbacks = manager.mwx_callbacks
-	local count = manager.mwx_tab_count or 0
-	if not callbacks or count < 1 then return false end
-	index = wrap_index(index, count)
-	if manager.tabSelected == index then return true end
-	manager.tabSelected = index
-	local callback = callbacks[index]
-	if callback then
-		local ok, err = pcall(callback)
-		if not ok then return false end
-	end
-	if manager.refreshTab then
-		pcall(function() manager:refreshTab(controller or manager.mwx_controller or 0) end)
-	end
-	return true
+local function tab_count(manager)
+	local tabs = manager.tabsList
+	if type(tabs) ~= "table" then return 0 end
+	return #tabs
 end
 
--- One step left/right. The manager's own shoulder handler runs first (it also moves its highlight
--- and calls the tab callbacks); only when it did not react do we drive the interface above.
+local function manager_load_tab(manager, controller, index)
+	local load = CoD.MFTabManager and CoD.MFTabManager.LoadTab
+	if type(load) ~= "function" then return false end
+	local ok = pcall(load, manager, controller or 0, index)
+	return ok and manager.tabSelected == index
+end
+
+-- Select one tab the way a click on its header does: MFTabManager.TabClicked sets tabSelected and
+-- calls LoadTab, which closes the old pane, builds the new one and redraws the headers.
+function MWX.Select(manager, index, controller)
+	local count = tab_count(manager)
+	if count < 1 then return false end
+	index = wrap_index(index, count)
+	if manager.tabSelected == index then return true end
+	local controller_index = controller or manager.mwx_controller or 0
+	pcall(function()
+		manager:processEvent({ name = "tab_clicked", controller = controller_index, tabIndex = index })
+	end)
+	if manager.tabSelected == index then return true end
+	-- the tab_clicked handler is only registered on PC builds of the manager
+	return manager_load_tab(manager, controller_index, index)
+end
+
+-- One step left/right, through the manager's own bumper path.
 function MWX.Step(manager, delta, controller)
 	if not manager then return false end
 	local before = manager.tabSelected
-	manager:processEvent({
-		name = delta > 0 and "button_shoulderr" or "button_shoulderl",
-		controller = controller or 0
-	})
-	if manager.tabSelected ~= before then
-		return true
+	local controller_index = controller or manager.mwx_controller or 0
+
+	-- what the on-screen bumper prompts send (MBh.NewButtonPrompt in MFTabManager.new)
+	pcall(function()
+		manager:processEvent({
+			name = delta > 0 and "aar_button_prompt_shoulderr" or "aar_button_prompt_shoulderl",
+			controller = controller_index
+		})
+	end)
+	if manager.tabSelected ~= before then return true end
+
+	-- keyboard/mouse UI: the prompts are not built, so call the handler they are wired to
+	local handler = CoD.MFTabManager
+		and (delta > 0 and CoD.MFTabManager.buttonRightShoulder or CoD.MFTabManager.buttonLeftShoulder)
+	if type(handler) == "function" then
+		pcall(handler, manager, { controller = controller_index })
+		if manager.tabSelected ~= before then return true end
 	end
-	return MWX.Select(manager, (before or 1) + delta, controller)
+
+	-- last resort: the same wrap ChangeTab does, then the manager's own content rebuild
+	local count = tab_count(manager)
+	if count > 0 then
+		local index = wrap_index((before or 1) + delta, count)
+		if index ~= before and manager_load_tab(manager, controller_index, index) then
+			return true
+		end
+	end
+
+	return false
 end
 
 -- Called from the client while a menu has the keyboard (Q = "prev", E = "next").
 function MWX.OnKey(direction)
 	if MWX.blocked then return end
+	MWX.Install()
 	local manager = active_manager()
+	if not manager then
+		-- the menu was opened before the wrap was installed: attach its tab bar now
+		MWX.Scan()
+		manager = active_manager()
+	end
 	if not manager then return end
 	if text_field_focused(manager) then return end
 	MWX.Step(manager, direction == "next" and 1 or -1, manager.mwx_controller)
 end
 
-local function bind_clicks(manager)
-	local list = manager.tabsList
-	if type(list) ~= "table" then return end
-	for index, entry in ipairs(list) do
-		local header = entry
-		if type(entry) == "table" and entry.tabHeader then
-			header = entry.tabHeader
-		end
-		if header and not entry.mwx_click_bound then
-			entry.mwx_click_bound = true
-			pcall(function() header:setHandleMouse(true) end)
-			-- addEventHandler chains with what the tab already does, so a header that is a real
-			-- button keeps its own click; the guard below stops a double switch
-			pcall(function()
-				header:addEventHandler("leftmouseup", function(element, event)
-					if manager.tabSelected ~= index then
-						MWX.Select(manager, index, event and event.controller)
-					end
-					return true
-				end)
-			end)
-		end
-	end
-end
-
 local function add_hint(manager)
-	if manager.mwx_hint or Engine.IsConsoleGame() or Engine.IsGamepadEnabled() then return end
+	if manager.mwx_hint then return end
+	-- SIDE-FIX-4: Attach can now run from the key path as well, so the engine queries are guarded
+	local ok_engine, gamepad = pcall(function()
+		return Engine.IsConsoleGame() or Engine.IsGamepadEnabled()
+	end)
+	if not ok_engine or gamepad then return end
 	local ok, hint = pcall(function()
 		local state = CoD.CreateState(-110, -12, nil, nil, CoD.AnchorTypes.BottomRight)
 		state.width = 110
@@ -169,45 +198,83 @@ end
 function MWX.Attach(manager, props)
 	if manager.mwx_attached then return end
 	manager.mwx_attached = true
-	manager.mwx_callbacks = {}
-	manager.mwx_tab_count = 0
 	manager.mwx_controller = (props and props.controller) or 0
-
-	local add_tab = manager.addTab
-	if add_tab then
-		manager.addTab = function(self, controller, label, callback)
-			local count = (self.mwx_tab_count or 0) + 1
-			self.mwx_tab_count = count
-			self.mwx_callbacks[count] = callback
-			self.mwx_controller = controller or self.mwx_controller
-			local result = add_tab(self, controller, label, callback)
-			pcall(bind_clicks, self)
-			return result
-		end
-	end
-
-	local refresh = manager.refreshTab
-	if refresh then
-		manager.refreshTab = function(self, controller)
-			local result = refresh(self, controller)
-			pcall(bind_clicks, self)
-			return result
-		end
-	end
-
 	table.insert(MWX.managers, manager)
 	add_hint(manager)
 end
 
 -- Every tab bar is built through this one call, so wrapping it covers HMW's menus and ours.
-local build_registered_type = LUI.MenuBuilder.BuildRegisteredType
-LUI.MenuBuilder.BuildRegisteredType = function(name, props)
-	local element = build_registered_type(name, props)
-	if name == "MFTabManager" and element then
-		local ok = pcall(MWX.Attach, element, props)
-		if not ok then
-			element.mwx_attached = nil
+-- SIDE-FIX-4: installed by MWX.Install() and not at load time, so a load that runs before
+-- LUI.MenuBuilder is registered still leaves a working helper behind.
+function MWX.Install()
+	if MWX.installed then return true end
+	if type(LUI.MenuBuilder) ~= "table" then return false end
+	local build_registered_type = LUI.MenuBuilder.BuildRegisteredType
+	if type(build_registered_type) ~= "function" then return false end
+	LUI.MenuBuilder.BuildRegisteredType = function(name, props)
+		local element = build_registered_type(name, props)
+		if name == "MFTabManager" and element then
+			local ok = pcall(MWX.Attach, element, props)
+			if not ok then
+				element.mwx_attached = nil
+			end
+		end
+		return element
+	end
+	MWX.installed = true
+	return true
+end
+
+-- A tab bar that was built before the wrap is attached here, from the open menu tree (the element
+-- that carries a tabsList, which only MFTabManager does).
+function MWX.Scan()
+	MWX.Install()
+	local ok, root = pcall(function() return Engine.GetLuiRoot() end)
+	if not ok or not root then return 0 end
+	local found = 0
+	local budget = 4000
+	local function walk(element)
+		while element and budget > 0 do
+			budget = budget - 1
+			if type(element.tabsList) == "table" and #element.tabsList > 0 then
+				if not element.mwx_attached and pcall(MWX.Attach, element) then
+					found = found + 1
+				end
+			end
+			local child_ok, child = pcall(function() return element:getFirstChild() end)
+			if child_ok and child then
+				walk(child)
+			end
+			local next_ok, next_sibling = pcall(function() return element:getNextSibling() end)
+			element = next_ok and next_sibling or nil
 		end
 	end
-	return element
+	walk(root)
+	return found
+end
+
+-- Console check for the READY file: lua_eval "return LUI.MWXMenuKeys.SelfTest()"
+function MWX.SelfTest()
+	local frontend, multiplayer = "?", "?"
+	pcall(function() frontend = tostring(Engine.InFrontend() and true or false) end)
+	pcall(function() multiplayer = tostring(Engine.IsMultiplayer() and true or false) end)
+	-- SIDE-FIX-5 (22 Dec): `buttonmap` read LUI.ButtonMap, which this build does not expose, so the
+	-- line always said false although nothing uses it. Report what Install() actually needs: the
+	-- MenuBuilder and its BuildRegisteredType (the function the MFTabManager wrap replaces).
+	local build = false
+	pcall(function() build = type(LUI.MenuBuilder.BuildRegisteredType) == "function" end)
+	return "MWXMenuKeys installed=" .. tostring(MWX.installed)
+		.. " frontend=" .. frontend
+		.. " multiplayer=" .. multiplayer
+		.. " builder=" .. tostring(LUI.MenuBuilder ~= nil)
+		.. " build=" .. tostring(build)
+		.. " managers=" .. tostring(#MWX.managers)
+end
+
+MWX.Install()
+if not MWX.installed and type(LUI.onmenuopen) == "function" then
+	-- LUI.MenuBuilder comes from HMW's own boot scripts: install with the first menu that opens
+	pcall(function()
+		LUI.onmenuopen("mp_main_menu", function() MWX.Install() end)
+	end)
 end

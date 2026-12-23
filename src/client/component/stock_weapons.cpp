@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "console.hpp"
+#include "attach_probe.hpp"
 #include "game/game.hpp"
 
 #include "stock_weapons.hpp"
@@ -831,6 +832,12 @@ namespace stock_weapons
 
 	game::WeaponDef* add_attachment(game::WeaponDef* def, game::WeaponAttachment* attachment)
 	{
+		// SIDE-FIX-4: switchable for the under-barrel probe run (mwx_attach_hooks bit 8)
+		if (!attach_probe::enabled(attach_probe::hook_def_attachments))
+		{
+			return def;
+		}
+
 		if (!def || !attachment || def->numWeaponAttachments == 0)
 		{
 			return def;
@@ -861,6 +868,12 @@ namespace stock_weapons
 
 	game::WeaponDef* remove_attachment(game::WeaponDef* def, game::WeaponAttachment* attachment)
 	{
+		// SIDE-FIX-4: switchable for the under-barrel probe run (mwx_attach_hooks bit 8)
+		if (!attach_probe::enabled(attach_probe::hook_def_attachments))
+		{
+			return def;
+		}
+
 		if (!def || !attachment || def->numWeaponAttachments <= 0)
 		{
 			return def;

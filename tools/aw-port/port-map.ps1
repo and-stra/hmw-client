@@ -490,6 +490,19 @@ if (Test-Path $entsFile) {
     if ($changed) {
         [IO.File]::WriteAllText($entsFile, $fixed)
     }
+
+    # SIDE-FIX-3 (22 Dec): the spawn list H1 reads (x64zt h1 map_ents::parse_spawn_list). The AW
+    # converters write none, and the hand-written list kept AW's mp_cha_spawn_* classnames, which
+    # H1 has no mode for. tools\zone\spawnlist.py keeps the H1 set (mp_dm_spawn, mp_dom_spawn,
+    # mp_twar_spawn, ...) and renames the modes H1 has under another name.
+    Say 'spawn list: H1 classnames'
+    $spawnPy = ''
+    $pathsFile = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\paths.json'
+    if (Test-Path $pathsFile) { $spawnPy = (Get-Content $pathsFile -Raw | ConvertFrom-Json).tools.python }
+    if (-not $spawnPy) { $spawnPy = Join-Path (Split-Path -Parent $repo) 'hmw-workspace\tools\python\python.exe' }
+    & $spawnPy (Join-Path (Split-Path -Parent $PSScriptRoot) 'zone\spawnlist.py') $entsFile 2>&1 |
+        ForEach-Object { "   $_" }
+    if ($LASTEXITCODE -ne 0) { throw 'tools\zone\spawnlist.py failed' }
 }
 
 # AW misc_turret weapons (mp_dam: turret_minigun_mp, mp_refraction: refraction_turret_mp) are not H1

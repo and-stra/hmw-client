@@ -1,8 +1,10 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "command.hpp"
 #include "console.hpp"
 
+#include "game/game.hpp"
 #include "game/ui_scripting/types.hpp"
 
 #include "ui_debug.hpp"
@@ -157,6 +159,13 @@ namespace ui_debug
 		return call("open", lua_quote(name));
 	}
 
+	// SIDE-FIX-3 (22 Dec): the private-match MAP SELECT ("mapsetup_menu_main"), opened the way the
+	// lobby's Setup Map button opens it. Console: mwx_ui_mapselect. RPC: ui_mapselect.
+	nlohmann::json mapselect()
+	{
+		return call("mapselect");
+	}
+
 	nlohmann::json lua_eval(const nlohmann::json& params)
 	{
 		const auto code = params.value("code", "");
@@ -236,4 +245,26 @@ namespace ui_debug
 	{
 		return call("actions");
 	}
+
+	// SIDE-FIX-3 (22 Dec): MAP SELECT from the console / test interface. The Lua side opens the
+	// real private-match screen (mapsetup_menu_main), so a menu run can reach it without the lobby.
+	class component final : public component_interface
+	{
+	public:
+		void post_unpack() override
+		{
+			if (game::environment::is_dedi())
+			{
+				return;
+			}
+
+			command::add("mwx_ui_mapselect", []
+			{
+				const auto result = mapselect();
+				console::info("[ui] map select: %s\n", result.dump().c_str());
+			});
+		}
+	};
 }
+
+REGISTER_COMPONENT(ui_debug::component)

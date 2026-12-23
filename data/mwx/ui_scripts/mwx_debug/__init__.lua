@@ -781,6 +781,41 @@ function mwx_debug.open(name)
     return mwx_debug.to_json({ ok = queued, queued = queued, opened = tostring(name) })
 end
 
+-- SIDE-FIX-3 (22 Dec): MAP SELECT for the test interface. The private-match map screen is the
+-- registered type "mapsetup_menu_main" (ui/lui/mp_menus/mpmapsetupmenu.lua); "map_setup" and the
+-- other names ui_open was tried with are not types. Open it the way the lobby's Setup Map button
+-- does (mpgamesetupmenu.lua PrivatePartyHostSetupMapAction), so it gets its scoped data.
+function mwx_debug.mapselect()
+    local root = get_root()
+    if root == nil then
+        return mwx_debug.to_json({ ok = false, error = 'no LUI root' })
+    end
+
+    -- DONE-Q26-3 item 1 (22 Dec): RequestAddMenu(nil, 'mapsetup_menu_main', ...) crashes the client
+    -- at 0x14028ED7B - the map screen builds its scoped data from its owner. HMW's own Setup Map
+    -- button (PrivatePartyHostSetupMapAction in mpgamesetupmenu.lua) passes the calling menu
+    -- (`RequestAddMenu(menu, "mapsetup_menu_main", true, controller, false, {rotationAllowed=true})`),
+    -- so look the open menu up and refuse instead of passing nil.
+    local owner = safe(function() return LUI.FlowManager.GetTopOpenAndVisibleMenu() end, nil)
+    if owner == nil then
+        owner = safe(function() return LUI.FlowManager.GetTopOpenAndVisibleMenuElement() end, nil)
+    end
+    if owner == nil then
+        return mwx_debug.to_json({
+            ok = false,
+            error = 'no open menu to own mapsetup_menu_main (open PLAY ONLINE / a menu first); ' ..
+                'RequestAddMenu(nil, ...) crashes the client (0x14028ED7B)',
+            menu = menu_name()
+        })
+    end
+
+    local queued = queue_action(root, function()
+        LUI.FlowManager.RequestAddMenu(owner, 'mapsetup_menu_main', true, 0, false, { rotationAllowed = true })
+    end)
+
+    return mwx_debug.to_json({ ok = queued, queued = queued, opened = 'mapsetup_menu_main' })
+end
+
 function mwx_debug.menu_open(name)
     local root = get_root()
     if root == nil or name == nil then
