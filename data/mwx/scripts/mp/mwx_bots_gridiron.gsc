@@ -214,14 +214,14 @@ mwx_gridiron_carry( player, attackgoal )
     mate = mwx_gridiron_passtarget( player, attackgoal );
     if ( isdefined( mate ) )
     {
-        mwxgridironbotthrow( player, mate.origin + ( 0, 0, 40 ) );
+        maps\mp\gametypes\gridiron::mwxgridironbotthrow( player, mate.origin + ( 0, 0, 40 ) );
         return;
     }
 
     dist = distance( player.origin, attackgoal );
     if ( dist < 800 && player.health < player.maxhealth && mwx_gridiron_cansee( player, attackgoal ) )
     {
-        mwxgridironbotthrow( player, attackgoal );
+        maps\mp\gametypes\gridiron::mwxgridironbotthrow( player, attackgoal );
         return;
     }
 

@@ -35,20 +35,32 @@ main()
         listed = level.zones.size;
     test_log("zones " + listed + ", hp zones " + zones);
 
+    // NIGHT3-MODES (23 Dec): hp has no level.radios (that array is koth's, filled by koth's own
+    // setupradios) - the old assertion read it and failed on every hp run. What hp needs is the
+    // radios the map ships, still tagged and still paired with a trigger, which is what the zone
+    // list was built from.
     test_step("the radios survived the cleanup");
     radios = -1;
-    if (isdefined(level.radios))
-        radios = level.radios.size;
+    radioents = getentarray("hq_hardpoint", "targetname");
+    if (isdefined(radioents))
+        radios = radioents.size;
     test_assert(radios > 0, "hq radios exist", ">0", radios);
 
     tagged = 0;
     paired = 0;
-    if (isdefined(level.radios))
+    trigs = getentarray("radiotrigger", "targetname");
+    if (isdefined(radioents))
     {
-        foreach (radio in level.radios)
+        foreach (radio in radioents)
         {
-            if (isdefined(radio.trig))
-                paired++;
+            if (isdefined(trigs))
+            {
+                foreach (trig in trigs)
+                {
+                    if (radio istouching(trig))
+                        paired++;
+                }
+            }
             if (isdefined(radio.script_gameobjectname) && issubstr(radio.script_gameobjectname, "hp"))
                 tagged++;
         }

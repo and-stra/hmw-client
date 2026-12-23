@@ -510,7 +510,7 @@ huhud()
 huhudtext(align, x, y, scale)
 {
     elem = maps\mp\gametypes\_hud_util::createserverfontstring("default", scale);
-    elem setpoint(align, undefined, x, y);
+    elem maps\mp\gametypes\_hud_util::setpoint(align, undefined, x, y);
     elem.alignx = "center";
     elem.aligny = "middle";
     elem.horzalign = "center_adjustable";

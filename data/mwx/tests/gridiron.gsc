@@ -40,7 +40,7 @@ main()
     test_assert(hasball, "the ball spawned", "1", hasball);
 
     test_step("a player carries the ball");
-    mwxgridironpickup("allies");
+    maps\mp\gametypes\gridiron::mwxgridironpickup("allies");
     wait 0.5;
     carrier = 0;
     if (isdefined(level.gr_carrier))
@@ -82,7 +82,7 @@ main()
 
     test_step("throw-in scores 3");
     wait 1.0;
-    mwxgridironpickup("allies");
+    maps\mp\gametypes\gridiron::mwxgridironpickup("allies");
     wait 0.5;
     test_assert(isdefined(level.gr_carrier), "a second carrier", "1", isdefined(level.gr_carrier));
 
@@ -95,7 +95,7 @@ main()
         wait 0.5;
 
         before = game["teamScores"][team];
-        mwxgridironbotthrow(level.gr_carrier, goal);
+        maps\mp\gametypes\gridiron::mwxgridironbotthrow(level.gr_carrier, goal);
 
         waited = 0;
         while (waited < 5 && game["teamScores"][team] == before)

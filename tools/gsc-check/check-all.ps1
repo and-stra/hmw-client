@@ -107,6 +107,27 @@ if (-not $Quiet) {
   "checked {0} files, {1} cross-file calls, {2} problems" -f $files.Count, $checks, $errors
 }
 
+# NIGHT3-MODES: the two call rules the path check above cannot see - a bare call to a function that
+# only another of our scripts defines (the compiler then cannot type the call and the whole script
+# fails to load: `mwxgridironbotthrow` in scripts/mp, 23 Dec) and, with -Methods, a method name the
+# engine does not have. tools\gsc-check\check-calls.py documents both.
+$calls = Join-Path $PSScriptRoot "check-calls.py"
+$python = $env:PYTHON
+if (-not $python) { $python = Join-Path (Split-Path -Parent (Split-Path -Parent $Root)) 'hmw-workspace\tools\python\python.exe' }
+if ((Test-Path $calls) -and (Test-Path $python)) {
+  $callOut = & $python $calls --root $Root 2>&1
+  $callExit = $LASTEXITCODE
+  if ($callExit -ne 0) {
+    $errors++
+    $callOut | Where-Object { $_ -match 'cannot resolve' } | ForEach-Object { $_ }
+    "unresolved GSC calls (see tools\gsc-check\check-calls.py)"
+  } elseif (-not $Quiet) {
+    "calls: $callOut"
+  }
+} elseif (-not $Quiet) {
+  "calls: skipped (no check-calls.py or python)"
+}
+
 # W0 reference lint (CLEANUP-PLAN.md): names our content references that no loaded zone
 # defines, localized keys nobody registers, and the transient model consistency. A new error
 # fails this check; known errors are listed in tools\zone-check\refs-baseline.txt.

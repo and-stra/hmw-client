@@ -147,6 +147,14 @@ main()
     if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "")
         level.gr_ballweapon = level.gr_awassets ? GR_BALLWEAPON : GR_BALLWEAPON_STOCK;
 
+    // NIGHT3-MODES (23 Dec): one line the run can read instead of a gsc_eval (that path compiles an
+    // _eval_N script per process and answered on 1 of 4 runs), so "did the AW set resolve" is in
+    // the console: [mwx-gridiron] aw 1 ball prop_drone_sphere goal me/vfx_effects_uplink_goal
+    line = "[mwx-gridiron] aw " + level.gr_awassets + " ball " + level.gr_ballmodel + " goal " + level.gr_goalmodel
+        + " weapon " + level.gr_ballweapon;
+    print(line);
+    logprint(line);
+
     // the six Uplink sound aliases are stock MWR (common_mp.zone), so they need no zone part
     if (!isdefined(level.gr_snd_pickup) || level.gr_snd_pickup == "")
         level.gr_snd_pickup = GR_SND_PICKUP;
@@ -981,14 +989,17 @@ grsetcarrierarmor(player, on)
         {
             player.gr_basemaxhealth = player.maxhealth;
             player.maxhealth = player.gr_basemaxhealth + level.gr_carrierarmor;
-            player sethealth(player.maxhealth);
+            // NIGHT3-MODES (23 Dec): the client's builtin table has no `sethealth` - the gametype
+            // script then fails to load ("couldn't determine function call type") and the match
+            // never starts. A plain field write does the same thing here.
+            player.health = player.maxhealth;
         }
     }
     else if (isdefined(player.gr_basemaxhealth))
     {
         player.maxhealth = player.gr_basemaxhealth;
         if (player.health > player.maxhealth)
-            player sethealth(player.maxhealth);
+            player.health = player.maxhealth;
         player.gr_basemaxhealth = undefined;
     }
 }
@@ -1199,7 +1210,7 @@ grhud()
 grhudtext(align, x, y, scale)
 {
     elem = maps\mp\gametypes\_hud_util::createserverfontstring("default", scale);
-    elem setpoint(align, undefined, x, y);
+    elem maps\mp\gametypes\_hud_util::setpoint(align, undefined, x, y);
     elem.alignx = "center";
     elem.aligny = "middle";
     elem.horzalign = "center_adjustable";

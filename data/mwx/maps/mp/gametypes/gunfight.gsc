@@ -767,7 +767,7 @@ gfcreatecard(team, side, index)
     card.name.label = "";
 
     card.bar = maps\mp\gametypes\_hud_util::createserverbar(color, 120, 5);
-    card.bar setpoint(align, undefined, x, y + 14);
+    card.bar maps\mp\gametypes\_hud_util::setpoint(align, undefined, x, y + 14);
     card.bar.frac = 1;
 
     return card;
@@ -776,7 +776,7 @@ gfcreatecard(team, side, index)
 gfmaketext(align, x, y, scale, alignx)
 {
     elem = maps\mp\gametypes\_hud_util::createserverfontstring("default", scale);
-    elem setpoint(align, undefined, x, y);
+    elem maps\mp\gametypes\_hud_util::setpoint(align, undefined, x, y);
     if (isdefined(alignx))
         elem.alignx = alignx;
     else

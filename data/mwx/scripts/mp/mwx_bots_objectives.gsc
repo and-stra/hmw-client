@@ -73,16 +73,22 @@ init()
 
 	// NIGHT2-MODES (23 Dec 2026): `set mwx_modes_debug 1` prints, every 10 s, everything a koth/hp
 	// capture depends on (radios, their triggers, who stands inside, the zone lists), so one run
-	// says which link is broken instead of only "team score 0".
-	if ( getdvarint( "mwx_modes_debug", 0 ) )
-		level thread mwx_objectives_debug();
+	// says which link is broken instead of only "team score 0". The thread waits for the dvar, so
+	// it can be set before or during the match.
+	level thread mwx_objectives_debug();
 }
 
 // One line per hill: origin, whether the gametype paired a trigger to it, how many players stand
-// inside it (bots included), and the zone counts hp/koth read. Off unless mwx_modes_debug is 1.
+// inside it (bots included), and the zone counts hp/koth read. Off unless mwx_modes_debug is 1 -
+// but the thread always starts and waits for the dvar (NIGHT3-MODES, 23 Dec: the switch was read
+// once in init(), and a dvar set from the lobby or during the match came too late, so a 120 s run
+// printed nothing and the run told us nothing).
 mwx_objectives_debug()
 {
 	level endon( "game_ended" );
+
+	while ( getdvarint( "mwx_modes_debug", 0 ) == 0 )
+		wait 2.0;
 
 	wait 5.0;
 
