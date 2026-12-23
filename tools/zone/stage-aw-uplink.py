@@ -12,9 +12,14 @@ Three things this script does, and the reason it exists:
    family (TECHSETS below). A target that no loaded zone has fails the run, so the zone cannot be
    built with an unresolved technique.
 2. **No model without surfaces.** An AW model is a .xmb *header*; its geometry is separate .xsb
-   surfaces. The 13 Dec stage has none, so the models would be invisible. Every .xsb in the source
-   stage (or dropped in by hand from `zonetool dumpasset xmodelsurfs <name> common_mp`) becomes an
-   `xmodelsurfs,<name>` row; a model without any surface row is reported as a blocker.
+   surfaces. The 13 Dec stage has none, so the models would be invisible. NIGHT3-MODES (23 Dec
+   2026) found the way: the AW zonetool dumps them with the zone-wide form and the H1 target -
+   `dumpasset xmodelsurfs * common_mp --target h1` wrote all 545 surfaces of AW common_mp (54 MB)
+   and `dumpasset xmodel * common_mp --target h1` the 935 headers. `dumpasset xmodel` alone never
+   emits geometry, which is why the 13 Dec stage had none. A model's surface set needs no struct
+   parsing: the .xmb names each lod's surface as a plain string, so it is "every dumped .xsb whose
+   name occurs in the .xmb". Every such .xsb is staged and gets an `xmodelsurfs,<name>` row; a model
+   without any surface is reported as a blocker.
 3. **A row list the stager accepts.** rows.txt is the part's row list (rows-part.txt minus the
    `techset,` rows, plus the surfaces and anything staged that the file list missed).
 
@@ -85,6 +90,20 @@ DROP = (
     "loaded_sound,mw3/weapons/melee/melee_swing03",
 )
 
+# Stock H1 names the AW dump carries too (NIGHT3-MODES: zone-check flagged all five as collisions
+# with another zone's copy). Every one of them is already in a zone loaded in every match
+# (asset_listing\h1: mwx_gameplay / mwx_attachments / common_mp), so staging it would put one name
+# in two loaded zones - an asset lives in exactly one. Dropped, not renamed: the referencing assets
+# (the glow material's image, the ball weapon's phys preset, the two lambert1 materials that
+# nothing references) resolve to the loaded copy.
+STOCK_NAMES = (
+    "image,grey",
+    "image,light_glow_quadratic_falloff",
+    "material,m/lambert1",
+    "material,mc/lambert1",
+    "physpreset,weapon_light",
+)
+
 # folders the repack stager understands (repack.ps1 Stage-Source)
 FOLDERS = ("attachments", "effects", "images", "materials", "sounds", "loaded_sound",
            "streamed_images", "techsets", "weapons", "xanim", "physpreset", "xmodel", "xsurface")
@@ -96,6 +115,21 @@ TYPE = {"xmodel": "xmodel", "xsurface": "xmodelsurfs", "images": "image",
         "streamed_images": "image", "materials": "material", "effects": "fx",
         "sounds": "sound", "loaded_sound": "loaded_sound", "weapons": "weapon",
         "attachments": "attachment", "xanim": "xanim", "physpreset": "physpreset"}
+
+# NIGHT3-MODES: the AW zonetool's dump of the H1 target (`-game s1 dumpasset ... --target h1`).
+# Models and surfaces come from here, not from the 13 Dec stage (which had headers only).
+AW_ASSETS = r"F:\games\Call of Duty Advanced Warfare\dump\assets"
+
+# Models the AW presentation names that every match already loads (H1 stock, checked against
+# asset_listing\h1\*.zone of the LOADED set). Staging them would only duplicate an asset the game
+# already has, so their rows are dropped and the loaded copy is used.
+STOCK_MODELS = {
+    "tag_origin",               # common, common_mp, mwx_gameplay, ...
+    "tag_player",               # common_mp
+    "viewmodel_base_viewhands", # common, common_mp, mwx_attachments, ...
+    "viewmodel_knife",          # common, common_mp, mwx_weapons
+    "weapon_parabolic_knife",   # common, common_mp, mwx_weapons
+}
 
 
 def loaded_assets():
@@ -133,6 +167,42 @@ def stage_rows():
                 name = rel[: -len(os.path.splitext(rel)[1])]
                 rows.add("%s,%s" % (TYPE[folder], name))
     return rows
+
+
+def dumped_surfaces():
+    """surface name -> path, from the AW dump (`dumpasset xmodelsurfs * common_mp --target h1`)."""
+    root = os.path.join(AW_ASSETS, "xsurface")
+    if not os.path.isdir(root):
+        return {}
+    out = {}
+    for dirpath, _, names in os.walk(root):
+        for n in names:
+            if not n.endswith(".xsb"):
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, n), root).replace("\\", "/")
+            out[rel[: -len(".xsb")]] = os.path.join(dirpath, n)
+    return out
+
+
+def resolve_models(model_rows, surfaces, loaded):
+    """model name -> (xmb path, [surface names]). A model's surfaces are the dumped .xsb whose name
+    occurs in its .xmb (the header names every lod's surface as a string)."""
+    report = []
+    staged = {}
+    for name in model_rows:
+        xmb = os.path.join(AW_ASSETS, "xmodel", name + ".xmb")
+        if not os.path.exists(xmb):
+            report.append((name, None, [], "no %s" % xmb))
+            continue
+        with open(xmb, "rb") as fh:
+            data = fh.read()
+        used = sorted(s for s in surfaces if s.encode() in data)
+        if not used:
+            report.append((name, xmb, [], "no surface of the dump is named in the .xmb"))
+            continue
+        staged[name] = (xmb, used)
+        report.append((name, xmb, used, None))
+    return staged, report
 
 
 def main():
@@ -179,28 +249,56 @@ def main():
             continue
         for line in open(path, encoding="utf-8"):
             line = line.strip()
-            if not line or line.startswith("#") or line.startswith("techset,") or line in DROP:
+            if (not line or line.startswith("#") or line.startswith("techset,")
+                    or line in DROP or line in STOCK_NAMES):
                 continue
             rows.append(line)
     have = set(rows)
     for row in sorted(stage_rows()):
+        if row in DROP or row in STOCK_NAMES or row.startswith("techset,"):
+            continue
         if row not in have:
             rows.append(row)
             have.add(row)
     rows = sorted(set(rows))
 
-    surfaces = [r for r in rows if r.startswith("xmodelsurfs,")]
-    models = [r for r in rows if r.startswith("xmodel,")]
-    print("rows: %d (%d models, %d surfaces)" % (len(rows), len(models), len(surfaces)))
+    # 3b. models: only the ones no loaded zone has, with the surfaces the dump holds for them
+    model_rows = sorted(n for t, _, n in (r.partition(",") for r in rows)
+                        if t == "xmodel" and n not in STOCK_MODELS)
+    dropped = sorted(n for t, _, n in (r.partition(",") for r in rows)
+                     if t == "xmodel" and n in STOCK_MODELS)
+    surfaces = dumped_surfaces()
+    models, model_report = resolve_models(model_rows, surfaces, loaded)
+    model_surfaces = sorted({s for _, used in models.values() for s in used})
+    rows = [r for r in rows if not r.startswith("xmodel,") and not r.startswith("xmodelsurfs,")]
+    rows += ["xmodel,%s" % n for n in sorted(models)]
+    rows += ["xmodelsurfs,%s" % s for s in model_surfaces]
+    rows = sorted(set(rows))
+
+    print("models: %d staged, %d stock (loaded, not staged: %s), %d surfaces"
+          % (len(models), len(dropped), " ".join(dropped) or "-", len(model_surfaces)))
+    for name, xmb, used, err in model_report:
+        if err:
+            print("  MODEL %-38s %s" % (name, err))
+            continue
+        print("  model %-38s %d surfaces: %s" % (name, len(used), " ".join(used)))
+    print("rows: %d (%d models, %d surfaces)" % (len(rows), len(models), len(model_surfaces)))
 
     # 4. what still stops a build
     staged = stage_rows()
     blockers = []
-    if not surfaces:
+    if not model_surfaces:
         blockers.append("no xmodelsurfs rows: the AW models have no geometry (dump the .xsb surfaces)")
+    for name, xmb, used, err in model_report:
+        if err:
+            blockers.append("model %s: %s" % (name, err))
     for row in rows:
         t, _, n = row.partition(",")
         if t == "xmodelsurfs":
+            if n not in surfaces:
+                blockers.append("surface row not in the dump: %s" % row)
+            continue
+        if t == "xmodel":
             continue
         if row in staged:
             continue
@@ -225,7 +323,46 @@ def main():
     tsdir = os.path.join(OUT, "techsets")
     if os.path.isdir(tsdir):
         shutil.rmtree(tsdir)
+    # stock-named assets the dump carries too: the loaded copy is the one the game uses
+    dropped_files = 0
+    for folder in FOLDERS:
+        root = os.path.join(OUT, folder)
+        if not os.path.isdir(root):
+            continue
+        exts = EXT.get(folder)
+        for dirpath, _, names_ in os.walk(root):
+            for n in names_:
+                if exts and not n.endswith(exts if isinstance(exts, tuple) else (exts,)):
+                    continue
+                rel = os.path.relpath(os.path.join(dirpath, n), root).replace("\\", "/")
+                row = "%s,%s" % (TYPE[folder], rel[: -len(os.path.splitext(rel)[1])])
+                if row in DROP or row in STOCK_NAMES:
+                    os.remove(os.path.join(dirpath, n))
+                    dropped_files += 1
+    if dropped_files:
+        print("pruned %d stock-named / dead files from the stage" % dropped_files)
+    # models + surfaces from the AW dump replace the 13 Dec headers (which had no geometry)
+    xm = os.path.join(OUT, "xmodel")
+    xs = os.path.join(OUT, "xsurface")
+    for d in (xm, xs):
+        if os.path.isdir(d):
+            shutil.rmtree(d)
+        os.makedirs(d)
+    for name, (xmb, used) in models.items():
+        dst = os.path.join(xm, name + ".xmb")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(xmb, dst)
+        for s in used:
+            dst = os.path.join(xs, s + ".xsb")
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(surfaces[s], dst)
     for rel, doc in out_materials.items():
+        name = os.path.splitext(rel.replace("\\", "/"))[0]
+        if name.startswith("materials/"):
+            name = name[len("materials/"):]
+        row = "material,%s" % name
+        if row in DROP or row in STOCK_NAMES:
+            continue
         dst = os.path.join(OUT, rel)
         with open(dst, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(doc, fh, indent=1)

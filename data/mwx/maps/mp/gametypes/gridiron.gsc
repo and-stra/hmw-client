@@ -56,14 +56,18 @@
 #define GR_SND_RESET "uplink_ball_reset"
 #define GR_SND_OOB "uplink_out_of_bounds"
 
-// Stock substitutes (22 Dec): the AW models, fx and the ball weapon live in the mwx_modes zone part,
-// which is not built yet, so with GR_AWASSETS 0 every one of those names would be a missing asset
-// (precachemodel / loadfx log an error and the mode fails its "nothing missing" gate). The stock
-// names below are used instead: the H1 DOM flag model (common_core_mp, loaded on every map) and no
-// carry weapon (the carrier's weapons are disabled instead). The six Uplink sound aliases ARE stock
-// MWR (common_mp.zone), so the sounds need no substitute.
-// The build that ships the zone part sets GR_AWASSETS 1 (or the dvar scr_gridiron_awassets 1).
-#define GR_AWASSETS 0
+// Stock substitutes (22 Dec): if the AW names do not resolve - the zone part missing, or a dvar that
+// points at a name no zone has - every one of them would be a missing asset (precachemodel / loadfx
+// log an error and the mode fails its "nothing missing" gate). The stock names below are the
+// fallback: the H1 DOM flag model (common_core_mp, loaded on every map) and no carry weapon (the
+// carrier's weapons are disabled instead). The six Uplink sound aliases ARE stock MWR
+// (common_mp.zone), so the sounds need no substitute.
+//
+// NIGHT3-MODES (23 Dec 2026): 1 - the part now ships (tools\zone\stage-aw-uplink.py stages the 7
+// models with their 10 surfaces and 31 materials into mwx_attachments, handoff\READY-NIGHT3-MODES-1.md
+// has the build). The define and the zone part go together: reverting one without the other leaves
+// the mode asking for names no zone has (or ignoring a zone that is there).
+#define GR_AWASSETS 1
 #define GR_BALLMODEL_STOCK "h1_flag_mp_domination_default"
 #define GR_GOALMODEL_STOCK "h1_flag_mp_domination_default"
 #define GR_BALLWEAPON_STOCK "none"
