@@ -20,7 +20,7 @@
 //     mwx guns from scripts\mp\mwr_weapons.gsc). The match table holds every one of them: the
 //     precache registers the selectable names first (`weapon.cpp`, mp/customweapons.csv +
 //     mp/statstable.csv), the budget of 245 only drops killstreak/level names behind them.
-//   - only attachments `getattachmentsforweapon()` returns for that gun and
+//   - only attachments `_utility::getweaponattachmentarrayfromstats()` returns for that gun and
 //     `_class::isvalidattachkit()` accepts, gated by the kit's own bot columns (attachkits.csv
 //     column 13 "BotDifficulty"), so a recruit never carries an ACOG (H1's difficulty logic).
 //   - a camo from HMW's `isvalidcamo` whitelist (camo016..camo058, toxicwaste, gold, golddiamond),
@@ -316,14 +316,14 @@ mwx_bots_pick_gun( list, diffs, difficulty )
 	return allowed[randomint( allowed.size )];
 }
 
-// the kits getattachmentsforweapon() lists for this gun and isvalidattachkit accepts, gated by the
+// the kits getweaponattachmentarrayfromstats() lists for this gun and isvalidattachkit accepts, gated by the
 // kit's own BotDifficulty column (attachkits.csv 13) - H1's attachment difficulty, not a new one
 mwx_bots_pick_attachment( ref, difficulty )
 {
 	if ( !isdefined( level.mwx_bot_attachment[ref] ) )
 	{
 		kits = [];
-		all = getattachmentsforweapon( ref + "_mp" );
+		all = maps\mp\_utility::getweaponattachmentarrayfromstats( ref );
 		if ( isdefined( all ) )
 		{
 			foreach ( kit in all )

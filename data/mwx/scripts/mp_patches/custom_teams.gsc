@@ -1029,6 +1029,10 @@ apply_iw4_costumes()
         self randomBotCostume();
         break;
     }
+
+    // the WaW/AW armies' own 1P hands (mwx_armies.gsc), over the stock ones the calls above set
+    if ( isdefined( level.mwx_army_sethands ) )
+        self [[level.mwx_army_sethands]]( weaponClass );
 }
 
 randomBotCostume()

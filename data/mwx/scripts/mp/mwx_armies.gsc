@@ -12,6 +12,30 @@
 //
 // A stock map returns here: neither game["allies"] nor game["axis"] is one of our factions.
 
+main()
+{
+    replacefunc(maps\mp\h2_killstreaks\_airdrop::h2_getteamcratemodel, ::mwx_team_crate_model);
+}
+
+// HMW builds the crate name from the faction ref; the four WaW factions have no crate of their own
+mwx_team_crate_model(team)
+{
+    name = game[team];
+    switch (name)
+    {
+        case "opfor": return "com_plasticcase_arab";
+        case "marines":
+        case "marines_waw":
+        case "rangers": return "com_plasticcase_rangers";
+        case "sas":
+        case "tf141": return "com_plasticcase_taskforce141";
+        case "russian": return "com_plasticcase_ussr";
+        case "japanese":
+        case "german": return "com_plasticcase_militia";
+        default: return "com_plasticcase_" + name;
+    }
+}
+
 init()
 {
     mapname = getdvar("mapname");
@@ -21,14 +45,19 @@ init()
     if (getdvarint("mwx_waw_armies", 1) == 0)
         return;
 
-    army_allies = mwx_army_key(game["allies"]);
-    army_axis = mwx_army_key(game["axis"]);
-    if (!isdefined(army_allies) && !isdefined(army_axis))
+    // the arena's keys, not game["allies"]: that is set after this init runs
+    army_allies = mwx_army_key(getmapcustom("allieschar"));
+    army_axis = mwx_army_key(getmapcustom("axischar"));
+    if (army_allies == "" && army_axis == "")
         return;
 
     level.mwx_army_allies = army_allies;
     level.mwx_army_axis = army_axis;
     level.mwx_army_environment = getmapcustom("environment");
+
+    // the hands are not picked from the costume table: a player's gloves costume id is 0, and
+    // custom_teams.gsc sets the viewmodel by script after every spawn - it calls this at the end
+    level.mwx_army_sethands = ::mwx_army_sethands;
 
     level thread mwx_armies_precache();
     level thread mwx_armies_watch();
@@ -141,6 +170,25 @@ mwx_army_hands(key)
         case "ger": return "viewmodel_ger_waffen_rolledup_arms";
         default: return "";
     }
+}
+
+// self = the player, called by custom_teams.gsc::apply_iw4_costumes
+mwx_army_sethands(weapon_class)
+{
+    army = level.mwx_army_allies;
+    if (self.team == "axis")
+        army = level.mwx_army_axis;
+    if (!isdefined(army) || army == "")
+        return;
+
+    if (mwx_army_is_aw(army))
+        hands = mwx_aw_hands(army);
+    else if (army == "jap" && isdefined(weapon_class) && weapon_class == "weapon_sniper")
+        hands = "viewmodel_jap_infantry_ghillie_arms";
+    else
+        hands = mwx_army_hands(army);
+
+    self setviewmodel(hands);
 }
 
 // WaW's own 5 character classes, in the order the model names use

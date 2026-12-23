@@ -30,6 +30,14 @@ mwx_set_faction_music()
     teams = ["allies", "axis"];
     foreach (team in teams)
     {
+        // WaW: the stings are named per faction (part `waw_armies_sound`), there is no defeat one
+        if (isdefined(game[team]) && soundexists("waw_spawn_" + game[team]))
+        {
+            game["music"]["spawn_" + team] = "waw_spawn_" + game[team];
+            game["music"]["victory_" + team] = "waw_victory_" + game[team];
+            continue;
+        }
+
         prefix = mwx_faction_music_prefix(game[team]);
         if (!isdefined(prefix))
             continue;
