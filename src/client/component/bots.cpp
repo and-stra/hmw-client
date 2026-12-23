@@ -62,6 +62,8 @@ namespace bots
 			}
 		}
 
+		const char* get_random_bot_name();
+
 		void add_bot()
 		{
 			if (!can_add())
@@ -69,7 +71,7 @@ namespace bots
 				return;
 			}
 
-			const auto* const bot_name = game::SV_BotGetRandomName();
+			const auto* const bot_name = get_random_bot_name();
 			const auto* bot_ent = game::SV_AddBot(bot_name);
 
 			if (bot_ent)
@@ -92,7 +94,7 @@ namespace bots
 				return;
 			}
 
-			const auto* const bot_name = game::SV_BotGetRandomName();
+			const auto* const bot_name = get_random_bot_name();
 			const auto* bot_ent = game::SV_AddBot(bot_name);
 
 			if (bot_ent)
@@ -127,15 +129,16 @@ namespace bots
 		}
 #endif
 
-		utils::hook::detour get_bot_name_hook;
 		std::vector<std::string> bot_names{};
+		bool bot_names_loaded = false;
 
 		void load_bot_data()
 		{
-			static const char* bots_txt = "hmw-mod/bots.txt";
-
+			// S17: our own made-up name list first (mwx/bots.txt, deployed from data/mwx), HMW's
+			// optional file second; without either the engine's stock names are used
 			std::string bots_content;
-			if (!utils::io::read_file(bots_txt, &bots_content))
+			if (!utils::io::read_file("mwx/bots.txt", &bots_content)
+				&& !utils::io::read_file("hmw-mod/bots.txt", &bots_content))
 			{
 				return;
 			}
@@ -155,8 +158,9 @@ namespace bots
 
 		const char* get_random_bot_name()
 		{
-			if (bot_names.empty())
+			if (!bot_names_loaded)
 			{
+				bot_names_loaded = true;
 				load_bot_data();
 			}
 
@@ -168,7 +172,8 @@ namespace bots
 				return utils::string::va("%.*s", static_cast<int>(entry.size()), entry.data());
 			}
 
-			return get_bot_name_hook.invoke<const char*>();
+			// no list (or every name used once): the engine's stock names
+			return game::SV_BotGetRandomName();
 		}
 	}
 
@@ -253,6 +258,7 @@ namespace bots
 				if (!post_shutdown)
 				{
 					bot_names.clear();
+					bot_names_loaded = false;
 					bot_id = 0;
 				}
 			});
