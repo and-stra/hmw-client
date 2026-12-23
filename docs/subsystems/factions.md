@@ -64,6 +64,50 @@ columns: 7 = voice prefix (`UW_`, `JW_`, `RW_`, `GW_`), 8 = spawn music, 9 = vic
   `F:\hmw-workspace\work\waw-armies\oat` (branch `waw-armies`) carries `SAT_STREAMED` dir/name
   into the IW3 zone, so the H1 dump of a converted WaW zone shows the real file.
 
+## WaW armies: bodies, heads and hands (SIDE-DAY2 item 2, 23 Dec)
+
+The four WaW armies get their own **3P body, 3P head and 1P hands per class**, chosen by the
+engine's own costume system - no model call, because `setmodel` on a player does nothing in MP.
+Code: `src/client/component/armies.cpp` (+ `.hpp`), `data\mwx\scripts\mp\mwx_armies.gsc`, one
+hook in `arena.cpp`.
+
+1. `mp/costumemodeltable.csv` (HMW's `hmw_pre_gfx`, always loaded) is patched like the faction
+   table: 20 body rows (category `shirt`), 20 head rows (`head`) and 5 hands rows (`gloves`,
+   column `viewmodel`) are appended, one per army and weapon class. H1's own ghillie rows prove
+   the shape: `tag_origin,gloves,...,viewhands_h1_sas_woodland_ghillie_mp_camo,...,woodland,ally,sniper`.
+2. The rows are scoped by the table's groups, not by the map: group1 = the **environment**,
+   group2 = ally/!ally, group3 = the weapon class, group4 = `!female`. Stock rows use
+   `desert`/`woodland`/`urban`, so the two WaW values (`waw_pacific`, `waw_europe`) can only match
+   on the 23 ports.
+3. `arena.cpp` answers `getmapcustom("environment")` with that value for the 23 ports (their
+   arenas carry no `environment` key at all, so the engine had nothing to match). `armies.cpp`
+   holds the map -> pairing table below; it is the same pairing `tools\waw-port\gen-waw-arenas.py`
+   writes into `allieschar`/`axischar` from WaW's own map scripts.
+4. Class mapping is WaW's 5 character classes onto MWR's 5 weapon classes, so the engine's
+   weapon-class group selects the body: assault->assault, shotgun->cqb, lmg->lmg,
+   sniper->rifle (the camo/ghillie body), smg->smg. A player without one of those (pistol,
+   launcher) falls back to the assault body.
+5. `mwx_armies.gsc` precaches the two armies in play (the models ship in the `mwx_factions`
+   bodies part) and logs one `[mwx-armies]` line per player spawn with the body/head/hands the
+   table should have picked - that is the in-game check. `mwx_waw_armies 0` turns it off.
+
+| pairing | maps (23) | environment | allies / axis |
+|---|---|---|---|
+| Pacific | airfield, castle, courtyard, docks, drum, hangar, kneedeep, kwai, makin, makin_day, shrine | `waw_pacific` | `marines_waw` (USA) / `japanese` |
+| Europe | asylum, bgate, dome, downfall, nachtfeuer, outskirts, roundhouse, seelow, stalingrad, suburban, subway, vodka | `waw_europe` | `russian` / `german` |
+
+- Size: the staged bodies part is 102.0 MB (53.9 MB as a built fastfile): 49.3 MB is unique per
+  army (USA 11.4, Japan 17.8, Russia 11.8, Germany 8.3) and 52.7 MB is shared (98 images + 64
+  materials: skin detail, burn masks, camo foliage, and the 5 viewhands models). So a per-army
+  zone split (POLISH-PLAN section 2) would save at most ~25-50 MB of always-loaded memory and
+  cost 2 extra fastfiles plus a loader hook; one part in `mwx_factions` is the shape we ship.
+- open: the engine's customization code may log `Customization: Unknown environment group:
+  waw_pacific` once when the soldier-customization screen is built for a WaW map (it already had
+  no environment to match before). If it shows up in a test run, the follow-up is a console
+  filter or adding the two groups where the engine keeps its known list.
+- open: `self.voice` (battlechatter) is left stock; WaW's own battlechatter sets are not staged
+  (only the announcer lines and the music are, see above).
+
 ## Environment
 
 - `environment "urban"` / `"desert"` etc. in the arena selects the customization/envmod group. The value comes back from `getmapcustom("environment")`; an empty value logs `Customization: Unknown environment group: <x>` in the console.

@@ -395,7 +395,21 @@ $PARTS['mwx_factions'] = @(
     # faction; HMW ships the MWR/MW2 cases but not the AW ones. Renamed copies of HMW's own
     # (delta -> atlas, same length; africa -> sentinel, the name inside is ignored by the build).
     @{ part = 'aw_faction_boxes'; source = 'aw_faction_boxes'; filter = 'all'
-       note = 'the AW factions carepackage cases (renamed copies of com_plasticcase_delta/africa)' })
+       note = 'the AW factions carepackage cases (renamed copies of com_plasticcase_delta/africa)' }
+    # SIDE-DAY2 item 2 (23 Dec): the WaW armies' own art. Two parts of this zone (the faction art
+    # zone, never a zone of its own):
+    #   waw_factions - the four factions' flag/HUD icons (hudicon_*_ctf_flag + _soft, _carry, _x,
+    #     _map_grey, _war, headicon_*, hudicon_neutral, headicon_dead; 68 rows, 762 KB), staged by
+    #     tools\waw-port\gen-waw-flags.py.
+    #   waw_bodies - 20 bodies + 20 heads (4 armies x 5 classes) + 6 viewhands models, 454 rows,
+    #     102.0 MB staged / 53.9 MB as a built part, staged by tools\waw-port\stage-waw-bodies.py +
+    #     stage-waw-soldier-images.py + fix-waw-materials.py + fix-waw-statebits.py. The costume
+    #     rows armies.cpp adds name these models: nothing else references them, so a missing part
+    #     is a missing asset on spawn (check: mwx-logs\missing-assets.log).
+    @{ part = 'waw_factions'; source = 'mwx_factions_waw'; filter = 'all'
+       note = 'WaW armies: the four factions flag/HUD icons (hudicon_*_ctf_flag[_soft], headicon_*)' }
+    @{ part = 'waw_bodies'; source = 'mwx_factions_waw_bodies'; filter = 'all'
+       note = 'WaW armies: 20 bodies + 20 heads + 6 viewhands (the costume rows in armies.cpp name them)' })
     # PT-FIX item E (11 Dec): the AW maps' own fx (explosions, sparks, trails) were in no loaded
     # zone. The fx-only part: the .fxe binaries reference materials that the map zone already
     # carries. The models/materials of item E stay parked - the AW materials need AW techsets and

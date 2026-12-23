@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "arena.hpp"
+#include "armies.hpp"
 
 #include "game/game.hpp"
 
@@ -362,6 +363,26 @@ namespace arena
 
 					// EVENING-FIX-14DEC: never a pointer into custom_values (cleared on every reload)
 					return intern_value(value->second);
+				}
+			}
+
+			// SIDE-DAY2 item 2: the 23 WaW ports carry no `environment` key, so the engine's costume
+			// lookup (mp/costumemodeltable.csv, group1 = environment) has nothing to match and every
+			// WaW map would draw a stock MWR body. Answer the pairing's own environment here; the
+			// costume rows armies.cpp adds only carry `waw_pacific`/`waw_europe`, so stock maps keep
+			// their own bodies.
+			if (to_lower(key) == "environment")
+			{
+				if (const auto* waw_environment = armies::environment_for_map(mapname))
+				{
+					const auto entry = std::make_pair(to_lower(key), to_lower(mapname));
+					if (fallback_logged.insert(entry).second)
+					{
+						console::info("arena: fallback %s %s -> %s (WaW armies)\n", entry.first.data(),
+							entry.second.data(), waw_environment);
+					}
+
+					return intern_value(waw_environment);
 				}
 			}
 
