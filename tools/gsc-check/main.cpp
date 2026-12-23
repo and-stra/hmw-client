@@ -13,10 +13,13 @@ int main(int argc, char** argv){
     auto n=name; for(auto& c:n) if(c=='\\') c='/';
     return {{}, readf(root + "/" + n + ".gsc")};
   });
-  // MWX/HMW client GSC extensions (src/client/component/gsc), unknown to the stock H1 tables
+  // MWX/HMW client GSC extensions (src/client/component/gsc + component/debug_api), unknown to the
+  // stock H1 tables. Kept in sync with tools\gsc-check\client-builtins.txt (check-calls.py --list
+  // reads the same function::add/method::add calls); the check-all gate fails when they drift.
   static const char* ext_funcs[] = { "array", "assert", "assertex", "copyfolder", "createdirectory", "directoryexists",
     "directoryisempty", "executecommand", "fileexists", "filesize", "getfunction", "isusingmatchrulesdata", "jsonparse",
-    "jsonprint", "jsonserialize", "listfiles", "logprint", "map", "mwx_event", "mwx_movespeedscale", "mwx_result", "mwx_test_log", "onplayersay", "print", "println", "readfile",
+    "jsonprint", "jsonserialize", "listfiles", "logprint", "map", "mwx_event", "mwx_func", "mwx_movespeedscale",
+    "mwx_result", "mwx_test_log", "onplayersay", "print", "println", "readfile",
     "removefile", "replacefunc", "say", "setslowmotion", "toupper", "type", "typeof", "va", "writefile" };
   static const char* ext_meths[] = { "force_play_weap_anim", "tell" };
   std::uint16_t id = 0x7000;
