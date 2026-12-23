@@ -66,6 +66,18 @@ def load_ref(path):
     return out
 
 
+def load_h1_names(path, paths_dir):
+    names = set()
+    if path:
+        names.update(l.strip() for l in io.open(path, encoding="utf-8", errors="replace") if l.strip())
+    if paths_dir:
+        for root, _dirs, files in os.walk(paths_dir):
+            for name in files:
+                if name.endswith(".techset"):
+                    names.add(name[:-len(".techset")])
+    return names
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--t4-materials", required=True)
@@ -78,13 +90,18 @@ def main():
     ap.add_argument("--require-techset", action="store_true",
                     help="fail (exit 2) when any dumped material has no techniqueSet->name")
     ap.add_argument("--h1-list", default=r"F:\hmw-workspace\work\waw\h1-techsets-all.txt")
+    ap.add_argument("--h1-paths", help="the H1 game folder's zonetool_paths: every techset there is "
+                                       "one a donor zone holds, so a target outside it is an error")
     ap.add_argument("--only-fallbacks", action="store_true",
                     help="keep a material's techset when it is already a real H1 techset "
                          "(only repair the 2d / unknown fallbacks)")
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args()
 
-    h1_names = set(l.strip() for l in io.open(args.h1_list, encoding="utf-8", errors="replace") if l.strip())
+    h1_names = load_h1_names(args.h1_list, args.h1_paths)
+    if not h1_names:
+        print("FAIL no H1 techset list (%s, %s)" % (args.h1_list, args.h1_paths))
+        return 2
 
     t4 = load_t4_techsets(args.t4_materials)
     if args.waw_map:
@@ -93,6 +110,11 @@ def main():
             if len(parts) >= 2 and parts[0] and parts[1]:
                 t4.setdefault(parts[0], parts[1])
     overrides = load_overrides(args.overrides)
+    bad_override = sorted(set(h1 for h1 in overrides.values() if h1 not in h1_names))
+    if bad_override:
+        print("FAIL %d override target(s) that no donor zone has: %s"
+              % (len(bad_override), ", ".join(bad_override)))
+        return 2
     ref = load_ref(args.ref_tsv)
 
     changed = same = unknown = unmapped = no_t4 = kept = invalid = 0
@@ -150,6 +172,7 @@ def main():
 
     if args.require_techset:
         missing = []
+        non_donor = []
         for path in files:
             try:
                 data = json.load(io.open(path, encoding="utf-8", errors="replace"))
@@ -159,11 +182,21 @@ def main():
             techset = data.get("techniqueSet->name")
             if not techset:
                 missing.append(name)
-        if missing:
-            print("FAIL %d material(s) without a techniqueSet: %s"
-                  % (len(missing), ", ".join(sorted(missing)[:12])))
+            elif techset not in h1_names:
+                non_donor.append("%s (%s)" % (name, techset))
+        if missing or non_donor:
+            if missing:
+                print("FAIL %d material(s) without a techniqueSet: %s"
+                      % (len(missing), ", ".join(sorted(missing)[:12])))
+            if non_donor:
+                print("FAIL %d material(s) on a techset that no donor zone has: %s"
+                      % (len(non_donor), ", ".join(sorted(non_donor)[:12])))
             return 2
-        print("all %d materials have a techniqueSet" % len(files))
+        if unmapped or invalid:
+            print("FAIL %d unmapped WaW techset(s), %d material(s) skipped on a non-stock target"
+                  % (unmapped, invalid))
+            return 2
+        print("all %d materials have a donor-zone techniqueSet" % len(files))
     return 0
 
 
