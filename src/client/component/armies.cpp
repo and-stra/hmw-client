@@ -7,6 +7,7 @@
 #include "armies.hpp"
 #include "stock_weapons.hpp"
 
+#include <utils/hook.hpp>
 #include <utils/memory.hpp>
 
 #include <cstring>
@@ -263,7 +264,7 @@ namespace armies
 				// the 1P hands of the army (gloves = viewhands, every class), and the ghillie
 				// hands for the rifle class where WaW has its own pair
 				rows.push_back({"tag_origin", "gloves", army.hands, army.environment, army.side,
-					"", "", false});
+					army.hands_sniper ? "!sniper" : "", "", false});
 				if (army.hands_sniper)
 				{
 					rows.push_back({"tag_origin", "gloves", army.hands_sniper, army.environment, army.side,
@@ -316,17 +317,26 @@ namespace armies
 			const auto cols = original->columnCount;
 			const auto old_rows = original->rowCount;
 
-			const auto row_of = [&](const char* model) -> int
+			// a row counts as present only when all the cells that identify it match: every stock
+			// gloves row has the model `tag_origin`, so the model name alone says nothing
+			const auto has_row = [&](const new_row& row)
 			{
 				for (auto r = 0; r < old_rows; ++r)
 				{
-					const auto* id = original->values[static_cast<size_t>(r) * cols + col_model].string;
-					if (id && std::strcmp(id, model) == 0)
+					const auto matches = [&](const int column, const std::string& text)
 					{
-						return r;
+						const auto* cell = original->values[static_cast<size_t>(r) * cols + column].string;
+						return text == (cell ? cell : "");
+					};
+
+					if (matches(col_model, row.model) && matches(col_category, row.category)
+						&& matches(col_viewmodel, row.viewmodel) && matches(col_group1, row.environment)
+						&& matches(col_group2, row.side) && matches(col_group3, row.weapon_class))
+					{
+						return true;
 					}
 				}
-				return -1;
+				return false;
 			};
 
 			const auto rows = build_rows();
@@ -334,7 +344,7 @@ namespace armies
 			std::vector<const new_row*> missing;
 			for (const auto& row : rows)
 			{
-				if (row_of(row.model.data()) < 0)
+				if (!has_row(row))
 				{
 					missing.push_back(&row);
 				}
@@ -388,6 +398,23 @@ namespace armies
 				missing.size(), costume_table, old_rows, new_rows);
 
 			return result;
+		}
+	}
+
+	namespace
+	{
+		// The costume parser only accepts group names it has registered itself: 0x63300 fills a hash
+		// list with the 16 stock groups (ally, female, the weapon classes, urban, woodland, ...) and an
+		// unknown name in the table is a Sys_Error. Our environments go through the same function,
+		// after the stock ones so their indices stay. The row mask holds 64 groups.
+		void register_groups_stub()
+		{
+			utils::hook::invoke<void>(0x63300_b);
+
+			for (const auto* group : {"waw_pacific", "waw_europe", aw_environment})
+			{
+				utils::hook::invoke<int>(0x63230_b, group);
+			}
 		}
 	}
 
@@ -459,4 +486,15 @@ namespace armies
 
 		return nullptr;
 	}
+
+	class component final : public component_interface
+	{
+	public:
+		void post_unpack() override
+		{
+			utils::hook::call(0x62BB2_b, register_groups_stub);
+		}
+	};
 }
+
+REGISTER_COMPONENT(armies::component)
