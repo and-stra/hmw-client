@@ -226,7 +226,7 @@ mwx_move_target( dir, dis, speed )
 		if ( isdefined( self.triggeroff ) )
 			keepMoving = self.triggeroff;
 		self moveto( farPOS, speed );
-		self waittill_any( "movedone", "targetStopMoving" );
+		self common_scripts\utility::waittill_any( "movedone", "targetStopMoving" );
 		self playsound( "amb_target_stop" );
 		if ( isdefined( self.triggeroff ) )
 			keepMoving = self.triggeroff;
@@ -237,7 +237,7 @@ mwx_move_target( dir, dis, speed )
 			continue;
 		}
 		self moveto( startPOS, speed );
-		self waittill_any( "movedone", "targetStopMoving" );
+		self common_scripts\utility::waittill_any( "movedone", "targetStopMoving" );
 		self playsound( "amb_target_stop" );
 	}
 }
