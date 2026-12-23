@@ -61,6 +61,12 @@ def find(pattern, text, default=None):
     return m.group(1) if m.groups() else m.group(0)
 
 
+def air_helper():
+    """data/mwx/scripts/waw_air.gsc without its header: heli circuit + airstrike height."""
+    text = read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "mwx", "scripts", "waw_air.gsc"))
+    return text[text.index("mwx_waw_air()"):].strip()
+
+
 def spawn_height(ents_path):
     """mean z of the info_player_* spawns - the height the fog is looked at from (NIGHT2 4)"""
     text = read(ents_path)
@@ -234,6 +240,7 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
         lines.append("\tmaps\\createfx\\%s_fx::main();" % map_name)
     if bots:
         lines.append("\tmaps\\mp\\%s_bots::mwx_bw_setup();" % map_name)
+    lines.append("\tmwx_waw_air();")
     lines.append("\tmwx_mode_tags();")
     lines.append("\tmaps\\mp\\_load::main();")
     if bots:
@@ -248,6 +255,8 @@ def generate(map_name, waw_script, oat_dir, bots=False, waw_name=None):
     if specular:
         lines.append('\tsetdvar( "r_specularcolorscale", "%s" );' % specular)
     lines.append("}")
+    lines.append("")
+    lines.append(air_helper())
     lines.append("")
     lines.append(mode_tags_helper())
     lines.append("")
