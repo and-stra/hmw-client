@@ -419,6 +419,87 @@
                   }
     },
     {
+        "name":  "infect_bots",
+        "script":  "infect_bots",
+        "gametype":  "infect",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "ctf_bots",
+        "script":  "ctf_bots",
+        "gametype":  "ctf",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "cranked_bots",
+        "script":  "cranked_bots",
+        "gametype":  "cranked",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "knife_bots",
+        "script":  "knife_bots",
+        "gametype":  "aon",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "mugger_bots",
+        "script":  "mugger_bots",
+        "gametype":  "mugger",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "arena_bots",
+        "script":  "arena_bots",
+        "gametype":  "arena",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "scr_arena_flagtime":  15
+                  }
+    },
+    {
+        "name":  "reinforce_bots",
+        "script":  "reinforce_bots",
+        "gametype":  "reinforce",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "srescue_bots",
+        "script":  "srescue_bots",
+        "gametype":  "srescue",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
         "name":  "gunfight",
         "script":  "gunfight",
         "gametype":  "gunfight",

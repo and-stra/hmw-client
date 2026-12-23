@@ -14,6 +14,31 @@ Source: `F:\hmw-workspace\docs\tools\hmw-game-notes.md`, section "Bot objective 
 - H1 ships bot scripts only for: conf, dd, dm, dom, gun, hp, koth, oldschool, sab, sd, war (`maps\mp\bots\_bots_gametype_<gt>.gsc`). No GSC calls their `main()`; the engine starts them per gametype. But `_bots.gsc::setup_callbacks()` runs later and puts `bot_war_think` back, so `mwx_bots_objectives.gsc` installs the mode's own callbacks again: hp and koth every 2 s, dom/sd/sab/conf once per life (18 Dec; before that their bots played Team Deathmatch on every map). Checked 18 Dec on mp_greenband and mp_village: dom captures and defends flags, sd and sab plant, conf scores. open: gun, dd, oldschool not measured.
 - Every mode without an H1 bot script (our ball mode `ball`/Gridiron, ctf, infect, Gunfight, Hunted, ph/mprops, other party modes with an objective) needs our own bot think as an mwx `scripts\mp\*.gsc`: `init()` sets `level.bot_funcs["gametype_think"]` plus any setup it needs, and restarts the think on bots already in the game (notify the old think, thread the new one).
 
+## Our own thinks (BOT-BLOCK, 23 Dec 2026)
+
+`data/mwx/scripts/mp/mwx_bots_*.gsc`, one file per mode, all with the same install: `init()` guards on
+the map and `g_gametype`, waits for `level.bot_funcs`, `bot_waittill_bots_enabled()` and
+`gameflagwait("prematch_done")`, then a watch thread re-installs the callbacks every second and starts
+the think on every bot that has none (the per-life flag is cleared on `death`, so a respawn - and a
+team switch - gets the think again). The think body is always the stock one
+(`self[[self.personality_update_function]]()` every 0.05 s, so combat, melee and movement keep
+working); the objective work runs beside it in a child thread that sets script goals.
+
+| file | mode | the objective rule |
+|---|---|---|
+| `mwx_bots_infect.gsc` | infect | infected (axis) sprint at the nearest living survivor, clear the goal inside 64 units so the melee takes over; survivors keep the war behaviour; infected do not pick weapons up |
+| `mwx_bots_ctf.gsc` | ctf | attackers carry the enemy flag home / take it at base or from the ground / escort; defenders return a dropped flag, chase a carrier, else protect the base |
+| `mwx_bots_cranked.gsc` | cranked | under 9 s of fuse, sprint at the nearest enemy (a kill resets the fuse) |
+| `mwx_bots_mugger.gsc` | mugger | walk to the nearest dropped tag |
+| `mwx_bots_arena.gsc` | arena | take the neutral flag while it is up |
+| `mwx_bots_reinforce.gsc` | reinforce | take the flag while it is not ours, protect it once it is |
+| `mwx_bots_srescue.gsc` | srescue | walk to the nearest tag of a dead teammate |
+| `mwx_bots_lethal.gsc` | any | a bot whose lethal is a throwing knife throws it at a visible enemy (900 units, 3 s cooldown) |
+
+Each has a `*_bots` test in `data/mwx/tests/` that lets the mode do the work (a bot must bank the tag,
+take the flag, revive, score) - the test never moves a player. Still open: ph/mprops (the prop side
+needs a prop-choice behaviour) and slasher (a war wrapper; the slasher mechanic is the mod's).
+
 ## The koth pattern
 
 `data/mwx/scripts/mp/mwx_bots_objectives.gsc` (commit 3bdd101e, PARALLEL-6):
