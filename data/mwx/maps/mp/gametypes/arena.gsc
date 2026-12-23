@@ -249,6 +249,28 @@ arenadownwatch()
     }
 }
 
+// The map centre is the middle of the spawn bounds: on a hilly map that is inside a slope or in the
+// air, where nobody can stand. The flag goes to the path node next to it (flat distance), so players
+// and bots can reach it; a map without nodes keeps the centre.
+arenaflagorigin(centre)
+{
+    best = undefined;
+    bestdist = 0;
+    foreach (node in getallnodes())
+    {
+        dist = distance2dsquared(node.origin, centre);
+        if (!isdefined(best) || dist < bestdist)
+        {
+            best = node.origin;
+            bestdist = dist;
+        }
+    }
+
+    if (!isdefined(best))
+        return centre;
+    return best + (0, 0, 16);
+}
+
 spawnarenaflag()
 {
     level endon("game_ended");
@@ -257,6 +279,7 @@ spawnarenaflag()
         return;
 
     level.ar_spawned = 1;
+    level.ar_flagorigin = arenaflagorigin(level.ar_flagorigin);
     level.ar_flag = spawn("script_model", level.ar_flagorigin);
     level.ar_flag setmodel("h1_flag_mp_domination_default");
     level.ar_flag.angles = (0, 0, 0);

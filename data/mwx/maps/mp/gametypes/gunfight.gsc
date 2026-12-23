@@ -252,7 +252,7 @@ gfsetloadouts()
 
 gfloadout(primary, primaryname, secondary, secondaryname)
 {
-    entry = spawnstruct();
+    entry = [];
     entry["primary"] = primary;
     entry["primaryname"] = primaryname;
     entry["secondary"] = secondary;

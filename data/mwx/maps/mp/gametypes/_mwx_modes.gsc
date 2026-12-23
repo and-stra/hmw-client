@@ -25,10 +25,10 @@ mwxmodes_init()
 
     level.mwxmodes_ready = 1;
     level.mwxmodes_spawns = mwxmodes_byclass("mp_tdm_spawn");
-    level.mwxmodes_starts = spawnstruct();
+    level.mwxmodes_starts = [];
     level.mwxmodes_starts["allies"] = mwxmodes_byclass("mp_tdm_spawn_allies_start");
     level.mwxmodes_starts["axis"] = mwxmodes_byclass("mp_tdm_spawn_axis_start");
-    level.mwxmodes_ctf = spawnstruct();
+    level.mwxmodes_ctf = [];
     level.mwxmodes_ctf["allies"] = mwxmodes_byname("ctf_zone_allies");
     level.mwxmodes_ctf["axis"] = mwxmodes_byname("ctf_zone_axis");
 
@@ -56,7 +56,7 @@ mwxmodes_byname(name)
 
 mwxmodes_bounds()
 {
-    bounds = spawnstruct();
+    bounds = [];
     mins = undefined;
     maxs = undefined;
 
@@ -95,8 +95,8 @@ mwxmodes_bounds()
 // two opposite sides, from the first source that yields both
 mwxmodes_buildsides()
 {
-    sides = spawnstruct();
-    level.mwxmodes_sidepoints = spawnstruct();
+    sides = [];
+    level.mwxmodes_sidepoints = [];
     level.mwxmodes_source = "bounds";
 
     // 1. team start spawns
@@ -249,7 +249,7 @@ mwxmodes_spawnpoint(team)
     }
 
     if (!isdefined(level.mwxmodes_ring))
-        level.mwxmodes_ring = spawnstruct();
+        level.mwxmodes_ring = [];
 
     if (isdefined(level.mwxmodes_ring[team]))
         return level.mwxmodes_ring[team][randomint(level.mwxmodes_ring[team].size)];

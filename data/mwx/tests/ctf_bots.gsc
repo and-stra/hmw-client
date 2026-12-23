@@ -11,7 +11,7 @@ main()
     test_step("wait for spawned players");
     spawned = test_wait_players(4, 120);
     test_assert(spawned >= 4, "players spawned", ">=4", spawned);
-    test_hold_bots();
+    // the bots keep their weapons: with fire off both flags end up stolen and nobody can score
 
     test_step("our ctf think is installed");
     installed = 0;

@@ -166,11 +166,11 @@ def art_script(map_name, values):
     if values is not None:
         # the stock art script picks the HDR or the LDR fog by isusinghdr()
         lines += ["\tif ( isusinghdr() )", "\t{",
-                  "\t\tmaps\\createart\\%s_fog_hdr::setupfog();" % map_name, "\t}", "\telse", "\t{",
-                  "\t\tmaps\\createart\\%s_fog::setupfog();" % map_name, "\t}"]
-        # visionsetnaked needs a vision file inside the zone: only call it once one is shipped
-        if values.get("vision_shipped"):
-            lines.append('\tvisionsetnaked( "%s", 0 );' % values["vision"])
+                  "\t\tmaps\\createart\\%s_fog_hdr::main();" % map_name, "\t}", "\telse", "\t{",
+                  "\t\tmaps\\createart\\%s_fog::main();" % map_name, "\t}"]
+        # The fog set only takes effect once its vision set is active (DONE-DAY3-FOG, 23 Dec: with
+        # setupfog() alone level.vision_set_fog stays empty and the map draws WaW's raw gfxmap fog)
+        lines.append('\tvisionsetnaked( "%s", 0 );' % map_name)
     lines += ["}", ""]
     return lines
 

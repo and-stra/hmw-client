@@ -389,7 +389,7 @@ grsetgoals()
 
     level.gr_goal_source = source;
 
-    level.gr_goals = spawnStruct();
+    level.gr_goals = [];
 
     // after a side switch (halftime/overtime) the allies team spawns on the axis side, so the goal it
     // attacks is the site on the allies side; the same swap the spawn code does (getspawnpoint)
@@ -448,7 +448,7 @@ grfindground(pos)
 
 grmakegoal(origin)
 {
-    goal = spawnStruct();
+    goal = [];
     goal["origin"] = origin + (0, 0, 8);
     return goal;
 }
@@ -490,7 +490,7 @@ grprecacheaw()
 
 grloadassets()
 {
-    level.gr_fx = spawnstruct();
+    level.gr_fx = [];
 
     if (!isdefined(level.gr_awassets) || !level.gr_awassets)
         return;
