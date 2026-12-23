@@ -69,6 +69,22 @@ Get-ChildItem -Path (Join-Path $game "dump") -Directory -ErrorAction SilentlyCon
     $lintArgs += @("--load-set", ("{0}={1}" -f $_.Name, $_.FullName))
 }
 
+# WAW (23 Dec): the 23 WaW usermap zones. The installed folder (hmw-usermaps\mp_waw_*) holds only
+# the .ff/.pak, so the zone's asset list is its build source in zonetool (the same CSV the deployed
+# .ff was built from: effects, models, sounds). The map cards the WAW tab names
+# (loadscreen_mp_waw_<map>, ui_scripts\waw_maps) are staged for the mwx_ui build in
+# work\stage\mwx_ui_waw; they are a load set of their own until the zone build takes them.
+# Both are read-only.
+$usermaps = Join-Path $game "hmw-usermaps"
+if (Test-Path $usermaps) {
+    Get-ChildItem -Path $usermaps -Directory -Filter "mp_waw_*" -ErrorAction SilentlyContinue | ForEach-Object {
+        $csv = Join-Path $game ("zonetool\{0}\{0}.csv" -f $_.Name)
+        if (Test-Path $csv) { $lintArgs += @("--load-set", ("{0}={1}" -f $_.Name, $csv)) }
+    }
+}
+$wawStage = Join-Path $workspace "work\stage\mwx_ui_waw"
+if (Test-Path $wawStage) { $lintArgs += @("--load-set", ("mwx_ui_waw={0}" -f $wawStage)) }
+
 # localized keys: the stock H1 dump + every localizedstrings dump on this machine + our sources
 $stockLocalize = Join-Path $refs "binaries\h1_dump\h1_dump\localize.json"
 if (Test-Path $stockLocalize) { $lintArgs += @("--localize", $stockLocalize) }

@@ -122,8 +122,9 @@ mwx_armies_precache()
     }
 
     // the Japanese rifle class has its own ghillie hands (armies.cpp adds the matching row)
-    if (level.mwx_army_allies == "jap" || level.mwx_army_axis == "jap")
-        precachemodel("viewmodel_jap_infantry_ghillie_arms");
+    // 23 Dec (refs lint): that model (viewmodel_jap_infantry_ghillie_arms) is staged for the WaW
+    // bodies part (work\waw\loc_makin\xmodel) but no zone we load ships it yet, so its precache
+    // would only log a missing asset; the line comes back with mwx_factions_waw_bodies.
 }
 
 mwx_armies_watch()
