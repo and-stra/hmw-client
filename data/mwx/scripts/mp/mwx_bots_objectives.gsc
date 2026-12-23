@@ -71,6 +71,14 @@ init()
 	if ( gametype == "dom" || gametype == "sd" || gametype == "sab" || gametype == "conf" )
 		level thread mwx_mode_bots_install( gametype );
 
+	// DAY3-MODES (23 Dec 2026): dd (demolition) has the same fault as dom/sd/sab/conf - the shipped
+	// _bots_gametype_dd::main() installs bot_dd_think and is overwritten by _bots.gsc's default
+	// think - but its think needs the bombzone setup from that main() (level.bombzones[*].bottargets,
+	// the director that sets level.protect_radius), so the install runs main() once when its
+	// precache flag is missing instead of only re-installing the callbacks.
+	if ( gametype == "dd" )
+		level thread mwx_dd_bots_install();
+
 	// NIGHT2-MODES (23 Dec 2026): `set mwx_modes_debug 1` prints, every 10 s, everything a koth/hp
 	// capture depends on (radios, their triggers, who stands inside, the zone lists), so one run
 	// says which link is broken instead of only "team score 0". The thread waits for the dvar, so
@@ -230,6 +238,75 @@ mwx_mode_bots_callbacks( gametype )
 			maps\mp\bots\_bots_gametype_conf::setup_callbacks();
 			break;
 	}
+}
+
+// DAY3-MODES (23 Dec 2026): dd. H1's dd.gsc is a real gametype (both bomb sites must go off) and H1
+// ships maps\mp\bots\_bots_gametype_dd.gsc, but the engine's start of its main() does not survive
+// _bots.gsc::setup_callbacks() (same fault as dom/sd/sab/conf, 18 Dec). The dd think also needs what
+// main() builds: bot_setup_bombzone_bottargets() (level.bombzones[*].bottargets) and
+// bot_dd_ai_director_update() (level.protect_radius). So: run main() once when its precache flag is
+// missing, then keep the callbacks installed and the think running on every bot.
+// Maps: the MW3/AW ports carry dd_bombzone gameobjects and mp_dd_spawn* spawns (checked 23 Dec, 30
+// of 35 port trees); the WaW ports carry neither, so dd stays a lobby option there, not a playable
+// mode - that is a map limit, not this script.
+mwx_dd_bots_install()
+{
+	level endon( "game_ended" );
+
+	while ( !isdefined( level.bot_funcs ) )
+		wait 0.5;
+
+	maps\mp\bots\_bots_util::bot_waittill_bots_enabled();
+	maps\mp\_utility::gameflagwait( "prematch_done" );
+	wait 1.0;
+
+	if ( !isdefined( level.bot_gametype_precaching_done ) )
+		maps\mp\bots\_bots_gametype_dd::main();
+
+	waited = 0;
+	while ( waited < 20 && !isdefined( level.bot_gametype_precaching_done ) )
+	{
+		wait 0.5;
+		waited = waited + 0.5;
+	}
+
+	zones = -1;
+	if ( isdefined( level.bombzones ) )
+		zones = level.bombzones.size;
+
+	// the test checks this
+	level.mwx_dd_bots = 1;
+
+	mwx_bots_log( "[mwx-dd] " + getdvar( "mapname" ) + ": bombzones " + zones +
+		", think installed" );
+
+	for ( ;; )
+	{
+		maps\mp\bots\_bots_gametype_dd::setup_callbacks();
+
+		foreach ( player in level.players )
+		{
+			if ( isai( player ) && isalive( player ) && !isdefined( player.mwx_dd_think ) )
+				player thread mwx_dd_bot_start_think();
+		}
+
+		wait 1.0;
+	}
+}
+
+mwx_dd_bot_start_think()
+{
+	self.mwx_dd_think = 1;
+	self thread mwx_dd_bot_clear_on_death();
+	self notify( "bot_war_think" );
+	self thread[[level.bot_funcs["gametype_think"]]]();
+}
+
+mwx_dd_bot_clear_on_death()
+{
+	self endon( "disconnect" );
+	self waittill( "death" );
+	self.mwx_dd_think = undefined;
 }
 
 // CF3-OBJ: hp's shipped bot setup runs early, but _bots.gsc::setup_callbacks() installs the default

@@ -11,7 +11,7 @@ How bots get into a match, which modes have an H1 bot script, how objective mode
 
 Source: `F:\hmw-workspace\docs\tools\hmw-game-notes.md`, section "Bot objective logic per gametype" (14 Dec, PARALLEL-6 / AW-BOTS).
 - A bot plays an objective only when a gametype bot script sets `level.bot_funcs["gametype_think"]`. Without one it keeps `bot_war_think`: roam and fight, never capture, plant or carry. The team score stays 0 although the bots "work".
-- H1 ships bot scripts only for: conf, dd, dm, dom, gun, hp, koth, oldschool, sab, sd, war (`maps\mp\bots\_bots_gametype_<gt>.gsc`). No GSC calls their `main()`; the engine starts them per gametype. But `_bots.gsc::setup_callbacks()` runs later and puts `bot_war_think` back, so `mwx_bots_objectives.gsc` installs the mode's own callbacks again: hp and koth every 2 s, dom/sd/sab/conf once per life (18 Dec; before that their bots played Team Deathmatch on every map). Checked 18 Dec on mp_greenband and mp_village: dom captures and defends flags, sd and sab plant, conf scores. open: gun, dd, oldschool not measured.
+- H1 ships bot scripts only for: conf, dd, dm, dom, gun, hp, koth, oldschool, sab, sd, war (`maps\mp\bots\_bots_gametype_<gt>.gsc`). No GSC calls their `main()`; the engine starts them per gametype. But `_bots.gsc::setup_callbacks()` runs later and puts `bot_war_think` back, so `mwx_bots_objectives.gsc` installs the mode's own callbacks again: hp and koth every 2 s, dom/sd/sab/conf/dd once per life (18 Dec; dd 23 Dec; before that their bots played Team Deathmatch on every map). Checked 18 Dec on mp_greenband and mp_village: dom captures and defends flags, sd and sab plant, conf scores. open: gun not measured; oldschool has no bot code to start (below).
 - Every mode without an H1 bot script (our ball mode `ball`/Gridiron, ctf, infect, Gunfight, Hunted, ph/mprops, other party modes with an objective) needs our own bot think as an mwx `scripts\mp\*.gsc`: `init()` sets `level.bot_funcs["gametype_think"]` plus any setup it needs, and restarts the think on bots already in the game (notify the old think, thread the new one).
 
 ## Our own thinks (BOT-BLOCK, 23 Dec 2026)
@@ -34,10 +34,36 @@ working); the objective work runs beside it in a child thread that sets script g
 | `mwx_bots_reinforce.gsc` | reinforce | take the flag while it is not ours, protect it once it is |
 | `mwx_bots_srescue.gsc` | srescue | walk to the nearest tag of a dead teammate |
 | `mwx_bots_lethal.gsc` | any | a bot whose lethal is a throwing knife throws it at a visible enemy (900 units, 3 s cooldown) |
+| `mwx_bots_ph.gsc` | ph, mprops | props (defenders) hide: walk to a `node_hide_anywhere` node and freeze (`disable_movement`/`disable_rotation`), a hunter within 200 unfreezes and re-hides; mad props instead sprints the props at the nearest soldier. Soldiers sweep at a guessed prop position (`botgetimperfectenemyinfo`) instead of standing |
+| `mwx_bots_slasher.gsc` | slasher | the slasher sprints at the nearest survivor; the survivors keep `_hodgepodge::botmmlogic()`'s hide goals and the mode's fight rule |
+
+ph, mprops and slasher are the modes where H1 sets `level.bot_ignore_personality = 1`
+(`_hodgepodge::initprophunt`/`initmmmode`): the stock `bot_war_think` returns on that flag before its
+first update, so the bots did not move at all - not even the hide goals `botmmlogic` hands out. Those
+three thinks therefore run the personality update themselves (no `bot_ignore_personality` guard) and
+put the mode's rule beside it.
 
 Each has a `*_bots` test in `data/mwx/tests/` that lets the mode do the work (a bot must bank the tag,
-take the flag, revive, score) - the test never moves a player. Still open: ph/mprops (the prop side
-needs a prop-choice behaviour) and slasher (a war wrapper; the slasher mechanic is the mod's).
+take the flag, revive, score, hide, sweep, close in) - the test never moves a player. Still open: the
+prop side does not choose its own prop model (the gametype assigns a random one from `level.proplist`
+in `handleprop()`); a bot hides with the model it was given.
+
+### dd and oldschool (DAY3-MODES, 23 Dec 2026)
+
+- **dd (demolition)** has H1's own bot script, and the same fault as dom/sd/sab/conf: its
+  `main()` installs `bot_dd_think`, `_bots.gsc::setup_callbacks()` puts the war think back. Its think
+  also needs what `main()` builds (`level.bombzones[*].bottargets`, `level.protect_radius` from
+  `bot_dd_ai_director_update`), so `mwx_bots_objectives.gsc::mwx_dd_bots_install()` runs `main()`
+  once when `level.bot_gametype_precaching_done` is missing and then keeps the callbacks installed.
+  Map limit: dd needs `dd_bombzone` gameobjects and `mp_dd_spawn*` spawns. The MW3/AW port trees have
+  both (30 of 35, checked 23 Dec); the 22 WaW ports have neither (0 `dd_bombzone`, 0 `mp_dd_spawn*`)
+  - there dd stays a lobby option that cannot be played, a map limit, not a script one.
+- **oldschool** is not a gametype (H1's table has 11, oldschool is `g_oldschool` on top of one). H1's
+  `_bots_gametype_oldschool.gsc` has **no `main()` and no `setup_callbacks()`**, and no GSC calls
+  `bot_oldschool_init()`/`bot_think_oldschool()`: the pickup logic is dead code. It also needs
+  `oldschool_pickup` entities, and none of our 57 port trees has one. So oldschool bots are war bots;
+  `oldschool_bots` only checks that `g_oldschool 1` (class bypass + skorpion loadout) does not break
+  bot spawning, the loadout or the fight.
 
 ## The koth pattern
 

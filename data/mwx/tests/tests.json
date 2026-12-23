@@ -500,6 +500,60 @@
                   }
     },
     {
+        "name":  "ph_bots",
+        "script":  "ph_bots",
+        "gametype":  "ph",
+        "map":  "mp_crash",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "scr_ph_propHideTime":  "8"
+                  }
+    },
+    {
+        "name":  "mprops_bots",
+        "script":  "mprops_bots",
+        "gametype":  "mprops",
+        "map":  "mp_crash",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "scr_ph_madpropsHideTime":  "8"
+                  }
+    },
+    {
+        "name":  "slasher_bots",
+        "script":  "slasher_bots",
+        "gametype":  "slasher",
+        "map":  "mp_crash",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "scr_slasher_numlives":  0
+                  }
+    },
+    {
+        "name":  "dd_bots",
+        "script":  "dd_bots",
+        "gametype":  "dd",
+        "map":  "mp_village",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
+        "name":  "oldschool_bots",
+        "script":  "oldschool_bots",
+        "gametype":  "war",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "g_oldschool":  1
+                  }
+    },
+    {
         "name":  "gunfight",
         "script":  "gunfight",
         "gametype":  "gunfight",
