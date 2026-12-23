@@ -158,12 +158,12 @@ mwx_hp_setupzones()
 	// with hp::matchzonestotriggers(); keep them (this copy only holds the H1 hp_zone branch).
 	if ( !mwx_hp_ish1map() )
 	{
-		// NIGHT2-MODES (23 Dec 2026): the WaW ports carry `hp_zone_trigger` brushes but no
-		// `hp_zone_center`, so mode_tags' hp block (guarded on BOTH being absent) never ran and
-		// level.zones stayed undefined: hardpointmainloop() then had no zone to activate and the
-		// team score stayed 0 on every WaW map (games_mp.log "h1 path 0, zones 0" on
-		// mp_waw_castle/airfield/dome/hangar/makin_day). Build the list from those triggers and
-		// the map's hq radios here, where hp is about to read it.
+		// NIGHT2-MODES (23 Dec 2026): the WaW ports carry no map script of ours, so mode_tags' hp
+		// block never ran and level.zones stayed undefined: hardpointmainloop() then had no zone to
+		// activate and the team score stayed 0 on every WaW map (games_mp.log "h1 path 0, zones 0"
+		// on mp_waw_castle/airfield/dome/hangar/makin_day). They ship neither hp_zone_center nor
+		// hp_zone_trigger (work\p3\ents\mp_waw_*.ents: 0 of both on all 22), only WaW's own HQ set,
+		// so build the list from those radios here, where hp is about to read it.
 		if ( !isdefined( level.zones ) )
 			level.zones = mwx_hp_port_zones();
 

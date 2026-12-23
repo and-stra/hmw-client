@@ -49,6 +49,17 @@ the AW/MW3 ports - never runs there. They ship WaW's own HQ set and nothing else
   (`dm war dom conf sd sab ctf twar`): koth and hp vanish from the lobby. 7 maps lost them on 22-23
   Dec. Repair without a rebuild: `tools\mw3-port\add-modes-to-arenas.ps1 -Modes koth,hp -Map <maps>
   -Apply` (dry run by default).
+- **Why not a map script per WaW map (NIGHT3-MODES, 23 Dec):** the ports run `mode_tags` from
+  `maps\mp\<map>.gsc`, and the client compiles those from disk (`script_loading.cpp::
+  load_custom_script`), so 22 WaW map scripts would work without a zone rebuild. It is still the
+  bigger change: each one inlines ~21 KB of `mode_tags` (~460 KB of duplicates, `gen-map-scripts.py`
+  would have to grow a WaW mode), a WaW zone ships **no** scriptfile at all
+  (`asset_listing\h1\mp_waw_dome.zone`), so our file would become the map's only script and we cannot
+  check offline that a minimal one keeps the WaW load intact (the ports' scripts call `_load::main()`
+  and set the map fx), and a new map needs a new file. The two guards are generic rather than
+  WaW-specific - `mwx_hp_aw.gsc` builds `level.zones` from the HQ radios whenever `mode_tags` did not,
+  and the `script_gameobjectname` retag in `mwx_bots_objectives.gsc` is idempotent and runs from
+  scripts/mp init on every map - so they cover the next script-less port for free.
 
 ## Sources for a new bot script (port, do not write from scratch)
 
