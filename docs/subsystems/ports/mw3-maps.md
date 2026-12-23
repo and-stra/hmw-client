@@ -369,83 +369,95 @@ python tools\mw3-port\fix-materials.py --tree <GAME>\zonetool\<map> `
 `_hsm_` is the biggest group for this map. Map it to the `_sm_` family of the same feature set and
 check the speculars in game (`_lmpb_`-style over-bright speculars are a known symptom).
 
-### Primary lights are dropped, so spot-lit surfaces draw lightmap-only (23 Dec 2026)
+### The env table is one light per env, and the surfaces keep their light (23 Dec 2026, corrected)
 
-Measured for the black spots on Lookout (`mp_restrepo_ss`), Gulch (`mp_moab`) and Vortex's barn
-(`mp_six_ss`, playtest 20 Dec). This is **not** the WaW-port cause (`handoff\REPLY-DAY-WAW-1.md`:
-a surface whose *primary light* is a spot draws black in the LIT pass). On the MW3 ports no surface
-has a primary light at all:
+**Correction of the 23 Dec morning note.** That note read `src\convert\iw5_iw7` and `s1_h1`. Our
+ports are dumped with target **H1** (`tools\mw3-port\mw3-dump.ps1`: `$Target = 'H1'`), so the
+converter is `src\convert\iw5_h1`, and there the surface keeps its light:
 
-- `x64-zt src\convert\iw5_iw7\assets\gfxworld.cpp` (surface loop) writes `lightmapIndex` and `flags`
-  and nothing else of `laf`; the target `GfxSurface` array comes from `allocator.allocate_array`,
-  which is `calloc` + `memset` (`src\common\utils\memory.cpp`), so **`primaryLightEnvIndex` is 0 on
-  every surface of every port**. `src\convert\s1_h1\assets\gfxworld.cpp` copies `laf` through
-  (`COPY_ARR(dpvs.surfaces[i].laf)`), so no later stage adds it.
-- The lights themselves do arrive: `src\convert\iw5_iw7\assets\comworld.cpp` converts every IW5
-  primary light and builds one env per light (`primaryLightEnvs[i].primaryLightIndices[0] = i`,
-  `numIndices = 1`). Port com_map today: Lookout 7 lights (5 spot), Gulch 7 (2 spot, 2 omni),
-  Vortex 7 (5 spot), Offshore 32 (9 spot, 21 omni) - with 8/8/8/33 envs, none combining two lights.
-- Stock H1 is different in both ways: mp_shipment has 7 lights but 25 envs, 17 of them with 2-4
-  lights and 12 containing the sun (light 1); mp_crash 34 lights / 326 envs (291 multi, 149 with the
-  sun); mp_carentan 67 / 415 (347 multi, 201 with the sun). Stock envs are *sets* of the lights that
-  reach a surface, the sun included; the port env table is a lookup, not a set.
+- `iw5_h1\assets\gfxworld.cpp:739` writes `laf.fields.primaryLightEnvIndex =
+  source laf.fields.primaryLightIndex`. `iw5_h1\assets\comworld.cpp:119-129` builds
+  `primaryLightEnvCount = primaryLightCount + 1` envs, env i = `{light i}`, and the last env =
+  `{2047}`. `gfxworld.cpp:102` sets the same count. So "0 surfaces carry a primary light" is wrong.
+- Every surface's `laf.flags` keeps the source bit 0x1 (`GFX_SURFACE_CASTS_SUN_SHADOW`); nothing else
+  of `laf` is converted.
 
-So a spot-lit MW3 surface keeps only its lightmap in H1. In MW3 a spot is a dynamic primary light and
-the lightmap holds only the sun/bounce, so such a surface is dark by construction - a plausible cause
-for Gulch's shadowed ground and the Vortex barn floor, and *not* for Lookout's black on sunlit rock
-in the open. Lookout's second candidate is the line above it in the same loop:
-`new_surface.lightmapIndex = surface.laf.fields.lightmapIndex == 0x1F ? 0 : ...` - an IW5 surface with
-no lightmap (`0x1F`, dynamic lights only) is given lightmap 0, i.e. another area's lighting.
+Measured with `work\mw3-port\gfxmap.py`, which replays `gfxworld::parse` over the real port data in
+`GAME\zonetool\<map>` (surfaces, not the source):
 
-Proposed fix (not built, no rebuild done):
+| map | surfaces | primaryLightEnvIndex (env:count) | laf.flags | lightmapIndex |
+|---|---|---|---|---|
+| Lookout `mp_restrepo_ss` | 3085 | 0:1431 1:1285 2:153 3:109 4:30 5:18 6:59 | 0x0:294 0x1:2791 | 0 on all |
+| Gulch `mp_moab` | 7008 | 0:3616 1:236 2:3031 4:28 5:38 6:59 | 0x0:517 0x1:6491 | 0 on all |
+| Vortex `mp_six_ss` | 2481 | 0:1081 1:1318 2:17 3:40 4:13 5:6 6:6 | 0x0:444 0x1:2037 | 0 on all |
+| stock `mp_shipment` | 10928 | 0:6192 1:4669 2:11 4:11 5:4 6:10 8:11 9:1 10:11 11:6 19:2 | 0x1:6806 0x5:5 0x9:4117 | 0:7619 1:3056 2:215 31:38 |
+| stock `mp_crash` | 31583 | 0:19386 1:10612 2:34 ... 192:1 (66 distinct envs) | 0x0:653 0x1:18897 0x8:34 0x9:11999 | 0:27460 1:3648 31:475 |
 
-1. `iw5_iw7/assets/gfxworld.cpp`: write `new_surface.laf.fields.primaryLightEnvIndex` from
-   `surface.laf.fields.primaryLightIndex` (env i is light i by construction), guarded by
-   `primaryLightEnvCount`, and keep the sun bit in `flags` as today.
-2. `iw5_iw7/assets/comworld.cpp`: build the env table the way stock H1 has it - one env per *set*:
-   the sun alone, each spot alone, and sun+spot for sun-lit spot-lit surfaces (max 4 indices). The
-   set of envs must be known before the surfaces are converted, so the env table has to be built from
-   a first pass over the surfaces, or from the source's own light grid.
-3. Decide `lightmapIndex 0x1F` deliberately: either keep a neutral lightmap or mark the surface as
-   dynamic-only, and count the affected surfaces per map.
-4. Before building, print per map: surfaces with `primaryLightIndex != 0`, with
-   `lightmapIndex == 0x1F`, and with `flags & 1 == 0` (no sun). The three counts decide which of the
-   two causes dominates Lookout, Gulch and Vortex, without a rebuild.
+The lights behind the envs (`work\mw3-port\light-inv.py` on the port's com_map): Lookout 7 lights
+(`lastSunPrimaryLightIndex` 1) - light 0 type none, light 1 directional, lights 2-6 spot; Gulch 7
+(`lastSun` 2) - 2 directional, 2 spot, 2 omni; Vortex 7 (`lastSun` 1) - 1 directional, 5 spot. Stock
+`mp_crash` has light 0 type none too, so that entry is normal.
 
-Not measured: the per-surface counts. The v1 gfxworld dump in `zonetool\<map>` is not the raw struct
-(its header is `08 01 01 00 00 00` and the surface table is not at the H1 offsets), so a reader needs
-the `gfxworld::parse` dump format first. `work\mw3-port\light-inv.py` reads the com_map side today.
+So the port's difference to stock is the **shape of the env table**, not a missing light: stock envs
+are *sets* (`mp_shipment` 25 envs, 17 with 2-4 lights, 12 containing the sun; `mp_crash` 326 envs,
+291 multi; `mp_carentan` 415, 347 multi), the port's are singletons. A surface whose primary light is
+a spot therefore gets that spot alone: where the spot does not reach (cone, radius, or a shadowed
+spot) the surface draws with its lightmap only. That fits Gulch's ground under the overhang and the
+Vortex barn floor. It does **not** fit Lookout's black rock in the open: 2716 of 3085 Lookout
+surfaces are on env 0/1, i.e. the two sun lights.
 
-### Offshore smoke (23 Dec 2026)
+`lightmapIndex`: every port surface is 0 and `lightmapCount` is 1, so the `0x1F` -> 0 rewrite
+(`iw5_h1\assets\gfxworld.cpp:742`) cannot be counted from the port dump - the dump holds the value
+after the rewrite. Stock H1 keeps `0x1F` (`mp_shipment`: 38 of 10928 surfaces), so the rewrite does
+erase a real value, and only a converter log can say how many surfaces a map has.
 
-`mp_roughneck` fog/smoke is three effects: `mp_rn_roomsmoke` (600 ms, life 5000, feather z3),
-`mp_rn_lightsmoke` (1200 ms, 3000-4000, z3) and `mp_rn_distantsmoke` (800 ms, life 20000), plus
-`mp_rn_mist` and `mp_rn_steam`. Every element is a `SPRITE_BILLBOARD` with
-`elemLitType = LIGHTGRID_SPAWN_SINGLE`, `sortOrder 5`, `hdrLightingFrac 1.0`,
-`shadowDensityScale 1.0`, `fadeInfo 0`, `fadeOutInfo 0`, `spawn.looping.count = 2147483647`.
-Materials `gfx_fog_wisp_afm_z3_nofog` / `gfx_fog1_wisp_afm_z3_nofog` / `gfx_smk_white_atlas_nofog_z160`
--> techset `effect_zf_blend_nofog_ndw` (a real H1 techset), sortKey 53, cameraRegion 4,
-samplerState 19, `featherParms` = (1/z, z, 0, 0) with z from the source name (3 for fog, 160 for the
-smoke atlas). Images are DXT5, sRGB + alpha-weighted (256x256 fog, 1024x512 atlas), so alpha exists.
-Stock H1 on the same techset (`gfx_mist`, mp_crash) has the same sortKey/cameraRegion/samplerState,
-`featherParms` (0.025, 40) and `gameFlags 0x80` (`MTL_GAMEFLAG_CASTS_SHADOW_EFFECT`); the port's
-materials have `gameFlags 0`.
+Next steps, cheapest first (no rebuild done):
 
-What the converter does with the effect (`src\convert\iw5_iw7\assets\particle_system.cpp`) and what it
-does not: it rebuilds the effect into AW's module system; `lightingFrac` only sets the GPU_LIGHTING
-state flag, the effect's occlusion query fields are not read, and the cull radii are constants:
-`elemMaxRadius` is never written (0 in every port effect), `drawFrustumCullRadius = -1`,
-`updateFrustumCullRadius = -1`, `occlusionOverrideEmitterIndex = -1`, `emitter->unk2 = 100.0f`.
+1. Log in `iw5_h1\assets\gfxworld.cpp` the count of surfaces with source `lightmapIndex == 0x1F`, per
+   map. One dump, no rebuild.
+2. Give the env table stock shape: build the envs as *sets* from the surfaces (a first pass over
+   `dpvs.surfaces`) - sun alone, spot alone, sun+spot (max 4) - instead of one env per light.
+3. `laf.flags`: the port keeps 0x1 on 2791/6491/2037 surfaces; the 294/517/444 with 0x0 are worth a
+   look once the envs are sets.
 
-Candidates for the three symptoms, cheapest check first:
+### Offshore smoke (23 Dec 2026, corrected)
 
-| symptom | candidate | check |
+Same correction: the effect conversion is `src\convert\iw5_h1\assets\fxeffectdef.cpp`, not
+`iw5_iw7\assets\particle_system.cpp`. The port's effect data (`work\mw3-port\fx-offshore.py` on
+`GAME\zonetool\mp_roughneck\effects\maps\mp_roughneck\`):
+
+| effect | elemMaxRadius | max spawnFrustumCullRadius | life | fadeInfo/fadeOutInfo |
+|---|---|---|---|---|
+| `mp_rn_distantsmoke` | **0** | 0 | 20000 | 0 / 0 |
+| `mp_rn_mist` | **0** | 0 | - | 0 / 0 |
+| `mp_rn_roomsmoke` | 300 | 300 | 5000 | 0 / 0 |
+| `mp_rn_lightsmoke` | 250 | 250 | 3000-4000 | 0 / 0 |
+| `mp_rn_steam` | 100 | 100 | - | 0 / 0 |
+
+All elements are `SPRITE_BILLBOARD`, `elemLitType LIGHTGRID_SPAWN_SINGLE`, `sortOrder 5`,
+`hdrLightingFrac 1.0`, `shadowDensityScale 1.0`, `spawn.looping.count 2147483647`. What the converter
+really does (`fxeffectdef.cpp`):
+
+- `elemMaxRadius = max(spawnFrustumCullRadius)` over the elements (lines 200-203) - so it **is**
+  written, and the two zero radii above are the source's own zeros, not a dropped field.
+- `fadeInfo` from the source, **`fadeOutInfo = 0` unconditionally** (line 448), `emissiveScaleScale`
+  0, `hdrLightingFrac` 1.0 (0.0 for unlit and for `distort` materials), `shadowDensityScale` 1.0.
+- Materials come from the fixed name table in `iw5_h1\assets\material.cpp` (`wc_`/`mc_`/plain
+  families), not from a per-material analysis, so a techset choice can only be changed in that table
+  or in `tools\mw3-port\techset-forced.txt`.
+
+Stock H1 control (`tmp\day3-look\dump\mp_crash\effects`, 90 `.fxe`): 62 of 90 effects have a non-zero
+`elemMaxRadius`; the large smoke ones are 1500-2182 (`battlefield_smokebank_s` 2182,
+`hallway_smoke_light` 1500, `smoldering_smk_thin_black` 1604). A 20000 ms billboard with radius 0 is
+therefore outside what stock ships.
+
+| symptom | candidate | cheapest test |
 |---|---|---|
-| flickers far while moving | `mp_rn_distantsmoke` has `elemMaxRadius 0` with a 20000 ms billboard and `spawnFrustumCullRadius 0`: the effect's bounds are a point, so the frustum test pops it | compare with a stock H1 large billboard effect (its `elemMaxRadius`), then set `elemMaxRadius` from the max sprite size in the converter |
-| near looks odd | `featherParms` z3 = a 3-unit soft-particle fade (stock: 40) and the `_nofog` material; the fade is in world units in both engines, so 3 is what MW3 had - check the *material* (`_nofog` vs `_fog`) before touching the number | build one map with `gfx_fog_wisp_afm_z3_nofog` on a `_fog` techset, one picture at the same spot |
-| too dense | the material's blend/statebits in the built zone: `effect_zf_blend_nofog_ndw` is a blend techset, but `fadeInfo/fadeOutInfo = 0` means no alpha fade in or out, so a 5 s puff appears and vanishes at full opacity | dump the built material's statebits and compare with stock `gfx_mist`; then check `fadeInfo` against a stock H1 smoke element |
+| flickers far while moving | `mp_rn_distantsmoke` / `mp_rn_mist` have `elemMaxRadius 0`: the effect's bounds are a point, so the frustum test pops it | set `elemMaxRadius` (and the elements' `spawnFrustumCullRadius`) in the fx JSON to the sprite extent (2048 fits the stock range), rebuild the fx zone only |
+| too dense | `fadeOutInfo = 0` for every element: no fade-out, a puff vanishes at full opacity; and `fadeInfo 0` means no fade-in either | set `fadeOutInfo`/`fadeInfo` in the JSON (a stock value is 1-3, the field is an `FxFadeInfo` index) or make the converter copy the source's `fadeOutInfo` |
+| near looks odd | the material: `_nofog` techsets and `featherParms` (1/z, z) with z 3 for fog (stock `gfx_mist`: 0.025, 40) | one build with the `_fog` techset for `gfx_fog_wisp_afm_z3_nofog`, same spot |
 
-No rebuild was done for any of these; they are proposals with the data that can be read offline.
+No rebuild was done; the JSON values above are the build input the next zone build reads.
 
 
 ### The dumper can map *to* the wrong H1 techset (`techset-forced.txt`)
