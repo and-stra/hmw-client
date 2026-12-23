@@ -41,13 +41,14 @@ namespace factions
 			const char* spawn_music;
 			const char* victory_music;
 			const char* head_icon;
+			const char* crate;        // column 18: the HQ/Drop Zone crate model
 		};
 
 		constexpr faction_row faction_rows[] =
 		{
-			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT", "", "", "", ""},
+			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT", "", "", "", "", ""},
 			{"sas", "tf141", "MP_SAS_NAME", "MPUI_SAS_SHORT", "faction_128_sas",
-				"mp_spawn_seals", "mp_victory_seals", "headicon_sas"},
+				"mp_spawn_seals", "mp_victory_seals", "headicon_sas", "com_plasticcase_sas"},
 			// X19 (11 Dec): the 30 AW arenas name Atlas vs Sentinel. HMW's mp/factionTable.csv
 			// (hmw_pre_gfx, the only zone that ships it) has no rows for them, so the engine's
 			// material lookup came back empty and asked for `material,_soft` (mwx-logs\
@@ -58,9 +59,9 @@ namespace factions
 			// loaded common_mp already ships them, audio in soundfile46.pak). The head icon is the
 			// same 128px material H1 uses for its own rows.
 			{"atlas", "delta", "MP_ATLAS", "MP_ATLAS_SHORT_NAME", "faction_128_atlas",
-				"at_spawn_music", "at_victory_music", "faction_128_atlas"},
+				"at_spawn_music", "at_victory_music", "faction_128_atlas", "com_plasticcase_atlas"},
 			{"sentinel", "gign", "MP_SENTINEL", "MP_SENTINEL_SHORT_NAME", "faction_128_sentinel",
-				"se_spawn_music", "se_victory_music", "faction_128_sentinel"},
+				"se_spawn_music", "se_victory_music", "faction_128_sentinel", "com_plasticcase_sentinel"},
 		};
 
 		// The column value a row overrides, or nullptr to keep the template's.
@@ -73,11 +74,60 @@ namespace factions
 			case 8: value = row.spawn_music; break;
 			case 9: value = row.victory_music; break;
 			case 17: value = row.head_icon; break;
+			case 18: value = row.crate; break;
 			default: break;
 			}
 
 			return value && *value ? value : nullptr;
 		}
+
+		// P3/P10/P21 (23 Dec, docs\subsystems\ports\faction-table.md): HMW's own MW3 rows name
+		// assets that no zone ships or that belong to another faction, so the game falls back to
+		// H1's default art/audio or to the first row's crate. Every value below is an asset the
+		// zones do ship (checked against asset_listing and the zone index):
+		//   africa: spawn/win music were mp_spawn_rumw3/mp_victory_rumw3 (absent, the aliases are
+		//     mp_spawn_africa/mp_victory_africa), flag prop_flag_rumw3 (absent, prop_flag_africa),
+		//     head icon faction_128_ic (Inner Circle's art), crate empty (com_plasticcase_africa),
+		//     column 20 MP_rumw3_NAME (no such string; every other row repeats column 1).
+		//   pmcmw3: flag prop_flag_pmcmw3 (absent, prop_flag_pmc), head icon faction_128_ic,
+		//     crate empty (com_plasticcase_pmcmw3), column 20 MP_pmcmw3_NAME.
+		//   ic/delta/gign: flag prop_flag_<faction> (absent, prop_flag_ic/delta/gign), crate empty
+		//     (com_plasticcase_<faction>), column 20 MP_<faction>_NAME.
+		// atlas/sentinel (added below) copy delta/gign, so they get the same crate and flag.
+		struct faction_patch
+		{
+			const char* ref;
+			int column;
+			const char* value;
+		};
+
+		constexpr faction_patch row_patches[] =
+		{
+			{"africa", 8, "mp_spawn_africa"},
+			{"africa", 9, "mp_victory_africa"},
+			{"africa", 10, "prop_flag_africa"},
+			{"africa", 11, "prop_flag_africa_carry"},
+			{"africa", 17, "faction_128_af"},
+			{"africa", 18, "com_plasticcase_africa"},
+			{"africa", 20, "MP_rumw3"},
+			{"pmcmw3", 10, "prop_flag_pmc"},
+			{"pmcmw3", 11, "prop_flag_pmc_carry"},
+			{"pmcmw3", 17, "faction_128_pmc"},
+			{"pmcmw3", 18, "com_plasticcase_pmcmw3"},
+			{"pmcmw3", 20, "MP_pmcmw3"},
+			{"ic", 10, "prop_flag_ic"},
+			{"ic", 11, "prop_flag_ic_carry"},
+			{"ic", 18, "com_plasticcase_ic"},
+			{"ic", 20, "MP_ic"},
+			{"delta", 10, "prop_flag_delta"},
+			{"delta", 11, "prop_flag_delta_carry"},
+			{"delta", 18, "com_plasticcase_delta"},
+			{"delta", 20, "MP_delta"},
+			{"gign", 10, "prop_flag_gign"},
+			{"gign", 11, "prop_flag_gign_carry"},
+			{"gign", 18, "com_plasticcase_gign"},
+			{"gign", 20, "MP_gign"},
+		};
 
 		bool equals_ignore_case(const char* a, const char* b)
 		{
@@ -160,6 +210,28 @@ namespace factions
 			result->values = allocator.allocate_array<game::StringTableCell>(static_cast<size_t>(cols) * new_rows);
 			std::memcpy(result->values, original->values, sizeof(game::StringTableCell) * cols * old_rows);
 
+			// patch the rows that already exist (the MW3 factions HMW added with wrong assets)
+			auto patched = 0;
+			for (const auto& patch : row_patches)
+			{
+				const auto row = row_of(patch.ref);
+				if (row < 0 || patch.column < 0 || patch.column >= cols)
+				{
+					continue;
+				}
+
+				auto& cell = result->values[static_cast<size_t>(row) * cols + patch.column];
+				cell.string = allocator.duplicate_string(patch.value);
+				cell.hash = static_cast<int>(hash(patch.value));
+				patched++;
+			}
+
+			if (patched)
+			{
+				console::info("factions: patched %d cell(s) of %s (MW3 flags, crates, stings, head icons)\n",
+					patched, faction_table);
+			}
+
 			for (size_t n = 0; n < rows.size(); ++n)
 			{
 				const auto& row = rows[n];
@@ -175,7 +247,9 @@ namespace factions
 
 				for (auto c = 0; c < cols; ++c)
 				{
-					const auto& src = original->values[static_cast<size_t>(template_row) * cols + c];
+					// copy from `result`, not `original`: the template row may already carry one
+					// of the row_patches values (delta's/gign's crate and flag for atlas/sentinel)
+					const auto& src = result->values[static_cast<size_t>(template_row) * cols + c];
 					const char* text = src.string ? src.string : "";
 					if (c == 0)
 					{

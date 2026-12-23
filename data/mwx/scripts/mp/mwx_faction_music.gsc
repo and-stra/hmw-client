@@ -22,6 +22,11 @@ mwx_set_faction_music()
     while (!isdefined(game["music"]) || !isdefined(game["music"]["defeat_axis"]))
         wait 0.05;
 
+    // P3/P10/P21: one line per match with the factions the match really uses (the arena's
+    // allieschar/axischar land in game["allies"]/["axis"]); the faction table report
+    // (docs\subsystems\ports\faction-table.tsv) is built from the arenas, this proves it in game
+    mwx_log( "[mwx-faction] " + getdvar( "mapname" ) + ": allies=" + game["allies"] + " axis=" + game["axis"] );
+
     teams = ["allies", "axis"];
     foreach (team in teams)
     {
@@ -47,4 +52,10 @@ mwx_faction_music_prefix(faction)
         return "se_";
 
     return undefined;
+}
+
+mwx_log( line )
+{
+    print( line );
+    logprint( line );
 }
