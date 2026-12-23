@@ -46,8 +46,8 @@ def load_t4_techsets(materials_dir):
 def load_overrides(path):
     out = {}
     for line in io.open(path, encoding="utf-8", errors="replace"):
-        line = line.strip()
-        if not line or line.startswith("#") or "," not in line:
+        line = line.split("#", 1)[0].strip()
+        if not line or "," not in line:
             continue
         waw, h1 = [p.strip() for p in line.split(",", 1)]
         if h1:
@@ -71,10 +71,18 @@ def load_h1_names(path, paths_dir):
     if path:
         names.update(l.strip() for l in io.open(path, encoding="utf-8", errors="replace") if l.strip())
     if paths_dir:
-        for root, _dirs, files in os.walk(paths_dir):
-            for name in files:
-                if name.endswith(".techset"):
-                    names.add(name[:-len(".techset")])
+        # only the two folders that hold techsets: walking every file of zonetool_paths
+        # (1.5 M of them) took about 50 minutes per map on 23 Dec
+        for zone in os.scandir(paths_dir):
+            if not zone.is_dir():
+                continue
+            for sub in ("dumped_techsets", "techsets"):
+                folder = os.path.join(zone.path, sub)
+                if not os.path.isdir(folder):
+                    continue
+                for name in os.listdir(folder):
+                    if name.endswith(".techset"):
+                        names.add(name[:-len(".techset")])
     return names
 
 

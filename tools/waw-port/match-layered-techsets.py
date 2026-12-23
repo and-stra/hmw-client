@@ -56,8 +56,12 @@ def main():
                 continue
             kinds = sum(g[0] != w[0] for g, w in zip(got, want))
             lost = sum(len(set(w[1]) - set(g[1])) for g, w in zip(got, want))
+            # WAW 4: an H1 s slot wants its own specular map (packed), a WaW material binds its
+            # `_s` (specular colour + cosine power) there and the surface burns out white; a d slot
+            # wants a detail map the material does not have. Prefer targets without s and d.
+            sbad = sum(1 for g in got if "s" in g[1] or "d" in g[1])
             extra = [t for t in n.split("_") if t not in ("l", "sm", "lmpb", "nfwpf") and not re.fullmatch(r"[rbtam]\d.*", t)]
-            scored.append((len(need - common), kinds, len(extra), lost, "lmpb" not in n, n, sorted(need - common)))
+            scored.append((len(need - common), sbad, kinds, len(extra), lost, "lmpb" not in n, n, sorted(need - common)))
         scored.sort()
         if scored and scored[0][0] or not scored:
             # no clean match: a techset with one layer less beats one that reads inputs we do not have
@@ -66,10 +70,11 @@ def main():
                 if len(got) == len(want) - 1 and not need - common:
                     kinds = sum(g[0] != w[0] for g, w in zip(got, want))
                     lost = 1 + sum(len(set(w[1]) - set(g[1])) for g, w in zip(got, want))
-                    scored.append((0, kinds, 1, lost, "lmpb" not in n, n, []))
+                    sbad = sum(1 for g in got if "s" in g[1] or "d" in g[1])
+                    scored.append((0, sbad, kinds, 1, lost, "lmpb" not in n, n, []))
             scored.sort()
         for s in scored[: 4 if a.all else 1]:
-            print(f"{og},{s[5]}  # {len(l)} mats, missing {s[0]} {s[6]}, kind changes {s[1]}, extras {s[2]}, lost {s[3]}")
+            print(f"{og},{s[6]}  # {len(l)} mats, missing {s[0]} {s[7]}, s/d slots {s[1]}, kind changes {s[2]}, extras {s[3]}, lost {s[4]}")
         if not scored:
             print(f"{og},?  # {len(l)} mats: no H1 techset with {len(want)} layers")
 
