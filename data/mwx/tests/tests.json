@@ -437,5 +437,25 @@
         "dvars":  {
                       "mwx_test_bots":  4
                   }
+    },
+    {
+        "name":  "hp_waw",
+        "script":  "hp_waw",
+        "gametype":  "hp",
+        "map":  "mp_waw_castle",
+        "timeout_s":  300,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "koth_waw",
+        "script":  "koth_waw",
+        "gametype":  "koth",
+        "map":  "mp_waw_castle",
+        "timeout_s":  300,
+        "dvars":  {
+                      "mwx_test_bots":  4
+                  }
     }
 ]
