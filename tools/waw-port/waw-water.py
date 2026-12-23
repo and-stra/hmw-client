@@ -82,8 +82,8 @@ def main():
                 entry['image'] = sky
             elif name == 'ocean_generic_color':
                 entry['image'] = image
-            elif 'waterripple' in name and normal:
-                entry['image'] = normal
+            elif 'waterripple' in name:
+                entry['image'] = normal or '$identitynormalmap'
             table.append(entry)
         constants = []
         for constant in donor['constantTable']:
