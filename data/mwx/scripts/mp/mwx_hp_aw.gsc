@@ -29,6 +29,16 @@ init()
 	if ( getdvar( "g_gametype" ) != "hp" )
 		return;
 
+	// NIGHT2-MODES (23 Dec 2026): the WaW ports carry no map script of ours, so mwx_mode_tags()
+	// never runs there and hp loses the two things it gets on the AW/MW3 ports: the keep list
+	// entry that stops _gameobjects::main() from deleting the `script_gameobjectname "hq"` radios
+	// (H1's hp writes level.globalvariable[0] only for its own map names) and level.zones. The
+	// entry is set here, before hp's onstartgametype reads it; zones are built in setupzones.
+	if ( !isdefined( level.globalvariable ) )
+		level.globalvariable = [];
+	if ( !isdefined( level.globalvariable[0] ) )
+		level.globalvariable[0] = "hp";
+
 	replacefunc( maps\mp\gametypes\hp::ish1map, ::mwx_hp_ish1map );
 	replacefunc( maps\mp\gametypes\hp::initspawns, ::mwx_hp_initspawns );
 	replacefunc( maps\mp\gametypes\hp::setupzones, ::mwx_hp_setupzones );
@@ -209,65 +219,49 @@ mwx_hp_setupzones()
 	return 1;
 }
 
-// NIGHT2-MODES (23 Dec 2026): the hp zone list of a port whose map data has hp_zone_trigger
-// brushes but no hp_zone_center (the WaW ports, see mwx_hp_setupzones). Every trigger gets a
-// radio: an hq_hardpoint radio that already sits inside it is kept, otherwise a script_model is
-// spawned inside the brush (mode_tags' koth radios do the same). hp::matchzonestotriggers() then
-// builds the zones with the gametype's own matcher.
+// NIGHT2-MODES (23 Dec 2026): the hp zone list of a map that has no hp_zone_center and no map
+// script of ours - the WaW ports. mwx_mode_tags() never runs there, so nothing built level.zones;
+// setupzones() then handed an undefined list to hardpointmainloop() and no zone ever activated,
+// so the team score stayed 0 on every WaW map (games_mp.log: "h1 path 0, zones 0" on
+// mp_waw_castle/airfield/dome/hangar/makin_day). The maps ship WaW's HQ set - 7 `hq_hardpoint`
+// radios, each inside its own `radiotrigger` brush (work\p3\ents\mp_waw_castle.ents) - which is
+// exactly what H1's hardpoint needs, so the gametype's own matcher builds the zones from them.
 mwx_hp_port_zones()
 {
 	mapname = getdvar( "mapname" );
-	trigs = getentarray( "hp_zone_trigger", "targetname" );
-	if ( !isdefined( trigs ) || trigs.size == 0 )
+	radios = getentarray( "hq_hardpoint", "targetname" );
+	if ( !isdefined( radios ) || radios.size == 0 )
 	{
-		line = "[mwx-hp] " + mapname + ": no hp zone at all (no hp_zone_center, no hp_zone_trigger)";
+		line = "[mwx-hp] " + mapname + ": no hp zone and no hq radio, hp has nothing to score on";
 		print( line );
 		logprint( line );
 		return undefined;
 	}
 
-	radios = getentarray( "hq_hardpoint", "targetname" );
-	if ( isdefined( radios ) )
+	// a radio that no radiotrigger touches is dropped by the matcher: give it a radius trigger
+	// (mode_tags does the same for the MW3 ports)
+	spawned = 0;
+	foreach ( radio in radios )
 	{
-		foreach ( radio in radios )
+		covered = 0;
+		trigs = getentarray( "radiotrigger", "targetname" );
+		if ( isdefined( trigs ) )
 		{
-			radio.mwx_hp_inside = 0;
 			foreach ( trig in trigs )
 			{
 				if ( radio istouching( trig ) )
 				{
-					radio.mwx_hp_inside = 1;
+					covered = 1;
 					break;
 				}
 			}
 		}
-	}
-
-	spawned = 0;
-	foreach ( trig in trigs )
-	{
-		inside = 0;
-		if ( isdefined( radios ) )
+		if ( !covered )
 		{
-			foreach ( radio in radios )
-			{
-				if ( radio.mwx_hp_inside && radio istouching( trig ) )
-					inside++;
-			}
+			trig = spawn( "trigger_radius", radio.origin, ( 0, 0, 0 ), 96, 96 );
+			trig.targetname = "radiotrigger";
+			spawned++;
 		}
-		if ( inside > 0 )
-			continue;
-
-		radio = mwx_hp_spawn_radio( trig );
-		if ( !isdefined( radio ) )
-			continue;
-		radio.targetname = "hq_hardpoint";
-		// _gameobjects::main() keeps only the entities whose script_gameobjectname names the
-		// gametype; a spawned radio has none and would be deleted
-		radio.script_gameobjectname = "hp";
-		radios[radios.size] = radio;
-		radio.mwx_hp_inside = 1;
-		spawned++;
 	}
 
 	// the matcher creates the zone useobjects (with objective ids); _gameobjects::init() resets
@@ -275,36 +269,18 @@ mwx_hp_port_zones()
 	if ( !isdefined( level.objidstart ) )
 		level.objidstart = 100;
 
-	zones = maps\mp\gametypes\hp::matchzonestotriggers( radios, trigs );
+	zones = maps\mp\gametypes\hp::matchzonestotriggers( radios, getentarray( "radiotrigger", "targetname" ) );
 	count = 0;
 	if ( isdefined( zones ) )
 		count = zones.size;
 
-	line = "[mwx-hp] " + mapname + ": port zones " + count + " from " + trigs.size + " triggers, radios " + radios.size + " (spawned " + spawned + ")";
+	line = "[mwx-hp] " + mapname + ": port zones " + count + " from " + radios.size + " hq radios (triggers spawned " + spawned + ")";
 	print( line );
 	logprint( line );
 
 	return zones;
 }
 
-// A radio inside `trig`, as low as possible: an entity keeps the bounds of the place it was spawned
-// at until the next frame, so every height needs a fresh entity (mode_tags' mwx_koth_spawn_radio).
-mwx_hp_spawn_radio( trig )
-{
-	floor = trig.origin[2] - 512;
-	trace = bulletTrace( trig.origin, trig.origin + ( 0, 0, -512 ), 0, undefined );
-	if ( isdefined( trace ) && trace["fraction"] < 1 )
-		floor = trace["position"][2];
-
-	for ( z = floor; z < trig.origin[2] + 16; z += 16 )
-	{
-		radio = spawn( "script_model", ( trig.origin[0], trig.origin[1], z ) );
-		if ( radio istouching( trig ) )
-			return radio;
-		radio delete();
-	}
-	return undefined;
-}
 
 // CF3-OBJ: the AW ports keep AW's own hardpoint spots, and AW's path graph joins its cliff-top /
 // rooftop hardpoints to the ground only through NEGOTIATION_BEGIN/END links (AW exo-suit boosts:
