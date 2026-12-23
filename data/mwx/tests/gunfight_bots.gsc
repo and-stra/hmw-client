@@ -34,24 +34,29 @@ main()
         loadout = game["gf_loadout"]["primary"];
     test_assert(loadout != "none", "a loadout was picked", "a weapon", loadout);
 
+    // count both every pass: more bots can still be spawning while this runs (spawnBot 8)
     armed = 0;
     waited = 0;
-    while (waited < 30 && armed < bots)
+    while (waited < 30)
     {
+        bots = 0;
         armed = 0;
         foreach (player in level.players)
         {
             if (!isdefined(player) || !isdefined(player.team) || !isalive(player) || !isbot(player))
                 continue;
+            if (player.team != "allies" && player.team != "axis")
+                continue;
+            bots++;
             if (loadout != "none" && player hasweapon(loadout))
                 armed++;
         }
 
-        if (armed < bots)
-        {
-            wait 0.5;
-            waited = waited + 0.5;
-        }
+        if (armed >= bots && bots > 0)
+            break;
+
+        wait 0.5;
+        waited = waited + 0.5;
     }
     test_assert(armed == bots, "every bot carries the shared primary", bots, armed);
 
