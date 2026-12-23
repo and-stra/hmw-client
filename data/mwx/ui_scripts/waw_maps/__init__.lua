@@ -22,6 +22,13 @@
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
 if not LUI.MapSetup or not LUI.IW5Maps or not package or not package.loaded then return end
 
+-- CLEAN-NIGHT step 2.1 (user, 23 Dec: WaW is parked completely): one switch, default off. Off means
+-- no WORLD AT WAR tab, no WaW rows in data.iw5_maps and no wrapping of HMW's map feeder - the
+-- client also leaves the mp_waw_* entries out of mwx_usermaps and out of the arena store
+-- (armies::waw_maps_enabled in the C++ side). `mwx_waw_maps 1` brings the ports back.
+local waw_ok, waw_on = pcall(function() return Engine.GetDvarBool("mwx_waw_maps") end)
+if not waw_ok or not waw_on then return end
+
 local waw_all = {
     { loadName = "mp_waw_airfield", name = "Airfield", description = "A wrecked plane on a Pacific beach at the end of the runway", image = "loadscreen_mp_waw_airfield" },
     { loadName = "mp_waw_asylum", name = "Asylum", description = "Dark wards and corridors of an asylum at night", image = "loadscreen_mp_waw_asylum" },

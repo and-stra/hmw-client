@@ -45,6 +45,11 @@ init()
     if (getdvarint("mwx_waw_armies", 1) == 0)
         return;
 
+    // CLEAN-NIGHT step 2.1: WaW is parked behind mwx_waw_maps (default 0, registered in
+    // armies.cpp). Off means no WaW armies work at all, whatever mwx_waw_armies says.
+    if (getdvarint("mwx_waw_maps", 0) == 0)
+        return;
+
     // the arena's keys, not game["allies"]: that is set after this init runs
     army_allies = mwx_army_key(getmapcustom("allieschar"));
     army_axis = mwx_army_key(getmapcustom("axischar"));

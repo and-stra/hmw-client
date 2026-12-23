@@ -22,6 +22,11 @@ namespace armies
 	// maps (a stock map keeps its own environment and its own bodies). nullptr for every other map.
 	const char* environment_for_map(const char* mapname);
 
+	// CLEAN-NIGHT step 2.1 (23 Dec 2026): WaW is parked behind one switch, default off. The WORLD AT
+	// WAR tab (data\mwx\ui_scripts\waw_maps reads the same dvar), the mp_waw_* entries of
+	// mwx_usermaps and their arenas all ask here. The code stays; `mwx_waw_maps 1` brings it back.
+	bool waw_maps_enabled();
+
 	// "marines_waw"/"japanese"/"russian"/"german" -> the army key used in the model names ("usa",
 	// "jap", "rus", "ger"), "atlas"/"sentinel" for the AW armies, or nullptr when the faction is not
 	// one of ours. For the GSC log line.

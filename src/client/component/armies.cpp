@@ -2,6 +2,7 @@
 #include "loader/component_loader.hpp"
 
 #include "game/game.hpp"
+#include "game/dvars.hpp"
 
 #include "console.hpp"
 #include "armies.hpp"
@@ -31,6 +32,9 @@
 // woodland / urban, so none of the rows below can match there.
 namespace armies
 {
+	// CLEAN-NIGHT step 2.1 (23 Dec 2026): set in post_unpack, read by waw_maps_enabled().
+	static game::dvar_t* waw_maps_dvar = nullptr;
+
 	namespace
 	{
 		constexpr auto costume_table = "mp/costumemodeltable.csv";
@@ -475,6 +479,13 @@ namespace armies
 		return nullptr;
 	}
 
+	// CLEAN-NIGHT step 2.1 (23 Dec 2026): the one WaW switch. Registered in post_unpack; every reader
+	// (fastfiles, arena, ui_scripts/waw_maps) sees "off" until then, which is the default.
+	bool waw_maps_enabled()
+	{
+		return waw_maps_dvar != nullptr && waw_maps_dvar->current.enabled;
+	}
+
 	const char* army_for_faction(const char* faction)
 	{
 		if (!faction || !*faction)
@@ -507,6 +518,12 @@ namespace armies
 		void post_unpack() override
 		{
 			utils::hook::call(0x62BB2_b, register_groups_stub);
+
+			// CLEAN-NIGHT step 2.1 (user, 23 Dec: WaW is parked): one switch, default off. Off keeps
+			// the WORLD AT WAR tab out of the map menu (ui_scripts/waw_maps), the mp_waw_* entries out
+			// of mwx_usermaps and their arenas out of the arena store. The code stays on disk.
+			waw_maps_dvar = dvars::register_bool("mwx_waw_maps", false, game::DVAR_FLAG_SAVED,
+				"Load the 23 World at War ports (map tab, usermaps, arenas)");
 		}
 	};
 }

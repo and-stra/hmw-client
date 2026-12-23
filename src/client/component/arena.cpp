@@ -272,6 +272,12 @@ namespace arena
 							continue;
 						}
 						const auto map = entry.path().filename().string();
+						// CLEAN-NIGHT step 2.1: WaW is parked (mwx_waw_maps, default off) - its
+						// arenas are not indexed, so they never reach the engine list either.
+						if (!armies::waw_maps_enabled() && to_lower(map).rfind("mp_waw_", 0) == 0)
+						{
+							continue;
+						}
 						std::string buffer{};
 						if (filesystem::read_file("hmw-usermaps/"s + map + "/" + map + ".arena", &buffer) &&
 							!buffer.empty())

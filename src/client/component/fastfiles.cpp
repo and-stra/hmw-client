@@ -1670,6 +1670,12 @@ namespace fastfiles
 						{
 							continue;
 						}
+						// CLEAN-NIGHT step 2.1: WaW is parked (mwx_waw_maps, default off); the ports
+						// stay installed and come back with the switch.
+						if (!armies::waw_maps_enabled() && name.rfind("mp_waw_", 0) == 0)
+						{
+							continue;
+						}
 						if (!installed.empty())
 						{
 							installed += ",";
