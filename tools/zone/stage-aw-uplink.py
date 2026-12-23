@@ -126,9 +126,17 @@ TYPE = {"xmodel": "xmodel", "xsurface": "xmodelsurfs", "images": "image",
         "sounds": "sound", "loaded_sound": "loaded_sound", "weapons": "weapon",
         "attachments": "attachment", "xanim": "xanim", "physpreset": "physpreset"}
 
-# NIGHT3-MODES: the AW zonetool's dump of the H1 target (`-game s1 dumpasset ... --target h1`).
-# Models and surfaces come from here, not from the 13 Dec stage (which had headers only).
+# NIGHT3-MODES: the AW zonetool's dump of the H1 target (`-game s1 dumpasset ... --target h1`).# Models and surfaces come from here, not from the 13 Dec stage (which had headers only).
 AW_ASSETS = r"F:\games\Call of Duty Advanced Warfare\dump\assets"
+
+# DAY5-MODES (23 Dec 2026): the weapon def of the ball, converted from the full AW dump
+# (work\dump\aw_uplink, 524 fields) into the H1 shape of a stock H1 weapon def. The old stage copy
+# came from the 13 Dec view dump: 496 fields, 180 anim keys instead of 190, notetrackSoundMap null
+# and adsSceneBlur a number, so the zone build stopped on the weapon ("type must be boolean", "60
+# missing anim keys", "notetrackSoundMap"). The template is a weapon def x64-zt dumped from an H1
+# zone, i.e. exactly the shape the H1 reader takes back.
+AW_WEAPON_DUMP = r"F:\hmw-workspace\work\dump\aw_uplink\weapons"
+WEAPON_TEMPLATE = r"F:\hmw-workspace\work\dump\assets\weapons\h1_febsmg_mwx_mp.json"
 
 # Models the AW presentation names that every match already loads (H1 stock, checked against
 # asset_listing\h1\*.zone of the LOADED set). Staging them would only duplicate an asset the game
@@ -177,6 +185,110 @@ def stage_rows():
                 name = rel[: -len(os.path.splitext(rel)[1])]
                 rows.add("%s,%s" % (TYPE[folder], name))
     return rows
+
+
+def convert_weapon(aw, template, name):
+    """AW weapon JSON -> the H1 shape, from a stock H1 weapon as template (DAY5-MODES).
+
+    The AW dump carries 524 fields and H1's reader wants 503 of them, but in H1's own shape: the
+    models are one name (AW writes [name, tag]), `adsSceneBlur` is a bool (AW writes 0.0), the anim
+    and notetrack maps need H1's keys, and 7 fields are floats where AW has ints. The template is a
+    real H1 weapon def dumped from a zone, so it already has every key in the shape the reader
+    expects. Rules:
+      - scalar fields (str/int/float/bool) come from the AW def, cast to the template's type;
+      - lists come from the AW def, dicts (the anim and notetrack maps) stay the template's, because
+        AW's anim names do not exist in H1 and the template's are staged and loaded;
+      - the name is ours, and the two model fields take the AW list's first entry.
+    """
+    out = json.loads(json.dumps(template))
+    out["szInternalName"] = name
+
+    for key, want in template.items():
+        if key not in aw:
+            continue
+        have = aw[key]
+        if isinstance(want, bool):
+            if isinstance(have, bool):
+                out[key] = have
+        elif isinstance(want, str):
+            if isinstance(have, str) and have:
+                out[key] = have
+        elif isinstance(want, (int, float)):
+            if isinstance(have, (int, float)) and not isinstance(have, bool):
+                out[key] = float(have) if isinstance(want, float) else int(have)
+        elif isinstance(want, list):
+            if isinstance(have, list):
+                out[key] = have
+        # dicts (szXAnims*, notetrack*Map*): the template's keys and values stay
+
+    for key in ("gunModel", "worldModel", "knifeModel", "worldKnifeModel"):
+        have = aw.get(key)
+        if isinstance(have, list) and have and isinstance(have[0], str):
+            out[key] = have[0]
+        elif isinstance(have, str) and have:
+            out[key] = have
+    return out
+
+
+def convert_weapons(out):
+    """Rewrite every weapon JSON of the part from the full AW dump (DAY5-MODES)."""
+    wdir = os.path.join(out, "weapons")
+    if not os.path.isdir(wdir):
+        return 0
+    template = json.load(open(WEAPON_TEMPLATE, encoding="utf-8-sig"))
+    done = 0
+    for n in sorted(os.listdir(wdir)):
+        if not n.endswith(".json"):
+            continue
+        src = os.path.join(AW_WEAPON_DUMP, n)
+        if not os.path.exists(src):
+            print("  weapon %s: no AW dump at %s, left as it is" % (n, src))
+            continue
+        aw = json.load(open(src, encoding="utf-8-sig"))
+        doc = convert_weapon(aw, template, n[: -len(".json")])
+        problems = weapon_shape_problems(doc, template)
+        for problem in problems[:10]:
+            print("  WEAPON SHAPE %s: %s" % (n, problem))
+        with open(os.path.join(wdir, n), "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(doc, fh, indent=4)
+            fh.write("\n")
+        print("  weapon %-22s %d fields (template %d, AW %d), model %s%s"
+              % (n, len(doc), len(template), len(aw), doc.get("gunModel"),
+                 "" if not problems else ", %d SHAPE PROBLEM(S)" % len(problems)))
+        done += 1
+    return done
+
+
+def weapon_shape_problems(doc, template):
+    """The H1 reader takes back the shape of an H1 dump: same fields, same types, no null object."""
+    problems = []
+    missing = sorted(set(template) - set(doc))
+    extra = sorted(set(doc) - set(template))
+    if missing:
+        problems.append("%d field(s) missing: %s" % (len(missing), " ".join(missing[:6])))
+    if extra:
+        problems.append("%d field(s) not in the template: %s" % (len(extra), " ".join(extra[:6])))
+    for key, want in template.items():
+        if key not in doc:
+            continue
+        have = doc[key]
+        if isinstance(want, dict):
+            if not isinstance(have, dict):
+                problems.append("%s is %s, not an object" % (key, type(have).__name__))
+            elif set(want) - set(have):
+                problems.append("%s misses %d key(s)" % (key, len(set(want) - set(have))))
+        elif isinstance(want, list):
+            if not isinstance(have, list):
+                problems.append("%s is %s, not an array" % (key, type(have).__name__))
+        elif isinstance(want, bool):
+            if not isinstance(have, bool):
+                problems.append("%s is %r, not a bool" % (key, have))
+        elif isinstance(want, (int, float)):
+            if not isinstance(have, (int, float)) or isinstance(have, bool):
+                problems.append("%s is %r, not a number" % (key, have))
+        elif isinstance(want, str) and not isinstance(have, str):
+            problems.append("%s is %r, not a string" % (key, have))
+    return problems
 
 
 def dumped_surfaces():
@@ -376,6 +488,10 @@ def main():
         dst = os.path.join(OUT, rel)
         with open(dst, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(doc, fh, indent=1)
+    # the weapon defs: AW shape -> H1 shape (see convert_weapon)
+    weapons = convert_weapons(OUT)
+    if weapons:
+        print("weapons: %d converted to the H1 shape" % weapons)
     with open(os.path.join(OUT, "rows.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(rows) + "\n")
     print("wrote %s (%d rows)" % (OUT, len(rows)))
