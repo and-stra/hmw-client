@@ -389,3 +389,12 @@ l_sm_r0c0_b1c1n1,l_sm_lmpb_r0c0nl0_b1c1nl1_nfwpf
 l_sm_r0c0n0s0_t1c1s1_b2c2,l_sm_r0c0nl0sld0_t1c1sl1_b2c2_nfwpf
 l_sm_t0c0n0s0_t1c1s1,l_sm_t0c0nl0sld0_t1c1nl1sl1_nfwpf
 l_sm_r0c0s0_b1c1,l_sm_r0c0nl0sld0_b1c1_nfwpf
+
+# DAY 23 Dec 5 (REPLY-DAY-WAW-1 2): the WaW blend decals (wc_l_sm_b0c0*) were mapped to
+# wc_l_sm_t0c0_nfwpf_frt_aat - "t0" instead of "b0", so the blend map was replaced by a t0 slot and
+# the soft stain drew as hard-edged black flakes (drum deck). The b0 targets below keep the blend
+# map and the alpha test the WaW decal uses (wc_l_sm_ndw_b0c0n0_nfwpf_frt_aat is in 8 donor zones).
+wc_l_sm_b0c0,wc_l_sm_ndw_b0c0n0_nfwpf_frt_aat
+wc_l_sm_b0c0_markdf,wc_l_sm_ndw_b0c0n0_nfwpf_frt_aat
+wc_l_sm_b0c0_sco,wc_l_sm_ndw_b0c0n0_nfwpf_frt_aat
+wc_l_sm_b0c0s0,wc_l_sm_ndw_b0c0n0_nfwpf_frt_aat
