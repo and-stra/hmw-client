@@ -39,34 +39,14 @@ main()
     maps\mp\gametypes\_callbacksetup::setupcallbacks();
     maps\mp\gametypes\_globallogic::setupcallbacks();
 
-    if (isusingmatchrulesdata())
-    {
-        level.initializematchrules = ::initializematchrules;
-        [[level.initializematchrules]]();
-        level thread maps\mp\_utility::reinitializematchrulesonmigration();
-    }
-    else
-    {
-        level.gf_roundtime = getdvarfloat("scr_gunfight_roundtime", GF_ROUNDTIME);
-        if (level.gf_roundtime <= 0)
-            level.gf_roundtime = GF_ROUNDTIME;
-
-        maps\mp\_utility::registertimelimitdvar(level.gametype, level.gf_roundtime);
-        maps\mp\_utility::registerscorelimitdvar(level.gametype, 0);
-        maps\mp\_utility::registerroundlimitdvar(level.gametype, 0);
-        maps\mp\_utility::registerwinlimitdvar(level.gametype, GF_WINLIMIT);
-        maps\mp\_utility::registernumlivesdvar(level.gametype, 1);
-        maps\mp\_utility::registerhalftimedvar(level.gametype, 0);
-        maps\mp\_utility::registerroundswitchdvar(level.gametype, GF_ROUNDSWITCH, 0, 9);
-        level.matchrules_damagemultiplier = 0;
-        level.matchrules_vampirism = 0;
-    }
-
-    // dynamic dvars: the engine drops them again after the match, so the next gametype gets its
-    // own values back without a reset table (same trick as HMW's gun.gsc for scr_game_hardpoints)
-    setdynamicdvar("scr_game_hardpoints", 0);
-    setdynamicdvar("scr_" + level.gametype + "_numlives", 1);
-    setdynamicdvar("scr_player_healthregen", 0);
+    // DAY5-MODES (23 Dec 2026): these five were read only in the else branch below, so with match
+    // rules data (the normal case, initializematchrules()) level.gf_loadoutrounds stayed undefined
+    // and gfensureloadout() divided by it in onstartgametype(): the thread died before the loadout
+    // and the flag origin were set (gunfight test: "a loadout was picked: got none", overtime flag
+    // 0). Read them before the branch so both paths have them.
+    level.gf_roundtime = getdvarfloat("scr_gunfight_roundtime", GF_ROUNDTIME);
+    if (level.gf_roundtime <= 0)
+        level.gf_roundtime = GF_ROUNDTIME;
 
     level.gf_overtime = getdvarfloat("scr_gunfight_overtime", GF_OVERTIME);
     if (level.gf_overtime <= 0)
@@ -83,6 +63,31 @@ main()
     level.gf_loadoutrounds = getdvarint("scr_gunfight_loadoutrounds", GF_LOADOUTROUNDS);
     if (level.gf_loadoutrounds <= 0)
         level.gf_loadoutrounds = GF_LOADOUTROUNDS;
+
+    if (isusingmatchrulesdata())
+    {
+        level.initializematchrules = ::initializematchrules;
+        [[level.initializematchrules]]();
+        level thread maps\mp\_utility::reinitializematchrulesonmigration();
+    }
+    else
+    {
+        maps\mp\_utility::registertimelimitdvar(level.gametype, level.gf_roundtime);
+        maps\mp\_utility::registerscorelimitdvar(level.gametype, 0);
+        maps\mp\_utility::registerroundlimitdvar(level.gametype, 0);
+        maps\mp\_utility::registerwinlimitdvar(level.gametype, GF_WINLIMIT);
+        maps\mp\_utility::registernumlivesdvar(level.gametype, 1);
+        maps\mp\_utility::registerhalftimedvar(level.gametype, 0);
+        maps\mp\_utility::registerroundswitchdvar(level.gametype, GF_ROUNDSWITCH, 0, 9);
+        level.matchrules_damagemultiplier = 0;
+        level.matchrules_vampirism = 0;
+    }
+
+    // dynamic dvars: the engine drops them again after the match, so the next gametype gets its
+    // own values back without a reset table (same trick as HMW's gun.gsc for scr_game_hardpoints)
+    setdynamicdvar("scr_game_hardpoints", 0);
+    setdynamicdvar("scr_" + level.gametype + "_numlives", 1);
+    setdynamicdvar("scr_player_healthregen", 0);
 
     // F3: MW2019 Gunfight is played on small arenas. scr_gunfight_allmaps 1 (default) allows every
     // map; 0 warns on maps whose playable extent is larger than scr_gunfight_maxarea (the small map
@@ -258,6 +263,13 @@ gfloadout(primary, primaryname, secondary, secondaryname)
 // one loadout per N rounds, shared by all four players (game[] survives the between-round restart)
 gfensureloadout()
 {
+    // DAY5-MODES (23 Dec 2026): guard the two inputs; an undefined level.gf_loadoutrounds made the
+    // division below end the caller in onstartgametype() (see main())
+    if (!isdefined(level.gf_loadoutrounds) || level.gf_loadoutrounds <= 0)
+        level.gf_loadoutrounds = GF_LOADOUTROUNDS;
+    if (!isdefined(level.gf_loadouts) || level.gf_loadouts.size == 0)
+        gfsetloadouts();
+
     rounds = 0;
     if (isdefined(game["roundsPlayed"]))
         rounds = game["roundsPlayed"];

@@ -247,6 +247,14 @@ huweapon(weapon)
     level.hu_weapons[level.hu_weapons.size] = weapon;
 }
 
+// DAY5-MODES (23 Dec 2026): the crate path had no line of its own, so a dead crate thread left
+// nothing behind; logprint also lands in hmw-mod\logs\games_mp.log
+mwxhuntedlog(line)
+{
+    print("[mwx-hunted] " + line);
+    logprint("[mwx-hunted] " + line);
+}
+
 onspawnplayer()
 {
     self.pers["gamemodeLoadout"] = level.hu_loadout;
@@ -378,16 +386,27 @@ hudropcrate(pos)
 {
     level endon("game_ended");
 
+    // DAY5-MODES (23 Dec 2026): the crate test failed with 0 crates on mp_dome and nothing was
+    // logged, so every step that can end this thread now leaves a line: the list is made when it is
+    // missing, the crate is registered before the model is set (a bad model name would otherwise
+    // leave nothing to see), and the position falls back to the map bounds centre.
+    if (!isdefined(level.hu_crates))
+        level.hu_crates = [];
+
+    if (!isdefined(pos))
+        pos = level.mwxmodes_mapcentre + (0, 0, 16);
+
     // land the crate on the floor under the drop point
     trace = bullettrace(pos + (0, 0, 64), pos - (0, 0, 512), 0, undefined);
     if (isdefined(trace) && trace["fraction"] < 1)
         pos = trace["position"];
 
     crate = spawn("script_model", pos);
+    level.hu_crates[level.hu_crates.size] = crate;
+    mwxhuntedlog("crate " + level.hu_crates.size + " at " + pos + " model " + level.hu_cratemodel);
+
     crate setmodel(level.hu_cratemodel);
     crate.angles = (0, 0, randomint(360));
-
-    level.hu_crates[level.hu_crates.size] = crate;
 
     iPrintLnBold(&"MWX_HUNTED_DROP");
     maps\mp\_utility::playsoundonplayers("mp_war_objective_taken", "allies");
