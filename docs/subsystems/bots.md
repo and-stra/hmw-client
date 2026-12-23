@@ -35,6 +35,40 @@ Port the bot script together with the gametype script it reads (field names like
 
 Test gate for an objective mode: team-score column > 0 in a 180 s `e2e-map.ps1` run; "bots move" is not enough.
 
+## Bot loadouts (S17, 23 Dec)
+
+H1's own random bot classes are dead in our build: `_bots_loadout::init()` reads
+`mp/botClassTable.csv`, which no zone we load ships (only `mp/bottemplatetable.csv`, `hmw_files`), so
+`level.botloadoutsets` stays empty, `bot_setup_callback_class()` returns `"class0"` and every bot
+plays the same stock default class.
+
+`data/mwx/scripts/mp/mwx_bots_loadout.gsc` gives each bot its own class instead:
+- Every bot that appears in `level.players` gets `bot_class = "callback"` and
+  `classcallback = ::mwx_bot_class_callback` **before** `_bots.gsc::bot_think()` sends its
+  `class_select` (`_menus::waitforclassselect` accepts `"callback"` for a bot) - the loadout is
+  built by `_class::getloadout` when the bot spawns, so the spawn-time weapon streaming still sees it.
+- The class is built from the class tables, never from a guessed list: guns = every ref
+  `mp/statstable.csv` column 4 that `_class::isvalidprimary` / `isvalidsecondary` accept (HMW's list
+  plus the MWR DLC and mwx guns in `scripts\mp\mwr_weapons.gsc`), attachments = only what
+  `getattachmentsforweapon()` returns for that gun and `isvalidattachkit()` accepts, camo from
+  HMW's `isvalidcamo` whitelist, perks from `_perks::validateperk`'s slot lists, grenades from
+  `isvalidequipment` / `isvalidoffhand`.
+- Difficulty is unchanged: a gun is only picked when its statstable row lists the bot's difficulty
+  (column 58) and an attachment only when its `attachkits.csv` `BotDifficulty` column does.
+- Modes that hand out their own weapon keep it: the script does nothing when
+  `level.bypassclasschoicefunc` (oic, gun, infect, aon, sas, sharpshooter, oldschool, hodgepodge,
+  gunfight, hunted), `level.custom_giveloadout` or `level.bots_gametype_handles_class_choice` is set.
+- Calling card + emblem: a random row from `mp/callingcards.csv` / `mp/emblemsorbackings.csv` on
+  the bot's card fields (`playercardpatch`/`playercardbackground`) plus the two "apply emblem"
+  pers flags. Nothing is written to playerdata - a bot's playerdata is not its own, and the
+  in-match scoreboard reads the card from there (`_scoreboard.gsc`), so a per-bot card in the
+  scoreboard still needs an engine-side answer.
+- Names: `data/mwx/bots.txt` (deployed to `GAME\mwx\bots.txt`) is our made-up list; `bots.cpp`
+  reads it before `hmw-mod/bots.txt` and falls back to the engine's names.
+- Log lines: `[mwx-botloadout] <map>: N primary / M secondary CAC gun(s), K camo(s)` and one
+  `[mwx-botloadout] <name> (<difficulty>): <primary>+<kit> / <secondary>+<kit> / perks / grenades`
+  per bot, first spawn only.
+
 ## Waypoints and aipaths for ported maps
 
 - AW ports: open: how AW maps get bot pathing is not described in the tooling; `aw-maps.md` records the x64-zt dumper writing no `aipaths` for early ports. Check a built AW zone for an `aipaths` row before assuming.
