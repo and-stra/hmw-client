@@ -14,7 +14,7 @@ import os
 import sys
 
 SKIP_PREFIX = ("gfx_", "fx_", "$", "shadowcaster")
-SKIP_TECHSET = ("2d", "effect", "particle", "distortion", "shadowcaster", "unlit", "tools", "particle_cloud")
+SKIP_TECHSET = ("2d", "effect", "particle", "distortion", "shadowcaster", "unlit", "wc_ocean_nolm", "tools", "particle_cloud")
 
 
 def main():
