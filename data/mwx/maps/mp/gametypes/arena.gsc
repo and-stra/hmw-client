@@ -384,8 +384,7 @@ ondeadevent(team)
     if (maps\mp\_utility::is_true(level.gameending))
         return;
 
-    level.gameending = 1;
-
+    // arendround() sets level.gameending itself and does nothing when it is already set
     if (team == game["attackers"])
         winner = game["defenders"];
     else if (team == game["defenders"])

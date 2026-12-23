@@ -526,9 +526,7 @@ mwx_zone_inside_spot( zone )
 		return undefined;
 
 	trig = zone.trig;
-	centre = trig.origin;
-	if ( isdefined( trig.mins ) && isdefined( trig.maxs ) )
-		centre = ( trig.mins + trig.maxs ) * 0.5;
+	centre = trig.origin - mwx_trig_shift( trig );
 
 	trace = bullettrace( centre + ( 0, 0, 48 ), centre - ( 0, 0, 384 ), 0, trig );
 	if ( trace["fraction"] < 1 && canspawn( trace["position"] + ( 0, 0, 2 ) ) )
@@ -670,8 +668,18 @@ mwx_koth_inside_spot( radio )
 }
 
 // an entity keeps the bounds of the place it was spawned at until the next frame: spawn at the point
+// An inactive zone's trigger is switched off by moving it 10000 units down (trigger_off), so the point
+// moves with it: the answer is about the place where the trigger sits when the zone is active.
+mwx_trig_shift( trig )
+{
+	if ( trig.origin[2] < -9000 )
+		return ( 0, 0, -10000 );
+	return ( 0, 0, 0 );
+}
+
 mwx_point_touches( point, trig )
 {
+	point = point + mwx_trig_shift( trig );
 	ent = spawn( "script_origin", point );
 	hit = ent istouching( trig );
 	ent delete();

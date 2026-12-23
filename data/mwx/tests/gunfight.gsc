@@ -20,6 +20,8 @@ main()
         loadout = game["gf_loadout"]["primary"];
     test_assert(loadout != "none", "a loadout was picked", "a weapon", loadout);
 
+    // the weapon is streamed in after the spawn (loadweapons), so give it a moment
+    wait 5;
     shared = 1;
     held = 0;
     foreach (player in level.players)

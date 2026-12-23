@@ -437,7 +437,7 @@ grballstart()
     if (isdefined(bomb) && mwxmodes_isinside(bomb.origin))
         return mwxmodes_ground(bomb.origin);
 
-    return mwxmodes_ground(level.mapcenter);
+    return mwxmodes_reachable(level.mapcenter);
 }
 
 // ground trace: the goal must sit on the floor, not float
@@ -846,7 +846,7 @@ grlaunch(origin, velocity, thrower)
     if (!isdefined(level.gr_ball))
         return;
 
-    level.gr_ball setorigin(origin);
+    level.gr_ball.origin = origin;
 
     pos = origin;
     vel = velocity;
@@ -868,7 +868,7 @@ grlaunch(origin, velocity, thrower)
         catch = grcatchcheck(next, thrower);
         if (isdefined(catch))
         {
-            level.gr_ball setorigin(next);
+            level.gr_ball.origin = next;
             grpickup(catch);
             return;
         }
@@ -878,7 +878,7 @@ grlaunch(origin, velocity, thrower)
         if (isdefined(trace) && trace["fraction"] < 1)
         {
             next = trace["position"];
-            level.gr_ball setorigin(next);
+            level.gr_ball.origin = next;
 
             if (grgoaltouch(level.gr_throwteam, next))
             {
@@ -891,7 +891,7 @@ grlaunch(origin, velocity, thrower)
             break;
         }
 
-        level.gr_ball setorigin(next);
+        level.gr_ball.origin = next;
         pos = next;
 
         if (grgoaltouch(level.gr_throwteam, next))
@@ -915,7 +915,7 @@ grlaunch(origin, velocity, thrower)
     {
         down = bullettrace(level.gr_ball.origin, level.gr_ball.origin - (0, 0, 512), 0, level.gr_ball);
         if (isdefined(down) && down["fraction"] < 1)
-            level.gr_ball setorigin(down["position"] + (0, 0, 8));
+            level.gr_ball.origin = down["position"] + (0, 0, 8);
     }
 
     // landed: loose again
@@ -985,7 +985,7 @@ grdrop(carrier)
     if (isdefined(level.gr_ball))
     {
         level.gr_ball unlink();
-        level.gr_ball setorigin(carrier.origin + (0, 0, 8));
+        level.gr_ball.origin = carrier.origin + (0, 0, 8);
     }
 
     grsetcarrierarmor(carrier, 0);
@@ -1260,7 +1260,7 @@ mwxgridironball(pos)
 {
     if (!isdefined(pos))
         pos = level.mapcenter + (0, 0, 40);
-    level.gr_ball setorigin(pos);
+    level.gr_ball.origin = pos;
 }
 
 // bots: the bot think aims the throw (bots cannot press a melee button through GSC)

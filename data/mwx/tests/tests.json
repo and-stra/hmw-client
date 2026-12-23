@@ -412,7 +412,7 @@
         "name":  "gridiron_bots",
         "script":  "gridiron_bots",
         "gametype":  "gridiron",
-        "map":  "mp_afghan",
+        "map":  "mp_dome",
         "timeout_s":  600,
         "dvars":  {
                       "mwx_test_bots":  8

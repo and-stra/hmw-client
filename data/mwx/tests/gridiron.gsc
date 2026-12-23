@@ -81,6 +81,9 @@ main()
     test_assert(!isdefined(level.gr_carrier), "no carrier after the score", "0", isdefined(level.gr_carrier));
 
     test_step("throw-in scores 3");
+    // one score per ball: the mode refuses a second one for 10 s
+    while (isdefined(level.gr_freezeuntil) && gettime() < level.gr_freezeuntil)
+        wait 0.25;
     wait 1.0;
     maps\mp\gametypes\gridiron::mwxgridironpickup("allies");
     wait 0.5;

@@ -11,7 +11,7 @@ main()
     test_step("wait for spawned players");
     spawned = test_wait_players(4, 120);
     test_assert(spawned >= 4, "players spawned", ">=4", spawned);
-    test_hold_bots();
+    // the bots keep their weapons: with fire off both teams stand on the flag and it stays contested
 
     test_step("our arena think is installed");
     installed = 0;
@@ -37,30 +37,24 @@ main()
     }
     test_assert(flag, "the arena flag spawned", "1", flag);
 
-    test_step("a bot goes to the flag");
+    // a round can end by elimination before anyone reaches the flag, so watch several rounds; the wins
+    // are game["roundsWon"], the mode has no team score of its own
+    test_step("a bot goes to the flag and a round is won");
     near = 0;
-    waited = 0;
-    while (waited < 60 && !near)
-    {
-        near = test_bots_near_flag();
-        wait 1;
-        waited = waited + 1;
-    }
-    test_log("bots within 400 of the flag: " + test_bots_near_flag());
-    test_assert(near > 0, "a bot reached the flag", ">0", near);
-
-    test_step("the round is won");
     won = 0;
     waited = 0;
-    while (waited < 90 && !won)
+    while (waited < 240 && (!near || !won))
     {
-        if (game["teamScores"]["allies"] > 0 || game["teamScores"]["axis"] > 0)
+        if (isdefined(level.ar_flag) && test_bots_near_flag() > 0)
+            near = 1;
+        if (game["roundsWon"]["allies"] + game["roundsWon"]["axis"] > 0)
             won = 1;
-        wait 1;
-        waited = waited + 1;
+        wait 0.5;
+        waited = waited + 0.5;
     }
-    test_log("allies " + game["teamScores"]["allies"] + ", axis " + game["teamScores"]["axis"]);
-    test_assert(won, "a team scored", ">0", game["teamScores"]["allies"] + game["teamScores"]["axis"]);
+    test_log("rounds won allies " + game["roundsWon"]["allies"] + ", axis " + game["roundsWon"]["axis"]);
+    test_assert(near, "a bot reached the flag", "1", near);
+    test_assert(won, "a round was won", "1", won);
 
     test_done(1);
 }

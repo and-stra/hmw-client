@@ -26,7 +26,7 @@ param(
     [int]$Parallel = 4,
     # hard cap for one child runner (startup + test). A child that hangs never writes its
     # result file and used to stall the parallel parent forever.
-    [int]$ChildTimeoutSec = 360,
+    [int]$ChildTimeoutSec = 660,
     # child-runner mode: write the summary here instead of the default location
     [string]$JsonOut = "",
     # QUEUE-14: run a build that is not the deployed mwx.exe (e.g. GAME\mwx-pageheap.exe)

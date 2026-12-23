@@ -232,22 +232,22 @@ gfsetloadouts()
 {
     level.gf_loadouts = [];
 
-    gfloadout("h2_masada", "M4A1", "h2_m9", "M9");
-    gfloadout("h2_ak74u", "AK-74u", "h2_colt45", "M1911");
-    gfloadout("h2_m16", "M16A4", "h2_deserteagle", "Desert Eagle");
-    gfloadout("h2_scar", "SCAR-H", "h2_m9", "M9");
-    gfloadout("h2_mp5k", "MP5K", "h2_colt45", "M1911");
-    gfloadout("h2_p90", "P90", "h2_m9", "M9");
-    gfloadout("h2_m240", "M240", "h2_deserteagle", "Desert Eagle");
-    gfloadout("h2_wa2000", "WA2000", "h2_colt45", "M1911");
-    gfloadout("h2_spas12", "SPAS-12", "h2_deserteagle", "Desert Eagle");
-    gfloadout("h2_fal", "FAL", "h2_m9", "M9");
-    gfloadout("h2_kriss", "Kriss Vector", "h2_colt45", "M1911");
-    gfloadout("h2_mg4", "MG4", "h2_deserteagle", "Desert Eagle");
-    gfloadout("h2_fn2000", "FN2000", "h2_m9", "M9");
-    gfloadout("h2_cheytac", "CheyTac M200", "h2_colt45", "M1911");
-    gfloadout("h2_m40a3", "M40A3", "h2_deserteagle", "Desert Eagle");
-    gfloadout("h2_model1887", "Model 1887", "h2_m9", "M9");
+    gfloadout("h2_masada_mp", "M4A1", "h2_m9_mp", "M9");
+    gfloadout("h2_ak74u_mp", "AK-74u", "h2_colt45_mp", "M1911");
+    gfloadout("h2_m16_mp", "M16A4", "h2_deserteagle_mp", "Desert Eagle");
+    gfloadout("h2_scar_mp", "SCAR-H", "h2_m9_mp", "M9");
+    gfloadout("h2_mp5k_mp", "MP5K", "h2_colt45_mp", "M1911");
+    gfloadout("h2_p90_mp", "P90", "h2_m9_mp", "M9");
+    gfloadout("h2_m240_mp", "M240", "h2_deserteagle_mp", "Desert Eagle");
+    gfloadout("h2_wa2000_mp", "WA2000", "h2_colt45_mp", "M1911");
+    gfloadout("h2_spas12_mp", "SPAS-12", "h2_deserteagle_mp", "Desert Eagle");
+    gfloadout("h2_fal_mp", "FAL", "h2_m9_mp", "M9");
+    gfloadout("h2_kriss_mp", "Kriss Vector", "h2_colt45_mp", "M1911");
+    gfloadout("h2_mg4_mp", "MG4", "h2_deserteagle_mp", "Desert Eagle");
+    gfloadout("h2_fn2000_mp", "FN2000", "h2_m9_mp", "M9");
+    gfloadout("h2_cheytac_mp", "CheyTac M200", "h2_colt45_mp", "M1911");
+    gfloadout("h2_m40a3_mp", "M40A3", "h2_deserteagle_mp", "Desert Eagle");
+    gfloadout("h2_model1887_mp", "Model 1887", "h2_m9_mp", "M9");
 }
 
 gfloadout(primary, primaryname, secondary, secondaryname)

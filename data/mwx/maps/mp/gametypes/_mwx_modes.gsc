@@ -347,6 +347,27 @@ mwxmodes_isinside(pos)
 
 // the floor under a point (so a created spawn or a goal never floats); a miss is counted so the
 // phase-B test can assert level.mwxmodes_badspots == 0
+// a spot a player can stand on: the path node next to pos (flat distance). The map centre alone is
+// the middle of the bounds, on a hilly map inside a slope or in the air.
+mwxmodes_reachable(pos)
+{
+    best = undefined;
+    bestdist = 0;
+    foreach (node in getallnodes())
+    {
+        dist = distance2dsquared(node.origin, pos);
+        if (!isdefined(best) || dist < bestdist)
+        {
+            best = node.origin;
+            bestdist = dist;
+        }
+    }
+
+    if (!isdefined(best))
+        return mwxmodes_ground(pos);
+    return best + (0, 0, 8);
+}
+
 mwxmodes_ground(pos)
 {
     trace = bullettrace(pos + (0, 0, 128), pos - (0, 0, 512), 0, undefined);

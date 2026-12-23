@@ -222,24 +222,24 @@ huclass()
 husetweapons()
 {
     level.hu_weapons = [];
-    huweapon("h2_masada");
-    huweapon("h2_ak74u");
-    huweapon("h2_m16");
-    huweapon("h2_scar");
-    huweapon("h2_mp5k");
-    huweapon("h2_p90");
-    huweapon("h2_m240");
-    huweapon("h2_wa2000");
-    huweapon("h2_spas12");
-    huweapon("h2_fal");
-    huweapon("h2_kriss");
-    huweapon("h2_mg4");
-    huweapon("h2_fn2000");
-    huweapon("h2_cheytac");
-    huweapon("h2_m40a3");
-    huweapon("h2_model1887");
-    huweapon("h2_barrett");
-    huweapon("h2_uzi");
+    huweapon("h2_masada_mp");
+    huweapon("h2_ak74u_mp");
+    huweapon("h2_m16_mp");
+    huweapon("h2_scar_mp");
+    huweapon("h2_mp5k_mp");
+    huweapon("h2_p90_mp");
+    huweapon("h2_m240_mp");
+    huweapon("h2_wa2000_mp");
+    huweapon("h2_spas12_mp");
+    huweapon("h2_fal_mp");
+    huweapon("h2_kriss_mp");
+    huweapon("h2_mg4_mp");
+    huweapon("h2_fn2000_mp");
+    huweapon("h2_cheytac_mp");
+    huweapon("h2_m40a3_mp");
+    huweapon("h2_model1887_mp");
+    huweapon("h2_barrett_mp");
+    huweapon("h2_uzi_mp");
 }
 
 huweapon(weapon)
