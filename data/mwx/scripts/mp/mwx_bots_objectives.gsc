@@ -33,6 +33,27 @@ init()
 
 	gametype = getdvar( "g_gametype" );
 
+	// NIGHT2-MODES (23 Dec 2026): a map that carries no map script of ours (the WaW ports) never
+	// runs mwx_mode_tags(), so its HQ radios keep `script_gameobjectname "hq"` and
+	// _gameobjects::main() deletes them once the gametype has paired them - the hill is then a
+	// trigger with no radio, and no capture ever registers. Tag them with the running gametype the
+	// way mode_tags does for the AW/MW3 ports (idempotent: issubstr guards a second pass).
+	if ( gametype == "hp" || gametype == "koth" )
+	{
+		radios = getentarray( "hq_hardpoint", "targetname" );
+		if ( isdefined( radios ) )
+		{
+			foreach ( radio in radios )
+			{
+				name = "";
+				if ( isdefined( radio.script_gameobjectname ) )
+					name = radio.script_gameobjectname;
+				if ( !issubstr( name, gametype ) )
+					radio.script_gameobjectname = name + " " + gametype;
+			}
+		}
+	}
+
 	// hp and koth are the two modes that build their node sets through this function; the other
 	// gametypes keep the stock one
 	if ( gametype == "hp" || gametype == "koth" )
