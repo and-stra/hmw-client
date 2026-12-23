@@ -157,21 +157,28 @@ def main():
         if where("image", img) is None:
             print("  MISSING image %-48s <- %s" % (img, ", ".join(sorted(set(images[img]))[:3])))
 
-    # fx files: every string that looks like an asset name
+    # fx files: the .fxe is binary and names its materials as plain strings (NIGHT3-MODES: the old
+    # check read only `*.json` fx, which a stage does not have, so it always said 0). Every
+    # material-like token must be a material we stage or a loaded zone has.
     fdir = os.path.join(STAGE, "effects")
+    prefixes = ("fx_", "mtl_", "m_", "me_", "mc_", "ms_", "laser", "distort", "effect_", "reticle",
+                "gfx_", "vfx_", "hud_", "2d")
     refs = set()
+    bad = set()
     for dirpath, _, names in os.walk(fdir):
         for fn in names:
-            if not fn.endswith(".json"):
+            if not fn.endswith(".fxe"):
                 continue
-            txt = open(os.path.join(dirpath, fn), encoding="utf-8-sig").read()
-            for m in re.finditer(r'"(?:material|materialName|effect|image)"\s*:\s*"([^"]+)"', txt):
-                refs.add(m.group(1))
-    print("\nfx cross-references: %d" % len(refs))
-    for r in sorted(refs):
-        hit = [t for t in ("material", "image", "fx") if where(t, r)]
-        if not hit:
-            print("  fx ref not shipped: %s" % r)
+            data = open(os.path.join(dirpath, fn), "rb").read()
+            for tok in set(x.decode() for x in re.findall(rb"[a-z0-9_/]{5,}", data)):
+                if not tok.startswith(prefixes) or tok.startswith(("fx/", "vfx/", "effects/")):
+                    continue
+                refs.add(tok)
+                if where("material", tok) is None and where("image", tok) is None:
+                    bad.add((fn, tok))
+    print("\nfx material/image references: %d" % len(refs))
+    for fn, tok in sorted(bad):
+        print("  MISSING %-44s <- %s" % (tok, fn))
 
     # models: surfaces
     xm = [n for (t, n) in staged if t == "xmodel"]
