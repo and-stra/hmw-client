@@ -469,6 +469,17 @@
                   }
     },
     {
+        "name":  "arena_bots",
+        "script":  "arena_bots",
+        "gametype":  "arena",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8,
+                      "scr_arena_flagtime":  15
+                  }
+    },
+    {
         "name":  "gunfight",
         "script":  "gunfight",
         "gametype":  "gunfight",
