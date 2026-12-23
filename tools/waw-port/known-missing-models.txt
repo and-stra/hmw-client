@@ -1,0 +1,19 @@
+# Entity models a WaW map references but no zone we load provides (WAW-PILOT-1-11/-12).
+# One name per line, `# reason` after it. check-dump.py reports these as known gaps instead of
+# failing the map; the entity stays in the map without its model.
+#
+# mp_suburban (all from WaW's ber2 zone, a Berlin map zone we do not load; destructible window props)
+dest_sniper_singlewindow_M_dmg0  # ber2
+dest_sniper_singlewindow_M_dmg1  # ber2
+dest_sniper_singlewindow_N_dmg0  # ber2
+dest_sniper_singlewindow_O_dmg0  # ber2
+dest_window_36x72_E_dmg0  # ber2
+dest_window_50x64_I_dmg0  # ber2
+dest_window_68x44_E_dmg0  # ber2
+dest_window_80x48_A_dmg0  # ber2
+dest_window_68x44_E_dmg1  # ber2
+
+# WAW-PILOT-1-19: asked for in game (reports\Q24-waw\r6\missing.txt), referenced by nothing in the
+# map dump (checked: ents, csv, materials, fx, our scripts use com_plasticcase_friendly), so it is
+# either an HMW script prop for the German side or an H1 asset that zone does not ship.
+com_plasticcase_german  # not in the WaW data; see DONE-WAW-PILOT-1-19

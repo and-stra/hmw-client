@@ -61,6 +61,21 @@ namespace factions
 				"at_spawn_music", "at_victory_music", "faction_128_atlas"},
 			{"sentinel", "gign", "MP_SENTINEL", "MP_SENTINEL_SHORT_NAME", "faction_128_sentinel",
 				"se_spawn_music", "se_victory_music", "faction_128_sentinel"},
+			// WAW-PILOT-1-18 (user, 22 Dec): the 23 WaW maps name marines/japanese (Pacific) and
+			// russian/german (Europe), so those rows exist now - way 2 of
+			// handoff\PROPOSAL-WAW-FACTIONS.md, WaW's own 64x64 flag icons (hudicon_*_ctf_flag,
+			// staged as 2d materials in part `mwx_factions_waw`), the art unchanged. The AW maps
+			// keep the `marines` row and its template emblem, so the WaW allies get their own row
+			// (`marines_waw`) instead of changing `marines`. Voice, music and character models
+			// stay the template rows' for now (see the proposal for what WaW has).
+			{"marines_waw", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT",
+				"hudicon_american_ctf_flag", "", "", "hudicon_american_ctf_flag"},
+			{"japanese", "opfor", "MP_JAPANESE_NAME", "MPUI_JAPANESE_SHORT",
+				"hudicon_japanese_ctf_flag", "", "", "hudicon_japanese_ctf_flag"},
+			{"russian", "spetsnaz", "MP_RUSSIAN_NAME", "MPUI_RUSSIAN_SHORT",
+				"hudicon_russian_ctf_flag", "", "", "hudicon_russian_ctf_flag"},
+			{"german", "opfor", "MP_GERMAN_NAME", "MPUI_GERMAN_SHORT",
+				"hudicon_german_ctf_flag", "", "", "hudicon_german_ctf_flag"},
 		};
 
 		// The column value a row overrides, or nullptr to keep the template's.
@@ -254,6 +269,22 @@ namespace factions
 			localized_strings::override("MP_ATLAS_SHORT_NAME", "Atlas");
 			localized_strings::override("MP_SENTINEL", "Sentinel");
 			localized_strings::override("MP_SENTINEL_SHORT_NAME", "Sentinel");
+			// WAW-PILOT-1-18: the WaW factions. The names are WaW's own (its localized table:
+			// GAME_MARINES "Marines", CLASS_JAPANESE_CLASSES "Imperial Army Classes",
+			// CLASS_RUSSIAN_CLASSES "The Red Army Classes", CLASS_GERMAN_CLASSES "Wehrmacht
+			// Classes"); no zone ships these keys, so they are ours.
+			localized_strings::override("MP_JAPANESE_NAME", "Imperial Army");
+			localized_strings::override("MPUI_JAPANESE_SHORT", "Japanese");
+			localized_strings::override("MP_JAPANESE_ELIMINATED", "Imperial Army eliminated");
+			localized_strings::override("MP_JAPANESE_FORFEITED", "Imperial Army forfeited");
+			localized_strings::override("MP_RUSSIAN_NAME", "Red Army");
+			localized_strings::override("MPUI_RUSSIAN_SHORT", "Russians");
+			localized_strings::override("MP_RUSSIAN_ELIMINATED", "Red Army eliminated");
+			localized_strings::override("MP_RUSSIAN_FORFEITED", "Red Army forfeited");
+			localized_strings::override("MP_GERMAN_NAME", "Wehrmacht");
+			localized_strings::override("MPUI_GERMAN_SHORT", "Germans");
+			localized_strings::override("MP_GERMAN_ELIMINATED", "Wehrmacht eliminated");
+			localized_strings::override("MP_GERMAN_FORFEITED", "Wehrmacht forfeited");
 			// MW3 retail faction rows the ported arenas now name (COD Wiki per map).
 			localized_strings::override("MP_delta", "Delta Force");
 			localized_strings::override("MPUI_delta_SHORT", "Delta Force");
