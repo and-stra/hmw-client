@@ -459,6 +459,16 @@
                   }
     },
     {
+        "name":  "mugger_bots",
+        "script":  "mugger_bots",
+        "gametype":  "mugger",
+        "map":  "mp_afghan",
+        "timeout_s":  600,
+        "dvars":  {
+                      "mwx_test_bots":  8
+                  }
+    },
+    {
         "name":  "gunfight",
         "script":  "gunfight",
         "gametype":  "gunfight",
