@@ -196,6 +196,28 @@ main()
     after = ammo_total(attacker);
     test_assert(after == 1, "one kill, one round", "1", after);
 
+    test_step("one hit kills");
+
+    // P16: any hit from a player kills at once (oicmodifyplayerdamage returns maxhealth + 1); 1
+    // damage would only wound a 100-health player, so this is the mode's own rule, not a kill shot
+    victim = first_alive(attacker);
+    test_assert(isdefined(victim), "victim", "player", isdefined(victim) ? victim.name : "none");
+
+    if (isdefined(victim))
+    {
+        wait_grace(20);
+        victim dodamage(1, victim.origin, attacker, attacker, "MOD_RIFLE_BULLET", attacker.oic_weapon);
+
+        waited = 0;
+        while (waited < 3 && isalive(victim))
+        {
+            wait 0.25;
+            waited = waited + 0.25;
+        }
+
+        test_assert(!isalive(victim), "1 damage kills", "dead", isalive(victim) ? "alive" : "dead");
+    }
+
     test_step("lives");
 
     // bots can kill each other (and consume lives) between the test's kills, which made the final

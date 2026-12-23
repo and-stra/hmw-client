@@ -60,8 +60,13 @@ main()
     level.bypassclasschoicefunc = ::oicclass;
     level.assists_disabled = 1;
 
-    if (level.matchrules_damagemultiplier || level.matchrules_vampirism)
-        level.modifyplayerdamage = maps\mp\gametypes\_damage::gamemodemodifyplayerdamage;
+    // P16: one hit must kill at once. The revolver's own damage numbers are H1's (MWR) and a hit
+    // on a limb left the victim wounded - several playtests. IW5/BO2 One in the Chamber make every
+    // hit lethal in the damage callback instead of trusting the weapon (BO2 oic.gsc
+    // onplayerdamage: `idamage = self.maxhealth + 1`). H1's hook for that is
+    // level.modifyplayerdamage (maps\mp\gametypes\_damage.gsc calls it after perks); the old code
+    // only installed the matchrules version (damage multiplier/vampirism), which OiC never sets.
+    level.modifyplayerdamage = ::oicmodifyplayerdamage;
 
     setteammode("ffa");
     game["dialog"]["gametype"] = "freeforall";
@@ -152,6 +157,21 @@ oicclass()
     self.lastclass = self.pers["lastClass"];
 }
 
+// P16: every hit kills. maps\mp\gametypes\_damage.gsc calls this after the perks and returns the
+// result as the damage; `victim.maxhealth + 1` kills through any armour perk and any hit location
+// (BO2 oic.gsc onplayerdamage does the same with self.maxhealth + 1).
+oicmodifyplayerdamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
+{
+    if (!isdefined(victim) || !isplayer(victim))
+        return damage;
+
+    // a hit from another player (a self-inflicted grenade already kills, leave it alone)
+    if (!isdefined(attacker) || !isplayer(attacker) || attacker == victim)
+        return damage;
+
+    return victim.maxhealth + 1;
+}
+
 onspawnplayer()
 {
     self.pers["gamemodeLoadout"] = level.oic_loadout;
@@ -180,6 +200,31 @@ oicspawnfinished()
     self setweaponammostock(weapon, 0);
 
     self thread oicliveshud();
+    self thread oichint();
+}
+
+// P16: the mode hint disappeared too early. H1 shows the objective hint once when the prematch
+// ends and keeps it for 4 s (_hud_message::notifymessage, the default duration) - too short for the
+// only explanation of the mode. Repeat it for 8 s on every spawn after the first of the match,
+// which also covers a late joiner and every new round.
+oichint()
+{
+    self endon("death");
+    self endon("disconnect");
+    level endon("game_ended");
+
+    // the first spawn of the match: H1's prematchperiod already showed it
+    if (!isdefined(level.oic_hint_shown))
+    {
+        level.oic_hint_shown = 1;
+        return;
+    }
+
+    hint = maps\mp\_utility::getobjectivehinttext(self.pers["team"]);
+    if (!isdefined(hint))
+        return;
+
+    self maps\mp\gametypes\_hud_message::oldnotifymessage(undefined, hint, undefined, undefined, undefined, 8);
 }
 
 // any kill (gun, knife, equipment) gives the killer one round
@@ -234,7 +279,11 @@ oicliveshud()
         self.oic_liveshud maps\mp\gametypes\_hud_util::destroyelem();
 
     self.oic_liveshud = self maps\mp\gametypes\_hud_util::createfontstring("objective", 1.2);
-    self.oic_liveshud maps\mp\gametypes\_hud_util::setpoint("TOPCENTER", "TOPCENTER", 0, 52);
+    // P16: the top-centre score bar of the HUD carries the game-mode emblem in its middle, and at
+    // y=52 the emblem covered the LIVES line. Below the bar (which is ~100 px tall, team_scores.lua
+    // heightOffset 58 + 20, background 100) and below the hint block (y=94 plus its text), so the
+    // line stays readable and clear of both.
+    self.oic_liveshud maps\mp\gametypes\_hud_util::setpoint("TOPCENTER", "TOPCENTER", 0, 160);
     self.oic_liveshud.alignx = "center";
     self.oic_liveshud.aligny = "middle";
     self.oic_liveshud.horzalign = "center_adjustable";

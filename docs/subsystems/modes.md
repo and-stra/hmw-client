@@ -433,3 +433,24 @@ loop + the cbuf hook before map/connect); the saved keys are restored as soon as
 active. Screenshots (`reports\q19-shots`): `loading-slasher-12.png` (SLASHER),
 `loading-ph-12.png` (PROP HUNT), `loading-tdm-12.png` (TEAM DEATHMATCH). The lobby label and the
 browser Type column keep the Phase 2e/2f wrappers.
+
+## One in the Chamber (oic) - P16 fixes (23 Dec 2026)
+
+`data\mwx\maps\mp\gametypes\oic.gsc`, three fixes from the playtest report:
+
+- **A hit must kill at once.** The mode only handed out the revolver and trusted its damage, so a
+  hit on a limb wounded (`h2_coltanaconda` carries H1/MWR damage numbers). The mode now installs
+  `level.modifyplayerdamage = ::oicmodifyplayerdamage` (`maps\mp\gametypes\_damage.gsc` calls
+  it after the perks and uses the return value): damage from another player becomes
+  `victim.maxhealth + 1`, the same rule BO2's `oic.gsc::onplayerdamage` uses. Fall damage and a
+  player's own grenade keep their normal damage. The old code installed the matchrules version
+  (damage multiplier/vampirism) which OiC never sets, so it did nothing.
+- **The hint disappeared too early.** H1 shows the objective hint once at the end of the prematch
+  and keeps it 4 s (`_hud_message::notifymessage` default duration). `oichint()` repeats it for
+  8 s on every spawn after the first of the match, which covers a late joiner and every new round.
+- **The emblem covered LIVES.** The lives line sat at TOPCENTER y=52, inside the HUD's top score
+  bar, whose middle carries the game-mode emblem (`team_scores.lua`: 100 px tall). It now sits at
+  y=160, below the bar and below the hint block (y=94 + text).
+
+Test gate: `oic` test step `one hit kills` - 1 damage from another player kills a full-health
+bot (a normal player would survive it).
