@@ -91,6 +91,13 @@ DROP = (
     "loaded_sound,mw3/weapons/melee/h2h_knife_stab2",
     "loaded_sound,mw3/weapons/melee/melee_swing01",
     "loaded_sound,mw3/weapons/melee/melee_swing03",
+    # the same three aliases themselves: stock MWR, already in mwx_gameplay / mwx_mw2_* (checked
+    # against asset_listing), and the staged copy is the AW dump whose only unique entries point at
+    # the mw3/weapons/* audio above - shipping it would replace the working stock alias with one
+    # that plays silence for those entries.
+    "sound,melee_knife_stab",
+    "sound,melee_swing_small",
+    "sound,weap_c4detpack_trigger_plr",
 )
 
 # Stock H1 names the AW dump carries too (NIGHT3-MODES: zone-check flagged all five as collisions
