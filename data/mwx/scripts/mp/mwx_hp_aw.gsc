@@ -39,7 +39,12 @@ init()
 	if ( !isdefined( level.globalvariable[0] ) )
 		level.globalvariable[0] = "hp";
 
-	replacefunc( maps\mp\gametypes\hp::ish1map, ::mwx_hp_ish1map );
+	// Era mwr (tasks\ERA-CONTRACT.md): ish1map is HMW's own function (the stock H1 hp.gsc has no
+	// such check - refs\dumps\hmw_files\maps\mp\gametypes\hp.gsc:69), so there is nothing to
+	// replace there; initspawns/setupzones are stock names and are replaced in every era.
+	if ( scripts\mp\mwx_era::name() != "mwr" )
+		replacefunc( maps\mp\gametypes\hp::ish1map, ::mwx_hp_ish1map );
+
 	replacefunc( maps\mp\gametypes\hp::initspawns, ::mwx_hp_initspawns );
 	replacefunc( maps\mp\gametypes\hp::setupzones, ::mwx_hp_setupzones );
 }
@@ -125,7 +130,7 @@ mwx_hp_initspawns()
 	{
 		maps\mp\gametypes\_spawnlogic::addspawnpoints( "allies", "mp_tdm_spawn" );
 		maps\mp\gametypes\_spawnlogic::addspawnpoints( "axis", "mp_tdm_spawn" );
-		level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
+		scripts\mp\mwx_hp_spawn::apply();
 	}
 	else
 	{

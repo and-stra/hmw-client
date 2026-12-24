@@ -55,21 +55,26 @@ end
 -- data\mwx\eras\mwr.json through MWXEraLists (ui_scripts\mwx_era_lists), which rebuilds them when
 -- the era changes; in era hmw nothing changes. Nobody caches the era for good: the sync below runs
 -- on every class-menu open and reads the era again.
-local era_allowed = nil
-if type(MWXEraLists) == "table" and type(MWXEraLists.Allowed) == "function" then
-    local ok, allowed = pcall(MWXEraLists.Allowed)
+local era_sets = nil
+if type(MWXEraLists) == "table" and type(MWXEraLists.Data) == "function" then
+    local ok, sets = pcall(MWXEraLists.Data)
     if ok then
-        era_allowed = allowed
+        era_sets = sets
     end
 end
 
-local function in_scope(weap)
+local function in_scope(weap, weapon_type)
     if type(weap) ~= "string" then
         return false
     end
-    -- a non-hmw era answers from its own lists only (nothing of the HMW layer, nothing of ours)
-    if era_allowed then
-        return era_allowed[weap] == true
+    -- a non-hmw era answers from its own weapon list for the weapon groups (Primary/Secondary/
+    -- Lethal/Tactical); the other groups are not era content
+    if era_sets ~= nil and era_sets.weapons ~= nil then
+        local group = (weapon_type == "Primary" or weapon_type == "Secondary"
+            or weapon_type == "Lethal" or weapon_type == "Tactical")
+        if group then
+            return era_sets.weapons[weap] == true
+        end
     end
     if out_of_scope[weap] then
         return false
@@ -121,19 +126,19 @@ local function install_name_guards()
     end
 end
 
-local function remove_out_of_scope(node, depth)
+local function remove_out_of_scope(node, depth, group)
     if type(node) ~= "table" or depth > 4 then
         return
     end
     for i = #node, 1, -1 do
         local item = node[i]
-        if type(item) == "table" and type(item[1]) == "string" and not in_scope(item[1]) then
+        if type(item) == "table" and type(item[1]) == "string" and not in_scope(item[1], group) then
             table.remove(node, i)
         end
     end
     for k, v in pairs(node) do
         if type(v) == "table" and k ~= "Keys" then
-            remove_out_of_scope(v, depth + 1)
+            remove_out_of_scope(v, depth + 1, k)
         end
     end
 end
@@ -184,7 +189,7 @@ local function sync_cac_weapons(cleanup)
         local weap = Engine.TableLookupByRow(csv, i, 0)
         local class = Engine.TableLookupByRow(csv, i, 1)
         local weapon_type = Engine.TableLookupByRow(csv, i, 2)
-        if weap and weap ~= "" and in_scope(weap) and class and class ~= "" and weapon_type and weapon_type ~= "" then
+        if weap and weap ~= "" and in_scope(weap, weapon_type) and class and class ~= "" and weapon_type and weapon_type ~= "" then
             local group = Cac.Weapons[weapon_type]
             if group then
                 add(group[class], weap, weapon_type)
@@ -202,7 +207,7 @@ local function sync_cac_weapons(cleanup)
     -- the destructive half: only at the first open of a UI session, never under an open list
     if cleanup then
         -- HMW's own Cac.Weapons (built from the same csv at UI load) lists them too
-        remove_out_of_scope(Cac.Weapons, 0)
+        remove_out_of_scope(Cac.Weapons, 0, nil)
 
         -- QUEUE-18 (4 Dec): the tab index lists (Cac.Weapons.<group>[1..7]) are built by HMW's CAC
         -- from the class lists and can hold a ref twice (h1_aprpst/h1_augpst in Secondary[1]).

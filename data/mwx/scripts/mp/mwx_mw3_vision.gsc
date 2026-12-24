@@ -14,8 +14,16 @@ init()
     // name for the blue Predator view) is not in the switch below, so the helpers never installed there
     // and a remote killstreak's "" kept that map's own look (blue) on the camera. The helpers only turn
     // "" into "default", so they are harmless on a stock map - which keeps its own look.
-    replacefunc(scripts\utility::_visionsetnaked, ::mwx_visionsetnaked);
-    replacefunc(scripts\utility::_visionsetnakedforplayer, ::mwx_visionsetnakedforplayer);
+    // Era mwr (tasks\ERA-CONTRACT.md): scripts\utility is HMW's own script (stock H1 has only
+    // common_scripts\utility - checked against cod-gsc-source\H1-GSC), so the two helpers do not
+    // exist there. The "" bug this fixes comes from HMW's remote killstreaks (Predator, Chopper
+    // Gunner), which era mwr does not load; the per-spawn restore below stays.
+    if ( scripts\mp\mwx_era::name() != "mwr" )
+    {
+        replacefunc(scripts\utility::_visionsetnaked, ::mwx_visionsetnaked);
+        replacefunc(scripts\utility::_visionsetnakedforplayer, ::mwx_visionsetnakedforplayer);
+    }
+
     level thread mwx_vision_connect();
 }
 

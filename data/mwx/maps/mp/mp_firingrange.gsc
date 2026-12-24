@@ -852,7 +852,7 @@ mwx_hp_spawnpoint()
 
 	for ( ;; )
 	{
-		level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
+		scripts\mp\mwx_hp_spawn::apply();
 		wait 0.05;
 	}
 }
