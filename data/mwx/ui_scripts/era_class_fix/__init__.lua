@@ -167,6 +167,18 @@ function MWX.Apply()
 		return MWX.log
 	end
 
+	-- the presets own a slot whose primary is not an era gun (they write the whole class: guns,
+	-- perks, equipment). They run first, so this script only fixes what they left - otherwise the
+	-- single gun swap here would make the slot look "era-owned" and the preset would never be written.
+	if type(LUI.MWXEraPresets) == "table" and type(LUI.MWXEraPresets.Apply) == "function" then
+		local ok, result = pcall(LUI.MWXEraPresets.Apply)
+		if ok and type(result) == "string" and string.find(result, "not applied", 1, true) then
+			MWX.log = "not applied: presets not ready (" .. result .. ")"
+			print("mwx era: class data " .. MWX.log)
+			return MWX.log
+		end
+	end
+
 	local data = era_data(name)
 	if data == nil then
 		return "no era data for " .. name
