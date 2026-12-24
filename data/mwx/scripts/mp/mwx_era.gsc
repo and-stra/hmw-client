@@ -200,13 +200,7 @@ mwx_era_role_hmw(r)
         case "survival_weapon_veteran": return "h2_masada";
         case "survival_weapon_elite": return "h2_tavor";
         case "survival_weapon_martyrdom": return "h2_aa12";
-        case "survival_weapon_claymore": return "h2_beretta";
-        case "survival_enemy_body": return "body_h2_opforce_assault";
-        case "survival_enemy_head": return "head_h2_opforce_assault";
-        case "survival_enemy_body_2": return "body_h2_opforce_lmg";
-        case "survival_enemy_head_2": return "head_h2_opforce_lmg";
-        case "survival_enemy_body_3": return "body_h2_opforce_smg";
-        case "survival_enemy_head_3": return "head_h2_opforce_smg";
+        case "survival_weapon_claymore": return "h2_m9";
         default: return undefined;
     }
     return undefined;
@@ -258,16 +252,6 @@ mwx_era_role_mwr(r)
         case "survival_weapon_elite": return "h1_m14";
         case "survival_weapon_martyrdom": return "h1_m1014";
         case "survival_weapon_claymore": return "h1_beretta";
-        case "survival_enemy_body": return "body_arab_desert_assault_mp";
-        case "survival_enemy_head": return "head_arab_desert_assault_mp";
-        case "survival_enemy_body_2": return "body_arab_desert_lmg_mp";
-        case "survival_enemy_head_2": return "head_arab_desert_lmg_mp";
-        case "survival_enemy_body_3": return "body_arab_desert_smg_mp";
-        case "survival_enemy_head_3": return "head_arab_desert_smg_mp";
-        case "survival_enemy_body_4": return "body_arab_desert_shotgun_mp";
-        case "survival_enemy_head_4": return "head_arab_desert_shotgun_mp";
-        case "survival_enemy_body_fallback": return "body_usmc_desert_assault_mp";
-        case "survival_enemy_head_fallback": return "head_usmc_desert_assault_mp";
         case "survival_station": return "com_plasticcase_green_big";
         default: return undefined;
     }
@@ -317,14 +301,8 @@ mwx_era_role_mw2(r)
         case "survival_weapon_veteran": return "h2_masada";
         case "survival_weapon_elite": return "h2_tavor";
         case "survival_weapon_martyrdom": return "h2_aa12";
-        case "survival_weapon_claymore": return "h2_beretta";
+        case "survival_weapon_claymore": return "h2_m9";
         case "survival_station": return "com_plasticcase_green_big";
-        case "survival_enemy_body": return "body_h2_opforce_assault";
-        case "survival_enemy_head": return "head_h2_opforce_assault";
-        case "survival_enemy_body_2": return "body_h2_opforce_lmg";
-        case "survival_enemy_head_2": return "head_h2_opforce_lmg";
-        case "survival_enemy_body_3": return "body_h2_opforce_smg";
-        case "survival_enemy_head_3": return "head_h2_opforce_smg";
         default: return undefined;
     }
     return undefined;

@@ -143,6 +143,10 @@ def main():
         'killstreaks': streaks,
         'deathstreaks': deathstreaks,
         'feel': {},  # filled from reports\ERA\feel.tsv (gen-mw2-json.py --feel)
+        # the 10 MW2 classes (reports\ERA\mw2-presets.json, MWR checked every ref against this file);
+        # the class storage fills a new era's ten slots with them (v16 point 3)
+        'presets': json.load(io.open(r'F:\hmw-workspace\reports\ERA\mw2-presets.json',
+                                     encoding='utf-8'))['presets'],
         'crate': {
             'model': 'com_plasticcase',
             'look': 'team plastic case (h2_getTeamCrateModel, HMW _airdrop.gsc:588) with the '

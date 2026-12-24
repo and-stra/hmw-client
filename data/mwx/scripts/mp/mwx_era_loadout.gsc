@@ -1,24 +1,28 @@
-// MWX era loadout: the era holds in the match (REPLY-ERA-SHOTS-1 H, integrator 24 Dec 2026).
+// MWX era loadout: the era holds in the match (REPLY-ERA-SHOTS-1 H, fixed in REPLY-ERA-SHOTS-2 1).
 //
 // Hiding rows in the CAC is not enough: a class saved in another era still carries its guns, perks,
-// equipment and streaks into a match, and a class of era hmw (ACR 6.8, MP412, Bling ...) was played
-// as it was in era mw2. This script runs on the SERVER for every player - humans, bots, player 2 and
-// LAN guests - and after each spawn replaces everything the era does not offer:
-//   * a weapon (primary, secondary, grenade, melee) whose ref is not in the era's lists is taken away
-//     and the era's first gun of the same class is given instead (same class if the era has one, else
-//     the weapon is only removed);
-//   * a perk the era does not list is unset;
-//   * a killstreak the era does not list is dropped from the player's streaks.
-// One console line per replacement: "[mwx era] <name>: <what> is not in era <era> -> <new>".
+// equipment and streaks into a match. This runs on the SERVER for every player - humans, bots,
+// player 2 and LAN guests - after each spawn and replaces what the era does not offer.
 //
-// Only at spawn: a gun picked up from a care package during the match stays (the mode's business).
-// Era hmw returns at once - nothing of this runs there. Camo and attachments travel in the weapon
-// name; a foreign gun is replaced as a whole, an allowed gun keeps the camo the class had (the CAC
-// filters the camo list, so a foreign camo cannot be chosen in the era).
+// The first version took the gun away first and gave the replacement afterwards; in era mwr the
+// replacement did not arrive and the player stood there with no weapon in hand. Now, per MWR's review
+// and the user's picture:
+//   * the replacement is GIVEN and SWITCHED TO first, the foreign weapon is taken afterwards;
+//   * 0.2 s later the weapon in hand is checked; if it is not an era weapon the era's default primary
+//     is given and switched to (and logged);
+//   * a ref only matches when it is the whole ref or is followed by '_' ("h1_m4" must not match
+//     "h1_m40a3_mp"), and the longest ref wins;
+//   * melee weapons are never stripped (their list is not in the generated reader yet);
+//   * the special weapons a mode puts in the hand are skipped: bomb, flags, UAV laptop, remote
+//     missile, care package gun, throwing knife, and the attached launchers/shotguns (gl_mp,
+//     m203_mp, masterkey_mp, gp25_mp);
+//   * a fixed-loadout mode (gun, oic, aon, sas, infect, sharpshooter, hunted, gunfight, survival)
+//     gives its own gun - nothing is replaced there.
+// One console line per replacement: "[mwx era] <name>: <what> is not in era <era> -> <new>".
+// Era hmw returns at once; a gun picked up during the match stays (spawn only).
 #include scripts\mp\mwx_era;
 
-// the list keys of the generated era reader (tools\era\gen-era.py)
-#define MWX_ERA_GUN_LISTS "guns_primary_assault", "guns_primary_smg", "guns_primary_lmg", "guns_primary_sniper", "guns_primary_shotgun", "guns_secondary_pistol", "guns_secondary_launcher", "guns_secondary_shotgun"
+#define MWX_ERA_HAND_DELAY 0.2
 
 init()
 {
@@ -54,6 +58,42 @@ rules()
     }
 }
 
+// a mode that gives its own gun: the class loadout is not in play
+fixed_loadout_mode()
+{
+    switch (getdvar("g_gametype"))
+    {
+        case "gun":
+        case "oic":
+        case "aon":
+        case "sas":
+        case "infect":
+        case "sharpshooter":
+        case "hunted":
+        case "gunfight":
+        case "survival":
+            return true;
+    }
+
+    // a virtual ref (our modes are started as war with a dvar)
+    gametype = getdvar("mwx_gamemode");
+    switch (gametype)
+    {
+        case "gun":
+        case "oic":
+        case "aon":
+        case "sas":
+        case "infect":
+        case "sharpshooter":
+        case "hunted":
+        case "gunfight":
+        case "survival":
+            return true;
+    }
+
+    return false;
+}
+
 // every ref the era offers, keyed for a quick lookup
 allowed_refs()
 {
@@ -84,19 +124,74 @@ allowed_refs()
     return set;
 }
 
+// a ref matches the weapon name only as the whole ref or followed by '_' (MWR's finding 2)
+ref_matches(name, ref)
+{
+    if (getsubstr(name, 0, ref.size) != ref)
+        return false;
+
+    if (name.size == ref.size)
+        return true;
+
+    return getsubstr(name, ref.size, 1) == "_";
+}
+
 // the era ref a built weapon name belongs to ("h2_ak47_mp_silencerar" -> "h2_ak47"), else undefined
 ref_of(name)
 {
     set = level.mwx_era_allowed;
     refs = getarraykeys(set);
+    best = undefined;
     for (i = 0; i < refs.size; i++)
     {
         ref = refs[i];
-        if (getsubstr(name, 0, ref.size) == ref)
-            return ref;
+        if (!ref_matches(name, ref))
+            continue;
+        if (!isdefined(best) || ref.size > best.size)
+            best = ref;
     }
 
-    return undefined;
+    return best;
+}
+
+// the special weapons a mode puts in the hand: never replaced (MWR's finding 3 + 5)
+special_weapon(name)
+{
+    prefixes = [];
+    prefixes[prefixes.size] = "briefcase_bomb";
+    prefixes[prefixes.size] = "flag_";
+    prefixes[prefixes.size] = "uav_";
+    prefixes[prefixes.size] = "remote_";
+    prefixes[prefixes.size] = "airdrop_";
+    prefixes[prefixes.size] = "carepackage";
+    prefixes[prefixes.size] = "iw9_throwknife";
+    prefixes[prefixes.size] = "throwknife";
+    prefixes[prefixes.size] = "gl_mp";
+    prefixes[prefixes.size] = "m203_mp";
+    prefixes[prefixes.size] = "masterkey_mp";
+    prefixes[prefixes.size] = "gp25_mp";
+    prefixes[prefixes.size] = "gamemode_ball";
+    prefixes[prefixes.size] = "none";
+
+    for (i = 0; i < prefixes.size; i++)
+    {
+        if (getsubstr(name, 0, prefixes[i].size) == prefixes[i])
+            return true;
+    }
+
+    return false;
+}
+
+// the bare ref of a built name ("h2_ak47_mp_silencerar" -> "h2_ak47")
+bare_ref(name)
+{
+    for (i = 0; i + 3 <= name.size; i++)
+    {
+        if (getsubstr(name, i, 3) == "_mp")
+            return getsubstr(name, 0, i);
+    }
+
+    return name;
 }
 
 // the era's first gun of the class a foreign weapon belongs to, else undefined
@@ -118,6 +213,8 @@ default_for(ref)
         key = "guns_secondary_pistol";
     else if (class == "weapon_projectile")
         key = "guns_secondary_launcher";
+    else if (class == "weapon_melee")
+        return undefined;   // melee is never replaced (its list is not in the reader yet)
     else
         return undefined;
 
@@ -130,10 +227,38 @@ default_for(ref)
     return refs[0];
 }
 
+era_default_primary()
+{
+    refs = list("guns_primary_assault");
+    if (refs.size == 0)
+        refs = list("guns_primary_smg");
+    if (refs.size == 0)
+        refs = list("guns_primary_shotgun");
+    if (refs.size == 0)
+        refs = list("guns_primary_lmg");
+    if (refs.size == 0)
+        return undefined;
+
+    return refs[0];
+}
+
+give_and_switch(ref, who, why)
+{
+    built = maps\mp\gametypes\_class::buildweaponname(ref, "none", "none", "none", []);
+    self giveweapon(built);
+    self switchtoweapon(built);
+    println("^2[mwx era] " + who + ": " + why + " -> gave " + built);
+    return built;
+}
+
 enforce()
 {
     era = name();
     if (era == "hmw")
+        return;
+
+    // a fixed-loadout mode gives its own gun (MWR's finding 4)
+    if (fixed_loadout_mode())
         return;
 
     if (!isdefined(level.mwx_era_allowed))
@@ -143,33 +268,43 @@ enforce()
     if (!isstring(who))
         who = "player";
 
-    // 1. weapons: primary, secondary, grenades, melee
+    // 1. weapons: give + switch the replacement FIRST, take the foreign one afterwards
     weapons = self getweaponslistall();
     for (i = 0; i < weapons.size; i++)
     {
         weapon = weapons[i];
+        if (special_weapon(weapon))
+            continue;
+
         if (ref_of(weapon) != undefined)
             continue;
 
-        // the bare ref: everything before the first "_mp" (buildweaponname appends it)
-        parts = strtok(weapon, "_mp");
-        ref = parts[0];
-        replacement = default_for(ref);
+        ref = bare_ref(weapon);
 
-        self takeweapon(weapon);
+        // melee weapons are never stripped
+        if (maps\mp\_utility::getweaponclass(ref) == "weapon_melee")
+            continue;
+
+        replacement = default_for(ref);
         if (isdefined(replacement))
         {
             built = maps\mp\gametypes\_class::buildweaponname(replacement, "none", "none", "none", []);
             self giveweapon(built);
+            self switchtoweapon(built);
+            self takeweapon(weapon);
             println("^2[mwx era] " + who + ": " + weapon + " is not in era " + era + " -> " + built);
         }
         else
         {
+            self takeweapon(weapon);
             println("^2[mwx era] " + who + ": " + weapon + " is not in era " + era + " -> removed");
         }
     }
 
-    // 2. perks the era does not list
+    // 2. the weapon in hand, 0.2 s later: if it is not an era weapon, give the era's default primary
+    self thread check_hand(era, who);
+
+    // 3. perks the era does not list
     if (isdefined(self.perks))
     {
         allowed = [];
@@ -192,7 +327,7 @@ enforce()
         }
     }
 
-    // 3. killstreaks the era does not list
+    // 4. killstreaks the era does not list
     if (isdefined(self.pers["killstreaks"]))
     {
         allowed = [];
@@ -212,4 +347,33 @@ enforce()
             streaks[i] = undefined;
         }
     }
+}
+
+check_hand(era, who)
+{
+    wait MWX_ERA_HAND_DELAY;
+
+    if (!isplayer(self))
+        return;
+
+    weapon = self getcurrentweapon();
+    if (!isstring(weapon) || weapon == "")
+        return;
+
+    if (special_weapon(weapon) || ref_of(weapon) != undefined)
+        return;
+
+    ref = bare_ref(weapon);
+    if (maps\mp\_utility::getweaponclass(ref) == "weapon_melee")
+        return;
+
+    replacement = era_default_primary();
+    if (!isdefined(replacement))
+        return;
+
+    built = maps\mp\gametypes\_class::buildweaponname(replacement, "none", "none", "none", []);
+    self giveweapon(built);
+    self switchtoweapon(built);
+    println("^2[mwx era] " + who + ": nothing in hand after the swap (" + weapon +
+        ") -> gave " + built);
 }
