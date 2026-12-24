@@ -18,6 +18,38 @@ main()
 {
     replacefunc(scripts\mp\gun::setguns_stub, ::mwx_era_setguns);
     replacefunc(scripts\mp\gun::isdedicatedmeleeweapon_stub, ::mwx_era_isdedicatedmelee);
+    // the class weapon must follow the gun of the level (see mwx_era_gungameclassupdate)
+    replacefunc(maps\mp\gametypes\gun::gungameclassupdate, ::mwx_era_gungameclassupdate);
+}
+
+// H1's own gungameclassupdate leaves the player's class weapon on the first gun: it writes
+// pers["loadoutPrimary"/"loadoutSecondary"] (fields nothing reads) and an empty gamemode loadout,
+// while the held weapon changes every level. The viewmodel follows the class weapon, so a pistol
+// reached on the ladder was drawn with the first gun's offset (BACKLOG: "pistol displaced in the
+// hand"). Our copy keeps H1's two writes and also puts the gun on the live class fields that
+// _class::applyloadout sets at spawn (loadoutprimary / loadoutsecondary) and into the gamemode
+// loadout, so the next spawn gives the gun of the level as the class weapon.
+mwx_era_gungameclassupdate(gun)
+{
+    self.pers["gamemodeLoadout"] = maps\mp\gametypes\_class::getemptyloadout();
+
+    if (!isdefined(gun) || !isdefined(gun.basename))
+        return;
+
+    if (!maps\mp\gametypes\_class::isvalidprimary(gun.basename))
+    {
+        self.pers["loadoutSecondary"] = gun.fullname;
+        self.pers["gamemodeLoadout"]["loadoutSecondary"] = gun.basename;
+        self.loadoutsecondary = gun.basename;
+        self.loadoutprimary = "none";
+    }
+    else
+    {
+        self.pers["loadoutPrimary"] = gun.fullname;
+        self.pers["gamemodeLoadout"]["loadoutPrimary"] = gun.basename;
+        self.loadoutprimary = gun.basename;
+        self.loadoutsecondary = "none";
+    }
 }
 
 mwx_era_setguns()

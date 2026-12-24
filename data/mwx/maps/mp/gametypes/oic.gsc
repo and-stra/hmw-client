@@ -198,23 +198,45 @@ oicspawnfinished()
     // _playerlogic notifies spawned_player right after _class::applyloadout
     self waittill("spawned_player");
 
-    // one revolver, one round in the clip, no stock, nothing else (the bare ref is not a weapon name)
-    // always the revolver, whatever class the player came with
+    // an era without a revolver hides the mode, but never let a start without it carry a weapon
     if (level.oic_weapon == "none")
     {
         self takeallweapons();
         return;
     }
 
-    weapon = maps\mp\gametypes\_class::buildweaponname(level.oic_weapon, "none", "none", "none", []);
-    self.oic_weapon = weapon;
+    // The class loadout (level.oic_loadout, loadoutPrimary = the era's revolver ref) already gave the
+    // revolver in _class::applyloadout. Take that weapon instead of building a second name: the old
+    // buildweaponname(..., "none", [], ...) call passed strings/an array where getloadout passes the
+    // camo and reticle ints, so the name could differ from the class weapon - and the viewmodel
+    // follows the class weapon, which is why the pistol sat displaced in the hand.
+    weapon = self getcurrentweapon();
 
-    self takeallweapons();
-    self giveweapon(weapon);
-    self switchtoweapon(weapon);
+    if (!isdefined(weapon) || weapon == "none" || weapon == "")
+        weapon = self getcurrentprimaryweapon();
+
+    if (!isdefined(weapon) || weapon == "none" || weapon == "")
+    {
+        // fallback: build it exactly as getloadout does (ints, not "none"/[])
+        weapon = maps\mp\gametypes\_class::buildweaponname(level.oic_weapon, "none", "none", 0, 0, 0);
+
+        if (!isdefined(weapon) || weapon == "none" || weapon == "")
+        {
+            self takeallweapons();
+            return;
+        }
+
+        self giveweapon(weapon);
+        self switchtoweapon(weapon);
+    }
+
+    self.oic_weapon = weapon;
     self setspawnweapon(weapon);
     self setweaponammoclip(weapon, 1);
     self setweaponammostock(weapon, 0);
+
+    // the class weapon and the held weapon are the same name now (see the comment above)
+    self.loadoutprimary = level.oic_weapon;
 
     self thread oicliveshud();
     self thread oichint();
