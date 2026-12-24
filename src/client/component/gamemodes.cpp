@@ -11,6 +11,7 @@
 #include "stock_weapons.hpp"
 #include "mods.hpp"
 #include "component/gsc/script_loading.hpp"
+#include "component/ui_scripting.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -1122,7 +1123,7 @@ namespace gamemodes
 				return;
 			}
 
-			if (party::get_client_count() >= *game::svs_numclients)
+			if (!game::svs_numclients || party::get_client_count() >= *game::svs_numclients)
 			{
 				return;
 			}
@@ -1154,6 +1155,49 @@ namespace gamemodes
 					}, scheduler::pipeline::server, 2s);
 				}, scheduler::pipeline::server, 2s);
 			}
+		}
+
+		// the survival HUD/shop Lua install themselves when the client asks: ui_scripts load once in the
+		// frontend, where the game HUD module does not exist yet (MAIN's first run: "never installs")
+		void install_survival_lua()
+		{
+			if (game::VirtualLobby_Loaded() || !game::SV_Loaded())
+			{
+				return;
+			}
+
+			static std::atomic_bool requested{false};
+			if (requested)
+			{
+				return;
+			}
+
+			requested = true;
+
+			scheduler::once([]()
+			{
+				if (ui_scripting::lui_running())
+				{
+					std::string error;
+					ui_scripting::eval(
+						"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
+						"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
+					console::info("[survival] HUD/shop Lua install requested%s%s\\n",
+						error.empty() ? "" : ": ", error.c_str());
+				}
+
+				// the HUD module only exists once the match is up: keep trying while we are in a game
+				scheduler::once([]()
+				{
+					std::string error;
+					if (ui_scripting::lui_running())
+					{
+						ui_scripting::eval(
+							"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
+							"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
+					}
+				}, scheduler::pipeline::main, 3s);
+			}, scheduler::pipeline::main, 2s);
 		}
 
 		void on_surv_bots(game::dvar_value* value)
@@ -1476,6 +1520,10 @@ namespace gamemodes
 				// Lua can be checked in one minute (mwx_surv_hud_demo 1 opens, 0 closes).
 				command::add("mwx_surv_hud_demo", [](const command::params& params)
 				{
+					// the HUD/shop Lua installs on demand: ui_scripts load once in the frontend, where
+					// the game HUD module does not exist yet (MAIN's first run: it never installed)
+					install_survival_lua();
+
 					const auto on = params.size() < 2 || std::strcmp(params.get(1), "0") != 0;
 
 					auto set = [](const char* name, const char* value)
