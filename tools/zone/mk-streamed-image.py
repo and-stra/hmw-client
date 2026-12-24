@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 """mk-streamed-image - turn a resident `.h1Image` (zonetool image input) into the
 streamed form x64-zt expects: `streamed_images/<name>.h1Image` + `_streamN.pixels`.
 
@@ -32,6 +32,7 @@ level count / byte size up to and including it.
 """
 import argparse
 import os
+import re
 import struct
 import sys
 
@@ -59,7 +60,11 @@ DXGI = {
     99: (4, 4, 16),   # BC7_UNORM_SRGB
     10: (1, 1, 8),    # R16G16B16A16_FLOAT
     11: (1, 1, 8),
-    2:  (1, 1, 4),    # R32G32B32A32? (not used in H1 zones)
+    2:  (1, 1, 16),   # R32G32B32A32_FLOAT
+    10: (1, 1, 8),    # R16G16B16A16_FLOAT
+    11: (1, 1, 8),    # R16G16B16A16_UNORM
+    34: (1, 1, 4),    # R16G16_FLOAT (env BRDF LUTs)
+    35: (1, 1, 4),    # R16G16_UNORM
 }
 
 
@@ -127,10 +132,11 @@ def mip_sizes(image):
     fmt = image["format"]
     if fmt not in DXGI:
         raise ValueError("unknown DXGI format %d" % fmt)
+    sides = 6 if image.get("map_type") == 5 else 1     # MAPTYPE_CUBE (5): six faces per mip
     out = []
     w, h = image["width"], image["height"]
     for _ in range(image["level_count"]):
-        out.append(mip_size(fmt, w, h))
+        out.append(mip_size(fmt, w, h) * sides)
         w = max(1, w >> 1)
         h = max(1, h >> 1)
     return out
@@ -164,6 +170,7 @@ def build_streamed(image, blocks, sizes):
     struct_bytes[0x35] = 1                                  # streamed
     struct.pack_into("<Q", struct_bytes, 0x38, 0)           # pixelData
     # stream table
+    cum_levels = 0
     for i in range(4):
         off = 0x40 + i * 8
         if not blocks[i]:
@@ -173,9 +180,11 @@ def build_streamed(image, blocks, sizes):
         top = mips[0]
         w = max(1, image["width"] >> top)
         h = max(1, image["height"] >> top)
-        levels = top + len(mips)          # cumulative level count through this block
+        # levelCount is CUMULATIVE from the smallest mip up through this block (stock: a
+        # 256x256 image has 7, 8, 9 in blocks 0..2), not the index of the top mip
+        cum_levels += len(mips)
         size = sum(sizes[top:])
-        lcs = (levels << 26) | size
+        lcs = (cum_levels << 26) | size
         struct.pack_into("<HHI", struct_bytes, off, w, h, lcs)
     struct.pack_into("<Q", struct_bytes, 0x60, 0)           # name pointer
 
@@ -215,6 +224,7 @@ def main(argv):
                     help="largest stream block in bytes (stock max, 4 MB); bigger images stay resident")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--only", default="", help="regex: convert only images whose name matches")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
@@ -226,6 +236,9 @@ def main(argv):
         return 1
 
     names = sorted(f[:-8] for f in os.listdir(images) if f.endswith(".h1Image"))
+    if args.only:
+        pattern = re.compile(args.only)
+        names = [n for n in names if pattern.search(n)]
     if args.limit:
         names = names[:args.limit]
 
@@ -269,3 +282,6 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
+
+
