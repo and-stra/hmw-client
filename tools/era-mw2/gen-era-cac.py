@@ -85,9 +85,24 @@ end
 -- the era's allow set: guns + melee + death streaks
 local function allow_set(era)
     local data = nil
-    if type(MWXEra) == "table" and type(MWXEra.Data) == "function" then
-        local ok, value = pcall(MWXEra.Data, era)
-        if ok and type(value) == "table" then data = value end
+    if type(MWXEra) == "table" then
+        -- MAIN's API: Era(name) is one era, Data() is the whole joined table (integration fix)
+        if type(MWXEra.Era) == "function" then
+            local ok, one = pcall(MWXEra.Era, era)
+            if ok and type(one) == "table" and next(one) ~= nil then data = one end
+        end
+        if data == nil and type(MWXEra.Data) == "function" then
+            local ok, all = pcall(MWXEra.Data)
+            if ok and type(all) == "table" then
+                if type(all.eras) == "table" and type(all.eras[era]) == "table" then
+                    data = all.eras[era]
+                elseif type(all[era]) == "table" then
+                    data = all[era]
+                elseif all.guns ~= nil then
+                    data = all
+                end
+            end
+        end
     end
     local rows = MWX.eras[era]
     local set = {}

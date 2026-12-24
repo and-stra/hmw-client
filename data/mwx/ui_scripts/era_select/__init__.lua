@@ -67,11 +67,25 @@ local function color(rgb)
 	return { r = rgb[1] or 1, g = rgb[2] or 1, b = rgb[3] or 1 }
 end
 
--- MAIN's generated API first, the local table second.
+-- MAIN's generated API first, the local table second. Integration (era-int): MWXEra.Data() returns
+-- the WHOLE joined table ({eras = {hmw = .., mwr = .., mw2 = ..}}) and MWXEra.Era(name) one era of it;
+-- a bare era table is still accepted (older stub), so the selector works on every branch.
 function MWX.Data(era)
-	if type(MWXEra) == "table" and type(MWXEra.Data) == "function" then
-		local ok, data = pcall(MWXEra.Data, era)
-		if ok and type(data) == "table" then return data end
+	if type(MWXEra) == "table" then
+		if type(MWXEra.Era) == "function" then
+			local ok, one = pcall(MWXEra.Era, era)
+			if ok and type(one) == "table" and next(one) ~= nil then return one end
+		end
+		if type(MWXEra.Data) == "function" then
+			local ok, all = pcall(MWXEra.Data)
+			if ok and type(all) == "table" then
+				if type(all.eras) == "table" and type(all.eras[era]) == "table" then
+					return all.eras[era]
+				end
+				if type(all[era]) == "table" then return all[era] end
+				if all.guns ~= nil or all.name ~= nil then return all end
+			end
+		end
 	end
 	return MWX.fallback[era]
 end
