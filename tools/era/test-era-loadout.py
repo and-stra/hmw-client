@@ -65,11 +65,16 @@ def allowed_refs(era):
 
 
 def ref_of(name, allowed):
-    """the script's prefix match: any allowed ref that is a prefix of the name (loose!)"""
+    """the script's match: the whole ref, or the ref followed by '_' (longest wins) - v16 2"""
+    best = None
     for ref in allowed:
-        if name.startswith(ref):
-            return ref
-    return None
+        if not name.startswith(ref):
+            continue
+        if len(name) != len(ref) and name[len(ref)] != "_":
+            continue
+        if best is None or len(ref) > len(best):
+            best = ref
+    return best
 
 
 def default_for(ref, era):
@@ -94,6 +99,12 @@ def default_for(ref, era):
     refs = era.get(key) or []
     return refs[0] if refs else None
 
+
+SPECIAL_PREFIXES = ("briefcase_bomb", "flag_", "uav_", "remote_", "airdrop_", "carepackage",
+                    "iw9_throwknife", "throwknife", "gl_mp", "m203_mp", "masterkey_mp", "gp25_mp",
+                    "gamemode_ball", "none")
+
+MELEE_MARKERS = ("melee", "shovel", "karambit", "hatchet", "icepick", "sickle")
 
 SPECIAL = {
     "briefcase_bomb_mp": "the S&D/Sab bomb",
@@ -127,16 +138,27 @@ CLASSES = {
     "foreign": ["h2_ak47_mp_silencer", "h1_usp_mp", "h1_c4_mp", "h1_meleeblade_mp"],
 }
 
-EXTRA = ["h2_m4_mp_akimbo", "gl_mp", "iw9_throwknife_mp", "carepackage_mp", "briefcase_bomb_mp",
+EXTRA = ["gl_mp", "iw9_throwknife_mp", "carepackage_mp", "briefcase_bomb_mp",
          "flag_mp_allies", "uav_laptop_mp", "remote_missile_mp"]
+# h2_m4_mp_akimbo is a CLASS gun (an allowed gun with the akimbo suffix, kept by the strict ref match
+# in era mw2 and a foreign gun in era mwr) - not a mode weapon, so it is not a BUG here.
 
 
 def enforce(weapons, era, mode):
     """returns [(weapon, verdict, why)] the script would take away"""
+    # v16 4: a fixed-loadout mode gives its own gun, the class loadout is not in play
+    if mode.get("fixed"):
+        return []
     allowed = allowed_refs(era)
     out = []
     for weapon in weapons:
         if ref_of(weapon, allowed) is not None:
+            continue
+        # v16 3 + 5: the mode/special weapons are never replaced
+        if weapon.startswith(SPECIAL_PREFIXES):
+            continue
+        # v16 1: melee is never stripped
+        if any(marker in weapon for marker in MELEE_MARKERS):
             continue
         parts = weapon.split("_mp")
         ref = parts[0]

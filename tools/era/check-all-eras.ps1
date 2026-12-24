@@ -54,6 +54,11 @@ try {
     Run-Step 'era Lua (check-era-lua.py)' @($python, 'tools\era-mw2\check-era-lua.py')
     Run-Step 'era mw2 CAC (check-cac.py)' @($python, 'tools\era-mw2\check-cac.py')
     Run-Step 'era assets (check-era-assets.py)' @($python, 'tools\era-mw2\check-era-assets.py')
+    Run-Step 'class files (era-classes-test.py)' @($python, 'tools\era\era-classes-test.py')
+    Run-Step 'class blob codec (era-classes-blob-test.py)' @($python, 'tools\era\era-classes-blob-test.py')
+    if (Test-Path 'tools\era\test-era-loadout.py') {
+        Run-Step 'era loadout (test-era-loadout.py)' @($python, 'tools\era\test-era-loadout.py')
+    }
     Run-Step 'GSC compiles (check-gsc-compile.ps1)' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\era\check-gsc-compile.ps1') -Skip:$Quick
 
     if (-not $Quick) {
