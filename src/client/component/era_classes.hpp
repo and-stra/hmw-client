@@ -1,30 +1,27 @@
 #pragma once
 
-// Per-era classes (v14 item 2, integrator). The engine keeps the classes in the profile's mpdata
-// blob (players2\<profile>\h2mdta, "mpdata"; h2mcdta is "commondata", patches.cpp:798-799 renames
-// the engine's own names). The blob is binary and engine-owned, so this component does not parse it:
-// it swaps the FILES at a switch, atomically, and leaves era hmw's file exactly as the engine wrote
-// it.
+// Per-era classes (v15 point 1, integrator). The classes live in the engine's profile blob
+// (players2\<profile>\h2mdta, "mpdata"; h2mcdta is "commondata"). The blob is binary and
+// engine-owned, so this component does not parse or copy it.
 //
-//   switch hmw -> mwr   save the live h2mdta/h2mcdta as era_hmw.h2mdta/.h2mcdta,
-//                       load era_mwr.* over the live file when it exists (else the player starts the
-//                       era with the classes they have; the class code turns a gun the era does not
-//                       have into the era's preset, ERA-SPLIT E1)
-//   switch mwr -> hmw   save the live files as era_mwr.*, load era_hmw.* back
+// Hard rule (user, 24 Dec 18:00): **the live files h2mdta / h2mcdta always belong to era hmw and are
+// never written by another era.** So nothing here copies a file over another: the engine itself is
+// pointed at a per-era file for the mpdata blob (demonware/bdStorage::get_user_file_path ->
+// players2/user/era_<era>/h2mdta), and the commondata blob stays common (settings, keys, rank).
+// A new era starts with an EMPTY folder - the engine writes a fresh profile there, i.e. the era's
+// presets, never a copy of hmw's classes.
 //
-// Every write is a tmp file plus a rename, so a crash cannot leave half a profile. The engine reads
-// the profile when it builds the frontend; MAIN's switch reloads the frontend (era::set ->
-// ui_scripting::restart), so the loaded classes are the new era's.
+// What this component does: report (console command mwx_era_classes, mwx-logs\era-classes.txt) and
+// log every switch, so MAIN can see which file the era uses. No file is written here.
 namespace era_classes
 {
-	// The folder the live profile lives in ("players2/user" on this install): the one directory under
-	// players2 that holds h2mdta. Empty when none exists.
+	// The folder the live (era hmw) profile lives in, e.g. "players2/user". Empty when none exists.
 	std::string profile_dir();
 
-	// Where an era's classes are kept. Era hmw has no file: its classes are the live ones.
-	std::string era_file(const std::string& era, const char* file);
+	// The mpdata file the engine uses for an era (era hmw: the live one).
+	std::string era_profile(const std::string& era);
 
-	// Swap the live profile to the era (called on every era change). Never throws; logs.
+	// Called on every era change: logs which profile the new era uses and whether it exists yet.
 	void apply(const std::string& previous, const std::string& next);
 
 	// Console check (mwx_era_classes): what is live, what files exist per era.

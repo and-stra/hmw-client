@@ -17,56 +17,21 @@ namespace era_classes
 {
 	namespace
 	{
-		// the engine's two profile blobs (patches.cpp renames its own names to these)
-		constexpr const char* profile_files[] = {"h2mdta", "h2mcdta"};
+		// the engine's mpdata blob (patches.cpp names it); the classes live in it
+		constexpr const char* mpdata = "h2mdta";
 
 		std::string g_last_era = era::hmw;
 
-		bool ends_with(const std::string& value, const std::string& suffix)
+		bool file_size(const std::string& path, size_t* size)
 		{
-			return value.size() >= suffix.size() &&
-				value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
-		}
-
-		// tmp + rename: a crash must never leave half a profile behind
-		bool write_atomic(const std::string& path, const std::string& data)
-		{
-			const auto tmp = path + ".tmp";
-			if (!utils::io::write_file(tmp, data, false))
-			{
-				console::error("era: classes: cannot write %s\n", tmp.c_str());
-				return false;
-			}
-
-			if (utils::io::file_exists(path))
-			{
-				utils::io::remove_file(path);
-			}
-
-			if (!utils::io::move_file(tmp, path))
-			{
-				console::error("era: classes: cannot rename %s -> %s\n", tmp.c_str(), path.c_str());
-				return false;
-			}
-
-			return true;
-		}
-
-		bool copy_file(const std::string& from, const std::string& to)
-		{
-			if (!utils::io::file_exists(from))
-			{
-				return false;
-			}
-
 			std::string data;
-			if (!utils::io::read_file(from, &data))
+			if (!utils::io::file_exists(path) || !utils::io::read_file(path, &data))
 			{
-				console::error("era: classes: cannot read %s\n", from.c_str());
 				return false;
 			}
 
-			return write_atomic(to, data);
+			*size = data.size();
+			return true;
 		}
 	}
 
@@ -86,7 +51,7 @@ namespace era_classes
 				continue;
 			}
 
-			if (utils::io::file_exists(dir + "/h2mdta"))
+			if (utils::io::file_exists(dir + "/" + mpdata))
 			{
 				return dir;
 			}
@@ -96,7 +61,7 @@ namespace era_classes
 		return players2 + "/user";
 	}
 
-	std::string era_file(const std::string& era, const char* file)
+	std::string era_profile(const std::string& era)
 	{
 		const auto dir = profile_dir();
 		if (dir.empty())
@@ -104,51 +69,36 @@ namespace era_classes
 			return {};
 		}
 
-		return dir + "/era_" + era + "." + file;
+		// mirrors bdStorage::get_user_file_path: era hmw = the live file, every other era its own
+		if (era == era::hmw)
+		{
+			return dir + "/" + mpdata;
+		}
+
+		return dir + "/era_" + era + "/" + mpdata;
 	}
 
 	void apply(const std::string& previous, const std::string& next)
 	{
-		const auto dir = profile_dir();
-		if (dir.empty())
+		// NOTHING is copied here (v15 point 1): the engine reads and writes the era's own file
+		// (bdStorage::get_user_file_path), the live files stay era hmw's. This only reports.
+		const auto path = era_profile(next);
+		if (path.empty())
 		{
-			console::warn("era: classes: no players2 profile folder, classes stay as they are\n");
+			console::warn("era: classes: no players2 profile folder, the engine keeps its own path\n");
 			return;
 		}
 
-		if (!utils::io::directory_exists(dir))
+		size_t size = 0;
+		if (file_size(path, &size))
 		{
-			utils::io::create_directory(dir);
+			console::info("era: classes: \"%s\" uses %s (%zu B)\n", next.c_str(), path.c_str(), size);
 		}
-
-		// 1. keep the classes of the era we leave (era hmw included: that is the user's own file)
-		auto saved = 0;
-		for (const auto* file : profile_files)
+		else
 		{
-			if (copy_file(dir + "/" + file, era_file(previous, file)))
-			{
-				++saved;
-			}
-		}
-
-		// 2. load the era we enter, when it has its own classes
-		auto loaded = 0;
-		for (const auto* file : profile_files)
-		{
-			const auto source = era_file(next, file);
-			if (utils::io::file_exists(source) && copy_file(source, dir + "/" + file))
-			{
-				++loaded;
-			}
-		}
-
-		console::info("era: classes: \"%s\" saved (%i file(s)), \"%s\" loaded (%i file(s)) in %s\n",
-			previous.c_str(), saved, next.c_str(), loaded, dir.c_str());
-
-		if (loaded == 0)
-		{
-			console::info("era: classes: \"%s\" has no classes yet, it starts from \"%s\"\n",
-				next.c_str(), previous.c_str());
+			console::info("era: classes: \"%s\" has no profile yet - it starts with the era's presets "
+				"(%s), era \"%s\" keeps %s\n",
+				next.c_str(), path.c_str(), previous.c_str(), era_profile(previous).c_str());
 		}
 
 		g_last_era = next;
@@ -163,19 +113,20 @@ namespace era_classes
 			return;
 		}
 
-		std::string line = utils::string::va("[era] classes: profile \"%s\", era \"%s\"", dir.c_str(),
-			era::current().c_str());
+		std::string line = utils::string::va("[era] classes: era \"%s\" uses \"%s\"", era::current().c_str(),
+			era_profile(era::current()).c_str());
 
-		for (const auto* file : profile_files)
+		for (const auto* name : era::all)
 		{
-			for (const auto* name : era::all)
+			size_t size = 0;
+			const auto path = era_profile(name);
+			if (file_size(path, &size))
 			{
-				const auto path = era_file(name, file);
-				if (utils::io::file_exists(path))
-				{
-					const auto data = utils::io::read_file(path);
-					line += utils::string::va(", %s.%s %zu B", name, file, data.size());
-				}
+				line += utils::string::va(", %s %zu B", name, size);
+			}
+			else
+			{
+				line += utils::string::va(", %s -", name);
 			}
 		}
 
@@ -196,19 +147,12 @@ namespace era_classes
 			localized_strings::override("MWX_ERA_LAN_DESC", "Join a game on this network (system link)");
 			localized_strings::override("MWX_ERA_NO_MAPS", "No map of this game is installed");
 
-			// a game started with +set mwx_era mwr must load that era's classes as well
-			const auto* dvar = game::Dvar_FindVar("mwx_era");
-			if (dvar && dvar->current.string && *dvar->current.string &&
-				era::valid(dvar->current.string) && dvar->current.string != era::hmw)
-			{
-				apply(era::hmw, dvar->current.string);
-			}
-
+			// a game started with +set mwx_era mwr uses that era's profile from the first frame
 			g_last_era = era::current();
+			apply(era::hmw, era::current());
 
 			era::on_change([](const std::string& next)
 			{
-				// era::set already moved current(); g_last_era is the one we leave
 				apply(g_last_era, next);
 			});
 

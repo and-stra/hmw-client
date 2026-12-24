@@ -6,6 +6,8 @@
 #include <utils/cryptography.hpp>
 #include "utils/obfus.hpp"
 #include "game/game.hpp"
+#include "component/console.hpp"
+#include "component/era.hpp"
 
 namespace demonware
 {
@@ -187,6 +189,30 @@ namespace demonware
 	{
 		//printf("Fetching User File: %s\n", name.c_str());
 		const auto regular_path = "players2/user/";
+
+		// v15 point 1 (integrator): the classes of an era live in that era's own file, so the live
+		// files (players2\user\h2mdta / h2mcdta) ALWAYS belong to era hmw and are never written by
+		// another era - a crash, or a start of the stable build (which knows no eras), finds the user's
+		// own classes untouched. Only the mpdata blob (h2mdta: classes, stats) is split; the commondata
+		// blob (h2mcdta: settings, keys, rank flags) stays common to every era.
+		if (name == "h2mdta" && era::current() != era::hmw)
+		{
+			std::string era_path = regular_path;
+			era_path += "era_";
+			era_path += era::current();
+			era_path += "/";
+			if (!utils::io::directory_exists(era_path))
+			{
+				// an empty folder: the engine writes a fresh profile there (the era's presets), it is
+				// never seeded from the live file - that would copy another era's classes in
+				utils::io::create_directory(era_path);
+				console::info("[era] classes: %s starts with its own profile (no copy of era hmw)\n",
+					era_path.c_str());
+			}
+
+			return era_path + name;
+		}
+
 		if (storage_path.empty())
 		{
 			return regular_path + name;
