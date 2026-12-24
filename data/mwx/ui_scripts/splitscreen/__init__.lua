@@ -214,9 +214,21 @@ local function move_before_last(list)
     list:addElement(children[count - 1])
 end
 
-if LUI.MenuBuilder == nil or LUI.MenuBuilder.m_types_build == nil then return end
-local build_main_menu = LUI.MenuBuilder.m_types_build["mp_main_menu"]
-if type(build_main_menu) ~= "function" then return end
+-- SIDE v12 (24 Dec 2026): the hook is installed lazily and retried. In era mwr HMW's frontend does
+-- not load, so the stock menus register their types later than our ui_script runs; the old code
+-- returned at load time when "mp_main_menu" was not registered yet and the SPLITSCREEN entry never
+-- appeared (the same load-order fault menu_keys hit in SIDE-FIX-4). The wrap is idempotent.
+local installed = false
+
+local function install()
+    if installed then return true end
+    local builder = LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
+    if type(builder) ~= "table" then return false end
+    local build_main_menu = builder["mp_main_menu"]
+    if type(build_main_menu) ~= "function" then return false end
+    installed = true
+    return true
+end
 
 -- Player 2 is kept in the lobby by a timer on the LUI root. It must not sit on the
 -- main menu: that element is closed as soon as another menu covers it, and a guest who
@@ -295,40 +307,63 @@ local function add_guard()
     root:addElement(element)
 end
 
-local build_lobby = LUI.MenuBuilder.m_types_build["menu_xboxlive"]
-if type(build_lobby) == "function" then
-    LUI.MenuBuilder.m_types_build["menu_xboxlive"] = function(menu, args)
-        add_guard()
-        if role() == 2 then
-            trim_options()
-            return guest_lobby(menu, args)
+local build_lobby = LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
+    and LUI.MenuBuilder.m_types_build["menu_xboxlive"]
+local wrapped = false
+
+-- Wraps both menu types once; safe to call on every menu open (era mwr registers them later).
+local function wrap_menus()
+    local builder = LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
+    if type(builder) ~= "table" or wrapped then return wrapped end
+    if not install() then return false end
+    wrapped = true
+
+    build_lobby = builder["menu_xboxlive"]
+    if type(build_lobby) == "function" then
+        builder["menu_xboxlive"] = function(menu, args)
+            add_guard()
+            if role() == 2 then
+                trim_options()
+                return guest_lobby(menu, args)
+            end
+            return build_lobby(menu, args)
         end
-        return build_lobby(menu, args)
     end
-end
 
-LUI.MenuBuilder.m_types_build["mp_main_menu"] = function(menu, event)
-    local result = build_main_menu(menu, event)
+    local build_main_menu = builder["mp_main_menu"]
+    builder["mp_main_menu"] = function(menu, event)
+        local result = build_main_menu(menu, event)
 
-    add_guard()
+        add_guard()
 
-    if role() == 2 then
+        if role() == 2 then
+            return result
+        end
+
+        if role() == 1 then
+            result:AddButton("@MWX_SS_LEAVE", function()
+                Engine.Exec("mwx_splitscreen stop")
+            end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
+        else
+            result:AddButton("@MWX_SS_MENU", function()
+                local layout = dvar("mwx_ss_layout")
+                if layout ~= "side" then layout = "top" end
+                Engine.Exec("mwx_splitscreen start " .. layout)
+            end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_MENU_DESC") })
+        end
+
+        pcall(move_before_last, result.list)
+
         return result
     end
+    return true
+end
 
-    if role() == 1 then
-        result:AddButton("@MWX_SS_LEAVE", function()
-            Engine.Exec("mwx_splitscreen stop")
-        end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
-    else
-        result:AddButton("@MWX_SS_MENU", function()
-            local layout = dvar("mwx_ss_layout")
-            if layout ~= "side" then layout = "top" end
-            Engine.Exec("mwx_splitscreen start " .. layout)
-        end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_MENU_DESC") })
-    end
-
-    pcall(move_before_last, result.list)
-
-    return result
+wrap_menus()
+if not wrapped then
+    -- the stock types were not registered yet: retry with the first menu that opens
+    pcall(function()
+        LUI.onmenuopen("mp_main_menu", function() wrap_menus() end)
+        LUI.onmenuopen("menu_xboxlive", function() wrap_menus() end)
+    end)
 end

@@ -108,7 +108,7 @@ function MWX.Set(era)
 end
 
 -- Tint the accents. H1's menu builds every element with Colors.mw1_green / Colors.s1.text_focused /
--- Colors.Swatches.HUD at build time (ui\lui\menutemplate.dec.lua:77,350-368), so the values are
+-- Swatches.HUD at build time (ui\lui\menutemplate.dec.lua:77,350-368), so the values are
 -- changed here and the menu rebuild in MWX.Switch makes them visible everywhere; our own two
 -- elements take the accent immediately.
 local function remember_colors()
@@ -116,8 +116,8 @@ local function remember_colors()
 	MWX.stock_colors = {
 		mw1_green = Colors.mw1_green,
 		text_focused = Colors.s1 and Colors.s1.text_focused,
-		hud_alt = Colors.Swatches and Colors.Swatches.HUD and Colors.Swatches.HUD.HighlightAlt,
-		hud_line = Colors.Swatches and Colors.Swatches.HUD and Colors.Swatches.HUD.AccentLine
+		hud_alt = Swatches and Swatches.HUD and Swatches.HUD.HighlightAlt,
+		hud_line = Swatches and Swatches.HUD and Swatches.HUD.AccentLine
 	}
 end
 
@@ -129,9 +129,9 @@ local function apply_colors(data)
 		pcall(function() Colors.mw1_green = stock.mw1_green end)
 		pcall(function() if Colors.s1 ~= nil then Colors.s1.text_focused = stock.text_focused end end)
 		pcall(function()
-			if Colors.Swatches == nil or Colors.Swatches.HUD == nil then return end
-			Colors.Swatches.HUD.HighlightAlt = stock.hud_alt
-			Colors.Swatches.HUD.AccentLine = stock.hud_line
+			if Swatches == nil or Swatches.HUD == nil then return end
+			Swatches.HUD.HighlightAlt = stock.hud_alt
+			Swatches.HUD.AccentLine = stock.hud_line
 		end)
 		return nil
 	end
@@ -140,9 +140,9 @@ local function apply_colors(data)
 	pcall(function() Colors.mw1_green = accent end)
 	pcall(function() if Colors.s1 ~= nil then Colors.s1.text_focused = accent end end)
 	pcall(function()
-		if Colors.Swatches == nil or Colors.Swatches.HUD == nil then return end
-		Colors.Swatches.HUD.HighlightAlt = accent
-		Colors.Swatches.HUD.AccentLine = dim
+		if Swatches == nil or Swatches.HUD == nil then return end
+		Swatches.HUD.HighlightAlt = accent
+		Swatches.HUD.AccentLine = dim
 	end)
 	return accent
 end

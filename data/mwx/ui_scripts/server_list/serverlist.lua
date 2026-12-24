@@ -1,4 +1,7 @@
-local Lobby = luiglobals.Lobby
+local Lobby = luiglobals and luiglobals.Lobby
+if not LUI.mp_menus then
+    return
+end
 local SystemLinkJoinMenu = LUI.mp_menus.SystemLinkJoinMenu
 
 if (not SystemLinkJoinMenu) then
