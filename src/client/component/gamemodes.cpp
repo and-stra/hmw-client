@@ -1093,6 +1093,13 @@ namespace gamemodes
 			cbuf_add_text_hook.invoke<void>(local_client_num, controller, text);
 		}
 
+		// is a gametype script of ours in the loaded zones?
+		bool mode_script_exists(const char* ref)
+		{
+			const std::string script = std::string("maps/mp/gametypes/") + ref;
+			return game::DB_XAssetExists(game::ASSET_TYPE_SCRIPTFILE, script.data()) != 0;
+		}
+
 		void on_g_gametype(game::dvar_value* value)
 		{
 			if (!value || !value->string)
@@ -1103,6 +1110,19 @@ namespace gamemodes
 			if (debug_enabled())
 			{
 				console::info("[gamemodes] g_gametype <- %s\n", value->string);
+			}
+
+			// a gametype of ours whose script is not in the loaded zones never comes up: the level is
+			// never created and the server keeps running frames for the connected client (survival
+			// crash 0x1404203C2: g_clients[].field_48A0 NULL). That is what a client and a data\mwx
+			// from different builds looks like. Refuse the start and say why instead of crashing.
+			if (std::strcmp(value->string, "survival") == 0 && !mode_script_exists(value->string))
+			{
+				console::error("[gamemodes] survival has no script in the loaded zones "
+					"(maps/mp/gametypes/survival.gsc): mwx.exe and data\\mwx are from different builds. "
+					"Starting war instead.\n");
+				game::Dvar_SetFromStringByNameFromSource("g_gametype", "war", game::DVAR_SOURCE_INTERNAL);
+				return;
 			}
 
 			apply_gametype(value->string);
