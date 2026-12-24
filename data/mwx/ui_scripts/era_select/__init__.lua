@@ -175,13 +175,68 @@ local function apply_colors(data)
 
 	-- C (REPLY-ERA-SHOTS-2 7): the title line is an element of its own, tint it directly - the colour
 	-- table alone does not reach it because the widget copied its colour when it was built
+	--
+	-- v23 point 2: and it carries the era's own name ("MODERN WARFARE 2"); the stock text is kept once
+	-- and restored for era mwr, which shows MWR's own menu title.
 	if MWX.menu ~= nil then
 		pcall(function()
 			local title = MWX.menu:getFirstDescendById("generic_title")
-			if title ~= nil then title:setColor(accent) end
+			if title ~= nil then
+				if MWX.title_stock == nil then
+					local ok, text = pcall(function() return title:getText() end)
+					if ok and type(text) == "string" and text ~= "" then MWX.title_stock = text end
+				end
+				title:setColor(accent)
+				local era_name = MWX.Data(MWX.shown or MWX.Current())
+				local wanted = era_name and era_name.title
+				if type(wanted) == "string" and wanted ~= "" then
+					pcall(function() title:setText(wanted) end)
+				elseif MWX.title_stock ~= nil then
+					pcall(function() title:setText(MWX.title_stock) end)
+				end
+			end
 		end)
 	end
 	return accent, dim
+end
+
+-- --- the era's accent on the selected button (v23 point 2) ---------------------------------
+--
+-- MWR's menus draw the focused button with the stroke material
+-- `h1_ui_btn_focused_stroke_square` (RegisterMaterial in the stock lists/cards, HMW's menutemplate
+-- does the same), so the accent is not a colour but a PICTURE: ZONES ships mwx_btn_accent_mwr /
+-- mwx_btn_accent_mw2 / mwx_btn_accent_neutral. Wrapping RegisterMaterial swaps the picture for every
+-- menu that draws a focus stroke, in the era's colour. Era hmw keeps the stock material.
+local ACCENT_MATERIALS = {
+	mwr = "mwx_btn_accent_mwr",
+	mw2 = "mwx_btn_accent_mw2",
+	hmw = "mwx_btn_accent_neutral",
+}
+
+local ACCENT_STOCK = {
+	["h1_ui_btn_focused_stroke_square"] = true,
+	["h1_ui_btn_focused"] = true,
+	["btn_focused_rect_innerglow"] = true,
+}
+
+function MWX.InstallAccentMaterial()
+	if type(RegisterMaterial) ~= "function" then return false end
+	if MWX.accent_wrapped then return true end
+
+	local original = RegisterMaterial
+	MWX.accent_original = original
+	RegisterMaterial = function(name)
+		local current = "hmw"
+		pcall(function() current = MWX.Current() end)
+		local accent = ACCENT_MATERIALS[current]
+		if accent ~= nil and ACCENT_STOCK[name] then
+			local ok, mat = pcall(original, accent)
+			if ok and mat ~= nil then return mat end
+		end
+		return original(name)
+	end
+	MWX.accent_wrapped = true
+	return true
 end
 
 -- --- small helpers ----------------------------------------------------------
@@ -641,6 +696,7 @@ local function on_open(menu)
 	if menu == nil or type(menu.addElement) ~= "function" then return end
 	MWX.menu = menu
 	MWX.block = nil
+	pcall(MWX.InstallAccentMaterial)
 	build(menu)
 	MWX.Show(MWX.Current())
 	MWX.WrapKeys()
@@ -672,12 +728,19 @@ local function on_open(menu)
 	pcall(function() MWX.HideDepot(menu) end)
 
 	pcall(function()
-		menu:registerEventHandler("button_shoulderr", function(element, event)
-			return MWX.Step(1, event and event.controller or 0)
-		end)
-		menu:registerEventHandler("button_shoulderl", function(element, event)
-			return MWX.Step(-1, event and event.controller or 0)
-		end)
+		-- v23 point 4: player 2's bumpers must do nothing in the host's menu - the era is one setting
+		-- for the whole process, and only the primary controller (0) switches it
+		local function era_key(delta)
+			return function(element, event)
+				local controller = event and event.controller or 0
+				if controller ~= 0 then
+					return false
+				end
+				return MWX.Step(delta, controller)
+			end
+		end
+		menu:registerEventHandler("button_shoulderr", era_key(1))
+		menu:registerEventHandler("button_shoulderl", era_key(-1))
 	end)
 
 	-- B: after every script that adds a button has run, put the back/quit button last
@@ -692,6 +755,23 @@ local function on_open(menu)
 	end)
 end
 
+-- v22 point 4: the era's name on the other frontend menus that carry a title line (lobby, map
+-- select); the same element id as the main menu
+local function title_only(menu)
+	if menu == nil then return end
+	pcall(function()
+		local data = MWX.Data(MWX.Current())
+		if data == nil or type(data.title) ~= "string" or data.title == "" then return end
+		local title = menu:getFirstDescendById("generic_title")
+		if title ~= nil then
+			title:setText(data.title)
+		end
+	end)
+end
+
+LUI.onmenuopen("menu_xboxlive", function() title_only(nil) end)
+LUI.onmenuopen("menu_xboxlive_privatelobby", title_only)
+LUI.onmenuopen("mapsetup_menu_main", title_only)
 LUI.onmenuopen("mp_main_menu", on_open)
 LUI.onmenuopen("menu_xboxlive", function()
 	MWX.block = nil

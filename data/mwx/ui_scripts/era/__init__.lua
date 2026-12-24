@@ -754,6 +754,7 @@ MWXEra.data = {
             },
             _generated = "tools\\era-mw2\\gen-mw2-json.py (SIDE, era-mw2) - do not edit by hand",
             _note = "MW2 colours = HMW's own accent (the era mw2 menu look is today's HMW look, v11; same values as frame hmw in eras.json) - MW2 (2009) was dark with orange-gold accents, not green. The logo is our own text plate (assets\\ui\\era): no MW2 wordmark exists in HMW's or our zones (checked the asset listings; only mw2_main_background, in common_ignore). perk_pro is not in MAIN's frame schema yet: base perk -> pro ref, the era mw2 script carries the same table. camos / perks / equipment rows are table-level (mp/camotable.csv, mp/perktable.csv, mp/customweapons.csv): the era lists below are what MAIN's lookup filter must answer with; the Lua side filters the CAC weapon rows only.",
+            title = "MODERN WARFARE 2",
             perk_pro = {
                 specialty_longersprint = "specialty_fastmantle",
                 specialty_fastreload = "specialty_quickswap",

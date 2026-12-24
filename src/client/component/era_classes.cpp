@@ -189,6 +189,16 @@ namespace era_classes
 			return {};
 		}
 
+		// v23 point 4 (player 2): the engine's own profile folder is `players2/user` (bdStorage's
+		// regular path, storage_path empty). Use it when it exists - the scan below can otherwise pick
+		// ANOTHER profile folder of the same install (a second process with its own players2 root,
+		// `mwx-ss\p2\players2`, must never write into the host's classes).
+		const std::string regular = players2 + "/user";
+		if (utils::io::directory_exists(regular))
+		{
+			return regular;
+		}
+
 		for (const auto& entry : utils::io::list_files(players2))
 		{
 			const auto dir = players2 + "/" + entry;
