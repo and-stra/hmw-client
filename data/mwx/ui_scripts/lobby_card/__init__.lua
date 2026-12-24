@@ -283,7 +283,14 @@ local function wrap_lobby()
     if type(build) ~= "function" then return false end
     card_wrapped = true
     builder["menu_xboxlive_privatelobby"] = function(menu, event)
-        local result = build(menu, event)
+        -- MAIN's log (21:32 / 21:53): the STOCK private-lobby builder throws inside lui_common:103 and
+        -- the error surfaced at our line 286, so LUI dropped the menu. Keep the stock call in a pcall:
+        -- a broken stock builder then yields an empty lobby instead of the main menu.
+        local ok, result = pcall(build, menu, event)
+        if not ok then
+            print("[mwx] private lobby: the stock builder failed: " .. tostring(result))
+            return LUI.UIElement.new(CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All))
+        end
 
         -- v22 point 8: PRIVATE MATCH opened the private lobby and landed back on the main menu - a
         -- wrapper that threw here (nil result, a handler on a menu that is not built) makes LUI close

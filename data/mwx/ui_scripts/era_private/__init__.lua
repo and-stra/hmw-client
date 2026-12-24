@@ -50,16 +50,39 @@ function MWX.OpenLobby(controller)
 	pcall(function() Engine.SetDvarBool("xblive_privatematch", true) end)
 	pcall(function() Engine.ExecNow("xstartprivatematch") end)
 
-	local opened = false
+	-- the lobby type exists but its STOCK builder throws in era mwr (MAIN's log, lui_common:103), so
+	-- "it exists" is not "it opens": try it, look 250 ms later, and open the setup menu if it did not
 	if menu_exists(LOBBY) then
-		opened = pcall(function() LUI.FlowManager.RequestAddMenu(nil, LOBBY, true, controller, false) end)
+		pcall(function() LUI.FlowManager.RequestAddMenu(nil, LOBBY, true, controller, false) end)
+
+		local root = Engine.GetLuiRoot()
+		if root ~= nil then
+			local timer = LUI.UITimer.new(250, "mwx_era_private_lobby_check", nil, true)
+			timer.id = "mwx_era_private_lobby_timer"
+			root:addElement(timer)
+			root:registerEventHandler("mwx_era_private_lobby_check", function()
+				pcall(function() timer:close() end)
+				if not is_open(LOBBY) and menu_exists(SETUP) then
+					local ok = pcall(function()
+						LUI.FlowManager.RequestAddMenu(nil, SETUP, false, controller, false)
+					end)
+					print(("[mwx era] private match: lobby did not open, setup menu = %s"):format(tostring(ok)))
+				else
+					print("[mwx era] private match: lobby open")
+				end
+				return true
+			end)
+		end
+
+		return true
 	end
-	if not opened and menu_exists(SETUP) then
+
+	local opened = false
+	if menu_exists(SETUP) then
 		opened = pcall(function() LUI.FlowManager.RequestAddMenu(nil, SETUP, false, controller, false) end)
 	end
 
-	print(("[mwx era] private match: opened %s = %s"):format(menu_exists(LOBBY) and LOBBY or SETUP,
-		tostring(opened)))
+	print(("[mwx era] private match: opened %s = %s"):format(SETUP, tostring(opened)))
 	return opened
 end
 
