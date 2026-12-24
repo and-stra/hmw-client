@@ -54,6 +54,27 @@ def main():
     eras = table["eras"]
     problems = []
 
+    # 0. every fragment must be in the loader's shape: {"eras": {...}} or {"<era>": {...}}.
+    #    A fragment whose fields sit at the top (e.g. {"id": "mwr", "guns": ...}) merges into the
+    #    ROOT of the joined table and the era stays empty (MWR's and SIDE's were like that).
+    folder = os.path.join(ROOT, "data", "mwx", "eras")
+    for entry in sorted(os.listdir(folder)):
+        if not entry.endswith(".json"):
+            continue
+        try:
+            fragment = json.loads(read(os.path.join(folder, entry)))
+        except ValueError as error:
+            problems.append("%s is not valid json: %s" % (entry, error))
+            continue
+        if not isinstance(fragment, dict):
+            problems.append("%s: not an object" % entry)
+            continue
+        known = {"eras"} | set(eras.keys())
+        if not (set(fragment.keys()) & known):
+            problems.append("%s: none of its top-level keys is \"eras\" or an era name (%s) - the "
+                            "loader would merge it into the root and the era would stay empty"
+                            % (entry, ", ".join(sorted(eras.keys()))))
+
     # 1. every role the code asks for must be answered in era hmw (era hmw = no difference)
     asked = set()
     for pattern in ("data/mwx/maps/mp/gametypes/*.gsc", "data/mwx/scripts/mp/*.gsc",
