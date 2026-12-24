@@ -1,918 +1,1004 @@
 [
     {
-        "name":  "infect",
-        "script":  "infect",
-        "gametype":  "infect",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_infect_timelimit":  "10",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "infect_time",
-        "script":  "infect",
-        "gametype":  "infect",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_time_end":  1,
-                      "scr_infect_timelimit":  "10",
-                      "mwx_test_bots":  3
-                  }
-    },
-    {
-        "name":  "war",
-        "script":  "war",
-        "gametype":  "war",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_war_scorelimit":  20,
-                      "scr_war_timelimit":  2,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "dm",
-        "script":  "war",
-        "gametype":  "dm",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_dm_scorelimit":  20,
-                      "scr_dm_timelimit":  2,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "sd",
-        "script":  "objective",
-        "gametype":  "sd",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_sd_timelimit":  2,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "dom",
-        "script":  "objective",
-        "gametype":  "dom",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_dom_scorelimit":  50,
-                      "scr_dom_timelimit":  2,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "dz",
-        "script":  "objective",
-        "gametype":  "dz",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_dz_timelimit":  2,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "slasher",
-        "script":  "slasher",
-        "gametype":  "slasher",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "scr_slasher_numlives":  0
-                  }
-    },
-    {
-        "name":  "rpg",
-        "script":  "rpg",
-        "gametype":  "rpg",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
+        "name": "infect",
+        "script": "infect",
+        "gametype": "infect",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_infect_timelimit": "10",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "infect_time",
+        "script": "infect",
+        "gametype": "infect",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_time_end": 1,
+            "scr_infect_timelimit": "10",
+            "mwx_test_bots": 3
+        }
+    },
+    {
+        "name": "war",
+        "script": "war",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_war_scorelimit": 20,
+            "scr_war_timelimit": 2,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "dm",
+        "script": "war",
+        "gametype": "dm",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_dm_scorelimit": 20,
+            "scr_dm_timelimit": 2,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "sd",
+        "script": "objective",
+        "gametype": "sd",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_sd_timelimit": 2,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "dom",
+        "script": "objective",
+        "gametype": "dom",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_dom_scorelimit": 50,
+            "scr_dom_timelimit": 2,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "dz",
+        "script": "objective",
+        "gametype": "dz",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_dz_timelimit": 2,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "slasher",
+        "script": "slasher",
+        "gametype": "slasher",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "scr_slasher_numlives": 0
+        }
+    },
+    {
+        "name": "rpg",
+        "script": "rpg",
+        "gametype": "rpg",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
     {
-        "name":  "oic",
-        "script":  "oic",
-        "gametype":  "oic",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "aon",
-        "script":  "aon",
-        "gametype":  "aon",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  3
-                  }
-    },
-    {
-        "name":  "cranked",
-        "script":  "cranked",
-        "gametype":  "cranked",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "sas",
-        "script":  "sas",
-        "gametype":  "sas",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  3
-                  }
-    },
-    {
-        "name":  "infect_rust",
-        "script":  "infect",
-        "gametype":  "infect",
-        "map":  "mp_rust",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_infect_timelimit":  "10",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "ph",
-        "script":  "ph",
-        "gametype":  "ph",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_ph_propHideTime":  "8",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "ph_rust",
-        "script":  "ph",
-        "gametype":  "ph",
-        "map":  "mp_rust",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_ph_propHideTime":  "8",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "ph_terminal",
-        "script":  "ph",
-        "gametype":  "ph",
-        "map":  "mp_terminal",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_ph_propHideTime":  "8",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "mprops",
-        "script":  "mprops",
-        "gametype":  "mprops",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_ph_propHideTime":  "8",
-                      "scr_ph_madpropsHideTime":  "8",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "sharpshooter",
-        "script":  "sharpshooter",
-        "gametype":  "sharpshooter",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_sharpshooter_rotatetime":  "6",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "reinforce",
-        "script":  "reinforce",
-        "gametype":  "reinforce",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_reinforce_timelimit":  "3",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "srescue",
-        "script":  "srescue",
-        "gametype":  "srescue",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_srescue_timelimit":  "3",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "mugger",
-        "script":  "mugger",
-        "gametype":  "mugger",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "arena",
-        "script":  "arena",
-        "gametype":  "arena",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_arena_flagtime":  "8",
-                      "scr_arena_timelimit":  "4",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "ph_listen",
-        "script":  "ph",
-        "gametype":  "ph",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "scr_ph_propHideTime":  "8",
-                      "mwx_debug_gamemodes":  1,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "ph_shipment",
-        "script":  "ph",
-        "gametype":  "ph",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_ph_propHideTime":  "8",
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "mode_reset",
-        "script":  "mode_reset",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  1
-                  }
-    },
-    {
-        "name":  "war_rust",
-        "script":  "war",
-        "gametype":  "war",
-        "map":  "mp_rust",
-        "timeout_s":  300,
-        "dvars":  {
-                      "scr_war_scorelimit":  20,
-                      "scr_war_timelimit":  2,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "war_terrace",
-        "script":  "war",
-        "gametype":  "war",
-        "map":  "mp_terrace",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "scr_war_scorelimit":  20,
-                      "scr_war_timelimit":  2,
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "mwr_melee",
-        "script":  "mwr_melee",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  1
-                  }
-    },
-    {
-        "name":  "spawn_player",
-        "script":  "spawn_player",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "listen":  true,
-        "timeout_s":  180,
-        "dvars":  {
-                      "mwx_test_bots":  0,
-                      "mwx_test_team":  "axis",
-                      "mwx_test_class":  "class0"
-                  }
-    },
-    {
-        "name":  "shot_weapon",
-        "script":  "shot_weapon",
-        "gametype":  "war",
-        "map":  "mp_shipment",
-        "listen":  true,
-        "timeout_s":  180,
-        "dvars":  {
-                      "mwx_test_bots":  0,
-                      "mwx_test_weapon":  "h1_meleeshovel_mp",
-                      "mwx_test_third":  "1"
-                  }
-    },
-    {
-        "name":  "aw_crossbow",
-        "script":  "aw_crossbow",
-        "gametype":  "war",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_aw_weapon":  "iw5_exocrossbow",
-                      "mwx_aw_class":  "primary",
-                      "mwx_aw_attachments":  "acogh2=acogcrossbow,reflex=reflexcrossbow",
-                      "mwx_aw_camo":  42
-                  }
-    },
-    {
-        "name":  "mwr_variants_primary",
-        "script":  "mwr_variants",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_group":  "primary",
-                      "mwx_test_bots":  1
-                  }
-    },
-    {
-        "name":  "mwr_variants_hmwdlc",
-        "script":  "mwr_variants",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_group":  "hmwdlc",
-                      "mwx_test_bots":  1
-                  }
-    },
-    {
-        "name":  "mwr_variants_melee",
-        "script":  "mwr_variants",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_group":  "melee",
-                      "mwx_test_bots":  1
-                  }
-    },
-    {
-        "name":  "gridiron",
-        "script":  "gridiron",
-        "gametype":  "gridiron",
-        "map":  "mp_afghan",
-        "timeout_s":  420,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "gridiron_bots",
-        "script":  "gridiron_bots",
-        "gametype":  "gridiron",
-        "map":  "mp_dome",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "infect_bots",
-        "script":  "infect_bots",
-        "gametype":  "infect",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "ctf_bots",
-        "script":  "ctf_bots",
-        "gametype":  "ctf",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "cranked_bots",
-        "script":  "cranked_bots",
-        "gametype":  "cranked",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "knife_bots",
-        "script":  "knife_bots",
-        "gametype":  "aon",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "mugger_bots",
-        "script":  "mugger_bots",
-        "gametype":  "mugger",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "arena_bots",
-        "script":  "arena_bots",
-        "gametype":  "arena",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8,
-                      "scr_arena_flagtime":  15
-                  }
-    },
-    {
-        "name":  "reinforce_bots",
-        "script":  "reinforce_bots",
-        "gametype":  "reinforce",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "srescue_bots",
-        "script":  "srescue_bots",
-        "gametype":  "srescue",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "ph_bots",
-        "script":  "ph_bots",
-        "gametype":  "ph",
-        "map":  "mp_crash",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8,
-                      "scr_ph_propHideTime":  "8"
-                  }
-    },
-    {
-        "name":  "mprops_bots",
-        "script":  "mprops_bots",
-        "gametype":  "mprops",
-        "map":  "mp_crash",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8,
-                      "scr_ph_madpropsHideTime":  "8"
-                  }
-    },
-    {
-        "name":  "slasher_bots",
-        "script":  "slasher_bots",
-        "gametype":  "slasher",
-        "map":  "mp_crash",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8,
-                      "scr_slasher_numlives":  0
-                  }
-    },
-    {
-        "name":  "dd_bots",
-        "script":  "dd_bots",
-        "gametype":  "dd",
-        "map":  "mp_village",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8
-                  }
-    },
-    {
-        "name":  "oldschool_bots",
-        "script":  "oldschool_bots",
-        "gametype":  "war",
-        "map":  "mp_afghan",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8,
-                      "g_oldschool":  1
-                  }
-    },
-    {
-        "name":  "gunfight",
-        "script":  "gunfight",
-        "gametype":  "gunfight",
-        "map":  "mp_rust",
-        "timeout_s":  420,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "gunfight_bots",
-        "script":  "gunfight_bots",
-        "gametype":  "gunfight",
-        "map":  "mp_rust",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  8,
-                      "scr_gunfight_roundtime":  5
-                  }
-    },
-    {
-        "name":  "hunted",
-        "script":  "hunted",
-        "gametype":  "hunted",
-        "map":  "mp_dome",
-        "timeout_s":  420,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "hunted_bots",
-        "script":  "hunted_bots",
-        "gametype":  "hunted",
-        "map":  "mp_dome",
-        "timeout_s":  600,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "hp_waw",
-        "script":  "hp_waw",
-        "gametype":  "hp",
-        "map":  "mp_waw_castle",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "koth_waw",
-        "script":  "koth_waw",
-        "gametype":  "koth",
-        "map":  "mp_waw_castle",
-        "timeout_s":  300,
-        "dvars":  {
-                      "mwx_test_bots":  4
-                  }
-    },
-    {
-        "name":  "era_modes_hmw",
-        "script":  "era_modes",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "hmw"
-                  }
-    },
-    {
-        "name":  "era_modes_mwr",
-        "script":  "era_modes",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "era_modes_mw2",
-        "script":  "era_modes",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "era_hidden_mwr",
-        "script":  "era_hidden",
-        "gametype":  "aon",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  2,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "aon_mw2",
-        "script":  "aon",
-        "gametype":  "aon",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  3,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "oic_mwr",
-        "script":  "oic",
-        "gametype":  "oic",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "oic_mw2",
-        "script":  "oic",
-        "gametype":  "oic",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "infect_mwr",
-        "script":  "infect",
-        "gametype":  "infect",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "infect_mw2",
-        "script":  "infect",
-        "gametype":  "infect",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "hunted_mw2",
-        "script":  "hunted",
-        "gametype":  "hunted",
-        "map":  "mp_dome",
-        "timeout_s":  420,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "sas_mw2",
-        "script":  "sas",
-        "gametype":  "sas",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  3,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "gunfight_mwr",
-        "script":  "gunfight",
-        "gametype":  "gunfight",
-        "map":  "mp_rust",
-        "timeout_s":  420,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "gunfight_mw2",
-        "script":  "gunfight",
-        "gametype":  "gunfight",
-        "map":  "mp_rust",
-        "timeout_s":  420,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "sharpshooter_mwr",
-        "script":  "sharpshooter",
-        "gametype":  "sharpshooter",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "sharpshooter_mw2",
-        "script":  "sharpshooter",
-        "gametype":  "sharpshooter",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "gridiron_mwr",
-        "script":  "gridiron",
-        "gametype":  "gridiron",
-        "map":  "mp_afghan",
-        "timeout_s":  420,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "gridiron_mw2",
-        "script":  "gridiron",
-        "gametype":  "gridiron",
-        "map":  "mp_afghan",
-        "timeout_s":  420,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "mugger_mwr",
-        "script":  "mugger",
-        "gametype":  "mugger",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "mugger_mw2",
-        "script":  "mugger",
-        "gametype":  "mugger",
-        "map":  "mp_shipment",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "srescue_mwr",
-        "script":  "srescue",
-        "gametype":  "srescue",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "srescue_mw2",
-        "script":  "srescue",
-        "gametype":  "srescue",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "arena_mwr",
-        "script":  "arena",
-        "gametype":  "arena",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "arena_mw2",
-        "script":  "arena",
-        "gametype":  "arena",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
-    },
-    {
-        "name":  "reinforce_mwr",
-        "script":  "reinforce",
-        "gametype":  "reinforce",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mwr"
-                  }
-    },
-    {
-        "name":  "reinforce_mw2",
-        "script":  "reinforce",
-        "gametype":  "reinforce",
-        "map":  "mp_crash",
-        "timeout_s":  300,
-        "listen":  true,
-        "dvars":  {
-                      "mwx_test_bots":  4,
-                      "mwx_era":  "mw2"
-                  }
+        "name": "oic",
+        "script": "oic",
+        "gametype": "oic",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "aon",
+        "script": "aon",
+        "gametype": "aon",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 3
+        }
+    },
+    {
+        "name": "cranked",
+        "script": "cranked",
+        "gametype": "cranked",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "sas",
+        "script": "sas",
+        "gametype": "sas",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 3
+        }
+    },
+    {
+        "name": "infect_rust",
+        "script": "infect",
+        "gametype": "infect",
+        "map": "mp_rust",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_infect_timelimit": "10",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "ph",
+        "script": "ph",
+        "gametype": "ph",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_ph_propHideTime": "8",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "ph_rust",
+        "script": "ph",
+        "gametype": "ph",
+        "map": "mp_rust",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_ph_propHideTime": "8",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "ph_terminal",
+        "script": "ph",
+        "gametype": "ph",
+        "map": "mp_terminal",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_ph_propHideTime": "8",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "mprops",
+        "script": "mprops",
+        "gametype": "mprops",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_ph_propHideTime": "8",
+            "scr_ph_madpropsHideTime": "8",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "sharpshooter",
+        "script": "sharpshooter",
+        "gametype": "sharpshooter",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_sharpshooter_rotatetime": "6",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "reinforce",
+        "script": "reinforce",
+        "gametype": "reinforce",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_reinforce_timelimit": "3",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "srescue",
+        "script": "srescue",
+        "gametype": "srescue",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_srescue_timelimit": "3",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "mugger",
+        "script": "mugger",
+        "gametype": "mugger",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "arena",
+        "script": "arena",
+        "gametype": "arena",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_arena_flagtime": "8",
+            "scr_arena_timelimit": "4",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "ph_listen",
+        "script": "ph",
+        "gametype": "ph",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "scr_ph_propHideTime": "8",
+            "mwx_debug_gamemodes": 1,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "ph_shipment",
+        "script": "ph",
+        "gametype": "ph",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_ph_propHideTime": "8",
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "mode_reset",
+        "script": "mode_reset",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 1
+        }
+    },
+    {
+        "name": "war_rust",
+        "script": "war",
+        "gametype": "war",
+        "map": "mp_rust",
+        "timeout_s": 300,
+        "dvars": {
+            "scr_war_scorelimit": 20,
+            "scr_war_timelimit": 2,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "war_terrace",
+        "script": "war",
+        "gametype": "war",
+        "map": "mp_terrace",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "scr_war_scorelimit": 20,
+            "scr_war_timelimit": 2,
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "mwr_melee",
+        "script": "mwr_melee",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 1
+        }
+    },
+    {
+        "name": "spawn_player",
+        "script": "spawn_player",
+        "gametype": "war",
+        "map": "mp_crash",
+        "listen": true,
+        "timeout_s": 180,
+        "dvars": {
+            "mwx_test_bots": 0,
+            "mwx_test_team": "axis",
+            "mwx_test_class": "class0"
+        }
+    },
+    {
+        "name": "shot_weapon",
+        "script": "shot_weapon",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "listen": true,
+        "timeout_s": 180,
+        "dvars": {
+            "mwx_test_bots": 0,
+            "mwx_test_weapon": "h1_meleeshovel_mp",
+            "mwx_test_third": "1"
+        }
+    },
+    {
+        "name": "aw_crossbow",
+        "script": "aw_crossbow",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_aw_weapon": "iw5_exocrossbow",
+            "mwx_aw_class": "primary",
+            "mwx_aw_attachments": "acogh2=acogcrossbow,reflex=reflexcrossbow",
+            "mwx_aw_camo": 42
+        }
+    },
+    {
+        "name": "mwr_variants_primary",
+        "script": "mwr_variants",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_group": "primary",
+            "mwx_test_bots": 1
+        }
+    },
+    {
+        "name": "mwr_variants_hmwdlc",
+        "script": "mwr_variants",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_group": "hmwdlc",
+            "mwx_test_bots": 1
+        }
+    },
+    {
+        "name": "mwr_variants_melee",
+        "script": "mwr_variants",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_group": "melee",
+            "mwx_test_bots": 1
+        }
+    },
+    {
+        "name": "gridiron",
+        "script": "gridiron",
+        "gametype": "gridiron",
+        "map": "mp_afghan",
+        "timeout_s": 420,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "gridiron_bots",
+        "script": "gridiron_bots",
+        "gametype": "gridiron",
+        "map": "mp_dome",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "infect_bots",
+        "script": "infect_bots",
+        "gametype": "infect",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "ctf_bots",
+        "script": "ctf_bots",
+        "gametype": "ctf",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "cranked_bots",
+        "script": "cranked_bots",
+        "gametype": "cranked",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "knife_bots",
+        "script": "knife_bots",
+        "gametype": "aon",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "mugger_bots",
+        "script": "mugger_bots",
+        "gametype": "mugger",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "arena_bots",
+        "script": "arena_bots",
+        "gametype": "arena",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8,
+            "scr_arena_flagtime": 15
+        }
+    },
+    {
+        "name": "reinforce_bots",
+        "script": "reinforce_bots",
+        "gametype": "reinforce",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "srescue_bots",
+        "script": "srescue_bots",
+        "gametype": "srescue",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "ph_bots",
+        "script": "ph_bots",
+        "gametype": "ph",
+        "map": "mp_crash",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8,
+            "scr_ph_propHideTime": "8"
+        }
+    },
+    {
+        "name": "mprops_bots",
+        "script": "mprops_bots",
+        "gametype": "mprops",
+        "map": "mp_crash",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8,
+            "scr_ph_madpropsHideTime": "8"
+        }
+    },
+    {
+        "name": "slasher_bots",
+        "script": "slasher_bots",
+        "gametype": "slasher",
+        "map": "mp_crash",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8,
+            "scr_slasher_numlives": 0
+        }
+    },
+    {
+        "name": "dd_bots",
+        "script": "dd_bots",
+        "gametype": "dd",
+        "map": "mp_village",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8
+        }
+    },
+    {
+        "name": "oldschool_bots",
+        "script": "oldschool_bots",
+        "gametype": "war",
+        "map": "mp_afghan",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8,
+            "g_oldschool": 1
+        }
+    },
+    {
+        "name": "gunfight",
+        "script": "gunfight",
+        "gametype": "gunfight",
+        "map": "mp_rust",
+        "timeout_s": 420,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "gunfight_bots",
+        "script": "gunfight_bots",
+        "gametype": "gunfight",
+        "map": "mp_rust",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 8,
+            "scr_gunfight_roundtime": 5
+        }
+    },
+    {
+        "name": "hunted",
+        "script": "hunted",
+        "gametype": "hunted",
+        "map": "mp_dome",
+        "timeout_s": 420,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "hunted_bots",
+        "script": "hunted_bots",
+        "gametype": "hunted",
+        "map": "mp_dome",
+        "timeout_s": 600,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "hp_waw",
+        "script": "hp_waw",
+        "gametype": "hp",
+        "map": "mp_waw_castle",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "koth_waw",
+        "script": "koth_waw",
+        "gametype": "koth",
+        "map": "mp_waw_castle",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 4
+        }
+    },
+    {
+        "name": "era_modes_hmw",
+        "script": "era_modes",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "hmw"
+        }
+    },
+    {
+        "name": "era_modes_mwr",
+        "script": "era_modes",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "era_modes_mw2",
+        "script": "era_modes",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "era_hidden_mwr",
+        "script": "era_hidden",
+        "gametype": "aon",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 2,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "aon_mw2",
+        "script": "aon",
+        "gametype": "aon",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 3,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "oic_mwr",
+        "script": "oic",
+        "gametype": "oic",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "oic_mw2",
+        "script": "oic",
+        "gametype": "oic",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "infect_mwr",
+        "script": "infect",
+        "gametype": "infect",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "infect_mw2",
+        "script": "infect",
+        "gametype": "infect",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "hunted_mw2",
+        "script": "hunted",
+        "gametype": "hunted",
+        "map": "mp_dome",
+        "timeout_s": 420,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "sas_mw2",
+        "script": "sas",
+        "gametype": "sas",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 3,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "gunfight_mwr",
+        "script": "gunfight",
+        "gametype": "gunfight",
+        "map": "mp_rust",
+        "timeout_s": 420,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "gunfight_mw2",
+        "script": "gunfight",
+        "gametype": "gunfight",
+        "map": "mp_rust",
+        "timeout_s": 420,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "sharpshooter_mwr",
+        "script": "sharpshooter",
+        "gametype": "sharpshooter",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "sharpshooter_mw2",
+        "script": "sharpshooter",
+        "gametype": "sharpshooter",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "gridiron_mwr",
+        "script": "gridiron",
+        "gametype": "gridiron",
+        "map": "mp_afghan",
+        "timeout_s": 420,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "gridiron_mw2",
+        "script": "gridiron",
+        "gametype": "gridiron",
+        "map": "mp_afghan",
+        "timeout_s": 420,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "mugger_mwr",
+        "script": "mugger",
+        "gametype": "mugger",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "mugger_mw2",
+        "script": "mugger",
+        "gametype": "mugger",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "srescue_mwr",
+        "script": "srescue",
+        "gametype": "srescue",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "srescue_mw2",
+        "script": "srescue",
+        "gametype": "srescue",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "arena_mwr",
+        "script": "arena",
+        "gametype": "arena",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "arena_mw2",
+        "script": "arena",
+        "gametype": "arena",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "reinforce_mwr",
+        "script": "reinforce",
+        "gametype": "reinforce",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mwr"
+        }
+    },
+    {
+        "name": "reinforce_mw2",
+        "script": "reinforce",
+        "gametype": "reinforce",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "listen": true,
+        "dvars": {
+            "mwx_test_bots": 4,
+            "mwx_era": "mw2"
+        }
+    },
+    {
+        "name": "era_mw2_perks",
+        "script": "era_perks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_era": "mw2",
+            "mwx_test_bots": 2,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10"
+        }
+    },
+    {
+        "name": "era_mwr_perks",
+        "script": "era_perks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_era": "mwr",
+            "mwx_test_bots": 2,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10"
+        }
+    },
+    {
+        "name": "era_mw2_ds_painkiller",
+        "script": "era_mw2_deathstreaks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_era": "mw2",
+            "mwx_test_bots": 2,
+            "mwx_test_deathstreak": "specialty_combathigh",
+            "mwx_test_deaths": 3,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10"
+        }
+    },
+    {
+        "name": "era_mw2_ds_copycat",
+        "script": "era_mw2_deathstreaks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_era": "mw2",
+            "mwx_test_bots": 2,
+            "mwx_test_deathstreak": "specialty_copycat",
+            "mwx_test_deaths": 4,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10"
+        }
+    },
+    {
+        "name": "era_mw2_ds_martyrdom",
+        "script": "era_mw2_deathstreaks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_era": "mw2",
+            "mwx_test_bots": 2,
+            "mwx_test_deathstreak": "specialty_grenadepulldeath",
+            "mwx_test_deaths": 4,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10"
+        }
+    },
+    {
+        "name": "era_mw2_ds_finalstand",
+        "script": "era_mw2_deathstreaks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_era": "mw2",
+            "mwx_test_bots": 2,
+            "mwx_test_deathstreak": "specialty_finalstand",
+            "mwx_test_deaths": 4,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10"
+        }
     }
 ]
