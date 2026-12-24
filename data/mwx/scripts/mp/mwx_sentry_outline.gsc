@@ -11,6 +11,11 @@ init()
     if (mapname == "" || mapname == "mp_vlobby_room" || mapname == "mp_background")
         return;
 
+    // Era mwr (tasks\ERA-CONTRACT.md): the remote sentry is HMW's autosentry streak and its script
+    // is not loaded there.
+    if (scripts\mp\mwx_era::name() == "mwr")
+        return;
+
     replacefunc(maps\mp\h2_killstreaks\_autosentry::updatesentryplacement, ::mwx_update_sentry_placement);
 }
 

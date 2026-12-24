@@ -14,6 +14,11 @@
 
 main()
 {
+    // Era mwr (tasks\ERA-CONTRACT.md): the care package is HMW's airdrop streak, which the era does
+    // not load; the crate model only matters for it.
+    if (scripts\mp\mwx_era::name() == "mwr")
+        return;
+
     replacefunc(maps\mp\h2_killstreaks\_airdrop::h2_getteamcratemodel, ::mwx_team_crate_model);
 }
 

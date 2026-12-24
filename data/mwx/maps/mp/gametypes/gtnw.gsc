@@ -235,6 +235,13 @@ nuke(team) {
     return;
   }
 
+  // Era mwr (tasks\ERA-CONTRACT.md): MWR has no nuke; the site still ends the match for the team
+  // that holds it instead of running HMW's _nuke script (not loaded in that era).
+  if (scripts\mp\mwx_era::name() == "mwr") {
+    thread maps\mp\gametypes\_gamelogic::endgame(team, &"MP_TACTICAL_NUKE");
+    return;
+  }
+
   holder maps\mp\h2_killstreaks\_nuke::tryUseNuke(1, 0);
 }
 
