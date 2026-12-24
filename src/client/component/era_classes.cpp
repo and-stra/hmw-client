@@ -146,6 +146,9 @@ namespace era_classes
 			localized_strings::override("MWX_ERA_LAN", "LAN GAME");
 			localized_strings::override("MWX_ERA_LAN_DESC", "Join a game on this network (system link)");
 			localized_strings::override("MWX_ERA_NO_MAPS", "No map of this game is installed");
+			// survival-proto (behind mwx_survival 0) hints this when a player downs the chopper; the
+			// reference lint reports an unregistered key as a raw string in the UI, so it lives here
+			localized_strings::override("MWX_SURV_CHOPPER_DOWN", "Chopper down! +250");
 
 			// a game started with +set mwx_era mwr uses that era's profile from the first frame
 			g_last_era = era::current();

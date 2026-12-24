@@ -47,7 +47,9 @@
         "srescue_tag": "com_cardboardbox06",
         "arena_flag": "h1_flag_mp_domination_default",
         "reinforce_flag": "h1_flag_mp_domination_default",
-        "gun_game_last": "h2_shovel"
+        "gun_game_last": "h2_shovel",
+        "survival_station": "com_plasticcase_green_big",
+        "survival_weapon_easy": "h2_model1887"
       }
     },
 
