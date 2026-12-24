@@ -16,12 +16,14 @@
 
 // v19 point 1 (integrator): a fatal box must never look like a hang again.
 //
-// The engine shows a message box for Sys_Error and Sys_OutOfMemory (0x5BCC20: text, title, flags; the
-// callers are 0x1D8DC0 and the error paths around it). A box blocks the process with no console output,
-// so a crash looked like a freeze - and the "10 zones" stall (ZL-5) was reported as a hang.
+// v24 (REPLY-CRASH-9): the first version detoured the engine's own box function at 0x5BCC20 - inside
+// the game image, where Arxan's integrity check found it and killed the process right after post_load
+// (game+0x11776FA6, integration 8d / 9 / 10). Nothing of the game is touched any more: the box the
+// engine shows for Sys_Error / Sys_OutOfMemory is a WINDOWS message box, so MessageBoxW / MessageBoxA
+// of user32.dll are detoured instead. Same logging, same fast exit in a test run.
 //
-// Now every box is:
-//   * written to the console (error), to mwx-logs\fatal.log (title, text, open zone, caller) and to the
+// Every box is:
+//   * written to the console (error), to mwx-logs\fatal.log (title, text, flags, open zone) and to the
 //     tail of mwx-logs\load_times.log, which is what a hang dump carries;
 //   * in a test run (-mwx-test) the process is ended with a distinctive exit code instead of showing
 //     the box, so a runner fails fast with the reason in its log.
@@ -31,22 +33,17 @@ namespace fatal_box
 	{
 		constexpr auto exit_code = 0xF471;
 
-		utils::hook::detour box_hook;
+		utils::hook::detour box_a_hook;
+		utils::hook::detour box_w_hook;
 
 		std::string g_last;
 
-		// the engine function takes FOUR register arguments (rcx, rdx, r8, r9d - read in the menu dump:
-		// the prologue stores all four and the fourth is an int). The v19 order (text, title, flags) is
-		// the first three; the fourth is passed through untouched, so the original call is exactly what
-		// the engine made.
-		void log_box(const char* text, const char* title, const unsigned int flags, const unsigned int code)
+		void log_box(const char* text, const char* title, const unsigned int flags)
 		{
 			const auto zone = fastfiles::get_current_fastfile();
-			const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
 
-			const std::string line = utils::string::va(
-				"[fatal] \"%s\" \"%s\" flags=%#x code=%#x zone=%s caller=%#zx", title ? title : "",
-				text ? text : "", flags, code, zone.c_str(), caller);
+			const std::string line = utils::string::va("[fatal] \"%s\" \"%s\" flags=%#x zone=%s",
+				title ? title : "", text ? text : "", flags, zone.c_str());
 
 			g_last = line;
 			console::error("%s\n", line.c_str());
@@ -55,19 +52,71 @@ namespace fatal_box
 			utils::io::write_file("mwx-logs/load_times.log", line + "\n", true);
 		}
 
-		int box_stub(const char* text, const char* title, const unsigned int flags, const unsigned int code)
+		bool exit_instead_of_box()
 		{
-			log_box(text, title, flags, code);
-
-			if (test_mode::is_test_run())
+			if (!test_mode::is_test_run())
 			{
-				// no box in a test run: fail fast, the log has the reason
-				console::error("[fatal] test run: exiting with %#x instead of showing the box\n", exit_code);
-				TerminateProcess(GetCurrentProcess(), exit_code);
+				return false;
+			}
+
+			// no box in a test run: fail fast, the log has the reason
+			console::error("[fatal] test run: exiting with %#x instead of showing the box\n", exit_code);
+			TerminateProcess(GetCurrentProcess(), exit_code);
+			return true;
+		}
+
+		int WINAPI box_a_stub(HWND owner, LPCSTR text, LPCSTR title, UINT type)
+		{
+			log_box(text, title, type);
+			if (exit_instead_of_box())
+			{
 				return 0;
 			}
 
-			return box_hook.invoke<int>(text, title, flags, code);
+			return box_a_hook.invoke<int>(owner, text, title, type);
+		}
+
+		int WINAPI box_w_stub(HWND owner, LPCWSTR text, LPCWSTR title, UINT type)
+		{
+			// the wide text as UTF-8 for the log (the engine's own boxes are ANSI, but a library's
+			// box may be wide and must be logged all the same)
+			const auto to_utf8 = [](LPCWSTR value) -> std::string
+			{
+				if (!value)
+				{
+					return {};
+				}
+
+				const auto size = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
+				if (size <= 1)
+				{
+					return {};
+				}
+
+				std::string out(static_cast<size_t>(size - 1), '\0');
+				WideCharToMultiByte(CP_UTF8, 0, value, -1, out.data(), size, nullptr, nullptr);
+				return out;
+			};
+
+			const auto text_utf8 = to_utf8(text);
+			const auto title_utf8 = to_utf8(title);
+			log_box(text_utf8.c_str(), title_utf8.c_str(), type);
+			if (exit_instead_of_box())
+			{
+				return 0;
+			}
+
+			return box_w_hook.invoke<int>(owner, text, title, type);
+		}
+
+		void* exported(const char* name)
+		{
+			const auto* function = GetProcAddress(GetModuleHandleA("user32.dll"), name);
+			if (!function)
+			{
+				console::warn("[fatal] %s not found in user32.dll, the box is not logged\n", name);
+			}
+			return reinterpret_cast<void*>(function);
 		}
 	}
 
@@ -76,11 +125,22 @@ namespace fatal_box
 	public:
 		void post_load() override
 		{
-			// the address must be taken HERE: `auto box_address = 0x5BCC20_b;` at namespace scope was
-			// evaluated before main() sets base_address, so the hook went to 0x5BCC20 and every start
-			// showed "Unable to create hook at location: 00000000005BCC20" (MODES, lane 2, 24 Dec).
-			// base_address is set by main() before post_load runs, so the literal is correct here.
-			box_hook.create(0x5BCC20_b, box_stub);
+			// NOTHING of the game image: the box is a Windows API call (user32.dll), so the detours
+			// live in a system DLL - Arxan's integrity check does not look there.
+			const auto box_a = exported("MessageBoxA");
+			if (box_a)
+			{
+				box_a_hook.create(box_a, box_a_stub);
+			}
+
+			const auto box_w = exported("MessageBoxW");
+			if (box_w)
+			{
+				box_w_hook.create(box_w, box_w_stub);
+			}
+
+			console::info("[fatal] message box hooks: MessageBoxA %s, MessageBoxW %s\n",
+				box_a ? "on" : "off", box_w ? "on" : "off");
 		}
 
 		void post_unpack() override

@@ -121,6 +121,21 @@ def main():
             offenders += 1
             rows.append((rel, line, 'FAIL', snippet[:120]))
 
+    # v24 (REPLY-CRASH-9): the fatal box must NOT detour anything inside the game image - Arxan's
+    # integrity check found the 0x5BCC20 detour and killed the process right after post_load
+    # (game+0x11776FA6). It hooks MessageBoxA / MessageBoxW of user32.dll instead.
+    fatal = os.path.join(SRC, 'component', 'fatal_box.cpp')
+    if os.path.isfile(fatal):
+        text = strip_comments(io.open(fatal, encoding='utf-8', errors='replace').read())
+        has_image_hook = ADDRESS.search(text) is not None
+        has_api_hook = 'MessageBoxA' in text and 'MessageBoxW' in text
+        rows.append(('src/client/component/fatal_box.cpp', 0,
+                     'FAIL' if has_image_hook or not has_api_hook else 'PASS',
+                     'no game-image address; MessageBoxA/W of user32' if not has_image_hook and has_api_hook
+                     else ('a game-image address is back in fatal_box' if has_image_hook
+                           else 'the MessageBoxA/W hooks are missing')))
+        offenders += 1 if has_image_hook or not has_api_hook else 0
+
     lines = ['# no _b address literal in a global initializer (tools\\era\\check-global-address.py)',
              '# file\tline\tstate\tcode']
     lines += ['%s\t%d\t%s\t%s' % row for row in rows]
