@@ -80,7 +80,9 @@ mwx_surv_types()
     types["jug_regular"] = ["survival_weapon_hardened", 1000, 1.3, 500, "placeholder:hardened", "hard"];
     types["jug_riotshield"] = ["survival_weapon_hardened", 1000, 1.3, 750, "placeholder:hardened", "hard"];
     types["jug_explosive"] = ["survival_weapon_hardened", 1000, 1.3, 1000, "placeholder:hardened", "hard"];
-    types["chopper"] = ["survival_weapon_regular", 1500, 1.0, 600, "placeholder:regular", "normal"];
+    // the chopper is real now (survival_chopper.gsc: the stock killstreak model with health and a
+    // reward); "chopper" is its flag, not a placeholder
+    types["chopper"] = ["survival_weapon_regular", 3000, 1.0, 600, "chopper", "normal"];
 
     return types;
 }

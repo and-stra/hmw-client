@@ -102,29 +102,62 @@ mwx_surv_agent_spawn(origin, angles)
         [[level.mwx_surv_on_agent_spawned]](self);
 }
 
-// the enemy army of the era: body + head (roles survival_enemy_body / survival_enemy_head)
+// the enemy army of the era: 3-4 body variants (roles survival_enemy_body[_2..4]) so a wave does
+// not look cloned; the head belongs to the body
 mwx_surv_agent_body(agent)
 {
-    body = scripts\mp\mwx_era::role("survival_enemy_body");
-    head = scripts\mp\mwx_era::role("survival_enemy_head");
+    variants = [];
 
-    if (!isdefined(body) || body == "none")
+    foreach (suffix in ["", "_2", "_3", "_4"])
+    {
+        body = scripts\mp\mwx_era::role("survival_enemy_body" + suffix);
+
+        if (!isdefined(body) || body == "none")
+            continue;
+
+        entry = [];
+        entry["body"] = body;
+        entry["head"] = scripts\mp\mwx_era::role("survival_enemy_head" + suffix);
+        variants[variants.size] = entry;
+    }
+
+    if (variants.size == 0)
     {
         print("[survival] agents: no survival_enemy_body role for this era, the body stays empty");
         return;
     }
 
+    variant = variants[randomint(variants.size)];
+    body = variant["body"];
+    head = variant["head"];
+
     // a re-used slot keeps its old attachments
     agent detachall();
     agent setmodel(body);
+
+    // a body the loaded zones do not have leaves model empty: fall back to a model that always is
+    // (era mwr names OpFor bodies that only mwx_era_mwr ships, see reports\ERA\STATE-ZONES.md)
+    if (!isdefined(agent.model) || agent.model == "")
+    {
+        fallback = scripts\mp\mwx_era::role("survival_enemy_body_fallback");
+        if (!isdefined(fallback) || fallback == "none")
+            fallback = "body_usmc_desert_assault_mp";
+
+        agent setmodel(fallback);
+        head = scripts\mp\mwx_era::role("survival_enemy_head_fallback");
+
+        if (!isdefined(level.mwx_surv.bodyfallbacklogged))
+        {
+            level.mwx_surv.bodyfallbacklogged = 1;
+            print("[survival] agents: body " + body + " is not in the loaded zones, using " + fallback);
+        }
+    }
 
     if (isdefined(head) && head != "none")
     {
         agent attach(head, "", 1);
         agent.headmodel = head;
     }
-
-    print("[survival] agents: body " + body);
 }
 
 // our on_killed: money to the killer, one count, no respawn (the stock player type respawns when

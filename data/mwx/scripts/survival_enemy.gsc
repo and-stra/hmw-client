@@ -12,8 +12,9 @@
 //
 // Every enemy is kept in level.mwx_surv.enemies with its kind, so the mode can count and clean up.
 
-// the agent backend (slots, our own agent type, the body check)
+// the agent backend (slots, our own agent type, the body check) and the helicopter
 #include scripts\survival_agents;
+#include scripts\survival_chopper;
 
 mwx_surv_enemies()
 {
@@ -43,6 +44,10 @@ mwx_surv_spawn( type, origin, angles )
 	spawn_as = resolved[0];
 
 	// agents only when the client set agent slots AND the agent callbacks are installed: after the
+	// the helicopter is not an agent: it has its own spawn (survival_chopper.gsc)
+	if ( spawn_as == "chopper" )
+		return mwx_surv_chopper_spawn( origin );
+
 	// agents first: our own type, with the slots added by hand at mode start (survival_agents.gsc)
 	if ( state.backend == "agents" && mwx_surv_agents_ready() )
 	{
@@ -203,6 +208,13 @@ mwx_surv_alive( enemy )
 	{
 		return false;
 	}
+
+	// the helicopter is a script_model with its own flag (no actor)
+	if ( isdefined( enemy.mwx_surv_chopper ) && enemy.mwx_surv_chopper )
+	{
+		return isdefined( enemy.mwx_surv_up ) && enemy.mwx_surv_up;
+	}
+
 	return isalive( enemy );
 }
 

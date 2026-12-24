@@ -15,7 +15,11 @@
         "survival_weapon_claymore": "h2_beretta",
         "survival_station": "com_plasticcase_green_big",
         "survival_enemy_body": "body_h2_opforce_assault",
-        "survival_enemy_head": "head_h2_opforce_assault"
+        "survival_enemy_head": "head_h2_opforce_assault",
+        "survival_enemy_body_2": "body_h2_opforce_lmg",
+        "survival_enemy_head_2": "head_h2_opforce_lmg",
+        "survival_enemy_body_3": "body_h2_opforce_smg",
+        "survival_enemy_head_3": "head_h2_opforce_smg"
       }
     },
     "mwr": {
@@ -27,8 +31,16 @@
         "survival_weapon_elite": "h1_m14",
         "survival_weapon_martyrdom": "h1_m1014",
         "survival_weapon_claymore": "h1_beretta",
-        "survival_enemy_body": "body_usmc_desert_assault_mp",
-        "survival_enemy_head": "head_usmc_desert_assault_mp",
+        "survival_enemy_body": "body_arab_desert_assault_mp",
+        "survival_enemy_head": "head_arab_desert_assault_mp",
+        "survival_enemy_body_2": "body_arab_desert_lmg_mp",
+        "survival_enemy_head_2": "head_arab_desert_lmg_mp",
+        "survival_enemy_body_3": "body_arab_desert_smg_mp",
+        "survival_enemy_head_3": "head_arab_desert_smg_mp",
+        "survival_enemy_body_4": "body_arab_desert_shotgun_mp",
+        "survival_enemy_head_4": "head_arab_desert_shotgun_mp",
+        "survival_enemy_body_fallback": "body_usmc_desert_assault_mp",
+        "survival_enemy_head_fallback": "head_usmc_desert_assault_mp",
         "survival_station": "com_plasticcase_green_big"
       }
     },
@@ -43,7 +55,11 @@
         "survival_weapon_claymore": "h2_beretta",
         "survival_station": "com_plasticcase_green_big",
         "survival_enemy_body": "body_h2_opforce_assault",
-        "survival_enemy_head": "head_h2_opforce_assault"
+        "survival_enemy_head": "head_h2_opforce_assault",
+        "survival_enemy_body_2": "body_h2_opforce_lmg",
+        "survival_enemy_head_2": "head_h2_opforce_lmg",
+        "survival_enemy_body_3": "body_h2_opforce_smg",
+        "survival_enemy_head_3": "head_h2_opforce_smg"
       }
     }
   }
