@@ -81,55 +81,128 @@ mwx_surv_agents_init()
     return 1;
 }
 
-// our spawn: the stock player spawn does the engine work. The spawn POINT is H1's (MAIN's probe: an
-// origin passed as (0,0,0) dropped the agent out of the map), so the agent spawns where H1 wants and
-// is moved to the mode's point afterwards. The arguments are add_humanoid_agent's var_5..var_8: the
-// difficulty is the last one (spawn_agent_player's agent_override_difficulty).
+// our spawn: the stock player spawn does everything, and it picks the point itself (the gametype's
+// getspawnpoint: the enemy side's spawns, away from the players). A point of our own is not passed:
+// an agent put on a ground trace fell through the map (lane 2, Crash). The difficulty is
+// add_humanoid_agent's last argument (spawn_agent_player's agent_override_difficulty).
 mwx_surv_agent_spawn(origin, angles, team_entity, randomized, respawn, difficulty)
 {
     // self = the agent
-    target = undefined;
-
-    if (isdefined(origin) && (abs(origin[0]) > 1 || abs(origin[1]) > 1))
-        target = origin;
-
     maps\mp\agents\_agents::spawn_agent_player(undefined, undefined, undefined, randomized, respawn, difficulty);
-
-    wait 0.1;
-
-    if (isdefined(target))
-    {
-        self setorigin(target);
-        if (isdefined(angles))
-            self.angles = angles;
-    }
-
-    // MAIN's probe: model= is empty after giveandapplyloadout, so the body and the head are set here
     mwx_surv_agent_body(self);
 
     if (isdefined(level.mwx_surv_on_agent_spawned))
         [[level.mwx_surv_on_agent_spawned]](self);
 }
 
-// The enemy army of the MAP (user rule: factions belong to the map, never to the era). A player and a
-// bot of the hostile side get their body from the costume table (mp/costumemodeltable.csv) with the
-// map's environment or the port's army; the stock code only skips agents (_teams::playercostume). The
-// agent asks the same table with the same arguments, so every map gives the army it gives its bots.
+// The armies of the MAP (user rule: factions belong to the map, never to the era). Players and bots
+// get their body from the costume table with the map's environment or the port's army; the builtin
+// (setcostumemodels) does nothing on an agent, so the same rows are read here: one body and head per
+// weapon class and side. Called from the gametype's main(), models can only be precached there.
+mwx_surv_armies_precache()
+{
+    level.mwx_surv_army = [];
+    environment = getmapcustom("environment");
+    wanted = [];
+
+    foreach (team in ["allies", "axis"])
+    {
+        level.mwx_surv_army[team] = [];
+        wanted[team] = scripts\mp_patches\custom_teams::mwx_costume_environment(environment, team);
+    }
+
+    table = "mp/costumemodeltable.csv";
+
+    for (row = 1; row < 6000; row++)
+    {
+        model = tablelookupbyrow(table, row, 0);
+        if (!isdefined(model) || model == "")
+            break;
+
+        category = tablelookupbyrow(table, row, 1);
+        if (category != "shirt" && category != "head")
+            continue;
+
+        side = tablelookupbyrow(table, row, 11);
+        team = "axis";
+        if (side == "ally")
+            team = "allies";
+        else if (side != "!ally")
+            continue;
+
+        if (tablelookupbyrow(table, row, 10) != wanted[team])
+            continue;
+
+        if (tablelookupbyrow(table, row, 13) == "female")
+            continue;
+
+        klass = tablelookupbyrow(table, row, 12);
+        if (klass == "")
+            klass = "assault";
+
+        // the first row of a class is the army's own look, later ones are loot heads and skin tones
+        key = category + "_" + klass;
+        if (isdefined(level.mwx_surv_army[team][key]))
+            continue;
+
+        level.mwx_surv_army[team][key] = model;
+        precachemodel(model);
+    }
+
+    foreach (team in ["allies", "axis"])
+        print("[survival] army of " + team + " (" + wanted[team] + "): " + level.mwx_surv_army[team].size + " models");
+}
+
+// the costume table's class names for a weapon
+mwx_surv_body_class(weapon)
+{
+    switch (weaponclass(weapon))
+    {
+        case "smg": return "smg";
+        case "mg": return "lmg";
+        case "spread": return "shotgun";
+        case "sniper": return "sniper";
+    }
+    return "assault";
+}
+
 mwx_surv_agent_body(agent, weapon)
 {
-    agent detachall();
-    agent.costume = maps\mp\gametypes\_teams::getdefaultcostume();
+    army = level.mwx_surv_army[agent.team];
 
     if (!isdefined(weapon))
         weapon = agent getcurrentweapon();
 
-    environment = scripts\mp_patches\custom_teams::mwx_costume_environment(getmapcustom("environment"), agent.team);
-    agent setcostumemodels(agent.costume, maps\mp\_utility::getbaseweaponname(weapon) + "_mp", agent.team, environment);
+    klass = mwx_surv_body_class(weapon);
+    if (!isdefined(army["shirt_" + klass]))
+        klass = "assault";
+
+    if (!isdefined(army["shirt_" + klass]))
+    {
+        if (!isdefined(level.mwx_surv.bodylogged))
+            print("[survival] agents: no army body for this map, team " + agent.team);
+        level.mwx_surv.bodylogged = 1;
+        return;
+    }
+
+    // a re-used slot keeps its old attachments
+    agent detachall();
+    agent setmodel(army["shirt_" + klass]);
+
+    head = army["head_" + klass];
+    if (!isdefined(head))
+        head = army["head_assault"];
+
+    if (isdefined(head))
+    {
+        agent attach(head, "", 1);
+        agent.headmodel = head;
+    }
 
     if (!isdefined(level.mwx_surv.bodylogged))
     {
         level.mwx_surv.bodylogged = 1;
-        print("[survival] agents: body from the costume table, team " + agent.team + ", environment " + environment + ", model '" + agent.model + "'");
+        print("[survival] agents: body " + army["shirt_" + klass]);
     }
 }
 

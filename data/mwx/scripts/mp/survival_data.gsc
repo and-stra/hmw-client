@@ -182,6 +182,7 @@ mwx_surv_price(class)
     case "support": return 2000;
     case "perk": return 2500;
     case "armor": return 2000;
+    case "revive": return 4000;
     }
     return 2000;
 }

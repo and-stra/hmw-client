@@ -154,6 +154,10 @@ mwx_surv_apply_type( enemy, type, health_scale )
 		enemy givemaxammo( weapon );
 		enemy switchtoweaponimmediate( weapon );
 		enemy.primaryweapon = weapon;
+
+		// the body belongs to the weapon class, like a player's
+		if ( isagent( enemy ) )
+			mwx_surv_agent_body( enemy, weapon );
 	}
 
 	if ( isdefined( data[1] ) && data[1] > 0 )

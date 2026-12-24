@@ -75,6 +75,7 @@ main()
     }
 
     mwx_surv_chopper_precache();
+    mwx_surv_armies_precache();
 
     // the mode's own hooks, only while it runs: money per kill, and the killing blow of a human with
     // a living partner becomes the engine's downed state (last stand)
@@ -104,6 +105,7 @@ main()
     level.mwx_surv.downuntil = [];
     level.mwx_surv.inlaststand = [];
     level.mwx_surv.inlaststandpoint = [];
+    level.mwx_surv.selfrevive = [];
     level.mwx_surv.revived_ok = [];
     level.mwx_surv.wavecount = 0;
     level.mwx_surv.spawned = 0;
@@ -304,6 +306,25 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
     if (!isdefined(level.mwx_surv))
         return damage;
 
+    id = victim getentitynumber();
+
+    // down already: he cannot be shot again, the bleed-out timer or the revive decides
+    if (isdefined(victim.inlaststand) && victim.inlaststand)
+        return 0;
+
+    // three seconds to get away after a revive
+    if (isdefined(victim.mwx_surv_shielduntil) && gettime() < victim.mwx_surv_shielduntil)
+        return 0;
+
+    // the first waves' soldiers hit softer (their guns are the era's own, up to double shotguns)
+    if (isdefined(attacker) && isdefined(attacker.mwx_surv_spawn_as))
+    {
+        if (attacker.mwx_surv_spawn_as == "easy")
+            damage = int(damage * 0.35) + 1;
+        else if (attacker.mwx_surv_spawn_as == "regular" || attacker.mwx_surv_spawn_as == "martyrdom")
+            damage = int(damage * 0.6) + 1;
+    }
+
     if (damage < victim.health)
         return damage;
 
@@ -311,17 +332,17 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
     if (!isdefined(attacker) || attacker == victim)
         return damage;
 
+    // alone: the self-revive (MW3: one to start with, more at the support station)
+    self_revive = 0;
+
     if (!mwx_surv_partner_up(victim))
-        return damage;
+    {
+        if (mwx_surv_selfrevives(victim) < 1)
+            return damage;
 
-    id = victim getentitynumber();
-
-    // already down (ours or the engine's): the next lethal hit kills
-    if (isdefined(level.mwx_surv.inlaststand[id]) && level.mwx_surv.inlaststand[id])
-        return damage;
-
-    if (isdefined(victim.inlaststand) && victim.inlaststand)
-        return damage;
+        self_revive = 1;
+        victim.mwx_surv_selfreviving = 1;
+    }
 
     level.mwx_surv.inlaststand[id] = 1;
     mwx_surv_save_weapons(victim);
@@ -333,11 +354,62 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
     victim [[level.callbackplayerlaststand]](attacker, attacker, damage, "MOD_RIFLE_BULLET", weapon, dir, "torso_upper", 0, 0);
 
     // the partner revives at the body (the engine draws the bleed-out bar itself)
-    level.mwx_surv.inlaststandpoint[id] = mwx_surv_revive_point(victim, victim.origin);
+    if (!self_revive)
+        level.mwx_surv.inlaststandpoint[id] = mwx_surv_revive_point(victim, victim.origin);
 
     victim playlocalsound("mp_hit_kill");
-    print("[survival] " + victim.name + " is in last stand (partner up)");
+
+    if (self_revive)
+    {
+        level.mwx_surv.selfrevive[id] = mwx_surv_selfrevives(victim) - 1;
+        victim thread mwx_surv_selfrevive_run(victim);
+        print("[survival] " + victim.name + " is in last stand (self-revive)");
+    }
+    else
+        print("[survival] " + victim.name + " is in last stand (partner up)");
+
     return 0;
+}
+
+// how many times this player can get up on his own (one to start with)
+mwx_surv_selfrevives(player)
+{
+    id = player getentitynumber();
+
+    if (!isdefined(level.mwx_surv.selfrevive[id]))
+        level.mwx_surv.selfrevive[id] = 1;
+
+    return level.mwx_surv.selfrevive[id];
+}
+
+mwx_surv_selfrevive_run(player)
+{
+    level endon("game_ended");
+    player endon("disconnect");
+    player endon("revive");
+    wait 6.0;   // shorter than the engine's 10 s bleed-out
+    player.mwx_surv_selfreviving = 0;
+
+    if (!isalive(player))
+        return;
+
+    print("[survival] " + player.name + " used the self-revive, " + mwx_surv_selfrevives(player) + " left");
+    mwx_surv_getup(player);
+}
+
+// out of the last stand: the stock revive (perk, stance, health), then what he carried
+mwx_surv_getup(player)
+{
+    id = player getentitynumber();
+    player.mwx_surv_selfreviving = 0;
+    player.mwx_surv_shielduntil = gettime() + 3000;
+    player.inlaststand = 0;
+    player.laststand = undefined;
+    level.mwx_surv.inlaststand[id] = 0;
+    mwx_surv_restore_weapons(player);
+    mwx_surv_remove_marker(level.mwx_surv.inlaststandpoint[id]);
+    level.mwx_surv.inlaststandpoint[id] = undefined;
+    player maps\mp\gametypes\_playerlogic::laststandrespawnplayer();
 }
 
 // the engine's last stand takes every gun but a pistol: what the player bought comes back with the
@@ -393,7 +465,7 @@ mwx_surv_revive_point(player, origin)
 {
     tagmodel = scripts\mp\mwx_era::role("mugger_tag");
     if (!isdefined(tagmodel) || tagmodel == "none")
-        tagmodel = "com_cardboardbox06";
+        tagmodel = "tag_origin";
 
     marker = spawn("script_model", origin);
     marker setmodel(tagmodel);
@@ -569,12 +641,7 @@ mwx_surv_tryrevive(player, downed)
     // a player who is DOWN in the engine's last stand (alive, prone, bleeding out)
     if (isalive(downed) && isdefined(downed.inlaststand) && downed.inlaststand)
     {
-        // the stock revive path: clears the perk, sets the stance, notifies "revive"
-        downed maps\mp\gametypes\_playerlogic::laststandrespawnplayer();
-        level.mwx_surv.inlaststand[id] = 0;
-        mwx_surv_restore_weapons(downed);
-        mwx_surv_remove_marker(level.mwx_surv.inlaststandpoint[id]);
-        level.mwx_surv.inlaststandpoint[id] = undefined;
+        mwx_surv_getup(downed);
 
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED");
         downed maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED_SELF");
@@ -624,6 +691,10 @@ mwx_surv_all_down()
             down++;
             continue;
         }
+
+        // down, but getting up on his own
+        if (isdefined(player.mwx_surv_selfreviving) && player.mwx_surv_selfreviving)
+            continue;
 
         if (isdefined(player.inlaststand) && player.inlaststand)
         {
@@ -716,6 +787,9 @@ mwx_surv_main()
                     mwx_surv_set_goal(e, mwx_surv_nearest_player(e.origin));
                     spawned++;
                 }
+
+                // a spawn point needs a moment to be free again
+                wait 0.4;
             }
 
             // the wave summary names a placeholder type instead of pretending it exists
@@ -849,32 +923,37 @@ mwx_surv_enemy_team()
     return "axis";
 }
 
-// a spawn point out of the players' sight, at least 600 units away (the tiered sides of our modes
-// work on every map: start spawns -> tdm spawns -> ctf bases -> map bounds)
+// one of the enemy side's own spawn points, at least 800 units from every living player (the agents'
+// first spawn is H1's own choice; this is for the bot backend and for an enemy that is stuck)
 mwx_surv_spawn_origin()
 {
-    enemy_team = mwx_surv_enemy_team();
+    points = maps\mp\gametypes\_spawnlogic::getteamspawnpoints(mwx_surv_enemy_team());
+    best = undefined;
+    best_distance = -1;
+
+    if (!isdefined(points) || points.size == 0)
+        return mwxmodes_reachable(mwxmodes_sideorigin(mwx_surv_enemy_team()));
 
     for (attempt = 0; attempt < 12; attempt++)
     {
-        candidate = mwxmodes_spawnpoint(enemy_team);
+        candidate = points[randomint(points.size)].origin;
+        nearest = mwx_surv_nearest_player(candidate);
 
-        if (!isdefined(candidate) || !isdefined(candidate.origin))
-            break;
+        if (!isdefined(nearest))
+            return candidate;
 
-        far = 1;
+        d = distance(nearest.origin, candidate);
+        if (d >= 800)
+            return candidate;
 
-        foreach (player in mwx_surv_humans())
+        if (d > best_distance)
         {
-            if (isdefined(player) && isalive(player) && distance(player.origin, candidate.origin) < 600)
-                far = 0;
+            best_distance = d;
+            best = candidate;
         }
-
-        if (far)
-            return candidate.origin + (0, 0, 16);
     }
 
-    return mwxmodes_reachable(mwxmodes_sideorigin(enemy_team));
+    return best;
 }
 
 mwx_surv_nearest_player(origin)
@@ -1102,6 +1181,9 @@ mwx_surv_shop_open(station, player)
         items[items.size] = ["armor", mwx_surv_price("armor"), "armor"];
         items[items.size] = ["ammo", mwx_surv_price("ammo"), "ammo"];
     }
+
+    if (key == "support" && mwx_surv_selfrevives(player) < 1)
+        items[items.size] = ["self_revive", mwx_surv_price("revive"), "revive"];
 
     // era hmw has no lists: the stations still work, with today's own guns (the CAC table)
     if (items.size == 0 && key == "weapons")
@@ -1338,6 +1420,10 @@ mwx_surv_buy(player, ref)
         player.maxhealth = 250;
         player.health = 250;
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_ARMOR");
+    }
+    else if (kind == "revive")
+    {
+        level.mwx_surv.selfrevive[player getentitynumber()] = 1;
     }
     else if (kind == "ammo")
     {
