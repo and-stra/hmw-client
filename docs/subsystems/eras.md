@@ -74,3 +74,5 @@ zones in the same order, every pool equal, 128 dvars equal, 0 missing assets, fi
 2. The lobby room and the class preview after a switch (they follow the menu reload; nothing to see
    before the era tables carry guns).
 3. Zone build of the era copies (`<era>/<name>`) - ZONES, per the proof above.
+
+A dedicated server reads the table too (+set mwx_era mwr on the server command line works); only the menu reload is client-only.
