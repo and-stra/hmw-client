@@ -288,8 +288,7 @@ namespace era
 				return false;
 			}
 
-			// the fragments first, so the frame's own fields are the fallback, then the base wins
-			// where it names a field itself
+			// the fragments override the frame's own fields: a fragment only names what it changes
 			nlohmann::json fragments;
 			fragments["eras"] = nlohmann::json::object();
 
@@ -339,9 +338,15 @@ namespace era
 				g_path = base;
 			}
 
-			if (!g_current.load())
+			// after a reload the current era must point at its new state (the old one is kept alive
+			// in the garbage list, so a racing lookup stays safe but stale)
+			const std::string current_name = current();
+			if (const auto* state = find_state(current_name))
 			{
-				const auto* state = find_state(hmw);
+				g_current = state;
+			}
+			else if (const auto* state = find_state(hmw))
+			{
 				g_current = state;
 			}
 

@@ -121,11 +121,12 @@ function Invoke-Run([string]$Label, [string]$Exe) {
     if (Test-Path $eraStatusPath) { $run.era_status = (Get-Content $eraStatusPath -Raw).Trim() }
 
     # asset pools: count + pool size per type (0..ASSET_TYPE_COUNT-1)
-    # type 33 (ui_map) is skipped: the reference client's asset_pool has no guard for a type without
-    # a size function and faults at 0x0 there (24 Dec); the pool is empty in both clients (0/0)
+    # types 33, 44-47 have no pool in this build: the reference client's asset_pool asks the engine
+    # for the size of such a type (null entry) and faults at 0x0, so both runs skip them. The era
+    # build answers 0/0 there (guard in debug_api::asset_pool), so nothing is lost.
     $pools = @{}
     for ($type = 0; $type -lt 71; $type++) {
-        if ($type -eq 33) { continue }
+        if (@(33, 44, 45, 46, 47) -contains $type) { continue }
         try {
             $answer = Get-Rpc 'asset_pool' @{ type = $type }
             if ($answer.result -and $null -ne $answer.result.count) {
@@ -137,12 +138,12 @@ function Invoke-Run([string]$Label, [string]$Exe) {
     }
     $run.pools = $pools
 
-    # dvars the client source registers
+    # dvars the client source registers (get_dvar answers {name, value})
     $dvars = [ordered]@{}
     foreach ($name in $DvarNames) {
         try {
             $answer = Get-Rpc 'get_dvar' @{ name = $name }
-            if ($null -ne $answer.result) { $dvars[$name] = "$($answer.result)" }
+            if ($null -ne $answer.result) { $dvars[$name] = "$($answer.result.value)" }
             else { $dvars[$name] = '<none>' }
         }
         catch { $dvars[$name] = '<error>' }
