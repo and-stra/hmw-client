@@ -22,6 +22,7 @@
 
 #include <utils/memory.hpp>
 #include <utils/compression.hpp>
+#include <utils/io.hpp>
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 #include <utils/cryptography.hpp>
@@ -1153,7 +1154,17 @@ namespace gamemodes
 		bool mode_script_exists(const char* ref)
 		{
 			const std::string script = std::string("maps/mp/gametypes/") + ref;
-			return game::DB_XAssetExists(game::ASSET_TYPE_SCRIPTFILE, script.data()) != 0;
+
+			if (game::DB_XAssetExists(game::ASSET_TYPE_SCRIPTFILE, script.data()) != 0)
+			{
+				return true;
+			}
+
+			// LANE 2 (MODES, 24 Dec 20:47): on the command line (+set g_gametype survival +map ...)
+			// the zones are not loaded yet, so DB_XAssetExists says no for a script that is deployed
+			// and fine - the survival start was rewritten to war every time. The deployed rawfile is
+			// the answer until the zones are in.
+			return utils::io::file_exists("mwx/" + script + ".gsc");
 		}
 
 		void on_g_gametype(game::dvar_value* value)

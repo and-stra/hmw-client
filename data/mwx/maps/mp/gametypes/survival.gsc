@@ -16,7 +16,10 @@
 #include maps\mp\_utility;
 #include maps\mp\gametypes\_hud_util;
 #include maps\mp\gametypes\_mwx_modes;
-#include scripts\survival_enemy;
+#include scripts\mp\survival_data;
+#include scripts\mp\survival_agents;
+#include scripts\mp\survival_enemy;
+#include scripts\mp\survival_chopper;
 
 main()
 {
@@ -140,7 +143,7 @@ mwx_surv_choose_backend()
         return;
     }
 
-    if (scripts\survival_agents::mwx_surv_agents_init())
+    if (mwx_surv_agents_init())
     {
         level.mwx_surv.backend = "agents";
         return;
@@ -574,7 +577,7 @@ mwx_surv_main()
 
     wait 3.0;
 
-    waves = scripts\survival_data::mwx_surv_waves();
+    waves = mwx_surv_waves();
     level.mwx_surv.wavecount = waves.size;
 
     // endless (MW3): the authored waves 1-15, then mwx_surv_wave() loops the last row with one more
@@ -586,8 +589,8 @@ mwx_surv_main()
 
     for (wave = start_wave; ; wave++)
     {
-        current = scripts\survival_data::mwx_surv_wave(wave);
-        health_scale = scripts\survival_data::mwx_surv_health_scale(wave);
+        current = mwx_surv_wave(wave);
+        health_scale = mwx_surv_health_scale(wave);
 
         level.mwx_surv.wave = wave;
         level.mwx_surv.state = "wave";
@@ -632,7 +635,7 @@ mwx_surv_main()
             }
 
             // the wave summary names a placeholder type instead of pretending it exists
-            resolved = scripts\survival_data::mwx_surv_spawn_type(type);
+            resolved = mwx_surv_spawn_type(type);
             if (resolved[1])
                 level.mwx_surv.placeholder[level.mwx_surv.placeholder.size] = type;
         }
@@ -827,7 +830,7 @@ mwx_surv_stations_init()
 
     right = (forward[1], -forward[0], 0);
 
-    keys = scripts\survival_data::mwx_surv_stations();
+    keys = mwx_surv_stations();
     index = 0;
 
     foreach (station in keys)
@@ -979,15 +982,15 @@ mwx_surv_shop_open(station, player)
     else if (key == "equipment")
     {
         foreach (ref in scripts\mp\mwx_era::list("lethal"))
-            items[items.size] = [ref, scripts\survival_data::mwx_surv_price("grenade"), "lethal"];
+            items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
 
         foreach (ref in scripts\mp\mwx_era::list("tactical"))
-            items[items.size] = [ref, scripts\survival_data::mwx_surv_price("grenade"), "tactical"];
+            items[items.size] = [ref, mwx_surv_price("grenade"), "tactical"];
     }
     else
     {
-        items[items.size] = ["armor", scripts\survival_data::mwx_surv_price("armor"), "armor"];
-        items[items.size] = ["ammo", scripts\survival_data::mwx_surv_price("ammo"), "ammo"];
+        items[items.size] = ["armor", mwx_surv_price("armor"), "armor"];
+        items[items.size] = ["ammo", mwx_surv_price("ammo"), "ammo"];
     }
 
     // era hmw has no lists: the stations still work, with today's own guns (the CAC table)
@@ -1000,7 +1003,7 @@ mwx_surv_shop_open(station, player)
     if (items.size == 0 && key == "equipment")
     {
         foreach (ref in mwx_surv_default_equipment())
-            items[items.size] = [ref, scripts\survival_data::mwx_surv_price("grenade"), "lethal"];
+            items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
     }
 
     if (items.size == 0)
@@ -1086,32 +1089,32 @@ mwx_surv_weapon_price(weapon)
     if (issubstr(weapon, "pistol") || issubstr(weapon, "usp") || issubstr(weapon, "beretta")
         || issubstr(weapon, "colt45") || issubstr(weapon, "deserteagle") || issubstr(weapon, "glock")
         || issubstr(weapon, "m9") || issubstr(weapon, "coltanaconda") || issubstr(weapon, "janpst"))
-        return scripts\survival_data::mwx_surv_price("pistol");
+        return mwx_surv_price("pistol");
 
     if (issubstr(weapon, "smg") || issubstr(weapon, "mp5") || issubstr(weapon, "uzi")
         || issubstr(weapon, "p90") || issubstr(weapon, "kriss") || issubstr(weapon, "ak74u")
         || issubstr(weapon, "ump45") || issubstr(weapon, "skorpion") || issubstr(weapon, "mac10"))
-        return scripts\survival_data::mwx_surv_price("smg");
+        return mwx_surv_price("smg");
 
     if (issubstr(weapon, "sniper") || issubstr(weapon, "m40a3") || issubstr(weapon, "m21")
         || issubstr(weapon, "wa2000") || issubstr(weapon, "barrett") || issubstr(weapon, "cheytac")
         || issubstr(weapon, "dragunov") || issubstr(weapon, "remington700") || issubstr(weapon, "r700"))
-        return scripts\survival_data::mwx_surv_price("sniper");
+        return mwx_surv_price("sniper");
 
     if (issubstr(weapon, "lmg") || issubstr(weapon, "m240") || issubstr(weapon, "mg4")
         || issubstr(weapon, "rpd") || issubstr(weapon, "sa80") || issubstr(weapon, "m60")
         || issubstr(weapon, "saw") || issubstr(weapon, "lmg"))
-        return scripts\survival_data::mwx_surv_price("lmg");
+        return mwx_surv_price("lmg");
 
     if (issubstr(weapon, "shotgun") || issubstr(weapon, "spas") || issubstr(weapon, "aa12")
         || issubstr(weapon, "striker") || issubstr(weapon, "ranger") || issubstr(weapon, "m1014")
         || issubstr(weapon, "winchester") || issubstr(weapon, "model1887"))
-        return scripts\survival_data::mwx_surv_price("shotgun");
+        return mwx_surv_price("shotgun");
 
     if (issubstr(weapon, "rpg") || issubstr(weapon, "launcher") || issubstr(weapon, "at4"))
-        return scripts\survival_data::mwx_surv_price("launcher");
+        return mwx_surv_price("launcher");
 
-    return scripts\survival_data::mwx_surv_price("assault");
+    return mwx_surv_price("assault");
 }
 
 // era hmw: the CAC's own equipment is the shop stock (the era has no list)

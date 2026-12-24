@@ -170,6 +170,8 @@ namespace gsc
 			std::string source_buffer{};
 			if (!read_raw_script_file(real_name + ".gsc", &source_buffer) || source_buffer.empty())
 			{
+				// a silent nullptr is why a missing include looked like a link error (MODES, lane 2)
+				console::warn("[script] no source for '%s' (%s.gsc)\n", file_name, real_name.data());
 				return nullptr;
 			}
 
@@ -300,8 +302,14 @@ namespace gsc
 
 		void load_script(const std::string& name)
 		{
+			if (name.find("survival") != std::string::npos || name.find("gametypes") != std::string::npos)
+			{
+				console::warn("[script] load attempt '%s'\n", name.data());
+			}
+
 			if (!game::Scr_LoadScript(name.data()))
 			{
+				console::warn("[script] Scr_LoadScript('%s') failed\n", name.data());
 				return;
 			}
 			level_scripts.insert(name);

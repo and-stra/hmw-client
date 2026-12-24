@@ -11,44 +11,67 @@
 // gets MWR guns and an MW2 match MW2 guns; the CSV's h2_* refs are the era hmw / mw2 values.
 
 // --- waves -------------------------------------------------------------------------------------
-// [ [ [type, count], ... ] per wave ], waves 1-15 of the CSV (its 1-21 rows; 16-21 need juggernauts,
-// dogs, chemical and choppers, which this table names as placeholders instead of inventing them).
-// unlock: 1 = weapons station, 2 = equipment, 3 = support (the CSV's k10 column: wave 1 weapon,
-// wave 2 equipment, wave 3 airsupport).
+// [ groups, unlock ] per wave; a group is [type, count]. Waves 1-15 of the CSV (its 1-21 rows; 16-21
+// need juggernauts, dogs, chemical and choppers, which this table names as placeholders instead of
+// inventing them). unlock: 1 = weapons station, 2 = equipment, 3 = support (the CSV's k10 column:
+// wave 1 weapon, wave 2 equipment, wave 3 airsupport).
+//
+// The arrays are built in steps: H1 reads "[ [" as the function-pointer call [[ ]], so a nested
+// literal is a syntax error (MODES, lane 2, REPLY-MODES-SURV2 point 2).
+mwx_surv_group(type, count)
+{
+    group = [];
+    group[0] = type;
+    group[1] = count;
+    return group;
+}
+
+mwx_surv_wave_entry(groups, unlock)
+{
+    entry = [];
+    entry[0] = groups;
+    entry[1] = unlock;
+    return entry;
+}
+
 mwx_surv_waves()
 {
     waves = [];
 
     // wave 1: easy 7, weapons station opens
-    waves[0] = [ [ ["easy", 7] ], 1 ];
+    waves[0] = mwx_surv_wave_entry([mwx_surv_group("easy", 7)], 1);
     // wave 2: easy 9, equipment
-    waves[1] = [ [ ["easy", 9] ], 2 ];
+    waves[1] = mwx_surv_wave_entry([mwx_surv_group("easy", 9)], 2);
     // wave 3: easy 9 + dogs 2 (placeholder), support
-    waves[2] = [ [ ["easy", 9], ["dog_reg", 2] ], 3 ];
+    waves[2] = mwx_surv_wave_entry([mwx_surv_group("easy", 9), mwx_surv_group("dog_reg", 2)], 3);
     // wave 4: regular 9
-    waves[3] = [ [ ["regular", 9] ], 0 ];
+    waves[3] = mwx_surv_wave_entry([mwx_surv_group("regular", 9)], 0);
     // wave 5: regular 12
-    waves[4] = [ [ ["regular", 12] ], 0 ];
+    waves[4] = mwx_surv_wave_entry([mwx_surv_group("regular", 12)], 0);
     // wave 6: choppers only (placeholder)
-    waves[5] = [ [ ["chopper", 2] ], 0 ];
+    waves[5] = mwx_surv_wave_entry([mwx_surv_group("chopper", 2)], 0);
     // wave 7: regular 9 + martyrdom 5
-    waves[6] = [ [ ["regular", 9], ["martyrdom", 5] ], 0 ];
+    waves[6] = mwx_surv_wave_entry([mwx_surv_group("regular", 9), mwx_surv_group("martyrdom", 5)], 0);
     // wave 8: regular 9 + martyrdom 5 + dogs 3 (placeholder)
-    waves[7] = [ [ ["regular", 9], ["martyrdom", 5], ["dog_splode", 3] ], 0 ];
+    waves[7] = mwx_surv_wave_entry([mwx_surv_group("regular", 9), mwx_surv_group("martyrdom", 5),
+        mwx_surv_group("dog_splode", 3)], 0);
     // wave 9: regular 3 + martyrdom 5 + dogs 3 + 1 juggernaut (placeholder)
-    waves[8] = [ [ ["regular", 3], ["martyrdom", 5], ["dog_splode", 3], ["jug_regular", 1] ], 0 ];
+    waves[8] = mwx_surv_wave_entry([mwx_surv_group("regular", 3), mwx_surv_group("martyrdom", 5),
+        mwx_surv_group("dog_splode", 3), mwx_surv_group("jug_regular", 1)], 0);
     // wave 10: hardened 7
-    waves[9] = [ [ ["hardened", 7] ], 0 ];
+    waves[9] = mwx_surv_wave_entry([mwx_surv_group("hardened", 7)], 0);
     // wave 11: hardened 9
-    waves[10] = [ [ ["hardened", 9] ], 0 ];
+    waves[10] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9)], 0);
     // wave 12: hardened 6 + juggernauts 2 (placeholder)
-    waves[11] = [ [ ["hardened", 6], ["jug_riotshield", 1], ["jug_regular", 1] ], 0 ];
+    waves[11] = mwx_surv_wave_entry([mwx_surv_group("hardened", 6), mwx_surv_group("jug_riotshield", 1),
+        mwx_surv_group("jug_regular", 1)], 0);
     // wave 13: hardened 9 + chemical 3 (placeholder)
-    waves[12] = [ [ ["hardened", 9], ["chemical", 3] ], 0 ];
+    waves[12] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9), mwx_surv_group("chemical", 3)], 0);
     // wave 14: hardened 12 + chemical 3 (placeholder)
-    waves[13] = [ [ ["hardened", 12], ["chemical", 3] ], 0 ];
+    waves[13] = mwx_surv_wave_entry([mwx_surv_group("hardened", 12), mwx_surv_group("chemical", 3)], 0);
     // wave 15: hardened 9 + chemical 3 + choppers 2 (placeholder)
-    waves[14] = [ [ ["hardened", 9], ["chemical", 3], ["chopper", 2] ], 0 ];
+    waves[14] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9), mwx_surv_group("chemical", 3),
+        mwx_surv_group("chopper", 2)], 0);
 
     return waves;
 }
@@ -165,11 +188,29 @@ mwx_surv_price(class)
 
 // --- the three stations ------------------------------------------------------------------------
 // [key, name key, unlock wave] - the CSV's armory types: weapon, equipment, airsupport.
+// Built in steps: H1 reads "[ [" as the function-pointer call [[ ]], so a nested literal cannot be
+// written (MODES, lane 2, REPLY-MODES-SURV2).
 mwx_surv_stations()
 {
-    return [
-        [ "weapons", "MWX_SURV_STATION_WEAPONS", 1 ],
-        [ "equipment", "MWX_SURV_STATION_EQUIPMENT", 2 ],
-        [ "support", "MWX_SURV_STATION_SUPPORT", 3 ]
-    ];
+    stations = [];
+
+    weapons = [];
+    weapons[0] = "weapons";
+    weapons[1] = "MWX_SURV_STATION_WEAPONS";
+    weapons[2] = 1;
+    stations[stations.size] = weapons;
+
+    equipment = [];
+    equipment[0] = "equipment";
+    equipment[1] = "MWX_SURV_STATION_EQUIPMENT";
+    equipment[2] = 2;
+    stations[stations.size] = equipment;
+
+    support = [];
+    support[0] = "support";
+    support[1] = "MWX_SURV_STATION_SUPPORT";
+    support[2] = 3;
+    stations[stations.size] = support;
+
+    return stations;
 }

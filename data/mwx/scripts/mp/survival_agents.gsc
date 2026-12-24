@@ -14,7 +14,7 @@
 //
 // Failure rule (task v4): no slot or no body after 5 s = one log line, the bots take over.
 
-#include scripts\survival_data;
+#include scripts\mp\survival_data;
 
 mwx_surv_agents_ready()
 {

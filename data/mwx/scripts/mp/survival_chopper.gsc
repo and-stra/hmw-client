@@ -6,7 +6,7 @@
 // no health, and a trigger_damage linked to it turns the players' bullets into damage (the
 // "_dynamic_world" pattern: waittill("damage", damage, attacker, ...)).
 
-#include scripts\survival_data;
+#include scripts\mp\survival_data;
 
 // the nearest LIVING human player (local, so this file calls nothing outside itself)
 mwx_surv_chopper_nearest_player(origin)

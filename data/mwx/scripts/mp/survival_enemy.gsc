@@ -13,8 +13,9 @@
 // Every enemy is kept in level.mwx_surv.enemies with its kind, so the mode can count and clean up.
 
 // the agent backend (slots, our own agent type, the body check) and the helicopter
-#include scripts\survival_agents;
-#include scripts\survival_chopper;
+#include scripts\mp\survival_data;
+#include scripts\mp\survival_agents;
+#include scripts\mp\survival_chopper;
 
 mwx_surv_enemies()
 {
@@ -45,7 +46,7 @@ mwx_surv_spawn( type, origin, angles, team, health_scale )
 		team = "axis";
 
 	// a placeholder type is spawned as the type that works (survival_data.gsc names both)
-	resolved = scripts\survival_data::mwx_surv_spawn_type( type );
+	resolved = mwx_surv_spawn_type( type );
 	spawn_as = resolved[0];
 
 	// agents only when the client set agent slots AND the agent callbacks are installed: after the
@@ -59,7 +60,7 @@ mwx_surv_spawn( type, origin, angles, team, health_scale )
 		// the 9th argument is the bot difficulty (spawn_agent_player: agent_override_difficulty);
 		// the difficulty is where a type's accuracy comes from. The 3rd is the class override: it
 		// must stay undefined - a type name there becomes an invalid class loadout
-		types = scripts\survival_data::mwx_surv_types();
+		types = mwx_surv_types();
 		difficulty = undefined;
 		if ( isdefined( types[spawn_as] ) )
 			difficulty = types[spawn_as][5];
@@ -116,7 +117,7 @@ mwx_surv_spawn( type, origin, angles, team, health_scale )
 // the weapon, health and speed of a type, applied once the enemy is alive
 mwx_surv_apply_type( enemy, type, health_scale )
 {
-	types = scripts\survival_data::mwx_surv_types();
+	types = mwx_surv_types();
 
 	if ( !isdefined( types[type] ) )
 		return;
@@ -276,7 +277,7 @@ mwx_surv_watch( enemy )
 	state = mwx_surv_enemies();
 	state.kills++;
 
-	types = scripts\survival_data::mwx_surv_types();
+	types = mwx_surv_types();
 	type = enemy.mwx_surv_spawn_as;
 
 	if ( isdefined( type ) && isdefined( types[type] ) && issubstr( types[type][4], "martyrdom" ) )
