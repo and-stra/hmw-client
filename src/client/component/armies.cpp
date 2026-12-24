@@ -458,7 +458,8 @@ namespace armies
 						&& equals_ignore_case(cell_text(r, col_group2), side)
 						&& equals_ignore_case(cell_text(r, col_group3), weapon_class)
 						&& equals_ignore_case(cell_text(r, col_category), category)
-						&& !*cell_text(r, col_group4)) // the plain row, not a female/named variant
+						// the male row (group4 empty or !female), not the female/named variant
+						&& (!*cell_text(r, col_group4) || equals_ignore_case(cell_text(r, col_group4), "!female")))
 					{
 						return r;
 					}
