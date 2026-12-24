@@ -37,6 +37,8 @@ namespace fatal_box
 		utils::hook::detour box_w_hook;
 
 		std::string g_last;
+		bool g_box_a_on = false;
+		bool g_box_w_on = false;
 
 		void log_box(const char* text, const char* title, const unsigned int flags)
 		{
@@ -111,12 +113,9 @@ namespace fatal_box
 
 		void* exported(const char* name)
 		{
-			const auto* function = GetProcAddress(GetModuleHandleA("user32.dll"), name);
-			if (!function)
-			{
-				console::warn("[fatal] %s not found in user32.dll, the box is not logged\n", name);
-			}
-			return reinterpret_cast<void*>(function);
+			// no console here: post_load runs before the console component's printf detour exists,
+			// and console::print then invokes an empty detour (execute fault at 0x0, 24 Dec).
+			return reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("user32.dll"), name));
 		}
 	}
 
@@ -127,6 +126,7 @@ namespace fatal_box
 		{
 			// NOTHING of the game image: the box is a Windows API call (user32.dll), so the detours
 			// live in a system DLL - Arxan's integrity check does not look there.
+			// No console output here (see exported()): the line below is printed in post_unpack.
 			const auto box_a = exported("MessageBoxA");
 			if (box_a)
 			{
@@ -139,12 +139,15 @@ namespace fatal_box
 				box_w_hook.create(box_w, box_w_stub);
 			}
 
-			console::info("[fatal] message box hooks: MessageBoxA %s, MessageBoxW %s\n",
-				box_a ? "on" : "off", box_w ? "on" : "off");
+			g_box_a_on = box_a != nullptr;
+			g_box_w_on = box_w != nullptr;
 		}
 
 		void post_unpack() override
 		{
+			console::info("[fatal] message box hooks: MessageBoxA %s, MessageBoxW %s\n",
+				g_box_a_on ? "on" : "off", g_box_w_on ? "on" : "off");
+
 			command::add("mwx_fatal", []()
 			{
 				console::print(console::con_type_info, "[fatal] last: %s\n",
