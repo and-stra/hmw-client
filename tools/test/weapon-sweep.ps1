@@ -36,7 +36,8 @@ param(
     [switch]$OneSession,
     [string]$Screenshots = "",
     [string]$Exe = "",
-    [int]$Limit = 0
+    [int]$Skip = 0,
+    [int]$Limit = 0,
 )
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
@@ -220,8 +221,15 @@ $optionIds = @{
 
 # Pick one row in the CAC editor, the way a player does. Returns @{ ok; why; preview }.
 function Pick-InCac($row, [int]$slot) {
+    # the menu can be one step off after a previous pick (the ui_back is asynchronous): walk back
+    # to the class list and reopen it instead of failing the row
+    for ($b = 0; $b -lt 4 -and (Menu) -ne "CacMenu"; $b++) { Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 900 }
+    if ((Menu) -ne "CacMenu") {
+        if ((Menu) -eq "mp_main_menu") { Rpc "ui_click" @{ id = "mp_main_menu_play_online"; wait = $false } 20 | Out-Null; Wait-Menu "menu_xboxlive" 30 | Out-Null }
+        if ((Menu) -eq "menu_xboxlive") { Open-Cac | Out-Null }
+    }
     $slotId = "cac_class_button_$slot"
-    if (-not (Wait-Element $slotId 15)) { return @{ ok = $false; why = "no class button $slot" } }
+    if (-not (Wait-Element $slotId 15)) { return @{ ok = $false; why = "no class button $slot (menu $(Menu))" } }
     Click @{ id = $slotId; expect_menu = "CacLoadoutEditorMenu"; expect_timeout_ms = 25000 } "class $slot" | Out-Null
     Start-Sleep -Milliseconds 700
     $optId = $optionIds[$row.Option]
@@ -291,6 +299,7 @@ if (-not $SkipCac) {
     if ($Guns.Count -gt 0) { $all = @($all | Where-Object { $Guns -contains $_.Ref }) }
     if ($Only) { $all = @($all | Where-Object { $_.Ref -match $Only }) }
     if ($Limit -gt 0 -and $all.Count -gt $Limit) { $all = $all[0..($Limit - 1)] }
+    if ($Skip -gt 0) { $all = @($all | Select-Object -Skip $Skip) }
     "weapon-sweep: $($all.Count) row(s) [$Set], $Slots per session, map $Map"
     Close-Client $p0
 } else {
@@ -302,6 +311,7 @@ if (-not $SkipCac) {
     if ($Guns.Count -gt 0) { $all = @($all | Where-Object { $Guns -contains $_.Ref }) }
     if ($Only) { $all = @($all | Where-Object { $_.Ref -match $Only }) }
     if ($Limit -gt 0 -and $all.Count -gt $Limit) { $all = $all[0..($Limit - 1)] }
+    if ($Skip -gt 0) { $all = @($all | Select-Object -Skip $Skip) }
 }
 
 $pending = @()
@@ -311,12 +321,16 @@ while ($i -lt $all.Count) {
     $i += $Slots
     if (-not $SkipCac) {
         if ($OneSession -and $script:keepClient -and -not $script:keepClient.HasExited) {
-            # one frontend session for all batches: back to the class list and go on
-            for ($b = 0; $b -lt 3; $b++) { Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 800; if ((Menu) -eq "CacMenu") { break } }
+            # one frontend session for all batches: back to the class list and go on. After the
+            # last pick the ui_back already left CacDetails, so only step back when we are not
+            # there (an extra back walks out of the class menu - that stopped the 08:50 run).
+            for ($b = 0; $b -lt 4 -and (Menu) -ne "CacMenu"; $b++) { Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 900 }
             if ((Menu) -ne "CacMenu") {
-                if ((Menu) -eq "mp_main_menu") { Rpc "ui_click" @{ id = "mp_main_menu_play_online"; wait = $false } 20 | Out-Null; Wait-Menu "menu_xboxlive" 30 | Out-Null }
-                if (-not (Open-Cac)) { throw "the class menu did not open" }
+                $m = Menu
+                if ($m -eq "mp_main_menu") { Rpc "ui_click" @{ id = "mp_main_menu_play_online"; wait = $false } 20 | Out-Null; Wait-Menu "menu_xboxlive" 30 | Out-Null }
+                if ((Menu) -eq "menu_xboxlive" -and -not (Open-Cac)) { throw "the class menu did not open" }
             }
+            if ((Menu) -ne "CacMenu") { throw "not in the class menu (menu $(Menu))" }
             Wait-Element "cac_class_button_0" 20 | Out-Null
         } else {
             $p1 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $proc } "cac"
