@@ -720,5 +720,15 @@
   "dvars": {
    "mwx_test_bots": 5
   }
+ },
+ {
+  "name": "perk_damage_mp_shipment",
+  "script": "perk_damage_probe",
+  "gametype": "war",
+  "map": "mp_shipment",
+  "timeout_s": 300,
+  "dvars": {
+   "mwx_test_bots": 4
+  }
  }
 ]
