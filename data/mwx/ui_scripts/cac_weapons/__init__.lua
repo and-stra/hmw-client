@@ -50,8 +50,28 @@ for _, ref in ipairs(hmw_duplicates) do
     out_of_scope[ref] = true
 end
 
+-- Era (tasks\ERA-CONTRACT.md): era mwr lists the stock MWR guns and nothing of the HMW layer, and
+-- every stock gun is in there (the user hid some of them only for era hmw). The refs come from
+-- data\mwx\eras\mwr.json through MWXEraLists (ui_scripts\mwx_era_lists), which rebuilds them when
+-- the era changes; in era hmw nothing changes. Nobody caches the era for good: the sync below runs
+-- on every class-menu open and reads the era again.
+local era_allowed = nil
+if type(MWXEraLists) == "table" and type(MWXEraLists.Allowed) == "function" then
+    local ok, allowed = pcall(MWXEraLists.Allowed)
+    if ok then
+        era_allowed = allowed
+    end
+end
+
 local function in_scope(weap)
-    if type(weap) ~= "string" or out_of_scope[weap] then
+    if type(weap) ~= "string" then
+        return false
+    end
+    -- a non-hmw era answers from its own lists only (nothing of the HMW layer, nothing of ours)
+    if era_allowed then
+        return era_allowed[weap] == true
+    end
+    if out_of_scope[weap] then
         return false
     end
     -- QUEUE-19 part 9: the AW exo crossbow is in scope (sniper); every other iw5_ ref stays out
