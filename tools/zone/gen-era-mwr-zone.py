@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 """gen-era-mwr-zone - build the source tree + CSV of the zone `mwx_era_mwr` (ZONES item 1).
 
 Input: MWR's copy list `reports\\ERA\\mwr-originals.tsv` (type, name, needed_mwr, source_file)
@@ -25,8 +25,7 @@ REPORTS = r"F:\hmw-workspace\reports\ERA"
 TYPE_DIR = {
     "attachment": "attachments", "weapon": "weapons", "material": "materials",
     "image": "images", "sound": "sounds", "loaded_sound": "loaded_sound",
-    "menufile": "menus",
-}
+    }
 # name extension the tool expects in the zone source
 TYPE_EXT = {
     "attachment": ".json", "weapon": ".json", "material": ".json", "sound": ".json",
@@ -84,9 +83,9 @@ def main(argv):
                 pass  # same bytes, the asset name is what counts
             put(src, os.path.join("mwr", name))
             csv_rows.append("luafile,mwr/" + name)
-        elif atype == "stringtable":
+        elif atype in ("stringtable", "menufile"):
             put(src, os.path.join("mwr", name))
-            csv_rows.append("stringtable,mwr/" + name)
+            csv_rows.append("%s,mwr/%s" % (atype, name))
         elif atype == "rawfile":
             put(src, os.path.join("mwr", name))
             csv_rows.append("rawfile,mwr/" + name)
@@ -161,3 +160,4 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
