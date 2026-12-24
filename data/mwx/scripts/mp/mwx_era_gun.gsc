@@ -12,8 +12,13 @@
 // Replacing the STUB (not setguns) is order-proof: whichever of our file and HMW's loads first,
 // setguns ends up in the same chain and calls our function.
 
-replacefunc(scripts\mp\gun::setguns_stub, ::mwx_era_setguns);
-replacefunc(scripts\mp\gun::isdedicatedmeleeweapon_stub, ::mwx_era_isdedicatedmelee);
+// main(): the engine runs this after the script load (load_main_handles), so both stubs are
+// replaced once per map. File-level code would not compile - GSC only runs functions.
+main()
+{
+    replacefunc(scripts\mp\gun::setguns_stub, ::mwx_era_setguns);
+    replacefunc(scripts\mp\gun::isdedicatedmeleeweapon_stub, ::mwx_era_isdedicatedmelee);
+}
 
 mwx_era_setguns()
 {
