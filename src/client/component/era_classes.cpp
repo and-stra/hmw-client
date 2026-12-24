@@ -550,8 +550,12 @@ namespace era_classes
 		std::string blob;
 		if (!read_ddl(blob))
 		{
-			// the engine's read will pick the seeded file up on its own
-			log_access("switch-no-buffer", era_profile(next), next, 0);
+			// the engine's read will pick the seeded file up on its own. The size in the log is the
+			// file's REAL size - "0 B" here once read like a lost profile (ZONES, 22:24).
+			size_t size = 0;
+			const auto path = era_profile(next);
+			file_size(path, &size);
+			log_access("switch-no-buffer", path, next, size);
 			return;
 		}
 
