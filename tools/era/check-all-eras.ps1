@@ -62,6 +62,7 @@ try {
     Run-Step 'class data rewrite (check-class-fix.py)' @($python, 'tools\era\check-class-fix.py')
     Run-Step 'LUI script era filter (check-ui-script-enum.py)' @($python, 'tools\era\check-ui-script-enum.py')
     Run-Step 'era hooks vs stock Lua (check-era-hooks.py)' @($python, 'tools\era-mw2\check-era-hooks.py')
+    Run-Step 'no _b in a global initializer (check-global-address.py)' @($python, 'tools\era\check-global-address.py')
     Run-Step 'GSC compiles (check-gsc-compile.ps1)' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\era\check-gsc-compile.ps1') -Skip:$Quick
 
     if (-not $Quick) {

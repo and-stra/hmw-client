@@ -76,11 +76,11 @@ namespace fatal_box
 	public:
 		void post_load() override
 		{
-			// base_address is set by main() before post_load; `auto box_address = 0x5BCC20_b;` at
-			// namespace scope was evaluated before that, so the hook was created at 0x5BCC20 and the
-			// loader showed "Unable to create hook at location: 00000000005BCC20" in every match
-			// (MODES, lane 2, 24 Dec 20:16)
-			// lane 2 experiment (24 Dec 20:26): off to test whether the v19 hook itself breaks the start\n			// box_hook.create(0x5BCC20_b, box_stub);
+			// the address must be taken HERE: `auto box_address = 0x5BCC20_b;` at namespace scope was
+			// evaluated before main() sets base_address, so the hook went to 0x5BCC20 and every start
+			// showed "Unable to create hook at location: 00000000005BCC20" (MODES, lane 2, 24 Dec).
+			// base_address is set by main() before post_load runs, so the literal is correct here.
+			box_hook.create(0x5BCC20_b, box_stub);
 		}
 
 		void post_unpack() override
