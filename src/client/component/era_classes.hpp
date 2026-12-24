@@ -23,12 +23,16 @@ namespace era_classes
 	};
 
 	// What the storage service is doing right now (set by the bdStorage handlers).
-	void set_access(access mode);
+	// `data` is the file about to be written (its crc says which era it belongs to).
+	void set_access(access mode, const std::string* data = nullptr);
 	access current_access();
 
 	// The era whose mpdata blob was read last with success ("hmw" until the first read).
-	const std::string& loaded_era();
+	std::string loaded_era();
 	void set_loaded_era(const std::string& era);
+
+	// true while the engine has the player's stats in memory (not in the main menu after a start)
+	bool memory_loaded();
 
 	// The mpdata file the engine uses for this call: current era for reads, loaded era for writes.
 	std::string mpdata_path();
