@@ -19,6 +19,14 @@ main()
         goals = 1;
     test_assert(goals, "both goals placed", "1", goals);
 
+    // ERA-CONTRACT E5b: the props are the era's roles (era hmw = the AW uplink set)
+    if (isdefined(level.gr_awassets) && level.gr_awassets)
+    {
+        test_assert(level.gr_ballmodel == scripts\mp\mwx_era::role("gridiron_ball")
+            || level.gr_ballmodel == test_role("gridiron_ball"), "the ball model is the era role gridiron_ball",
+            test_role("gridiron_ball"), level.gr_ballmodel);
+    }
+
     source = "none";
     if (isdefined(level.gr_goal_source))
         source = level.gr_goal_source;
