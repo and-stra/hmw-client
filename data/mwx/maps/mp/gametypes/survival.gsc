@@ -656,7 +656,7 @@ mwx_surv_shop_open(station, player)
     if (items.size == 0 && key == "equipment")
     {
         foreach (ref in mwx_surv_default_equipment())
-            items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
+            items[items.size] = [ref, scripts\survival_data::mwx_surv_price("grenade"), "lethal"];
     }
 
     if (items.size == 0)
