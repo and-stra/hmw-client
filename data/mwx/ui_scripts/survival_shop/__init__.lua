@@ -89,7 +89,14 @@ LUI.MenuBuilder.registerType("mwx_survival_shop", function(root)
 end)
 
 -- the mode's dvar opens the popup; the HUD side already ticks, so this is a small watcher of its own
+-- (the install flag is a module-local: LUI module tables forbid new members, "Tried to create module
+-- variable __mwx_survival_shop")
+local installed = false
+
 MWXSurvivalShop_Install = function()
+    if installed then return end
+    installed = true
+
     local was_open = false
 
     local function tick()
@@ -123,9 +130,6 @@ MWXSurvivalShop_Install = function()
         return
     end
 
-    if MPHud.__mwx_survival_shop then return end
-    MPHud.__mwx_survival_shop = true
-
     local original = MPHud.initWidgets
     MPHud.initWidgets = function(hud, ...)
         original(hud, ...)
@@ -138,4 +142,6 @@ MWXSurvivalShop_Install = function()
             MPHud.addWidget(hud, watcher, {})
         end)
     end
+
+    MWXSurvivalShop_Installed = true
 end

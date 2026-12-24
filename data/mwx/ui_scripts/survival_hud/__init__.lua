@@ -126,6 +126,10 @@ local function build_hud()
     return root
 end
 
+-- LUI module tables forbid new members ("Tried to create module variable"): the install flag is a
+-- module-local, not a field on MPHud (MODES, lane 2)
+local installed = false
+
 MWXSurvivalHud_Install = function()
     local ok, MPHud = pcall(function()
         return luiglobals.require("LUI.mp_hud.MPHud")
@@ -136,8 +140,8 @@ MWXSurvivalHud_Install = function()
         return
     end
 
-    if MPHud.__mwx_survival_hud then return end
-    MPHud.__mwx_survival_hud = true
+    if installed then return end
+    installed = true
 
     local original = MPHud.initWidgets
     MPHud.initWidgets = function(hud, ...)
@@ -149,4 +153,6 @@ MWXSurvivalHud_Install = function()
             end
         end)
     end
+
+    MWXSurvivalHud_Installed = true
 end

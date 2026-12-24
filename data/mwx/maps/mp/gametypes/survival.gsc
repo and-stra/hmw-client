@@ -131,7 +131,10 @@ main()
 }
 
 // the parts a test needs without the wave loop
-// agents first, bots as the fallback - chosen by itself at mode start
+// agents first, bots as the fallback - chosen by itself at mode start. The probe runs in its own
+// thread and the mode waits for its answer at most 10 s: a script error inside the engine's agent
+// framework (maps\mp\agents\_agents::main) kills that thread, and without this the whole mode thread
+// died with it (lane 2: state stayed "wait" forever, no HUD, no waves).
 mwx_surv_choose_backend()
 {
     wanted = level.mwx_surv.backend;
@@ -143,14 +146,29 @@ mwx_surv_choose_backend()
         return;
     }
 
-    if (mwx_surv_agents_init())
+    level thread scripts\mp\survival_agents::mwx_surv_agents_probe();
+
+    waited = 0;
+
+    while (!isdefined(level.mwx_surv.agents_probe_done) && waited < 10)
+    {
+        wait 0.25;
+        waited = waited + 0.25;
+    }
+
+    if (mwx_surv_agents_ready())
     {
         level.mwx_surv.backend = "agents";
+        print("[survival] backend: agents (" + level.agentarray.size + " slots)");
         return;
     }
 
     level.mwx_surv.backend = "bots";
-    print("[survival] backend: bots (the agent path is not available)");
+
+    if (!isdefined(level.mwx_surv.agents_probe_done))
+        print("[survival] backend: bots (the agent probe did not answer in 10 s)");
+    else
+        print("[survival] backend: bots (the agent path is not available)");
 }
 
 mwx_surv_test_setup()
@@ -162,7 +180,7 @@ mwx_surv_test_setup()
 
     mwx_surv_choose_backend();
     mwx_surv_stations_init();
-    mwx_surv_shop_watch();
+    level thread mwx_surv_shop_watch();   // its own thread: it loops forever
     mwx_surv_hud();
 }
 
@@ -572,7 +590,7 @@ mwx_surv_main()
     print("[survival] map " + getdvar("mapname") + ": players " + game["allies"] + ", enemies " + game["axis"]);
 
     mwx_surv_stations_init();
-    mwx_surv_shop_watch();
+    level thread mwx_surv_shop_watch();   // its own thread: it loops forever
     level thread mwx_surv_hud_loop();
 
     wait 3.0;

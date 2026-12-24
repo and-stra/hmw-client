@@ -167,6 +167,11 @@ namespace gsc
 				return nullptr;
 			}
 
+			if (real_name.find("gametypes") != std::string::npos)
+			{
+				console::warn("[script] custom load: name '%s' real '%s'\n", file_name, real_name.data());
+			}
+
 			std::string source_buffer{};
 			if (!read_raw_script_file(real_name + ".gsc", &source_buffer) || source_buffer.empty())
 			{

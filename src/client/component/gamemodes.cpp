@@ -344,6 +344,13 @@ namespace gamemodes
 				}
 			};
 
+			// LANE 2 (MODES, 24 Dec 22:50): the engine reads this list into a small fixed buffer -
+			// the stock file is 59 bytes and the appended refs are cut around the 14th entry
+			// (gridiron loaded, everything after it - hunted, sas, survival - never did; the
+			// survival gametype script was never loaded, so a survival start fell back to war).
+			// The refs the mode table needs first, the long tail last; the buffer keeps the head.
+			append("survival");
+
 			for (const auto& m : modes)
 			{
 				if (!is_hidden(m.ref))
@@ -1167,6 +1174,8 @@ namespace gamemodes
 			return utils::io::file_exists("mwx/" + script + ".gsc");
 		}
 
+		void install_survival_lua_when_running();
+
 		void on_g_gametype(game::dvar_value* value)
 		{			if (!value || !value->string)
 			{
@@ -1201,6 +1210,49 @@ namespace gamemodes
 			}
 
 			apply_gametype(value->string);
+
+			// the survival HUD/shop install as soon as the mode writes its HUD dvar: the gametype is
+			// applied before the map load (SV_Loaded false), and with the agents backend no bot
+			// request ever runs the install (MODES, lane 2: the HUD never appeared, the screenshot
+			// showed the stock HUD). The watcher also covers a client that joins later.
+			if (std::strcmp(value->string, "survival") == 0)
+			{
+				install_survival_lua_when_running();
+			}
+		}
+
+		void install_survival_lua_when_running()
+		{
+			static std::atomic_bool watching{false};
+			if (watching)
+			{
+				return;
+			}
+
+			watching = true;
+
+			scheduler::loop([]()
+			{
+				const auto* hud = game::Dvar_FindVar("mwx_surv_hud");
+
+				if (!hud || !hud->current.string || !*hud->current.string)
+				{
+					return;
+				}
+
+				if (!ui_scripting::lui_running())
+				{
+					return;
+				}
+
+				std::string error;
+				ui_scripting::eval(
+					"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
+					"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
+
+				console::info("[survival] HUD/shop Lua installed on the running match%s%s\n",
+					error.empty() ? "" : ": ", error.c_str());
+			}, scheduler::pipeline::main, 1s);
 		}
 
 		// ERA-CONTRACT E5b (MODES): a hidden mode leaves the whitelist and the table, so the next

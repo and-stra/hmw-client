@@ -21,6 +21,14 @@ mwx_surv_agents_ready()
     return isdefined(level.mwx_surv) && isdefined(level.mwx_surv.agents_ok) && level.mwx_surv.agents_ok;
 }
 
+// the probe the mode waits for (its own thread, so a script error in the engine's agent framework
+// only kills the probe and the mode falls back to bots)
+mwx_surv_agents_probe()
+{
+    mwx_surv_agents_init();
+    level.mwx_surv.agents_probe_done = 1;
+}
+
 // called once at mode start; 1 = agents usable, 0 = use the bots
 mwx_surv_agents_init()
 {
