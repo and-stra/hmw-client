@@ -17,6 +17,7 @@
 #include "attach_kits.hpp"
 #include "attach_probe.hpp"
 #include "era.hpp"
+#include "era_tables.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
@@ -300,7 +301,17 @@ namespace fastfiles
 				if (*kind && era::overrides(kind, name))
 				{
 					const auto key = to_lower_copy(name);
-					auto era_result = find_era_copy(type, key);
+					auto era_result = game::XAssetHeader{};
+					if (type == game::ASSET_TYPE_STRINGTABLE)
+					{
+						era_result.stringTable = era_tables::find(era::current(), key, result.stringTable);
+					}
+
+					if (!era_result.data)
+					{
+						era_result = find_era_copy(type, key);
+					}
+
 					if (!era_result.data)
 					{
 						const auto era_name = era::lookup_name(kind, name);

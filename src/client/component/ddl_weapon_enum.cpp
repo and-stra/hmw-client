@@ -140,8 +140,7 @@ namespace ddl_weapon_enum
 		// the memmove below: inserting into the game's own array wrote past its end. The
 		// table is now moved once into our own array, sized for every name we can add
 		// (the enum holds at most 256 members), before the first insert.
-		game::DDLHash* owned_list = nullptr;
-		int owned_capacity = 0;
+		std::unordered_map<const game::DDLEnum*, std::pair<game::DDLHash*, int>> owned_lists;
 
 		bool own_hash_table(game::DDLEnum& e)
 		{
@@ -151,6 +150,7 @@ namespace ddl_weapon_enum
 				return false;
 			}
 
+			auto& [owned_list, owned_capacity] = owned_lists[&e];
 			if (table.list != owned_list || table.count >= owned_capacity)
 			{
 				const auto capacity = std::max(table.count, 0) + 512;
@@ -217,12 +217,29 @@ namespace ddl_weapon_enum
 			return true;
 		}
 
-		game::DDLEnum* find_weapon_enum(game::DDLDef* def)
+		// Era mwr offers every stock gun, era hmw only the ones above (HMW has the others as h2_*), so
+		// HMW's enum lacks these and a class of era mwr could not store them. APPEND ONLY, never
+		// reorder: a saved class holds the index. They come after era hmw's names, whose indices stay.
+		constexpr const char* era_mwr_weapons[] =
+		{
+			"h1_ak47", "h1_g36c", "h1_m16", "h1_m4", "h1_ak74u", "h1_mp5", "h1_p90", "h1_uzi", "h1_rpd",
+			"h1_m1014", "h1_winchester1200", "h1_barrett", "h1_m21", "h1_m40a3", "h1_beretta", "h1_usp",
+			"h1_colt45", "h1_deserteagle", "h1_deserteagle55", "h1_feblmg", "h1_junsho", "h1_febsnp",
+			"h1_janpst", "h1_meleebottle", "h1_meleefeb5", "h1_meleejun4", "h1_meleejun5", "h1_meleejun6",
+		};
+
+		// The perks HMW's enum dropped: Stopping Power (eras mwr and mw2) and the RPG perk (era mwr).
+		constexpr const char* era_perks[] =
+		{
+			"specialty_bulletdamage", "rpg_mp", "specialty_bulletdamage_pro", "specialty_explosivedamage_pro",
+		};
+
+		game::DDLEnum* find_enum(game::DDLDef* def, const char* name)
 		{
 			for (auto e = 0; e < def->enumCount; ++e)
 			{
 				auto& enumeration = def->enumList[e];
-				if (enumeration.name && std::strcmp(enumeration.name, "Weapon") == 0)
+				if (enumeration.name && std::strcmp(enumeration.name, name) == 0)
 				{
 					return &enumeration;
 				}
@@ -231,9 +248,39 @@ namespace ddl_weapon_enum
 		}
 	}
 
+	// perk slots are 8 bit indices too; HMW's enum has 70 members
+	void append_perks(game::DDLDef* def)
+	{
+		auto* enumeration = find_enum(def, "Perk");
+		const auto* hash = enumeration ? detect_hash(*enumeration) : nullptr;
+		if (!hash)
+		{
+			return;
+		}
+
+		std::vector<const char*> members(enumeration->members, enumeration->members + enumeration->memberCount);
+		for (const auto* name : era_perks)
+		{
+			const auto present = std::any_of(members.begin(), members.end(), [&](const char* member)
+			{
+				return member && std::strcmp(member, name) == 0;
+			});
+			if (!present && members.size() < 256)
+			{
+				members.push_back(name);
+				insert_hash(*enumeration, hash->fn(name), static_cast<int>(members.size()) - 1);
+			}
+		}
+
+		auto* array = allocator.allocate_array<const char*>(members.size());
+		std::memcpy(array, members.data(), sizeof(const char*) * members.size());
+		enumeration->members = array;
+		enumeration->memberCount = static_cast<int>(members.size());
+	}
+
 	nlohmann::json extend_def(game::DDLDef* def)
 	{
-		auto* enumeration = find_weapon_enum(def);
+		auto* enumeration = find_enum(def, "Weapon");
 		if (!enumeration)
 		{
 			return nlohmann::json{{"error", "no Weapon enum"}};
@@ -282,6 +329,15 @@ namespace ddl_weapon_enum
 				continue;
 			}
 			wanted.emplace_back(ref);
+		}
+
+		for (const auto* name : era_mwr_weapons)
+		{
+			if (!seen[name])
+			{
+				seen[name] = true;
+				wanted.emplace_back(name);
+			}
 		}
 
 		nlohmann::json added = nlohmann::json::array();
@@ -379,6 +435,7 @@ namespace ddl_weapon_enum
 			return report;
 		}
 
+		append_perks(def);
 		patched_defs.insert(def);
 		return report;
 	}

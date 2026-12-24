@@ -70,6 +70,28 @@ MWX.sets = {
 	{ group = "Private", key = "privateMatchCustomClasses" },
 }
 
+-- a kit is stored as its number in the kit table of the era
+local function kit_id(ref)
+	if type(ref) ~= "string" or ref == "" or ref == "none" then return 0 end
+	for _, name in ipairs({ ref, (string.gsub(ref, "mwr$", "")) }) do
+		local id = tonumber(Engine.TableLookup(AttachKitTable.File, AttachKitTable.Cols.Ref, name,
+			AttachKitTable.Cols.Id))
+		if id ~= nil then return id end
+	end
+	return 0
+end
+
+local function equipment_ref(ref)
+	if type(ref) ~= "string" or string.sub(ref, -3) == "_mp" or string.sub(ref, 1, 10) == "specialty_" then
+		return ref
+	end
+	return ref .. "_mp"
+end
+
+local function perk_ref(ref)
+	return (ref == nil or ref == "none") and "specialty_null" or ref
+end
+
 local function get(controller, group, key, slot, field)
 	local args = { controller, group, key, slot }
 	for _, part in ipairs(field) do args[#args + 1] = part end
@@ -113,18 +135,18 @@ function MWX.Apply(fresh)
 						{ { "weaponSetups", 0, "weapon" }, preset.primary },
 						{ { "weaponSetups", 0, "camo" }, preset.camo or "none" },
 						{ { "weaponSetups", 0, "reticle" }, preset.reticle or "none" },
-						{ { "weaponSetups", 0, "kit", "attachKit" }, preset.primary_kit or "none" },
-						{ { "weaponSetups", 0, "kit", "furnitureKit" }, "none" },
+						{ { "weaponSetups", 0, "kit", "attachKit" }, kit_id(preset.primary_kit) },
+						{ { "weaponSetups", 0, "kit", "furnitureKit" }, 0 },
 						{ { "weaponSetups", 1, "weapon" }, preset.secondary },
 						{ { "weaponSetups", 1, "camo" }, "none" },
 						{ { "weaponSetups", 1, "reticle" }, "none" },
-						{ { "weaponSetups", 1, "kit", "attachKit" }, preset.secondary_kit or "none" },
-						{ { "weaponSetups", 1, "kit", "furnitureKit" }, "none" },
-						{ { "equipment", 0 }, preset.lethal },
-						{ { "equipment", 1 }, preset.tactical },
-						{ { "perkSlots", 0 }, preset.perk1 },
-						{ { "perkSlots", 1 }, preset.perk2 },
-						{ { "perkSlots", 2 }, preset.perk3 },
+						{ { "weaponSetups", 1, "kit", "attachKit" }, kit_id(preset.secondary_kit) },
+						{ { "weaponSetups", 1, "kit", "furnitureKit" }, 0 },
+						{ { "equipment", 0 }, equipment_ref(preset.lethal) },
+						{ { "equipment", 1 }, equipment_ref(preset.tactical) },
+						{ { "perkSlots", 0 }, perk_ref(preset.perk1) },
+						{ { "perkSlots", 1 }, perk_ref(preset.perk2) },
+						{ { "perkSlots", 2 }, perk_ref(preset.perk3) },
 						{ { "meleeWeapon" }, preset.deathstreak or "none" },
 					}
 					for _, entry in ipairs(values) do

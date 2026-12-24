@@ -138,8 +138,8 @@ local function fix_weapon(controller, group, key, slot, side, data, name, log)
 	set(controller, group, key, slot, { "weaponSetups", index, "weapon" }, replacement)
 	set(controller, group, key, slot, { "weaponSetups", index, "camo" }, "none")
 	set(controller, group, key, slot, { "weaponSetups", index, "reticle" }, "none")
-	set(controller, group, key, slot, { "weaponSetups", index, "kit", "attachKit" }, "none")
-	set(controller, group, key, slot, { "weaponSetups", index, "kit", "furnitureKit" }, "none")
+	set(controller, group, key, slot, { "weaponSetups", index, "kit", "attachKit" }, 0)
+	set(controller, group, key, slot, { "weaponSetups", index, "kit", "furnitureKit" }, 0)
 
 	log[#log + 1] = ("slot %d %s: %s -> %s (%s)"):format(slot, side, weapon, replacement, tostring(why))
 	return true

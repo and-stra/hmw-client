@@ -25,7 +25,9 @@
 		},
 		"lua_skip": [],
 		"gsc_skip": [],
-		"tables": {},
+		"tables": {
+			"mp/perktable.csv": "stock"
+		},
 		"guns": {
 			"primary": {
 				"assault": [
@@ -442,11 +444,14 @@
 			]
 		},
 		"camos": [
-			"desert",
-			"woodland",
-			"digital",
-			"bluetiger",
-			"redtiger"
+			"camo016",
+			"camo017",
+			"camo018",
+			"camo019",
+			"camo020",
+			"camo021",
+			"camo022",
+			"camo023"
 		],
 		"lethal": [
 			"h1_fraggrenade",
@@ -470,9 +475,11 @@
 				"specialty_onemanarmy"
 			],
 			"2": [
+				"specialty_bulletdamage",
 				"specialty_lightweight",
 				"specialty_hardline",
-				"specialty_radarimmune"
+				"specialty_radarimmune",
+				"specialty_explosivedamage"
 			],
 			"3": [
 				"specialty_extendedmelee",
@@ -483,6 +490,8 @@
 			]
 		},
 		"perk_pro": {
+			"specialty_bulletdamage": "specialty_bulletdamage_pro",
+			"specialty_explosivedamage": "specialty_explosivedamage_pro",
 			"specialty_longersprint": "specialty_fastmantle",
 			"specialty_fastreload": "specialty_quickswap",
 			"specialty_scavenger": "specialty_extraammo",

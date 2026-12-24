@@ -101,6 +101,12 @@ def main():
         if hpro:
             perk_pro[href] = hpro
 
+    # HMW's table has no row for these two; the era's own table does (eras/mw2/mp/perktable.csv)
+    perks[2].insert(0, 'specialty_bulletdamage')
+    perks[2].append('specialty_explosivedamage')
+    for ref in ('specialty_bulletdamage', 'specialty_explosivedamage'):
+        perk_pro[ref] = ref + '_pro'
+
     streaks = [{'ref': ref, 'kills': kills} for name, kills, ref, state, source in inv.KILLSTREAKS]
     deathstreaks = []
     for name, deaths, ref, state, source, detail in inv.DEATHSTREAKS:
@@ -128,13 +134,12 @@ def main():
         # MW2 keeps the HMW layer: nothing is skipped per file, the filtering is by the lists below.
         'lua_skip': [],
         'gsc_skip': [],
-        'tables': {},
+        'tables': {'mp/perktable.csv': 'stock'},
         'guns': guns(),
         'attachments': era_attachments(),
-        # 5 static camos: the MW2 ones this install has a row for. MWR's worker checked the list
-        # (READY-ERA-MW2-CHECK): gold is not an MW2 camo, and arctic/fall/autumn have no row in the
-        # MWR camotable - they stay in reports\ERA\mw2-missing.md as missing.
-        'camos': ['desert', 'woodland', 'digital', 'bluetiger', 'redtiger'],
+        # MW2's eight static camos (desert, arctic, woodland, digital, urban, blue tiger, red tiger, fall):
+        # HMW's camo table has them as camo016 .. camo023.
+        'camos': ['camo%03d' % n for n in range(16, 24)],
         'lethal': ['h1_fraggrenade', 'h2_semtex', 'iw9_throwknife', 'h1_c4', 'h1_claymore'],
         'tactical': ['h1_flashgrenade', 'h1_concussiongrenade', 'h1_smokegrenade',
                      'specialty_tacticalinsertion'],

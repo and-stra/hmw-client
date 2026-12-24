@@ -107,7 +107,7 @@ mwx_era_list_mw2(what)
     switch (what)
     {
         case "camos":
-            return ["desert", "woodland", "digital", "bluetiger", "redtiger"];
+            return ["camo016", "camo017", "camo018", "camo019", "camo020", "camo021", "camo022", "camo023"];
         case "lethal":
             return ["h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore"];
         case "tactical":
@@ -117,7 +117,7 @@ mwx_era_list_mw2(what)
         case "perks1":
             return ["specialty_longersprint", "specialty_fastreload", "specialty_scavenger", "specialty_bling", "specialty_onemanarmy"];
         case "perks2":
-            return ["specialty_lightweight", "specialty_hardline", "specialty_radarimmune"];
+            return ["specialty_bulletdamage", "specialty_lightweight", "specialty_hardline", "specialty_radarimmune", "specialty_explosivedamage"];
         case "perks3":
             return ["specialty_extendedmelee", "specialty_bulletaccuracy", "specialty_autospot", "specialty_quieter", "specialty_detectexplosive"];
         case "killstreaks":
