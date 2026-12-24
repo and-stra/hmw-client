@@ -153,8 +153,11 @@ def main():
 
     if not os.path.isdir(os.path.dirname(OUT)):
         os.makedirs(os.path.dirname(OUT))
+    # the fragment shape the loader joins (data\mwx\eras\README.md): the era name wraps the object.
+    # A bare era object is merged into the ROOT by gen-era.py and the era stays empty (found by the
+    # integrator on era-int, 24 Dec).
     with io.open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
-        fh.write(json.dumps(data, indent=2, ensure_ascii=False))
+        fh.write(json.dumps({'mw2': data}, indent='\t', ensure_ascii=False))
         fh.write('\n')
     print('wrote %s (%d guns, %d attachment lists, %d streaks)' % (
         OUT, sum(len(v) for v in data['guns']['primary'].values()) +
