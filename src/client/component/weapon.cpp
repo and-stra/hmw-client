@@ -297,68 +297,115 @@ namespace weapon
 			}
 		}
 
-		// v8 (fix-gun-props): a def's model pointer can be stale after a map change - the model lived in
-		// the map's transient zone (mp_vm_*_tr / mp_wm_*_tr), the zone unloaded and the pool slot was
+				// v8/v9 (fix-gun-props): a def's model pointer can be stale after a map change - the model lived
+		// in the map's transient zone (mp_vm_*_tr / mp_wm_*_tr), the zone unloaded and the pool slot was
 		// reused by the next map's asset. The def then draws whatever now sits in that slot (a prop, an
 		// fx model, a camo material) - the user's "guns turn into props" (PLAYTEST-24DEC item 1). The
 		// same class as the garbage DObj on mp_terminal (dobj_guard.cpp: "what overwrites the pointer is
 		// still open").
 		//
-		// The pointer itself cannot be read once it is stale, so the name is recorded while the pointer is
-		// still a model of the pool, and every level setup re-resolves the name into a fresh pointer.
+		// v9: "is a model of the pool" is NOT the test. A freed slot refilled by ANOTHER model is still in
+		// the pool, and then the wrong name would even be recorded as the right one. The reference is the
+		// name the def had the first time it was seen in a level setup (after our own swaps, which change
+		// models on purpose), kept per def and only re-recorded when the def itself was loaded anew
+		// (the def pointer changed). Every map compares the current model/material names against it.
 		namespace
 		{
-			std::unordered_map<std::string, std::string> model_names; // "<def>|vm0" -> model name
-
-			bool model_in_pool(const game::XModel* model)
+			struct model_ref
 			{
-				if (!model)
+				std::uintptr_t def = 0;           // the def pointer the reference was taken from
+				std::string vm[2];                // gunModel names (after our swaps)
+				std::string wm[2];                // worldModel names
+				std::string material;             // first material of the view model
+			};
+
+			std::unordered_map<std::string, model_ref> refs; // by def name
+
+			bool in_pool(game::XAssetType type, const void* asset)
+			{
+				if (!asset)
 				{
 					return false;
 				}
 
-				const auto pool = reinterpret_cast<std::uintptr_t>(game::g_assetPool[game::ASSET_TYPE_XMODEL])
-					+ sizeof(void*);
-				const auto size = static_cast<std::uintptr_t>(game::DB_GetXAssetTypeSize(game::ASSET_TYPE_XMODEL));
-				const auto count = static_cast<std::uintptr_t>(game::g_poolSize[game::ASSET_TYPE_XMODEL]);
-				const auto address = reinterpret_cast<std::uintptr_t>(model);
+				const auto pool = reinterpret_cast<std::uintptr_t>(game::g_assetPool[type]) + sizeof(void*);
+				const auto size = static_cast<std::uintptr_t>(game::DB_GetXAssetTypeSize(type));
+				const auto count = static_cast<std::uintptr_t>(game::g_poolSize[type]);
+				const auto address = reinterpret_cast<std::uintptr_t>(asset);
 				return size != 0 && address >= pool && address < pool + size * count
 					&& (address - pool) % size == 0;
 			}
 
-			// the model for one slot: the recorded name is re-resolved when the pointer is stale, and the
-			// name is recorded whenever the pointer is valid.
-			game::XModel* fresh_model(const std::string& key, game::XModel* model, bool* was_stale)
+			bool model_in_pool(const game::XModel* model)
 			{
-				if (model_in_pool(model))
-				{
-					if (model->name)
-					{
-						model_names[key] = model->name;
-					}
-					return model;
-				}
-
-				if (was_stale)
-				{
-					*was_stale = true;
-				}
-
-				const auto recorded = model_names.find(key);
-				if (recorded == model_names.end())
-				{
-					return model;
-				}
-
-				const auto* fresh = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL,
-					recorded->second.c_str(), 0).model;
-				return fresh ? const_cast<game::XModel*>(fresh) : model;
+				return in_pool(game::ASSET_TYPE_XMODEL, model);
 			}
+
+			const char* model_name(const game::XModel* model)
+			{
+				return model && model_in_pool(model) && model->name ? model->name : "";
+			}
+
+			// the first material of a view model: the part the "cat camo" symptom shows
+			const char* model_material(const game::XModel* model)
+			{
+				if (!model || !model_in_pool(model) || !model->materialHandles
+					|| model->numsurfs == 0 || !model->materialHandles[0])
+				{
+					return "";
+				}
+
+				const auto* material = model->materialHandles[0];
+				return in_pool(game::ASSET_TYPE_MATERIAL, material) && material->info.name
+					? material->info.name : "";
+			}
+
+			// the reference for a def (probe): taken the first time, re-taken only when the def pointer
+			// changed (a map zone that ships its own def replaces it). Returns true when the reference is
+			// new, i.e. this map is the first sight of that def object.
+			bool reference_for(const std::string& def_name, const void* def, model_ref** out)
+			{
+				auto& ref = refs[def_name];
+				const auto current = reinterpret_cast<std::uintptr_t>(def);
+				auto fresh = false;
+				if (ref.def != current)
+				{
+					ref = model_ref{};
+					ref.def = current;
+					fresh = true;
+				}
+				*out = &ref;
+				return fresh;
+			}
+
+			// the fix: the reference of the SAME def object (null when the def was loaded anew)
+			const std::string* peek_reference(const std::string& def_name, const void* def, bool view, int slot)
+			{
+				const auto it = refs.find(def_name);
+				if (it == refs.end() || it->second.def != reinterpret_cast<std::uintptr_t>(def))
+				{
+					return nullptr;
+				}
+				const auto& name = view ? it->second.vm[slot] : it->second.wm[slot];
+				return name.empty() ? nullptr : &name;
+			}
+
+			// one slot: the current name, and the reference name to compare it with
+			const char* reference_slot(std::string& slot, const char* current)
+			{
+				if (slot.empty() && current && *current)
+				{
+					slot = current;
+				}
+				return slot.c_str();
+			}
+
 		}
 
-		// MWX v8 probe (dvar mwx_weapon_probe 1): one line per weapon whose model pointer is not a model
-		// of the pool, and one summary line per map. MAIN runs it over 6 lobby map changes: a mismatch on
-		// the first map is the engine's, one that appears after a map change is ours.
+		// MWX v9 probe (dvar mwx_weapon_probe 1): per map, per weapon def, the view/world model names and
+		// the view model's first material, compared against the reference taken on the first map. One
+		// MISMATCH line per name that changed, plus a per-map summary. MAIN runs it over 6 lobby map
+		// changes: a mismatch on the first map is the engine's, one that appears later is ours.
 		void probe_weapon_models()
 		{
 			const auto* probe = game::Dvar_FindVar("mwx_weapon_probe");
@@ -373,51 +420,129 @@ namespace weapon
 			fastfiles::enum_assets(game::ASSET_TYPE_WEAPON, [&](game::XAssetHeader header)
 			{
 				auto* weapon = header.weapon;
-				if (!weapon)
+				if (!weapon || !weapon->name)
 				{
 					return;
 				}
 
 				weapons++;
 
+				model_ref* ref_ptr = nullptr;
+				const auto fresh_def = reference_for(weapon->name, weapon, &ref_ptr);
+				auto& ref = *ref_ptr;
+
 				for (auto i = 0; i < 2; i++)
 				{
 					const auto* vm = weapon->gunModel ? weapon->gunModel[i] : nullptr;
 					const auto* wm = weapon->worldModel ? weapon->worldModel[i] : nullptr;
 
-					if (vm && !model_in_pool(vm))
+					const auto* vm_name = model_name(vm);
+					const auto* wm_name = model_name(wm);
+
+					if (vm && !*vm_name)
 					{
 						bad++;
 						weapon_log("[probe] MISMATCH %s vm%i pointer %p is not a model of the pool",
-							weapon->name ? weapon->name : "(unnamed)", i, static_cast<const void*>(vm));
-					}
-					else if (vm && vm->name)
-					{
-						weapon_log("[probe] %s vm%i %s", weapon->name ? weapon->name : "(unnamed)", i, vm->name);
+							weapon->name, i, static_cast<const void*>(vm));
+						continue;
 					}
 
-					if (wm && !model_in_pool(wm))
+					if (vm)
+					{
+						const auto* expected = reference_slot(ref.vm[i], vm_name);
+						if (!fresh_def && std::strcmp(expected, vm_name) != 0)
+						{
+							bad++;
+							weapon_log("[probe] MISMATCH %s vm%i is %s, reference %s", weapon->name, i,
+								vm_name, expected);
+						}
+						else if (i == 0)
+						{
+							weapon_log("[probe] %s vm0 %s material %s", weapon->name, vm_name,
+								model_material(vm));
+						}
+					}
+
+					if (wm && !*wm_name)
 					{
 						bad++;
 						weapon_log("[probe] MISMATCH %s wm%i pointer %p is not a model of the pool",
-							weapon->name ? weapon->name : "(unnamed)", i, static_cast<const void*>(wm));
+							weapon->name, i, static_cast<const void*>(wm));
+					}
+					else if (wm)
+					{
+						const auto* expected = reference_slot(ref.wm[i], wm_name);
+						if (!fresh_def && std::strcmp(expected, wm_name) != 0)
+						{
+							bad++;
+							weapon_log("[probe] MISMATCH %s wm%i is %s, reference %s", weapon->name, i,
+								wm_name, expected);
+						}
+					}
+				}
+
+				// the material side: the "cat camo on guns" symptom is the view model's material
+				const auto* material = model_material(weapon->gunModel ? weapon->gunModel[0] : nullptr);
+				if (*material)
+				{
+					const auto* expected = reference_slot(ref.material, material);
+					if (!fresh_def && std::strcmp(expected, material) != 0)
+					{
+						bad++;
+						weapon_log("[probe] MISMATCH %s vm0 material is %s, reference %s", weapon->name,
+							material, expected);
 					}
 				}
 			}, true);
 
-			weapon_log("[probe] map %s: %u weapon def(s), %u bad model pointer(s)",
+			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&](game::XAssetHeader header)
+			{
+				auto* attachment = header.attachment;
+				if (!attachment || !attachment->name)
+				{
+					return;
+				}
+
+				model_ref* ref_ptr = nullptr;
+				const auto fresh_def = reference_for(std::string("att|") + attachment->name, attachment, &ref_ptr);
+				auto& ref = *ref_ptr;
+
+				for (auto* models : {attachment->viewModels, attachment->worldModels})
+				{
+					const auto is_view_model = models == attachment->viewModels;
+					for (auto i = 0; models && i < 2; i++)
+					{
+						const auto* name = model_name(models[i]);
+						if (models[i] && !*name)
+						{
+							bad++;
+							weapon_log("[probe] MISMATCH att %s %s%i pointer %p is not a model of the pool",
+								attachment->name, is_view_model ? "vm" : "wm", i,
+								static_cast<const void*>(models[i]));
+							continue;
+						}
+						if (!models[i])
+						{
+							continue;
+						}
+
+						auto& slot = is_view_model ? ref.vm[i] : ref.wm[i];
+						const auto* expected = reference_slot(slot, name);
+						if (!fresh_def && std::strcmp(expected, name) != 0)
+						{
+							bad++;
+							weapon_log("[probe] MISMATCH att %s %s%i is %s, reference %s", attachment->name,
+								is_view_model ? "vm" : "wm", i, name, expected);
+						}
+					}
+				}
+			}, true);
+
+			weapon_log("[probe] map %s: %u weapon def(s), %u mismatch(es), %u def(s) known",
 				game::Dvar_FindVar("mapname") ? game::Dvar_FindVar("mapname")->current.string : "?",
-				weapons, bad);
+				weapons, bad, static_cast<unsigned int>(refs.size()));
 		}
 
-		// Q20 2b (7 Dec): W1-W3 attachment tags. The tags (heartbeat, thermal scope, silencer, the
-		// M40A3's tag_scope) are added to copies of the stock models under an `mwx_` name, because a
-		// model with the stock name is always replaced by the streamed transient zone - a same-name
-		// asset never wins (docs/subsystems/zones.md), and our resident copy lost to the stock transient
-		// (load_times.log: `start mp_wm_aprast_base_tr`, never our file). The defs still name the
-		// stock models, so swap the def's model pointers to the `mwx_` copies: the def is what the
-		// viewmodel/NPC code draws, so the streamed stock model is no longer used. `mwx_weapons`
-		// ships the copies resident (repack part `mwr_w1w3_models`), so they are always loaded.
 		void use_mwx_models()
 		{
 			// SIDE-FIX-4: switchable for the under-barrel probe run (mwx_attach_hooks bit 1)
@@ -480,17 +605,26 @@ namespace weapon
 					const auto is_view_model = models == weapon->gunModel;
 					for (auto i = 0; models && i < 2; i++)
 					{
-						// v8: a stale pointer (its transient zone went away with the last map) is
-						// re-resolved from the recorded name before it is used or swapped
-						auto stale = false;
-						const auto key = std::string(weapon_name) + (is_view_model ? "|vm" : "|wm")
-							+ std::to_string(i);
-						auto* model = fresh_model(key, models[i], &stale);
-						if (stale)
+						// v9: the def's model must be the one the reference names (taken after our swaps
+						// on the first map); anything else - a freed slot, or the slot refilled with
+						// another model - is re-resolved from the reference name
+						auto* model = models[i];
+						if (const auto* wanted = peek_reference(weapon_name, weapon, is_view_model, i))
 						{
-							models[i] = model;
-							weapon_log("[weapon] %s %s%i stale pointer re-resolved to %s", weapon_name,
-								is_view_model ? "vm" : "wm", i, model && model->name ? model->name : "(none)");
+							const auto* current = model_name(model);
+							if (!*current || *wanted != current)
+							{
+								const auto* fresh = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL,
+									wanted->c_str(), 0).model;
+								if (fresh)
+								{
+									model = const_cast<game::XModel*>(fresh);
+									models[i] = model;
+									weapon_log("[weapon] %s %s%i was %s, reference %s -> re-resolved", weapon_name,
+										is_view_model ? "vm" : "wm", i, *current ? current : "(not a model)",
+										wanted->c_str());
+								}
+							}
 						}
 
 						auto* replacement = replacement_for(model);
@@ -529,17 +663,27 @@ namespace weapon
 					const auto is_view_model = models == attachment->viewModels;
 					for (auto i = 0; models && i < 2; i++)
 					{
-						// v8: same stale-pointer re-resolution as the weapon defs above
-						auto stale = false;
-						const auto key = std::string(attachment->name ? attachment->name : "(unnamed)")
-							+ (is_view_model ? "|avm" : "|awm") + std::to_string(i);
-						auto* model = fresh_model(key, models[i], &stale);
-						if (stale)
+						// v9: same reference rule as the weapon defs (the attachment is the "def")
+						auto* model = models[i];
+						if (const auto* wanted = peek_reference(
+								std::string("att|") + (attachment->name ? attachment->name : "(unnamed)"),
+								attachment, is_view_model, i))
 						{
-							models[i] = model;
-							weapon_log("[weapon] attachment %s %s%i stale pointer re-resolved to %s",
-								attachment->name ? attachment->name : "(unnamed)",
-								is_view_model ? "vm" : "wm", i, model && model->name ? model->name : "(none)");
+							const auto* current = model_name(model);
+							if (!*current || *wanted != current)
+							{
+								const auto* fresh = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL,
+									wanted->c_str(), 0).model;
+								if (fresh)
+								{
+									model = const_cast<game::XModel*>(fresh);
+									models[i] = model;
+									weapon_log("[weapon] attachment %s %s%i was %s, reference %s -> re-resolved",
+										attachment->name ? attachment->name : "(unnamed)",
+										is_view_model ? "vm" : "wm", i, *current ? current : "(not a model)",
+										wanted->c_str());
+								}
+							}
 						}
 
 						auto* replacement = replacement_for(model);
