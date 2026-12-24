@@ -36,8 +36,9 @@ namespace era
 	const nlohmann::json& data(const std::string& name);
 
 	// Switch. Unknown name or the current era: no switch (false / true with no callback). The dvar
-	// mwx_era follows, every callback runs. Callable at run time, from any thread.
-	bool set(const std::string& name);
+	// mwx_era follows, every callback runs, and the menu Lua is reloaded (reload_menu false when the
+	// caller is already rebuilding the frontend, e.g. a LAN join). Callable at run time, any thread.
+	bool set(const std::string& name, bool reload_menu = true);
 
 	// Called after every real switch with the new era name. Returns a token for remove().
 	int on_change(std::function<void(const std::string&)> callback);

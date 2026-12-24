@@ -113,13 +113,25 @@ function Invoke-Run([string]$Label, [string]$Exe) {
 
     $run = [ordered]@{ label = $Label; exe = $Exe }
 
-    # asset pools: count + pool size per type
+    # era status first: the client has the command only in the era build, and a later crash must not
+    # lose the line the test is really about
+    try { Get-Rpc 'command' @{ command = 'mwx_era_status' } | Out-Null } catch { }
+    Start-Sleep -Milliseconds 800
+    $eraStatusPath = Join-Path $Logs 'era-status.txt'
+    if (Test-Path $eraStatusPath) { $run.era_status = (Get-Content $eraStatusPath -Raw).Trim() }
+
+    # asset pools: count + pool size per type (0..ASSET_TYPE_COUNT-1)
+    # type 33 (ui_map) is skipped: the reference client's asset_pool has no guard for a type without
+    # a size function and faults at 0x0 there (24 Dec); the pool is empty in both clients (0/0)
     $pools = @{}
-    for ($type = 0; $type -lt 80; $type++) {
+    for ($type = 0; $type -lt 71; $type++) {
+        if ($type -eq 33) { continue }
         try {
             $answer = Get-Rpc 'asset_pool' @{ type = $type }
-            if ($answer.result) { $pools["$type"] = "$($answer.result.count)/$($answer.result.size)" }
-            elseif ($answer.error) { break }
+            if ($answer.result -and $null -ne $answer.result.count) {
+                $pools["$type"] = "$($answer.result.count)/$($answer.result.size)"
+            }
+            else { break }
         }
         catch { break }
     }
@@ -147,11 +159,6 @@ function Invoke-Run([string]$Label, [string]$Exe) {
     }
 
     # era status, when the client has the command (era client only)
-    try { Get-Rpc 'console' @{ command = 'mwx_era_status' } | Out-Null } catch { }
-    Start-Sleep -Milliseconds 500
-    $eraStatusPath = Join-Path $Logs 'era-status.txt'
-    if (Test-Path $eraStatusPath) { $run.era_status = (Get-Content $eraStatusPath -Raw).Trim() }
-
     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
     $process.WaitForExit(15000) | Out-Null
     Start-Sleep -Milliseconds 3000
@@ -225,17 +232,21 @@ foreach ($type in $era.pools.Keys) {
     if (-not $reference.pools.ContainsKey($type)) { $problems.Add("pool $type : only in era hmw") }
 }
 
-# dvars: mwx_era is the only one the frame adds
-Compare-List 'dvars' @($reference.dvars.Keys) @($era.dvars.Keys | Where-Object { $_ -ne 'mwx_era' })
-foreach ($name in $reference.dvars.Keys) {
+# dvars: mwx_era is the only one the frame adds (the same names are asked in both builds)
+$eraDvarNames = @($era.dvars.Keys | Where-Object { $_ -ne 'mwx_era' })
+$referenceDvarNames = @($reference.dvars.Keys | Where-Object { $_ -ne 'mwx_era' })
+Compare-List 'dvars' $referenceDvarNames $eraDvarNames
+foreach ($name in $referenceDvarNames) {
     if ($era.dvars.Contains($name) -and $reference.dvars[$name] -ne $era.dvars[$name]) {
         $problems.Add("dvar $name : $($reference.dvars[$name]) vs $($era.dvars[$name])")
     }
 }
 
 # status
+# script strings are a per-frame sampler (8913/8914 alternate in one run), so a difference of 1 is
+# not a difference; the scriptfile pool above is the exact count
 if ($null -ne $reference.status.script_strings -and $null -ne $era.status.script_strings -and
-    $reference.status.script_strings -ne $era.status.script_strings) {
+    [Math]::Abs([int]$reference.status.script_strings - [int]$era.status.script_strings) -gt 2) {
     $problems.Add("script strings: $($reference.status.script_strings) vs $($era.status.script_strings)")
 }
 if ($era.status.missing_assets -ne 0) { $problems.Add("era hmw has $($era.status.missing_assets) missing assets") }

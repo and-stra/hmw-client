@@ -383,7 +383,7 @@ namespace era
 		// LUI restart we know from vid_restart, without the renderer restart); no zone is unloaded.
 		// Only in the frontend: in a match the era is read at the next start anyway (GSC loads per
 		// match) and a LUI restart there would be wrong.
-		void reload_menu()
+		void reload_menu_soon()
 		{
 			scheduler::once([]()
 			{
@@ -525,7 +525,7 @@ namespace era
 		return g_table["eras"][name];
 	}
 
-	bool set(const std::string& name)
+	bool set(const std::string& name, const bool reload_menu)
 	{
 		if (!valid(name))
 		{
@@ -559,7 +559,10 @@ namespace era
 		}
 
 		notify(name);
-		reload_menu();
+		if (reload_menu)
+		{
+			reload_menu_soon();
+		}
 		return true;
 	}
 

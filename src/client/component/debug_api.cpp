@@ -836,8 +836,23 @@ namespace debug_api
 	// item 12: does an asset exist and is it not the empty default? (manifest runtime checks)
 	json asset_pool(const json& params)
 	{
-		const auto type = static_cast<game::XAssetType>(params.value("type",
-			static_cast<int>(game::ASSET_TYPE_MATERIAL)));
+		const auto requested = params.value("type", static_cast<int>(game::ASSET_TYPE_MATERIAL));
+		// an out-of-range type read past g_poolSize and DB_GetXAssetTypeSize (execute fault at 0x0,
+		// 24 Dec): the check tool asks every type by index
+		if (requested < 0 || requested >= static_cast<int>(game::ASSET_TYPE_COUNT))
+		{
+			return json{{"type", requested}, {"error", "type out of range"}};
+		}
+
+		const auto type = static_cast<game::XAssetType>(requested);
+
+		// a type with no pool in this build has no size function either; asking the engine for it
+		// (DB_GetXAssetTypeSize) calls a null entry and faulted at 0x0 (24 Dec, type 33 ui_map)
+		if (game::g_poolSize[type] == 0)
+		{
+			return json{{"type", requested}, {"count", 0}, {"size", 0},
+				{"pool", reinterpret_cast<uint64_t>(game::g_assetPool[type])}, {"elem_size", 0}};
+		}
 		auto count = 0;
 		fastfiles::enum_assets(type, [&count](game::XAssetHeader) { count++; }, true);
 		return json{{"type", static_cast<int>(type)}, {"count", count}, {"size", game::g_poolSize[type]},

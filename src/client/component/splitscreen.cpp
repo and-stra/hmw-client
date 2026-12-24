@@ -4,6 +4,7 @@
 #include "splitscreen.hpp"
 #include "splitscreen_input.hpp"
 #include "command.hpp"
+#include "era.hpp"
 #include "console.hpp"
 #include "lan.hpp"
 #include "memory.hpp"
@@ -1146,6 +1147,13 @@ namespace splitscreen
 			{
 				command += L" -ss_parent " +
 					std::to_wstring(reinterpret_cast<ULONG_PTR>(s.parent));
+			}
+
+			// ERA-SPLIT: player 2 runs its own process and takes the host's era (the dvar is read
+			// before the first zone, so the guest never loads the wrong layer)
+			{
+				const auto host_era = era::current();
+				command += L" +set mwx_era " + std::wstring(host_era.begin(), host_era.end());
 			}
 
 			// player 2's own config keeps the unlock state of its first start (locked classes and
