@@ -223,12 +223,12 @@ MWXEra.data = {
                 arena_flag = "h1_flag_mp_domination_default",
                 reinforce_flag = "h1_flag_mp_domination_default",
                 gun_game_last = "h1_meleeshovel",
-                dropzone_crate = "me_woodcrateclosed",
+                dropzone_crate = "com_plasticcase_green_big",
             },
             feel = {},
             crate = {
-                model = "me_woodcrateclosed",
-                look = "plain wooden crate for both teams (reports\\ERA\\mwr-crate.md)",
+                model = "com_plasticcase_green_big",
+                look = "the stock generic military plastic case for both teams, no faction logo (reports\\ERA\\mwr-crate.md)",
             },
         },
         mw2 = {
