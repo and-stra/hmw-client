@@ -405,7 +405,9 @@ function MWX.Install()
     if type(builder) ~= "table" then return false end
     local current = builder["mapsetup_menu_main"]
     if type(current) ~= "function" then return false end
-    if MWX.original_build == nil then MWX.original_build = current end
+    -- keep the latest foreign build: after a ui_scripting restart the closure is new, and a stale
+    -- captured one would restore the wrong menu
+    if current ~= build then MWX.original_build = current end
     if is_mwr() then
         if builder["mapsetup_menu_main"] ~= build then builder["mapsetup_menu_main"] = build end
         MWX.installed = true
