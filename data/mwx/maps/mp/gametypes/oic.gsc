@@ -8,8 +8,8 @@
 #include maps\mp\gametypes\_hud_util;
 #include maps\mp\gametypes\_class;
 
-// HMW weapon name (same prefix scheme as h2_usp / h2_spas12 in the HMW statstable)
-#define OIC_WEAPON "h2_coltanaconda"
+// ERA-CONTRACT E5b: the revolver is a ROLE of the era (mwx_era::role "oic_weapon"), not this
+// mode's own name. Era hmw answers today's value (h2_coltanaconda).
 #define OIC_TIMELIMIT 10
 #define OIC_NUMLIVES 3
 
@@ -46,6 +46,7 @@ main()
     setdynamicdvar("scr_game_onlyheadshots", 0);
     setdynamicdvar("scr_game_hardpoints", 0); // no killstreaks
 
+    seteraroles();
     setspecialloadouts();
 
     level.teambased = 0;
@@ -189,7 +190,13 @@ oicspawnfinished()
 
     // one revolver, one round in the clip, no stock, nothing else (the bare ref is not a weapon name)
     // always the revolver, whatever class the player came with
-    weapon = maps\mp\gametypes\_class::buildweaponname(OIC_WEAPON, "none", "none", "none", []);
+    if (level.oic_weapon == "none")
+    {
+        self takeallweapons();
+        return;
+    }
+
+    weapon = maps\mp\gametypes\_class::buildweaponname(level.oic_weapon, "none", "none", "none", []);
     self.oic_weapon = weapon;
 
     self takeallweapons();
@@ -335,9 +342,23 @@ onplayerscore(event, player, victim)
 setspecialloadouts()
 {
     level.oic_loadout = maps\mp\gametypes\_class::getemptyloadout();
-    level.oic_loadout["loadoutPrimary"] = OIC_WEAPON;
+    level.oic_loadout["loadoutPrimary"] = level.oic_weapon;
     level.oic_loadout["loadoutSecondary"] = "none";
     level.oic_loadout["loadoutEquipment"] = "specialty_null";
     level.oic_loadout["loadoutOffhand"] = "none";
     level.oic_loadout["loadoutMelee"] = "none";
+}
+
+// ERA-CONTRACT E5b: the era answers which revolver the mode uses. A missing answer = the mode is
+// hidden in this era; if it is started anyway, the player gets no weapon instead of a gun of
+// another era, and one line says why.
+seteraroles()
+{
+    level.oic_weapon = scripts\mp\mwx_era::role("oic_weapon");
+
+    if (!isdefined(level.oic_weapon))
+    {
+        print("[oic] era " + scripts\mp\mwx_era::name() + ": no revolver (role oic_weapon), the mode is hidden in this era");
+        level.oic_weapon = "none";
+    }
 }
