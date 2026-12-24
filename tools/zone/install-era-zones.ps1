@@ -54,7 +54,7 @@ if ($Back) {
 }
 
 # --- backup once (the v1 files are the reference for -Back)
-if (-not (Test-Path $backup)) {
+if (-not $WhatIf -and -not (Test-Path $backup)) {
     New-Item -ItemType Directory -Force $backup | Out-Null
     foreach ($z in 'mwx_ui', 'mwx_gameplay', 'mwx_factions', 'mwx_weapons', 'mwx_attachments',
                    'mwx_mw2_rifles', 'mwx_mw2_secondaries', 'mwx_mw2_smg_lmg_sniper') {
