@@ -89,6 +89,8 @@ main()
     if (level.mwx_surv.backend == "" || level.mwx_surv.backend == "agents")
         level.mwx_surv.backend = "bots"; // the agent probe decides; bots work today
 
+    // the use prompt at the stations (H1 shows "+USE" for trigger_use when this is set)
+    level.quickmessagetoall = 1;
     level.mwx_surv.revive_time = getdvarfloat("scr_survival_revive_time", 25);
     if (level.mwx_surv.revive_time <= 0)
         level.mwx_surv.revive_time = 25;
