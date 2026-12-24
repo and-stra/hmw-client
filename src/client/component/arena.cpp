@@ -16,6 +16,7 @@
 #include <utils/memory.hpp>
 
 #include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <map>
 #include <mutex>
@@ -342,6 +343,27 @@ namespace arena
 			}
 
 			const auto* result = get_map_custom_hook.invoke<const char*>(key, mapname);
+			// CLEAN-NIGHT 3b (24 Dec): an installed usermap's own arena wins over the engine list.
+			// The engine list can hold an older entry for the same map name (HMW's own basemaps carry
+			// mp_village with tf141/militia): the engine answers the first match, so the port's
+			// arena (loaded on demand, appended at the end) never won and the match ran with the
+			// wrong factions - `[mwx-faction] mp_village: allies=tf141 axis=militia` while the
+			// arena file says pmcmw3/africa. Stock maps are not in custom_values, so nothing changes
+			// for them.
+			if (key && *key && mapname && *mapname)
+			{
+				const auto map = custom_values.find(to_lower(mapname));
+				if (map != custom_values.end())
+				{
+					const auto value = map->second.find(to_lower(key));
+					if (value != map->second.end() && (!result || !*result || std::strcmp(result, value->second.c_str()) != 0))
+					{
+						log_answer(key, mapname, value->second.c_str(), "usermap arena");
+						return intern_value(value->second);
+					}
+				}
+			}
+
 			if ((result && *result) || !key || !*key || !mapname || !*mapname)
 			{
 				log_answer(key, mapname, result, "engine");
