@@ -1,4 +1,4 @@
-﻿// MWX test: the survival prototype's offline-checkable parts (24 Dec 2026).
+// MWX test: the survival prototype's offline-checkable parts (24 Dec 2026).
 //
 // Runs on mp_crash, war, with mwx_survival 1. It does not play the mode: it checks that the mode's
 // building blocks work, so a red line names the broken piece before the user sits down.
@@ -32,7 +32,8 @@ mwx_survival_probe()
 
 	// one enemy through the interface
 	origin = mwx_surv_origin();
-	enemy = mwx_surv_spawn( "class1", origin, ( 0, 0, 0 ) );
+	// ERA-CONTRACT E5b: the enemy class is the era role survival_enemy_easy (era hmw = class1)
+	enemy = mwx_surv_spawn( mwx_surv_enemy_class( "survival_enemy_easy", "class1" ), origin, ( 0, 0, 0 ) );
 	wait 1.0;
 	iprintlnbold( "[survival] spawn " + ( isdefined( enemy ) && mwx_surv_alive( enemy ) ? "ok" : "fail" ) );
 
@@ -53,7 +54,7 @@ mwx_survival_probe()
 	for ( i = 0; i < 2; i++ )
 	{
 		wave++;
-		e = mwx_surv_spawn( "class1", mwx_surv_origin(), ( 0, 0, 0 ) );
+		e = mwx_surv_spawn( mwx_surv_enemy_class( "survival_enemy_easy", "class1" ), mwx_surv_origin(), ( 0, 0, 0 ) );
 		wait 0.5;
 		if ( isdefined( e ) )
 		{

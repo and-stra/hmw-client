@@ -36,15 +36,32 @@ main()
 }
 
 // wave table: [type, count] per wave; dogs are extra easy enemies (wave 3)
+// ERA-CONTRACT E5b: the enemy types are ROLES of the era (mwx_era::role "survival_enemy_*"), not
+// class refs of this mode. Era hmw answers class1 / class2, so nothing changes there; an era with
+// no answer gets the mode's own default and one line says so.
 mwx_surv_waves()
 {
+	easy = mwx_surv_enemy_class("survival_enemy_easy", "class1");
+	regular = mwx_surv_enemy_class("survival_enemy_regular", "class2");
+
 	return [
-		[ [ "class1", 7 ] ],
-		[ [ "class1", 9 ] ],
-		[ [ "class1", 9 ], [ "class1", 2 ] ],
-		[ [ "class2", 9 ] ],
-		[ [ "class2", 12 ] ]
+		[ [ easy, 7 ] ],
+		[ [ easy, 9 ] ],
+		[ [ easy, 9 ], [ easy, 2 ] ],
+		[ [ regular, 9 ] ],
+		[ [ regular, 12 ] ]
 	];
+}
+
+mwx_surv_enemy_class(role, fallback)
+{
+	value = scripts\mp\mwx_era::role(role);
+	if (!isdefined(value) || value == "none")
+	{
+		iprintln("[survival] era " + scripts\mp\mwx_era::name() + ": no " + role + ", using " + fallback);
+		return fallback;
+	}
+	return value;
 }
 
 mwx_surv_main()

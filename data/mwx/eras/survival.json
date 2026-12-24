@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "owner": "MODES (survival prototype, branch survival-proto)",
+  "note": "Era roles of the survival prototype. MAIN joins the roles into data\\mwx\\eras.json per era (the modes part comes from eras\\modes.json). The enemy role is the bot/agent CLASS of a wave, not a gun: the class brings the loadout, so the era's guns come through the era's class table. The shop does not exist yet; its roles (survival_shop_<n>: a weapon ref per wall/box slot) are added with it, and a role without a value in an era hides that shop row in that era.",
+
+  "eras": {
+    "hmw": {
+      "roles": {
+        "survival_enemy_easy": "class1",
+        "survival_enemy_regular": "class2",
+        "survival_enemy_elite": "class3"
+      }
+    },
+    "mwr": {
+      "roles": {
+        "survival_enemy_easy": "class1",
+        "survival_enemy_regular": "class2",
+        "survival_enemy_elite": "class3"
+      }
+    },
+    "mw2": {
+      "roles": {
+        "survival_enemy_easy": "class1",
+        "survival_enemy_regular": "class2",
+        "survival_enemy_elite": "class3"
+      }
+    }
+  }
+}
