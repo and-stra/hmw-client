@@ -52,6 +52,10 @@ namespace era
 	// True when the current era answers this name with its own copy (same as lookup_name != "").
 	bool overrides(const std::string& kind, const std::string& name);
 
+	// The names the current era answers with its own copy, for one kind (lower case). Empty in era
+	// hmw. The lookup filter collects the copies of these names once per zone load.
+	std::vector<std::string> skip_names(const std::string& kind);
+
 	// Re-read the json + the fragments and rebuild the lists (debug API, tests). The era stays.
 	bool reload();
 

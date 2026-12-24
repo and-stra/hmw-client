@@ -56,6 +56,29 @@ namespace era
 		game::dvar_t* g_dvar = nullptr;
 		std::atomic<bool> g_applying_dvar{false};
 
+		// post_load runs before the game is unpacked: console::print jumps through the game's printf,
+		// which is still protected there (execute fault at 0x0). Everything load() has to say waits
+		// here until post_unpack flushes it.
+		struct pending_line
+		{
+			int type;
+			std::string text;
+		};
+
+		std::atomic<bool> g_log_ready{false};
+		std::vector<pending_line> g_pending;
+
+		void log_line(const int type, std::string text)
+		{
+			if (g_log_ready)
+			{
+				console::print(type, "%s", text.c_str());
+				return;
+			}
+
+			g_pending.push_back({type, std::move(text)});
+		}
+
 		std::string to_lower(std::string value)
 		{
 			std::transform(value.begin(), value.end(), value.begin(),
@@ -103,7 +126,7 @@ namespace era
 			auto parsed = nlohmann::json::parse(buffer, nullptr, false);
 			if (parsed.is_discarded() || !parsed.is_object())
 			{
-				console::error("era: %s is not a json object\n", path.c_str());
+				log_line(console::con_type_error, "era: " + path + " is not a json object");
 				return false;
 			}
 
@@ -251,13 +274,15 @@ namespace era
 
 			if (!read_json(base, table))
 			{
-				console::error("era: %s is missing or unreadable; every era stays hmw\n", base.c_str());
+				log_line(console::con_type_error,
+					"era: " + base + " is missing or unreadable; every era stays hmw");
 				return false;
 			}
 
 			if (!table.contains("eras") || !table["eras"].is_object())
 			{
-				console::error("era: %s has no \"eras\" object; every era stays hmw\n", base.c_str());
+				log_line(console::con_type_error,
+					"era: " + base + " has no \"eras\" object; every era stays hmw");
 				return false;
 			}
 
@@ -283,7 +308,7 @@ namespace era
 				nlohmann::json fragment;
 				if (!read_json(file, fragment))
 				{
-					console::warn("era: fragment %s skipped\n", file.c_str());
+					log_line(console::con_type_warning, "era: fragment " + file + " skipped");
 					continue;
 				}
 				merge_fragment(fragments, fragment);
@@ -320,15 +345,15 @@ namespace era
 
 			g_loaded = true;
 
-			console::info("era: %s loaded (%i era(s), current \"%s\")\n", base.c_str(), count,
-				current().c_str());
+			log_line(console::con_type_info, "era: " + base + " loaded (" + std::to_string(count) +
+				" era(s), current \"" + current() + "\")");
 			for (const auto* name : all)
 			{
 				const auto& data = era::data(name);
-				console::info("era: %s: lua_skip %i, gsc_skip %i, tables %i\n", name,
-					static_cast<int>(data.value("lua_skip", nlohmann::json::array()).size()),
-					static_cast<int>(data.value("gsc_skip", nlohmann::json::array()).size()),
-					static_cast<int>(data.contains("tables") && data["tables"].is_object()
+				log_line(console::con_type_info, "era: " + std::string(name) + ": lua_skip " +
+					std::to_string(data.value("lua_skip", nlohmann::json::array()).size()) +
+					", gsc_skip " + std::to_string(data.value("gsc_skip", nlohmann::json::array()).size()) +
+					", tables " + std::to_string(data.contains("tables") && data["tables"].is_object()
 						? data["tables"].size() : 0));
 			}
 
@@ -388,6 +413,14 @@ namespace era
 				{
 					return;
 				}
+
+				// the game is unpacked: what load() had to say can be printed now
+				g_log_ready = true;
+				for (const auto& line : g_pending)
+				{
+					console::print(line.type, "%s", line.text.c_str());
+				}
+				g_pending.clear();
 
 				// a string dvar cannot be registered in post_unpack (MT_AllocIndex, script string)
 				scheduler::once([]()
@@ -535,6 +568,34 @@ namespace era
 	bool overrides(const std::string& kind, const std::string& name)
 	{
 		return !lookup_name(kind, name).empty();
+	}
+
+	std::vector<std::string> skip_names(const std::string& kind)
+	{
+		std::vector<std::string> names;
+
+		const auto* state = g_current.load();
+		if (!state || state->name == hmw)
+		{
+			return names;
+		}
+
+		auto add = [&names](const std::unordered_set<std::string>& set)
+		{
+			names.insert(names.end(), set.begin(), set.end());
+		};
+
+		if (kind == "rawfile")
+		{
+			add(state->lua);
+			add(state->tables);
+		}
+		else if (const auto* list = list_for(*state, kind))
+		{
+			add(*list);
+		}
+
+		return names;
 	}
 
 	bool reload()
