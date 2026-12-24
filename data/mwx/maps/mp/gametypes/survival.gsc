@@ -58,6 +58,11 @@ main()
     level.onstartgametype = maps\mp\gametypes\war::onstartgametype;
     game["dialog"]["gametype"] = "team_deathmtch";
 
+    // a fresh match: the HUD and the shop dvars of the previous one must not leak in
+    setdvar("mwx_surv_hud", "");
+    setdvar("mwx_shop_open", "0");
+    setdvar("mwx_shop_buy", "");
+
     if (getdvar("mwx_survival") != "1")
     {
         print("[survival] mwx_survival is not 1 - running as Team Deathmatch");
@@ -834,6 +839,13 @@ mwx_surv_shop_open(station, player)
     setdvar("mwx_shop_items", text);
     setdvar("mwx_shop_title", station["name"]);
     setdvar("mwx_shop_money", mwx_surv_money(player));
+
+    // which split-screen half opened it: the popup belongs on that controller
+    half = 1;
+    if (player issplitscreenplayerprimary())
+        half = 0;
+    setdvar("mwx_shop_player", half);
+
     setdvar("mwx_shop_open", 1);
 
     player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_OPEN");

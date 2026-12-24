@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "command.hpp"
 #include "console.hpp"
 #include "dvars.hpp"
 #include "localized_strings.hpp"
@@ -1399,6 +1400,42 @@ namespace gamemodes
 					"Survival shop: the ref the player picked");
 				dvars::register_bool("scr_survival_test", false, game::DVAR_FLAG_NONE,
 					"Survival: 1 = a test drives the mode (no wave loop)");
+				dvars::register_string("mwx_shop_player", "0", game::DVAR_FLAG_NONE,
+					"Survival shop: the split-screen half that opened it (controller index)");
+
+				// Survival HUD + shop demo: shows both in ANY match without the survival mode, so the
+				// Lua can be checked in one minute (mwx_surv_hud_demo 1 opens, 0 closes).
+				command::add("mwx_surv_hud_demo", [](const command::params& params)
+				{
+					const auto on = params.size() < 2 || std::strcmp(params.get(1), "0") != 0;
+
+					auto set = [](const char* name, const char* value)
+					{
+						game::Dvar_SetFromStringByNameFromSource(name, value, game::DVAR_SOURCE_INTERNAL);
+					};
+
+					if (on)
+					{
+						set("mwx_surv_hud", "wave|3|15|7|12|");
+						set("mwx_surv_money_0", "2750");
+						set("mwx_surv_money_1", "1250");
+						set("mwx_shop_title", "MWX_SURV_STATION_WEAPONS");
+						set("mwx_shop_money", "2750");
+						set("mwx_shop_items", "h2_ak47|3000|weapon;h2_mp5k|2000|weapon;h2_m40a3|2000|weapon");
+						set("mwx_shop_player", "0");
+						set("mwx_shop_open", "1");
+						console::info("[survival] HUD demo on (wave 3, $2750/$1250, shop with 3 weapons)\n");
+					}
+					else
+					{
+						set("mwx_surv_hud", "");
+						set("mwx_surv_money_0", "");
+						set("mwx_surv_money_1", "");
+						set("mwx_shop_open", "0");
+						set("mwx_shop_buy", "");
+						console::info("[survival] HUD demo off\n");
+					}
+				});
 
 				// QUEUE-19 N34: the pre-match mode description fills its "&&1" from the score-limit
 				// dvar, but the map scripts register it only on a map load - before the first map

@@ -20,7 +20,7 @@ local function build_text(left, top, width, alignment)
         height = 22,
         alignment = (alignment == "left") and LUI.Alignment.Left or LUI.Alignment.Right,
         color = Colors.white,
-        font = CoD.fonts and CoD.fonts.Default or nil,
+        font = CoD.TextSettings.BodyFont.Font,
     })
 end
 

@@ -95,7 +95,9 @@ local function watch()
 
             if open == "1" and not was_open then
                 was_open = true
-                LUI.FlowManager.RequestAddMenu(nil, "mwx_survival_shop")
+                -- the split-screen half that used the station owns the popup (controller index)
+                local controller = tonumber(Engine.GetDvarString("mwx_shop_player") or "0") or 0
+                LUI.FlowManager.RequestAddMenu(nil, "mwx_survival_shop", true, controller, false)
             elseif open ~= "1" and was_open then
                 was_open = false
                 if open_menu ~= nil then
