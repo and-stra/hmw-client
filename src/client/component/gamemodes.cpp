@@ -1166,6 +1166,39 @@ namespace gamemodes
 		// era hmw has no states at all -> nothing hidden.
 		std::atomic_bool setting_hidden{false};
 
+		// a mode that builds its weapon set from the era's own guns (ERA-SPLIT E5b: Gun Game ladder,
+		// Sharpshooter rotation, Gunfight loadouts, Hunted crate pool)
+		bool needs_era_guns(const std::string& mode)
+		{
+			return mode == "gun" || mode == "sharpshooter" || mode == "gunfight" || mode == "hunted";
+		}
+
+		bool era_has_guns(const nlohmann::json& data)
+		{
+			if (!data.contains("guns") || !data["guns"].is_object())
+			{
+				return false;
+			}
+
+			for (auto slot = data["guns"].begin(); slot != data["guns"].end(); ++slot)
+			{
+				if (!slot.value().is_object())
+				{
+					continue;
+				}
+
+				for (auto klass = slot.value().begin(); klass != slot.value().end(); ++klass)
+				{
+					if (klass.value().is_array() && !klass.value().empty())
+					{
+						return true;
+					}
+				}
+			}
+
+			return false;
+		}
+
 		std::string hidden_modes_from_era()
 		{
 			std::string list;
@@ -1194,6 +1227,35 @@ namespace gamemodes
 				}
 
 				list += it.key();
+			}
+
+			// an era whose gun table is not filled yet (mwr.json is MWR's) must not offer a mode that
+			// builds its weapon set from those guns: it would fall back to another era's guns. The
+			// mode comes back by itself when the era data has guns.
+			if (era::current() != era::hmw && !era_has_guns(data))
+			{
+				for (auto it = data["modes"].begin(); it != data["modes"].end(); ++it)
+				{
+					if (!needs_era_guns(it.key()))
+					{
+						continue;
+					}
+
+					if (list.find(it.key()) != std::string::npos)
+					{
+						continue;
+					}
+
+					if (!list.empty())
+					{
+						list.push_back(' ');
+					}
+
+					list += it.key();
+
+					console::info("[gamemodes] %s: no guns in era %s yet - the mode is hidden\n",
+						it.key().data(), era::current().data());
+				}
 			}
 
 			return list;
