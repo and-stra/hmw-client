@@ -74,6 +74,8 @@ main()
         return;
     }
 
+    mwx_surv_chopper_precache();
+
     // the mode's own hooks, only while it runs: money per kill, and the killing blow of a human with
     // a living partner becomes the engine's downed state (last stand)
     level.onnormaldeath = ::mwx_surv_normaldeath;
