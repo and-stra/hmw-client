@@ -1,0 +1,31 @@
+diff --git a/src/games/h1/assets/gfximage.cpp b/src/games/h1/assets/gfximage.cpp
+--- a/src/games/h1/assets/gfximage.cpp
++++ b/src/games/h1/assets/gfximage.cpp
+@@ -353,7 +353,26 @@ namespace zonetool::h1
+ 			// read stream file
+ 			for (auto i = 0u; i < 4; i++)
+ 			{
+-				this->image_stream_files[i] = read.read_single<XStreamFile>();
++				auto* stream_file = read.read_single<XStreamFile>();
++				// MWX (ZONES v9/v10): an `images\<name>.h1Image` that says `streamed` but carries
++				// no pixel data is a stub dumped from a zone that streams the image. Its four
++				// XStreamFile structs belong to THAT zone: the fileIndex points at its .pak, the
++				// padding is uninitialised memory and `offsetEnd` can be megabytes. Written
++				// verbatim the game allocates per entry while the zone loads and dies with
++				// Sys_OutOfMemory (364 entries, 360 with garbage, none inside our .pak).
++				if (stream_file)
++				{
++					stream_file->isLocalized = 0;
++					std::memset(stream_file->pad, 0, sizeof(stream_file->pad));
++					if (stream_file->offsetEnd <= stream_file->offset ||
++						stream_file->offset < sizeof(XPakHeader))
++					{
++						stream_file->fileIndex = 0;
++						stream_file->offset = 0;
++						stream_file->offsetEnd = 0;
++					}
++				}
++				this->image_stream_files[i] = stream_file;
+ 			}
+ 		}
+ 
