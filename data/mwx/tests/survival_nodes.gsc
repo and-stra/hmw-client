@@ -24,7 +24,7 @@ mwx_surv_nodes_dump()
     if (isdefined(nodes))
         count = nodes.size;
 
-    mwx_test_log("[survival-nodes] map " + map + " nodes " + count);
+    test_log("[survival-nodes] map " + map + " nodes " + count);
     logprint("[survival-nodes] map " + map + " nodes " + count);
 
     if (isdefined(nodes))
@@ -50,7 +50,7 @@ mwx_surv_nodes_dump()
         if (!isdefined(ents))
             continue;
 
-        mwx_test_log("[survival-nodes] " + classname + " " + ents.size);
+        test_log("[survival-nodes] " + classname + " " + ents.size);
         logprint("[survival-nodes] " + classname + " " + ents.size);
 
         for (i = 0; i < ents.size; i++)

@@ -6,7 +6,8 @@
 //                        "agents"  -> agents only, bots if the agent path fails
 //                        "bots"    -> bots only
 // The agent side is survival_agents.gsc (H1's framework, entered the way the round-2 probe found).
-// Bots: the client's own bot, spawned with `executecommand("spawnBot")`, goal through the bots'
+// Bots: the client's own bot, asked for with the dvar `mwx_surv_bots` (GSC cannot run console
+// commands), goal through the bots'
 // script goal API (botsetscriptenemy / botsetscriptgoal).
 //
 // Every enemy is kept in level.mwx_surv.enemies with its kind, so the mode can count and clean up.
@@ -61,11 +62,13 @@ mwx_surv_spawn( type, origin, angles )
 
 	if ( !isdefined( enemy ) )
 	{
-		// the bot fallback (also the case when the agent slots are 0)
+		// the bot fallback (also the case when the agent slots are 0). GSC cannot run console
+		// commands (executecommand is not a H1 function), so the client spawns the bot: it watches
+		// mwx_surv_bots and resets it (gamemodes.cpp, one bot per request).
 		before = mwx_surv_bot_names();
-		executecommand( "spawnBot" );
+		setdvar( "mwx_surv_bots", 1 );
 
-		// executecommand is asynchronous: the bot appears a moment later. Waiting for a NEW bot by
+		// the spawn is asynchronous: the bot appears a moment later. Waiting for a NEW bot by
 		// name is what keeps the human player out of the enemy list (the old newest-untagged-player
 		// search returned the human on the first spawn).
 		for ( waited = 0; waited < 50 && !isdefined( enemy ); waited++ )

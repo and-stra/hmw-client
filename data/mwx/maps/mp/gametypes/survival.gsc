@@ -429,7 +429,6 @@ mwx_surv_all_down()
 mwx_surv_main()
 {
     level endon("game_ended");
-    level.mwx_surv_on_kill = ::mwx_surv_killed;
 
     while (mwx_surv_humans().size == 0)
         wait 0.5;
@@ -635,8 +634,9 @@ mwx_surv_stations_init()
 {
     level.mwx_surv.stations = [];
 
+    mwxmodes_init();
     side = mwxmodes_sideorigin("allies");
-    forward = mwxmodes_mapcentre - side;
+    forward = level.mwxmodes_mapcentre - side;
 
     if (distance(forward, (0, 0, 0)) < 1)
         forward = (1, 0, 0);
@@ -1057,7 +1057,11 @@ mwx_surv_hud_loop()
 mwx_surv_end(result)
 {
     level.mwx_surv.state = "end";
-    level.mwx_surv.summary = toupper(result) + " - WAVE " + level.mwx_surv.wave + ", "
+    text = "DEFEAT";
+    if (result == "victory")
+        text = "VICTORY";
+
+    level.mwx_surv.summary = text + " - WAVE " + level.mwx_surv.wave + ", "
         + level.mwx_surv.kills + " KILLS";
     mwx_surv_hud();
 
