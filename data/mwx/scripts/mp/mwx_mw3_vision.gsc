@@ -22,9 +22,18 @@ init()
     {
         replacefunc(scripts\utility::_visionsetnaked, ::mwx_visionsetnaked);
         replacefunc(scripts\utility::_visionsetnakedforplayer, ::mwx_visionsetnakedforplayer);
+
+        // v10 (PLAYTEST-24DEC item 3): the Predator view is blue on Quarry. HMW's remote missile sets
+        // the missile cam vision to "" (keep - refs\dumps\hmw_files\maps\mp\h2_killstreaks\_remotemissile.gsc:340),
+        // so the camera keeps the map's own look; stock H1 sets "missilecam" there
+        // (cod-gsc-source\H1-GSC\maps\_remotemissile.gsc:47-54). And HMW reads game["thermal_vision"]
+        // (set only by HMW's _hardpoints.gsc:103); a gametype that did not set it hands the streak "".
+        if ( !isdefined( game["thermal_vision"] ) )
+            game["thermal_vision"] = "thermal_mp";
     }
 
     level thread mwx_vision_connect();
+    level thread mwx_vision_missilecam_connect();
 }
 
 // P19 (23 Dec): "" means "keep the last look" in stock H1, and two killstreaks rely on that on purpose:
@@ -87,5 +96,39 @@ mwx_vision_restore()
             wait 0.05;
 
         self visionsetnakedforplayer("default", 0);
+    }
+}
+
+// v10 (PLAYTEST-24DEC item 3): the Predator (MW2's remote missile) - the camera keeps the map's own look
+// because HMW sets the missile cam vision to "" (keep). While a player flies the remote missile, put the
+// stock missile cam vision back ("missilecam", cod-gsc-source\H1-GSC\maps\_remotemissile.gsc:47-54); the
+// Chopper Gunner and the AC-130 are not touched (they set black_bw themselves, P19).
+mwx_vision_missilecam_connect()
+{
+    for (;;)
+    {
+        level waittill("connected", player);
+        if (!isbot(player))
+            player thread mwx_vision_missilecam_watch();
+    }
+}
+
+mwx_vision_missilecam_watch()
+{
+    self endon("disconnect");
+
+    for (;;)
+    {
+        while (!isdefined(self.usingremote))
+            wait 0.1;
+
+        if (self.usingremote == "remotemissile")
+        {
+            wait 0.1;
+            self visionsetmissilecamforplayer("missilecam", 0);
+        }
+
+        while (isdefined(self.usingremote))
+            wait 0.1;
     }
 }
