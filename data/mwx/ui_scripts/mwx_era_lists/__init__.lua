@@ -124,6 +124,68 @@ function MWXEraLists.Keep(category, list)
 	return kept
 end
 
+-- v24 point 2: the rows of a CAC list in the era's own ORDER (MW2's M4A1, FAMAS, SCAR-H, TAR-21 ...).
+-- The engine's table order is HMW's; the era's gun lists are the original order (reports\ERA\mw2.tsv).
+-- The index is flat over primary then secondary, so a list of one class keeps that class's order.
+local SIDE_ORDER = {
+	primary = { "assault", "smg", "lmg", "sniper", "shotgun", "marksman", "launcher", "special" },
+	secondary = { "shotgun", "machine_pistol", "pistol", "launcher", "special", "melee" },
+}
+
+local function flat_index()
+	local name = era_name()
+	if name == "hmw" then return nil end
+	if MWXEraLists.__order_for == name then return MWXEraLists.__order end
+
+	local ok, data = pcall(MWXEra.Data)
+	if not ok or type(data) ~= "table" or type(data.guns) ~= "table" then
+		return nil
+	end
+
+	local index, position = {}, 0
+	for _, side in ipairs({ "primary", "secondary" }) do
+		local groups = data.guns[side]
+		if type(groups) == "table" then
+			for _, group in ipairs(SIDE_ORDER[side]) do
+				local refs = groups[group]
+				if type(refs) == "table" then
+					for _, ref in ipairs(refs) do
+						position = position + 1
+						if type(ref) == "string" and index[ref] == nil then
+							index[ref] = position
+						end
+					end
+				end
+			end
+		end
+	end
+
+	MWXEraLists.__order_for = name
+	MWXEraLists.__order = next(index) ~= nil and index or nil
+	return MWXEraLists.__order
+end
+
+-- the same list, in the era's order; unchanged when there is no era order for these refs
+function MWXEraLists.Order(category, list)
+	if type(list) ~= "table" or #list < 2 then return list end
+	local index = flat_index()
+	if index == nil then return list end
+
+	local ordered = {}
+	for i = 1, #list do ordered[i] = list[i] end
+	table.sort(ordered, function(a, b)
+		local ra = type(a) == "table" and a[1] or a
+		local rb = type(b) == "table" and b[1] or b
+		local ia = type(ra) == "string" and index[ra] or nil
+		local ib = type(rb) == "string" and index[rb] or nil
+		if ia ~= nil and ib ~= nil then return ia < ib end
+		if ia ~= nil then return true end
+		if ib ~= nil then return false end
+		return tostring(ra) < tostring(rb)
+	end)
+	return ordered
+end
+
 -- "hidden" when the era's mode table says so (MODES' eras\modes.json); every mode is visible in
 -- era hmw and when the table has no row for it.
 function MWXEraLists.ModeHidden(mode)

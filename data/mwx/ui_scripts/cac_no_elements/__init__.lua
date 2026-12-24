@@ -115,6 +115,13 @@ local function install()
                 if ok and type(filtered) == "table" then
                     kept = filtered
                 end
+                -- v24 point 2: the era's own order (MW2's M4A1, FAMAS, SCAR-H ...)
+                if type(MWXEraLists.Order) == "function" then
+                    local ordered_ok, ordered = pcall(MWXEraLists.Order, storageCategory, kept)
+                    if ordered_ok and type(ordered) == "table" then
+                        kept = ordered
+                    end
+                end
             end
             return kept
         end
