@@ -9,6 +9,7 @@
 #include "scheduler.hpp"
 #include "server_list.hpp"
 #include "download.hpp"
+#include "era.hpp"
 #include "fastfiles.hpp"
 //#include "mods.hpp"
 #include "experimental.hpp"
@@ -438,6 +439,17 @@ namespace party
 				saved_info_response = {};
 				saved_info_response.host = target;
 				saved_info_response.info_string = info;
+
+				// ERA-SPLIT: a LAN guest takes the host's era by itself. No menu reload here: the
+				// lobby is being built and would be rebuilt under the join.
+				{
+					const auto host_era = info.get("mwx_era");
+					if (era::valid(host_era) && host_era != era::current())
+					{
+						console::info("[era] the host runs era \"%s\"\n", host_era.c_str());
+						era::set(host_era, false);
+					}
+				}
 
 
 				std::string protocol = jsonObject["protocol"];
@@ -1117,6 +1129,10 @@ namespace party
 					info.set("sv_running", utils::string::va("%i", get_dvar_bool("sv_running") && !game::VirtualLobby_Loaded()));
 					info.set("dedicated", utils::string::va("%i", get_dvar_bool("dedicated")));
 					info.set("sv_wwwBaseUrl", get_dvar_string("sv_wwwBaseUrl"));
+
+					// ERA-SPLIT: the host's era, so a LAN client and the server browser know it before
+					// they join (the client adopts it in connect_to_server_tcp)
+					info.set("mwx_era", era::current());
 
 					// R7: the host's player card ids (the client-side lobby wrapper reads them)
 					const auto card_int = [](const char* name)

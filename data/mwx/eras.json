@@ -1,0 +1,170 @@
+{
+	"_comment": [
+		"ERA-SPLIT (24 Dec 2026, MAIN). One source for the era frame: this file plus the per-owner",
+		"fragments data\\mwx\\eras\\{mwr,mw2,modes}.json, which the loader joins over this one",
+		"(objects merge key by key, arrays and scalars replace). Only MAIN edits this file; MWR owns",
+		"mwr.json, SIDE mw2.json, MODES modes.json (ERA-CONTRACT.md).",
+		"",
+		"An EMPTY list means today's behaviour: no filter, the game answers with what it has. Only",
+		"era hmw is like that everywhere, which is what makes 'era hmw = no difference' true.",
+		"",
+		"lua_skip / gsc_skip / tables: names where the HMW copy is NOT used; the lookup answers with",
+		"the era's own copy (shipped as <era>/<name> in our zone). Nothing is unloaded at a switch.",
+		"GSC reads this table through scripts\\mp\\mwx_era.gsc, Lua through MWXEra; both are generated",
+		"from this file by tools\\era\\gen-era.py (never edit them by hand)."
+	],
+	"frame": {
+		"version": 1,
+		"default": "hmw",
+		"menu": ["mwr", "mw2"],
+		"prefix": "<era>/",
+		"fragments": ["mwr", "mw2", "modes"],
+		"remember_file": "players2/era.txt"
+	},
+	"eras": {
+		"hmw": {
+			"name": "Horizon MW",
+			"short": "HMW",
+			"logo": "",
+			"colors": {
+				"accent": [0.95, 0.55, 0.10],
+				"accent_dim": [0.38, 0.22, 0.04],
+				"background": [0.06, 0.06, 0.07]
+			},
+			"lua_skip": [],
+			"gsc_skip": [],
+			"tables": {},
+			"guns": {
+				"primary": {
+					"assault": [],
+					"smg": [],
+					"lmg": [],
+					"sniper": [],
+					"shotgun": [],
+					"marksman": [],
+					"launcher": [],
+					"special": []
+				},
+				"secondary": {
+					"pistol": [],
+					"launcher": [],
+					"special": []
+				}
+			},
+			"attachments": {},
+			"camos": [],
+			"lethal": [],
+			"tactical": [],
+			"perks": {
+				"1": [],
+				"2": [],
+				"3": []
+			},
+			"killstreaks": [],
+			"deathstreaks": [],
+			"modes": {},
+			"roles": {},
+			"feel": {},
+			"crate": {
+				"model": "",
+				"look": ""
+			}
+		},
+		"mwr": {
+			"name": "Call of Duty: Modern Warfare Remastered",
+			"short": "MWR",
+			"logo": "",
+			"colors": {
+				"accent": [0.82, 0.82, 0.82],
+				"accent_dim": [0.30, 0.30, 0.30],
+				"background": [0.05, 0.05, 0.05]
+			},
+			"lua_skip": [],
+			"gsc_skip": [],
+			"tables": {},
+			"guns": {
+				"primary": {
+					"assault": [],
+					"smg": [],
+					"lmg": [],
+					"sniper": [],
+					"shotgun": [],
+					"marksman": [],
+					"launcher": [],
+					"special": []
+				},
+				"secondary": {
+					"pistol": [],
+					"launcher": [],
+					"special": []
+				}
+			},
+			"attachments": {},
+			"camos": [],
+			"lethal": [],
+			"tactical": [],
+			"perks": {
+				"1": [],
+				"2": [],
+				"3": []
+			},
+			"killstreaks": [],
+			"deathstreaks": [],
+			"modes": {},
+			"roles": {},
+			"feel": {},
+			"crate": {
+				"model": "",
+				"look": ""
+			}
+		},
+		"mw2": {
+			"name": "Call of Duty: Modern Warfare 2",
+			"short": "MW2",
+			"logo": "",
+			"colors": {
+				"accent": [0.55, 0.75, 0.20],
+				"accent_dim": [0.20, 0.30, 0.06],
+				"background": [0.04, 0.05, 0.04]
+			},
+			"lua_skip": [],
+			"gsc_skip": [],
+			"tables": {},
+			"guns": {
+				"primary": {
+					"assault": [],
+					"smg": [],
+					"lmg": [],
+					"sniper": [],
+					"shotgun": [],
+					"marksman": [],
+					"launcher": [],
+					"special": []
+				},
+				"secondary": {
+					"pistol": [],
+					"launcher": [],
+					"special": []
+				}
+			},
+			"attachments": {},
+			"camos": [],
+			"lethal": [],
+			"tactical": [],
+			"perks": {
+				"1": [],
+				"2": [],
+				"3": []
+			},
+			"killstreaks": [],
+			"deathstreaks": [],
+			"modes": {},
+			"roles": {},
+			"feel": {},
+			"crate": {
+				"model": "",
+				"look": ""
+			}
+		}
+	}
+}

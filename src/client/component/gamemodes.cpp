@@ -737,6 +737,15 @@ namespace gamemodes
 
 		// normal gametype: a later match must not inherit a party mode's dvars
 		reset_mode_dvars();
+
+		// Survival (November fault 1): the agent slots are allocated from scr_<gametype>_maxagents,
+		// which the engine reads as a STRING before the map load and caps at 24. Without it
+		// getmaxagents() is 0 and add_humanoid_agent() returns undefined for every enemy.
+		if (std::strcmp(gametype, "survival") == 0)
+		{
+			set_rule_string("scr_survival_maxagents", "24");
+			console::info("[gamemodes] survival: scr_survival_maxagents = 24 (agent slots)\n");
+		}
 	}
 
 	namespace

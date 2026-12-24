@@ -33,6 +33,7 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [subsystems/factions.md](subsystems/factions.md) | AW/MW3 factions, emblems, environment |
 | [subsystems/bots.md](subsystems/bots.md) | bot scripts per mode, our own bot think, waypoints and aipaths |
 | [subsystems/arxan.md](subsystems/arxan.md) | the Arxan start crashes C1/C5: cause, fix, emulator tool |
+| [subsystems/eras.md](subsystems/eras.md) | the era frame: era.cpp, eras.json, the GSC/Lua readers, the run-time switch, the hmw = no difference test |
 
 ## Weapons
 

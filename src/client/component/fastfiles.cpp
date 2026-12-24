@@ -16,6 +16,7 @@
 #include "arena.hpp"
 #include "attach_kits.hpp"
 #include "attach_probe.hpp"
+#include "era.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
@@ -26,6 +27,8 @@
 #include <utils/concurrency.hpp>
 #include <utils/io.hpp>
 #include <utils/string.hpp>
+
+#include <algorithm>
 
 namespace fastfiles
 {
@@ -52,6 +55,116 @@ namespace fastfiles
 
 		utils::concurrency::container<std::vector<HANDLE>> fastfile_handles;
 		bool is_mod_pre_gfx = false;
+
+		// ERA-SPLIT: the copies the current era answers with. HMW's zones load on top of stock, so the
+		// copy HMW overrode is still in the DB entry list: an XAssetEntry carries nextOverride (the
+		// older entry) and its own zoneIndex, and the deepest entry of the chain is the one loaded
+		// first (stock MWR, or our own fix zone). Only a name without such a copy is shipped as
+		// "<era>/<name>" in our zone. Collected once after every zone load, never per lookup.
+		using era_copy_map = std::map<int, std::map<std::string, game::XAssetHeader>>;
+		utils::concurrency::container<era_copy_map> era_copies;
+
+		std::string to_lower_copy(std::string value)
+		{
+			std::transform(value.begin(), value.end(), value.begin(),
+				[](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return value;
+		}
+
+		const char* era_kind_of(const game::XAssetType type)
+		{
+			switch (type)
+			{
+			case game::ASSET_TYPE_LUA_FILE: return "lua";
+			case game::ASSET_TYPE_SCRIPTFILE: return "gsc";
+			case game::ASSET_TYPE_RAWFILE: return "rawfile";
+			case game::ASSET_TYPE_STRINGTABLE: return "table";
+			default: return "";
+			}
+		}
+
+		void rebuild_era_copies()
+		{
+			// era hmw answers everything plainly; nothing to collect
+			std::map<int, std::unordered_set<std::string>> wanted;
+			if (era::current() != era::hmw)
+			{
+				const game::XAssetType types[] = {
+					game::ASSET_TYPE_RAWFILE, game::ASSET_TYPE_SCRIPTFILE,
+					game::ASSET_TYPE_LUA_FILE, game::ASSET_TYPE_STRINGTABLE
+				};
+
+				for (const auto type : types)
+				{
+					const auto names = era::skip_names(era_kind_of(type));
+					if (names.empty())
+					{
+						continue;
+					}
+
+					auto& set = wanted[static_cast<int>(type)];
+					set.insert(names.begin(), names.end());
+				}
+			}
+
+			era_copy_map copies;
+			if (!wanted.empty())
+			{
+				constexpr auto max_asset_count = 0x25D78;
+				auto* hash = &game::db_hashTable[0];
+				for (auto c = 0; c < max_asset_count; c++)
+				{
+					for (auto i = *hash; i; )
+					{
+						const auto* entry = &game::g_assetEntryPool[i];
+						const auto it = wanted.find(static_cast<int>(entry->asset.type));
+						if (it != wanted.end() && entry->asset.header.data)
+						{
+							const auto* entry_name = game::DB_GetXAssetName(&entry->asset);
+							if (entry_name && it->second.contains(to_lower_copy(entry_name)))
+							{
+								const game::XAssetEntry* deepest = nullptr;
+								for (auto next = entry->nextOverride; next; )
+								{
+									deepest = &game::g_assetEntryPool[next];
+									next = deepest->nextOverride;
+								}
+
+								if (deepest && deepest->asset.header.data)
+								{
+									copies[static_cast<int>(entry->asset.type)][to_lower_copy(entry_name)] =
+										deepest->asset.header;
+								}
+							}
+						}
+
+						i = entry->nextHash;
+					}
+
+					++hash;
+				}
+			}
+
+			era_copies.access([&](era_copy_map& target)
+			{
+				target = std::move(copies);
+			});
+		}
+
+		game::XAssetHeader find_era_copy(const game::XAssetType type, const std::string& lower_name)
+		{
+			return era_copies.access<game::XAssetHeader>([&](era_copy_map& copies) -> game::XAssetHeader
+			{
+				const auto it = copies.find(static_cast<int>(type));
+				if (it == copies.end())
+				{
+					return {};
+				}
+
+				const auto found = it->second.find(lower_name);
+				return found == it->second.end() ? game::XAssetHeader{} : found->second;
+			});
+		}
 
 		void db_init_load_x_file_stub(game::DBFile* file, std::uint64_t offset)
 		{
@@ -135,7 +248,6 @@ namespace fastfiles
 
 		game::XAssetHeader db_find_xasset_header_stub(game::XAssetType type, const char* name, int allow_create_default)
 		{
-
 			// MWX: the zones still draw the MW2 loading icon; use HMW's own animated logo
 			// (material "hmw_loading_animation" in hmw_patch_code_post_gfx_mp) like the official client.
 			if (type == game::ASSET_TYPE_MATERIAL && name &&
@@ -154,6 +266,40 @@ namespace fastfiles
 			const auto start = game::Sys_Milliseconds();
 			auto result = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, name, allow_create_default);
 			const auto diff = game::Sys_Milliseconds() - start;
+
+			// ERA-SPLIT: nothing is unloaded at a switch - a name both layers have is answered by the
+			// copy of the current era (data\mwx\eras.json: lua_skip / gsc_skip / tables). The copy HMW
+			// overrode comes from the DB entry list (find_era_copy); without one, the era's own copy
+			// "<era>/<name>" in our zone. Neither: the plain lookup stays, which is today's behaviour
+			// and the only thing era hmw ever does.
+			auto era_answered = false;
+			if (name && *name && std::strncmp(name, "override/", 9) != 0)
+			{
+				const auto* kind = era_kind_of(type);
+				if (*kind && era::overrides(kind, name))
+				{
+					const auto key = to_lower_copy(name);
+					auto era_result = find_era_copy(type, key);
+					if (!era_result.data)
+					{
+						const auto era_name = era::lookup_name(kind, name);
+						if (!era_name.empty() && game::DB_XAssetExists(type, era_name.c_str()))
+						{
+							era_result = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
+								type, era_name.c_str(), 0);
+						}
+					}
+
+					if (era_result.data)
+					{
+						result = era_result;
+						era_answered = true;
+						era::note_filter_hit();
+						console::debug("era: \"%s\" answers with the copy of era \"%s\"\n", name,
+							era::current().c_str());
+					}
+				}
+			}
 
 			// PT-FIX-3 item 7 (hard rule): in test mode every lookup that falls back to a default
 			// asset is a missing asset; the log (mwx-logs\missing-assets.log) is the proof for an
@@ -234,11 +380,19 @@ namespace fastfiles
 				{
 					if (result.stringTable)
 					{
-						result.stringTable = stock_weapons::patch(result.stringTable);
+						// ERA-SPLIT: a table the era answered with its own copy is the era's table - the
+						// patches that add HMW's layer to it (ported guns, attach kits, camo GUIDs) must
+						// not run, or era mwr would get HMW's weapons inside its stock statstable. Our
+						// own fixes below (modes, factions, armies, prop lists) apply in every era.
+						if (!era_answered)
+						{
+							result.stringTable = stock_weapons::patch(result.stringTable);
+							result.stringTable = attach_kits::patch_stringtable(result.stringTable);
+						}
+
 						result.stringTable = gamemodes::patch_stringtable(result.stringTable);
 						result.stringTable = factions::patch_stringtable(result.stringTable);
 						result.stringTable = armies::patch_stringtable(result.stringTable);
-						result.stringTable = attach_kits::patch_stringtable(result.stringTable);
 
 						const auto override_stringtable = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, override_asset_name.data(), 0);
 						if (override_stringtable.stringTable)
@@ -249,7 +403,10 @@ namespace fastfiles
 
 						// PT-FIX-3: the camo tabs filter by the statstable GUID, which the override
 						// table does not carry - patch it after the override replaced the table.
-						result.stringTable = stock_weapons::patch_camo_table(result.stringTable);
+						if (!era_answered)
+						{
+							result.stringTable = stock_weapons::patch_camo_table(result.stringTable);
+						}
 					}
 
 					// Prop Hunt prop lists generated by tools/ph-props (maps without their own
@@ -528,6 +685,10 @@ namespace fastfiles
 
 			db_load_xassets_hook.invoke<void>(zones, zone_count, sync_mode);
 
+			// ERA-SPLIT: the entry list changed - collect the copies the current era answers with
+			// (era hmw returns at once, so a normal start does no extra work)
+			rebuild_era_copies();
+
 			if (trace)
 			{
 				console::info("[db] DB_LoadXAssets returned (mode %d)\n", static_cast<int>(sync_mode));
@@ -583,6 +744,7 @@ namespace fastfiles
 			gamemodes::invalidate();
 			factions::invalidate();
 			attach_kits::invalidate();
+			era_copies.access([](era_copy_map& copies) { copies.clear(); });
 		}
 
 		void load_pre_gfx_zones(game::XZoneInfo* zoneInfo, unsigned int zoneCount, game::DBSyncMode syncMode)
@@ -1616,6 +1778,90 @@ namespace fastfiles
 		return utils::hook::invoke<char>(0x396610_b, zone, a2);
 	}
 
+	game::XAssetType asset_type_from_name(const std::string& name)
+	{
+		for (auto i = 0; i < static_cast<int>(game::ASSET_TYPE_COUNT); ++i)
+		{
+			if (name == game::g_assetNames[i])
+			{
+				return static_cast<game::XAssetType>(i);
+			}
+		}
+
+		return game::ASSET_TYPE_COUNT;
+	}
+
+	const char* zone_name(const int index)
+	{
+		const auto count = *game::g_zoneCount;
+		if (index < 0 || static_cast<unsigned int>(index) >= count)
+		{
+			return "?";
+		}
+
+		return game::g_zones[index].name;
+	}
+
+	// ERA-SPLIT proof, offline: where the copy HMW overrode sits after loading. Prints every entry
+	// whose name contains the needle, with its zone (index + name) and its override chain, then what
+	// the current era answers with.
+	//   mwx_era_chain zones
+	//   mwx_era_chain rawfile perktable
+	//   mwx_era_chain scriptfile hodgepodge
+	void era_chain_command(const command::params& params)
+	{
+		if (params.size() < 2)
+		{
+			console::info("usage: mwx_era_chain zones | <asset type> <name part>\n");
+			return;
+		}
+
+		if (std::string(params[1]) == "zones")
+		{
+			const auto count = *game::g_zoneCount;
+			console::info("[era-chain] %u zone(s) loaded\n", count);
+			for (unsigned int i = 0; i < count && i < 512; ++i)
+			{
+				console::info("[era-chain]   %u %s\n", i, game::g_zones[i].name);
+			}
+			return;
+		}
+
+		if (params.size() < 3)
+		{
+			console::info("usage: mwx_era_chain zones | <asset type> <name part>\n");
+			return;
+		}
+
+		const auto type = asset_type_from_name(params[1]);
+		if (type == game::ASSET_TYPE_COUNT)
+		{
+			console::info("[era-chain] unknown asset type \"%s\"\n", params[1]);
+			return;
+		}
+
+		const std::string needle = to_lower_copy(params[2]);
+		console::info("[era-chain] %s matching \"%s\", era \"%s\"\n", params[1], params[2],
+			era::current().c_str());
+
+		auto entries = 0;
+		enum_asset_entries(type, [&](game::XAssetEntry* entry)
+		{
+			const auto* entry_name = game::DB_GetXAssetName(&entry->asset);
+			if (!entry_name || to_lower_copy(entry_name).find(needle) == std::string::npos)
+			{
+				return;
+			}
+
+			console::info("[era-chain]   %s zone %i (%s) header %p nextOverride %u skip %i\n",
+				entry_name, entry->zoneIndex, zone_name(entry->zoneIndex), entry->asset.header.data,
+				entry->nextOverride, era::overrides(era_kind_of(type), entry_name) ? 1 : 0);
+			++entries;
+		}, true);
+
+		console::info("[era-chain] %i entr%s\n", entries, entries == 1 ? "y" : "ies");
+	}
+
 	class component final : public component_interface
 	{
 	public:
@@ -1624,6 +1870,13 @@ namespace fastfiles
 			db_try_load_x_file_internal_hook.create(0x39A620_b, db_try_load_x_file_internal);
 			db_init_load_x_file_hook.create(0x3681E0_b, db_init_load_x_file_stub);
 			db_find_xasset_header_hook.create(game::DB_FindXAssetHeader, db_find_xasset_header_stub);
+
+			// ERA-SPLIT: after a switch the copies of the new era have to be collected before the
+			// first lookup of a name it answers (the switch happens in the menu; the zones stay)
+			era::on_change([](const std::string&)
+			{
+				rebuild_era_copies();
+			});
 
 			// X20: weapon defs load with their zone, not through a lookup, so ask for each primary
 			// def until the weapon zone is loaded; the lookup detour appends the heartbeat kit.
@@ -1767,6 +2020,8 @@ namespace fastfiles
 				utils::hook::nop(0x398486_b, 5);
 				utils::hook::nop(0x39848B_b, 5);
 			}
+
+			command::add("mwx_era_chain", era_chain_command);
 
 			command::add("loadzone", [](const command::params& params)
 				{
