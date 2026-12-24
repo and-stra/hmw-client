@@ -63,6 +63,9 @@ both in era hmw, and compares: the 38 zones in order, the count and pool size of
 the 128 dvars the source registers, the script-string count, missing assets, and the era status
 (`mwx_era_status`, filter hits must stay 0).
 
+Result of the first run (24 Dec 16:29, `reports\ERA\hmw-no-difference.md`): **no difference** - 38
+zones in the same order, every pool equal, 128 dvars equal, 0 missing assets, filter hits 0.
+
 ## Still open (parked, in this order)
 
 1. Class files per era (`players2\<era>\...`): the profile data is a binary engine blob; the classes
