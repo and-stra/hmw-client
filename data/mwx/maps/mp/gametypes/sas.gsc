@@ -13,10 +13,12 @@
 #include maps\mp\gametypes\_hud_util;
 #include maps\mp\gametypes\_class;
 
+// ERA-CONTRACT E5b: the crossbow, the melee weapon, the throwing knife and the pistol are ROLES
+// of the era (mwx_era::role). Era hmw answers today's values (iw5_exocrossbow_mp, h2_hatchet,
+// iw9_throwknife_mp, h2_m21_mp, h2_usp). An era with sas_crossbow "none" (MW2: the user's rule,
+// throwing knife + pistol with little ammo) plays the mode without a crossbow; an era without the
+// throwing knife or the melee weapon hides the mode (MWR has neither, ERA-SPLIT E5b).
 #define SAS_TIMELIMIT 10
-#define SAS_CROSSBOW "iw5_exocrossbow_mp"
-#define SAS_MELEE "h2_hatchet"
-#define SAS_TOMAHAWK "iw9_throwknife_mp"
 
 main()
 {
@@ -47,14 +49,20 @@ main()
 
     setdynamicdvar("scr_game_hardpoints", 0); // no killstreaks
 
+    seteraroles();
+
     if (getdvar("sas_weapon") == "")
-        setdvar("sas_weapon", SAS_CROSSBOW);
+        setdvar("sas_weapon", level.sas_crossbow);
 
     // AW's crossbow (maps\mp\_exocrossbow in AW): the bolt sticks, blinks and explodes after 1.5 s. The explosion
     // and its damage come from the weapon (timedDetonation, explosionRadius); the blinking light, the warning
     // sound and the explosion effect were AW script, ported below. Both effects are in hmw_aw_weapons.ff (AW loaded the same two).
-    level.sas_bolt_blink_fx = loadfx("vfx/lights/light_beacon_crossbow");
-    level.sas_bolt_explode_fx = loadfx("vfx/explosion/frag_grenade_default");
+    // An era without a crossbow (role "none") needs neither effect.
+    if (level.sas_crossbow != "none")
+    {
+        level.sas_bolt_blink_fx = loadfx("vfx/lights/light_beacon_crossbow");
+        level.sas_bolt_explode_fx = loadfx("vfx/explosion/frag_grenade_default");
+    }
 
     setspecialloadouts();
 
@@ -155,10 +163,23 @@ sasspawnfinished()
     self waittill("spawned_player");
 
     crossbow = getdvar("sas_weapon");
-    melee = maps\mp\gametypes\_class::buildweaponname(SAS_MELEE, "none", "none", "none", []);
+    melee = maps\mp\gametypes\_class::buildweaponname(level.sas_melee, "none", "none", "none", []);
 
     self takeallweapons();
-    self giveweapon(crossbow);
+
+    // no crossbow in this era: the pistol is the primary (MW2: throwing knife + pistol with little
+    // ammo + melee weapon, the user's decision in ERA-SPLIT E5b)
+    if (crossbow == "none" || crossbow == "")
+    {
+        crossbow = maps\mp\gametypes\_class::buildweaponname(level.sas_pistol, "none", "none", "none", []);
+        self giveweapon(crossbow);
+        self setweaponammoclip(crossbow, weaponclipsize(crossbow));
+        self setweaponammostock(crossbow, 0);
+    }
+    else
+    {
+        self giveweapon(crossbow);
+    }
 
     // the crossbow comes from hmw_aw_weapons.ff (AW port, C1); without it, play with a sniper
     // instead of being unarmed
@@ -167,18 +188,25 @@ sasspawnfinished()
         if (!isdefined(level.sas_warned))
         {
             level.sas_warned = 1;
-            print("[sas] weapon " + crossbow + " not available (hmw_aw_weapons.ff not loaded), using h2_m21_mp");
+            print("[sas] weapon " + crossbow + " not available, using " + level.sas_fallback);
         }
-        crossbow = "h2_m21_mp";
+        crossbow = level.sas_fallback;
         self giveweapon(crossbow);
     }
     self giveweapon(melee);
-    self giveweapon(SAS_TOMAHAWK);
-    self setlethalweapon(SAS_TOMAHAWK);
 
-    self setweaponammoclip(crossbow, weaponclipsize(crossbow));
-    self setweaponammostock(crossbow, 6);
-    self setweaponammoclip(SAS_TOMAHAWK, 1);
+    if (level.sas_throwing != "none")
+    {
+        self giveweapon(level.sas_throwing);
+        self setlethalweapon(level.sas_throwing);
+        self setweaponammoclip(level.sas_throwing, 1);
+    }
+
+    if (level.sas_crossbow != "none")
+    {
+        self setweaponammoclip(crossbow, weaponclipsize(crossbow));
+        self setweaponammostock(crossbow, 6);
+    }
 
     self setspawnweapon(crossbow);
     self switchtoweapon(crossbow);
@@ -186,7 +214,8 @@ sasspawnfinished()
     if (isbot(self))
         self botsetflag("encourage_grenade_use", 1);
 
-    self thread sasmonitorbolts();
+    if (level.sas_crossbow != "none")
+        self thread sasmonitorbolts();
 }
 
 sasmonitorbolts()
@@ -249,7 +278,7 @@ onplayerkilled(einflictor, attacker, idamage, smeansofdeath, sweapon, vdir, shit
         return;
     }
 
-    if (isdefined(sweapon) && sweapon == SAS_TOMAHAWK)
+    if (isdefined(sweapon) && sweapon == level.sas_throwing)
     {
         self thread bankrupt();
         attacker thread maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SAS_BANKRUPT_ENEMY");
@@ -283,9 +312,36 @@ onplayerscore(event, player, victim)
 setspecialloadouts()
 {
     level.sas_loadout = maps\mp\gametypes\_class::getemptyloadout();
-    level.sas_loadout["loadoutPrimary"] = "h2_usp";
+    level.sas_loadout["loadoutPrimary"] = level.sas_pistol;
     level.sas_loadout["loadoutSecondary"] = "none";
     level.sas_loadout["loadoutEquipment"] = "specialty_null";
     level.sas_loadout["loadoutOffhand"] = "none";
     level.sas_loadout["loadoutMelee"] = "none";
+}
+
+// ERA-CONTRACT E5b: the mode's fixed items are roles of the era; a missing throwing weapon or
+// melee weapon means the mode is hidden in that era (MWR: no crossbow, no throwing knife)
+seteraroles()
+{
+    level.sas_crossbow = sasera("sas_crossbow");
+    level.sas_melee = sasera("sas_melee");
+    level.sas_throwing = sasera("sas_throwing");
+    level.sas_fallback = sasera("sas_fallback");
+    level.sas_pistol = sasera("sas_pistol");
+
+    if (level.sas_melee == "none" || level.sas_throwing == "none")
+    {
+        print("[sas] era " + scripts\mp\mwx_era::name() + ": no melee weapon or no throwing weapon, the mode is hidden in this era");
+    }
+}
+
+// the era's answer, "none" when the era has none - never a gun of another era
+sasera(role)
+{
+    value = scripts\mp\mwx_era::role(role);
+
+    if (!isdefined(value))
+        return "none";
+
+    return value;
 }

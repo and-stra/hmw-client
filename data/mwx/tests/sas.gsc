@@ -50,8 +50,9 @@ main()
 
     test_step("loadout");
 
+    // ERA-CONTRACT E5b: the weapon is the era role sas_crossbow (era hmw = iw5_exocrossbow_mp)
     weapon = getdvar("sas_weapon");
-    test_assert(weapon == "iw5_exocrossbow_mp", "the crossbow is the weapon", "iw5_exocrossbow_mp", weapon);
+    test_assert(weapon == test_role("sas_crossbow"), "the crossbow is the era weapon (role sas_crossbow)", test_role("sas_crossbow"), weapon);
 
     // QUEUE-19 part 9: the crossbow is in hmw_weapons now (sniper, in scope), so every player must
     // carry it - the M21 fallback of QUEUE-18 7a is gone. The hatchet and the throwing knife must
@@ -68,9 +69,9 @@ main()
 
         if (!(player hasweapon(weapon)))
             badloadout++;
-        if (!(player hasweapon("iw9_throwknife_mp")))
+        if (!(player hasweapon(test_role("sas_throwing"))))
             badloadout++;
-        if (!(player hasweapon("h2_hatchet_mp")))
+        if (!(player hasweapon(test_role("sas_melee"))))
             badloadout++;
     }
 
@@ -87,9 +88,9 @@ main()
         missing = "";
         if (!(player hasweapon(primary)))
             missing = missing + "primary ";
-        if (!(player hasweapon("iw9_throwknife_mp")))
+        if (!(player hasweapon(test_role("sas_throwing"))))
             missing = missing + "throwknife ";
-        if (!(player hasweapon("h2_hatchet_mp")))
+        if (!(player hasweapon(test_role("sas_melee"))))
             missing = missing + "hatchet ";
 
         test_log("sas " + player.name + " (" + player.team + ") primary=" + primary + " missing=[" + missing + "]");
@@ -121,7 +122,7 @@ main()
     startscore = set_score(victim, 100);
     test_assert(startscore == 100, "victim score set", "100", startscore);
 
-    test_kill(victim, attacker, "iw9_throwknife_mp");
+    test_kill(victim, attacker, test_role("sas_throwing"));
 
     waited = 0;
     while (waited < 10 && victim.pers["score"] > 0)
