@@ -14,18 +14,37 @@
 
 main()
 {
-    // Era mwr (tasks\ERA-CONTRACT.md): the care package is HMW's airdrop streak, which the era does
-    // not load; the crate model only matters for it.
-    if (scripts\mp\mwx_era::name() == "mwr")
-        return;
-
+    // HMW builds the crate model as "com_plasticcase_" + the faction ref (h2_killstreaks\_airdrop).
+    // That is wrong for every ref that has no crate of its own, and since the stock maps answer their
+    // own MWR refs (v17: opfor_mwr, russian_mwr) it built com_plasticcase_opfor_mwr, which exists in
+    // no zone (lane 2, Crash: "missing asset com_plasticcase_opfor_mwr"). The replacement runs in
+    // EVERY era, also in era mwr: it is a name mapping, not an asset of HMW's airdrop streak.
     replacefunc(maps\mp\h2_killstreaks\_airdrop::h2_getteamcratemodel, ::mwx_team_crate_model);
+}
+
+// the base ref of a faction ref: the stock maps answer opfor_mwr / russian_mwr, the ports their own
+mwx_crate_base_ref(name)
+{
+    if (name == "opfor_mwr")
+        return "opfor";
+    if (name == "russian_mwr")
+        return "russian";
+    if (name == "marines_mwr")
+        return "marines";
+    if (name == "sas_mwr")
+        return "sas";
+
+    // any other "<ref>_mwr" keeps its base
+    if (getsubstr(name, name.size - 4, 4) == "_mwr")
+        return getsubstr(name, 0, name.size - 4);
+
+    return name;
 }
 
 // HMW builds the crate name from the faction ref; the four WaW factions have no crate of their own
 mwx_team_crate_model(team)
 {
-    name = game[team];
+    name = mwx_crate_base_ref(game[team]);
     switch (name)
     {
         case "opfor": return "com_plasticcase_arab";

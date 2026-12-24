@@ -506,6 +506,17 @@ namespace arena
 		}
 	}
 
+	std::string faction_for_map(const std::string& map, bool allies)
+	{
+		if (map.empty())
+		{
+			return {};
+		}
+
+		const auto* value = get_map_custom_stub(allies ? "allieschar" : "axischar", map.c_str());
+		return value ? std::string(value) : std::string{};
+	}
+
 	void load_usermap_arena(const std::string& map)
 	{
 		if (map.empty())
