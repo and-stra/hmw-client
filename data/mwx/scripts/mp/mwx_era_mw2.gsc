@@ -70,6 +70,19 @@ probe_feel()
         dialogs + "/" + level.mwx_mw2_streak_ref.size + ", scr_lua_splashes " +
         getdvarint("scr_lua_splashes", -1) + ", hit marker toggle " +
         getdvarint("cg_drawDamageFeedbackOption", -1) + " (see reports/ERA/feel.tsv)");
+
+    // L (REPLY-ERA-SHOTS-1): MAIN looked for the line in the client console, but println goes to the
+    // server log (hmw-mod\logs\games_mp.log). Print it to every player as well, so it is visible in
+    // the match without opening the log.
+    foreach (player in level.players)
+    {
+        if (isdefined(player) && isplayer(player))
+        {
+            player iprintlnbold("^2[mwx era mw2] feel: splash " + splashes + "/7, dialogs " +
+                dialogs + "/" + level.mwx_mw2_streak_ref.size + ", splashes dvar " +
+                getdvarint("scr_lua_splashes", -1));
+        }
+    }
 }
 
 // The era's tables, once per match (data\mwx\eras\mw2.json is the source; keep both in step).

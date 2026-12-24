@@ -34,13 +34,17 @@ if (-not (Test-Path $work)) {
     }
 }
 
-# our own files are copied fresh on every run (they are what we compile)
+# our own files are copied fresh on every run (they are what we compile). Two copies: one at the root
+# (a game include says `scripts\mp\x`, which is GAME\mwx\scripts\mp\x) and one under mwx\ (a test says
+# `mwx/tests/_test`, the game's mount name for GAME\mwx).
 foreach ($sub in @('scripts', 'maps', 'tests')) {
     $from = Join-Path $Root "data\mwx\$sub"
     if (-not (Test-Path $from)) { continue }
-    $to = Join-Path $work $sub
-    New-Item -ItemType Directory -Force $to | Out-Null
-    & robocopy $from $to /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    foreach ($prefix in @('', 'mwx\')) {
+        $to = Join-Path $work ($prefix + $sub)
+        New-Item -ItemType Directory -Force $to | Out-Null
+        & robocopy $from $to /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    }
 }
 
 $files = @()

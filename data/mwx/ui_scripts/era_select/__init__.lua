@@ -34,7 +34,7 @@ end
 LUI.MWXEraSelect = LUI.MWXEraSelect or {}
 local MWX = LUI.MWXEraSelect
 
-MWX.order = { "mwr", "mw2" }
+MWX.order = { "hmw", "mwr", "mw2" }   -- ring; hmw stays reachable until both eras are proven (J)
 MWX.menu = nil
 MWX.block = nil
 MWX.key_wrapped = false
@@ -489,7 +489,10 @@ function MWX.Step(delta, controller)
 	if controller ~= nil and controller ~= 0 then return false end   -- player 1 only
 	if not main_menu_open() or in_lobby() then return false end
 
-	local current = MWX.shown or MWX.Current()
+	-- I (REPLY-ERA-SHOTS-1): the era is read fresh at every press. With MWX.shown the index could be
+	-- stale (the era changed while a submenu was open) and the step landed on the same era - the press
+	-- did nothing after the CAC had been opened once.
+	local current = MWX.Current()
 	local index = nil
 	for i = 1, #MWX.order do
 		if MWX.order[i] == current then index = i end
@@ -502,6 +505,7 @@ function MWX.Step(delta, controller)
 		if next_index < 1 then next_index = #MWX.order end
 		if next_index > #MWX.order then next_index = 1 end
 	end
+	if MWX.order[next_index] == current then return false end
 	MWX.Switch(MWX.order[next_index])
 	return true
 end
