@@ -859,6 +859,60 @@ register_charset( charSet, team )
     }
 }
 
+// v14 (user decision, 24 Dec): factions belong to the MAP, never to the era. A stock MWR map
+// shows MWR's own four armies - the costume table decides that (mp/basemaps.arena names the two
+// factions of every stock map), and HMW's MW2 costume pass is not run there. A Modern Warfare 2
+// port shows MW2's armies: its costume key is `mw2_<environment>`, where armies.cpp moved HMW's
+// MW2 rows (they used to sit under the stock environments and won on stock maps - Crash showed
+// Rangers instead of USMC).
+mwx_stock_mwr_map()
+{
+    map = getdvar( "mapname" );
+
+    if ( map == "mp_convoy" || map == "mp_backlot" || map == "mp_bloc" || map == "mp_bog" ||
+        map == "mp_bog_summer" || map == "mp_broadcast" || map == "mp_carentan" ||
+        map == "mp_countdown" || map == "mp_crash" || map == "mp_crash_snow" || map == "mp_creek" ||
+        map == "mp_crossfire" || map == "mp_citystreets" || map == "mp_farm" ||
+        map == "mp_farm_spring" || map == "mp_killhouse" || map == "mp_overgrown" ||
+        map == "mp_pipeline" || map == "mp_shipment" || map == "mp_showdown" || map == "mp_strike" ||
+        map == "mp_vacant" || map == "mp_cargoship" || map == "mp_vlobby_room" )
+        return true;
+
+    return false;
+}
+
+mwx_mw2_map()
+{
+    map = getdvar( "mapname" );
+
+    // HMW's own Modern Warfare 2 map menu (ui_scripts\mp\map_selection\data\iw4_maps.lua)
+    if ( map == "mp_afghan" || map == "mp_complex" || map == "mp_abandon" || map == "mp_derail" ||
+        map == "mp_estate" || map == "mp_favela" || map == "mp_fuel2" || map == "mp_highrise" ||
+        map == "mp_invasion" || map == "mp_checkpoint" || map == "mp_quarry" || map == "mp_rundown" ||
+        map == "mp_rust" || map == "mp_compact" || map == "mp_boneyard" || map == "mp_nightshift" ||
+        map == "mp_storm" || map == "mp_subbase" || map == "mp_terminal" ||
+        map == "mp_trailerpark" || map == "mp_underpass" || map == "mp_brecourt" )
+        return true;
+
+    return false;
+}
+
+// the environment the costume table is asked for: the map's own for a stock map, `mw2_<env>` for
+// a Modern Warfare 2 port (armies.cpp carries those rows)
+mwx_costume_environment( environment )
+{
+    if ( !isdefined( environment ) )
+        return environment;
+
+    if ( !isdefined( level.mwx_mw2_map ) )
+        level.mwx_mw2_map = mwx_mw2_map();
+
+    if ( level.mwx_mw2_map )
+        return "mw2_" + environment;
+
+    return environment;
+}
+
 playercostume_stub(weapon, team, environment)
 {
     if ( isagent( self ) && !getdvarint( "virtualLobbyActive", 0 ) )
@@ -873,12 +927,11 @@ playercostume_stub(weapon, team, environment)
     if ( isdefined( weapon ) )
         weapon = weapon + "_mp";
 
-    self setcostumemodels( self.costume, weapon, team, environment );
+    self setcostumemodels( self.costume, weapon, team, mwx_costume_environment( environment ) );
 
-    // if ( maps\mp\_utility::invirtuallobby() || level.virtuallobbyactive)
-    // {
-    //     return 1;
-    // }
+    // a stock MWR map keeps what the costume table gave it: MWR's own army and its own hands
+    if ( mwx_stock_mwr_map() )
+        return 1;
 
     self thread apply_iw4_costumes();
 
