@@ -53,6 +53,21 @@ namespace fatal_box
 			utils::io::write_file("mwx-logs/fatal.log", line + "\n", true);
 			// the hang dump carries the load_times tail: the reason is in it from now on
 			utils::io::write_file("mwx-logs/load_times.log", line + "\n", true);
+
+			// v25: WHERE the box came from. The stack says which check raised it - the attachment
+			// pool's limit (256) is one of them and its constant is not findable statically (Arxan),
+			// so the next crash names the caller instead.
+			void* frames[16]{};
+			const auto count = RtlCaptureStackBackTrace(2, 16, frames, nullptr);
+			std::string trace = "[fatal] stack:";
+			for (unsigned short i = 0; i < count; i++)
+			{
+				const auto address = reinterpret_cast<std::uintptr_t>(frames[i]);
+				const auto offset = address >= game::base_address ? address - game::base_address : address;
+				trace += utils::string::va(" %#zx", offset);
+			}
+
+			utils::io::write_file("mwx-logs/fatal.log", trace + "\n", true);
 		}
 
 		bool exit_instead_of_box()

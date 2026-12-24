@@ -27,7 +27,8 @@ STOCKS = (
     r'F:\hmw-workspace\work\era-zones\eras_src\mwr\ui\lui',
 )
 SCRIPTS = (
-    'era_select', 'era_mwr_lobby', 'era_cac', 'era_cac_hide', 'era_slots', 'era_presets',
+    'era_select', 'era_mwr_lobby', 'era_cac', 'era_cac_hide', 'era_private', 'era_slots',
+    'era_presets',
     'era_class_fix',
     'era_mode_list', 'cac_weapons', 'cac_no_elements', 'cac_launcher_options', 'cac_shotgun_tab',
     'class_sync', 'splitscreen', 'lobby_card', 'lobby_map', 'mods', 'menu_bg', 'menu_keys',

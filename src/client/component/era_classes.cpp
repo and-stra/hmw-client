@@ -315,16 +315,40 @@ namespace era_classes
 
 	bool read_ddl(std::string& blob)
 	{
-		game::DDLContext context{};
-		const auto source = game::LiveStorage_GetActiveStatsSource(0);
-		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source) || !context.buff || context.len <= 0)
+		// v26 (MWR, 23:05): `[era] classes: no player data buffer (GetDDLBuffer failed)` showed up at two
+		// starts in a row and then never again - intermittent, and silent enough that the era simply
+		// kept the old classes. Retry a few times (75 ms at most, main pipeline) and say WHY it failed
+		// in the log file, not only in the console.
+		std::string reason;
+		for (int attempt = 0; attempt < 4; attempt++)
 		{
-			console::warn("[era] classes: no player data buffer (GetDDLBuffer failed)\n");
-			return false;
+			game::DDLContext context{};
+			const auto source = game::LiveStorage_GetActiveStatsSource(0);
+			const auto ok = game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source);
+			if (ok && context.buff && context.len > 0)
+			{
+				blob.assign(static_cast<const char*>(context.buff), static_cast<size_t>(context.len));
+				if (attempt > 0)
+				{
+					append_log(utils::string::va("[era] classes: player data buffer after %d attempt(s)",
+						attempt + 1));
+				}
+				return true;
+			}
+
+			reason = utils::string::va("GetDDLBuffer %s, buff %p, len %d, source %d",
+				ok ? "ok" : "failed", static_cast<void*>(context.buff), context.len, source);
+
+			if (attempt < 3)
+			{
+				Sleep(25);
+			}
 		}
 
-		blob.assign(static_cast<const char*>(context.buff), static_cast<size_t>(context.len));
-		return true;
+		console::error("[era] classes: no player data buffer after 4 attempts (%s)\n", reason.c_str());
+		append_log(utils::string::va("[era] classes: no player data buffer after 4 attempts (%s)",
+			reason.c_str()));
+		return false;
 	}
 
 	bool write_ddl(const std::string& blob)
@@ -550,8 +574,12 @@ namespace era_classes
 		std::string blob;
 		if (!read_ddl(blob))
 		{
-			// the engine's read will pick the seeded file up on its own
-			log_access("switch-no-buffer", era_profile(next), next, 0);
+			// the engine's read will pick the seeded file up on its own. The size in the log is the
+			// file's REAL size - "0 B" here once read like a lost profile (ZONES, 22:24).
+			size_t size = 0;
+			const auto path = era_profile(next);
+			file_size(path, &size);
+			log_access("switch-no-buffer", path, next, size);
 			return;
 		}
 

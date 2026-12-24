@@ -59,6 +59,18 @@ local function build()
 	allow(sets.weapons, data.lethal)
 	allow(sets.weapons, data.tactical)
 	allow(sets.camos, data.camos)
+
+	-- the era's perk slots (1..3): a row the era does not list is dropped from the CAC
+	sets.perks = {}
+	if type(data.perks) == "table" then
+		for slot = 1, 3 do
+			local list = data.perks[tostring(slot)] or data.perks[slot]
+			if type(list) == "table" then
+				sets.perks[tostring(slot)] = new_set()
+				allow(sets.perks[tostring(slot)], list)
+			end
+		end
+	end
 	sets.modes = {}
 	if type(data.modes) == "table" then
 		for mode, state in pairs(data.modes) do
@@ -93,11 +105,19 @@ local function set_for(sets, category)
 		return nil
 	end
 	if category == "Primary" or category == "Secondary" or category == "Melee"
-		or category == "Lethal" or category == "Tactical" then
+		or category == "Lethal" or category == "Tactical" or category == "Equipment"
+		or category == "Offhand" or category == "SpecialGrenade" then
 		return sets.weapons
 	end
 	if category == "Primary_Camo" or category == "Secondary_Camo" or category == "Camo" then
 		return sets.camos
+	end
+	-- v25 (MAIN, era mwr CAC showed MW2's Bling/Quickdraw): the perk rows are a native list built
+	-- from mp/perktable.csv, and the CAC asks for it with the SLOT as the storage category
+	-- (cacloadouteditor.lua: storageCategory = "Perk_Slot1".."Perk_Slot3"). The era's perk table is
+	-- the filter for them.
+	if category == "Perk_Slot1" or category == "Perk_Slot2" or category == "Perk_Slot3" then
+		return sets.perks and sets.perks[string.sub(category, -1)] or nil
 	end
 	return nil
 end

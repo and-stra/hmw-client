@@ -137,7 +137,9 @@ local function install()
         return false
     end
     types["CacDetails"] = function(controller, args, ...)
-        filter_tabs(args)
+        -- v27: a throw inside a menu builder closes the menu and drops to the main menu - our extra
+        -- runs in a pcall, the stock builder always runs
+        pcall(filter_tabs, args)
         return base(controller, args, ...)
     end
     types.__mwx_no_elements = true
