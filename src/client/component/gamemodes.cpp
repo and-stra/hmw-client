@@ -1,8 +1,11 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "command.hpp"
 #include "console.hpp"
 #include "dvars.hpp"
+#include "party.hpp"
+#include "scripting.hpp"
 #include "localized_strings.hpp"
 #include "scheduler.hpp"
 #include "stock_weapons.hpp"
@@ -11,6 +14,7 @@
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
+#include "game/scripting/execution.hpp"
 
 #include "gamemodes.hpp"
 #include "era.hpp"
@@ -19,6 +23,7 @@
 #include <utils/compression.hpp>
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
+#include <utils/cryptography.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -74,6 +79,8 @@ namespace gamemodes
 			{"gunfight", "war", "MWX_GAMETYPE_GUNFIGHT", "MWX_GAMETYPE_GUNFIGHT_DESC", "0"},
 			{"gridiron", "ctf", "MWX_GAMETYPE_GRIDIRON", "MWX_GAMETYPE_GRIDIRON_DESC"},
 			{"hunted", "war", "MWX_GAMETYPE_HUNTED", "MWX_GAMETYPE_HUNTED_DESC", "0"},
+			// survival prototype: only offered with mwx_survival 1 (see all_extra_gametypes)
+			{"survival", "war", "MWX_GAMETYPE_SURVIVAL", "MWX_GAMETYPE_SURVIVAL_DESC", "0"},
 		};
 
 		// built-in extra gametypes + the ones the loaded mod declares in its mod.json
@@ -85,6 +92,16 @@ namespace gamemodes
 				result.push_back({g.ref.data(), g.template_ref.data(), g.name_key.data(), g.desc_key.data(),
 					g.class_choice ? nullptr : "0"});
 			}
+
+			// survival prototype: without the dvar its script is a plain Team Deathmatch, so it is not
+			// offered at all (no menu row, no table entry, no whitelist line)
+			const auto* survival = game::Dvar_FindVar("mwx_survival");
+			const bool survival_on = survival && survival->current.string && std::strcmp(survival->current.string, "1") == 0;
+			if (!survival_on)
+			{
+				std::erase_if(result, [](const extra_gametype& g) { return std::strcmp(g.ref, "survival") == 0; });
+			}
+
 			return result;
 		}
 
@@ -226,6 +243,7 @@ namespace gamemodes
 			{"gridiron", "Carry the ball into the enemy goal for 7 points, or throw it in for 3.",
 				"Carry the ball into the enemy goal for 7 points, or throw it in for 3. First team to &&1 points wins.",
 				"Take the ball to the enemy goal."},
+			{"survival", "Survive the waves. Money per kill, a break between waves.", "Survive the waves.", "Survive the waves."},
 			{"hunted", "Eliminate enemy players. Weapons come from timed drops and carry one magazine.",
 				"Eliminate enemy players. First team to &&1 kills wins.",
 				"Eliminate enemy players and take the weapons from the drops."},
@@ -780,6 +798,15 @@ namespace gamemodes
 
 		// normal gametype: a later match must not inherit a party mode's dvars
 		reset_mode_dvars();
+
+		// Survival (November fault 1): the agent slots are allocated from scr_<gametype>_maxagents,
+		// which the engine reads as a STRING before the map load and caps at 24. Without it
+		// getmaxagents() is 0 and add_humanoid_agent() returns undefined for every enemy.
+		if (std::strcmp(gametype, "survival") == 0)
+		{
+			set_rule_string("scr_survival_maxagents", "24");
+			console::info("[gamemodes] survival: scr_survival_maxagents = 24 (agent slots)\n");
+		}
 	}
 
 	namespace
@@ -1265,10 +1292,6 @@ namespace gamemodes
 		void refresh_hidden_modes()
 		{
 			if (setting_hidden)
-			{
-				return;
-			}
-
 			setting_hidden = true;
 			const auto list = hidden_modes_from_era();
 			game::Dvar_SetFromStringByNameFromSource("mwx_hidden_modes", list.data(), game::DVAR_SOURCE_INTERNAL);
@@ -1278,6 +1301,61 @@ namespace gamemodes
 			{
 				console::info("[gamemodes] era '%s' hides '%s'\n", era::current().data(), list.data());
 			}
+		}
+
+		// Survival (v4): GSC cannot run console commands (executecommand is not a H1 function), so the
+		// mode asks for a bot with mwx_surv_bots 1 and the client spawns it here - the same three
+		// calls bots.cpp's spawnBot command makes (SV_AddBot, SV_SpawnTestClient, the team/class
+		// notifies), one bot per request.
+		void spawn_survival_bot()
+		{
+			if (!game::SV_Loaded() || game::VirtualLobby_Loaded())
+			if (party::get_client_count() >= *game::svs_numclients)
+			{
+				return;
+			}
+
+			const auto name = utils::string::va("surv%d", utils::cryptography::random::get_integer() % 1000);
+			const auto* bot_ent = game::SV_AddBot(name);
+			if (!bot_ent)
+			{
+				// the server was not ready: try again once
+				scheduler::once([]()
+				{
+					spawn_survival_bot();
+				}, scheduler::pipeline::server, 100ms);
+				return;
+			}
+
+			game::SV_SpawnTestClient(&game::g_entities[bot_ent->s.number]);
+
+			if (game::Com_GetCurrentCoDPlayMode() == game::CODPLAYMODE_CORE)
+			{
+				const game::scr_entref_t entref{static_cast<uint16_t>(bot_ent->s.number), 0};
+				scheduler::once([entref]
+				{
+					scripting::notify(entref, "luinotifyserver", {"team_select", 2});
+					scheduler::once([entref]
+					{
+						auto* _class = utils::string::va("class%d", utils::cryptography::random::get_integer() % 5);
+						scripting::notify(entref, "luinotifyserver", {"class_select", _class});
+					}, scheduler::pipeline::server, 2s);
+				}, scheduler::pipeline::server, 2s);
+			}
+		}
+
+		void on_surv_bots(game::dvar_value* value)
+		{
+			if (!value || !value->string || std::strcmp(value->string, "1") != 0)
+			{
+				return;
+			}
+
+			game::Dvar_SetFromStringByNameFromSource("mwx_surv_bots", "0", game::DVAR_SOURCE_INTERNAL);
+			scheduler::once([]()
+			{
+				spawn_survival_bot();
+			}, scheduler::pipeline::server);
 		}
 	}
 
@@ -1394,6 +1472,24 @@ namespace gamemodes
 			localized_strings::override("MWX_GAMETYPE_GUNFIGHT_CAPS", "GUNFIGHT");
 			localized_strings::override("MWX_GAMETYPE_GRIDIRON_CAPS", "GRIDIRON");
 			localized_strings::override("MWX_GAMETYPE_HUNTED_CAPS", "HUNTED");
+			localized_strings::override("MWX_GAMETYPE_SURVIVAL", "Survival");
+			localized_strings::override("MWX_GAMETYPE_SURVIVAL_DESC",
+				"Waves of enemies, money per kill, a break between waves. Prototype: mwx_survival 1.");
+			localized_strings::override("MWX_GAMETYPE_SURVIVAL_CAPS", "SURVIVAL");
+			localized_strings::override("SURVIVAL", "SURVIVAL");
+			// survival: stations, shop, last stand
+			localized_strings::override("MWX_SURV_STATION_WEAPONS", "Weapons");
+			localized_strings::override("MWX_SURV_STATION_EQUIPMENT", "Equipment");
+			localized_strings::override("MWX_SURV_STATION_SUPPORT", "Support");
+			localized_strings::override("MWX_SURV_STATION_LOCKED", "This station opens in a later wave.");
+			localized_strings::override("MWX_SURV_SHOP_OPEN", "Choose what to buy.");
+			localized_strings::override("MWX_SURV_SHOP_EMPTY", "Nothing for sale here yet.");
+			localized_strings::override("MWX_SURV_SHOP_NOMONEY", "Not enough money.");
+			localized_strings::override("MWX_SURV_SHOP_BOUGHT", "Bought.");
+			localized_strings::override("MWX_SURV_ARMOR", "Armour: 250 health.");
+			localized_strings::override("MWX_SURV_REVIVED", "You revived your partner.");
+			localized_strings::override("MWX_SURV_REVIVED_SELF", "Your partner revived you.");
+			localized_strings::override("MWX_SURV_WAVE", "Survive the wave.");
 			localized_strings::override("GUNFIGHT", "GUNFIGHT");
 			localized_strings::override("GRIDIRON", "GRIDIRON");
 			localized_strings::override("HUNTED", "HUNTED");
@@ -1554,6 +1650,75 @@ namespace gamemodes
 				dvars::register_bool("mwx_gsc_print", false, game::DVAR_FLAG_NONE, "Print GSC print()/println() output to the console (release builds)");
 				dvars::register_bool("mwx_debug_gamemodes", false, game::DVAR_FLAG_NONE,
 					"Log gamemode dvar writes and the loading screen menu");
+
+				// survival prototype: the switch that offers the gametype and starts the mode, and
+				// the enemy backend ("bots" works today, "agents" needs agent slots from the client)
+				dvars::register_string("mwx_survival", "0", game::DVAR_FLAG_NONE,
+					"Survival prototype: 1 offers and starts the survival gametype");
+				dvars::register_string("mwx_survival_backend", "bots", game::DVAR_FLAG_NONE,
+					"Survival enemy backend: bots | agents");
+				// the HUD and the shop talk to the Lua through these (string dvars: register in the
+				// main pipeline, never in post_unpack - AGENTS.md)
+				dvars::register_string("mwx_surv_hud", "", game::DVAR_FLAG_NONE,
+					"Survival HUD: state|wave|total|enemies|timer|summary");
+				dvars::register_string("mwx_surv_money_0", "", game::DVAR_FLAG_NONE,
+					"Survival money of split-screen player 1");
+				dvars::register_string("mwx_surv_money_1", "", game::DVAR_FLAG_NONE,
+					"Survival money of split-screen player 2");
+				dvars::register_string("mwx_shop_open", "", game::DVAR_FLAG_NONE,
+					"Survival shop: 1 while the popup is open");
+				dvars::register_string("mwx_shop_title", "", game::DVAR_FLAG_NONE,
+					"Survival shop: station name key");
+				dvars::register_string("mwx_shop_items", "", game::DVAR_FLAG_NONE,
+					"Survival shop: ref|price|kind;...");
+				dvars::register_string("mwx_shop_money", "", game::DVAR_FLAG_NONE,
+					"Survival shop: the buyer's money");
+				dvars::register_string("mwx_shop_buy", "", game::DVAR_FLAG_NONE,
+					"Survival shop: the ref the player picked");
+				dvars::register_bool("scr_survival_test", false, game::DVAR_FLAG_NONE,
+					"Survival: 1 = a test drives the mode (no wave loop)");
+				dvars::register_string("mwx_shop_player", "0", game::DVAR_FLAG_NONE,
+					"Survival shop: the split-screen half that opened it (controller index)");
+				// GSC cannot run console commands (executecommand is not a H1 function - it does not
+				// compile), so the survival mode asks for a bot through this dvar and the client
+				// spawns it here (the same calls as bots.cpp's spawnBot command).
+				dvars::register_string("mwx_surv_bots", "0", game::DVAR_FLAG_NONE,
+					"Survival: 1 = spawn one bot now (the mode sets it, the client resets it)");
+				dvars::callback::on_new_value("mwx_surv_bots", on_surv_bots);
+
+				// Survival HUD + shop demo: shows both in ANY match without the survival mode, so the
+				// Lua can be checked in one minute (mwx_surv_hud_demo 1 opens, 0 closes).
+				command::add("mwx_surv_hud_demo", [](const command::params& params)
+				{
+					const auto on = params.size() < 2 || std::strcmp(params.get(1), "0") != 0;
+
+					auto set = [](const char* name, const char* value)
+					{
+						game::Dvar_SetFromStringByNameFromSource(name, value, game::DVAR_SOURCE_INTERNAL);
+					};
+
+					if (on)
+					{
+						set("mwx_surv_hud", "wave|3|15|7|12|");
+						set("mwx_surv_money_0", "2750");
+						set("mwx_surv_money_1", "1250");
+						set("mwx_shop_title", "MWX_SURV_STATION_WEAPONS");
+						set("mwx_shop_money", "2750");
+						set("mwx_shop_items", "h2_ak47|3000|weapon;h2_mp5k|2000|weapon;h2_m40a3|2000|weapon");
+						set("mwx_shop_player", "0");
+						set("mwx_shop_open", "1");
+						console::info("[survival] HUD demo on (wave 3, $2750/$1250, shop with 3 weapons)\n");
+					}
+					else
+					{
+						set("mwx_surv_hud", "");
+						set("mwx_surv_money_0", "");
+						set("mwx_surv_money_1", "");
+						set("mwx_shop_open", "0");
+						set("mwx_shop_buy", "");
+						console::info("[survival] HUD demo off\n");
+					}
+				});
 
 				// QUEUE-19 N34: the pre-match mode description fills its "&&1" from the score-limit
 				// dvar, but the map scripts register it only on a map load - before the first map

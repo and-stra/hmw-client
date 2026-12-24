@@ -1,0 +1,1082 @@
+// MWX survival mode (24 Dec 2026, MODES). Waves, money, the three stations, last stand + revive.
+//
+// Rules and numbers: F:\refs\source\h2-survival-mod (read-only reference; see survival_data.gsc for
+// exactly what comes from it and the note that it states no licence). Enemies: survival_enemy.gsc
+// (agents when the client gives slots, bots otherwise). Nothing of the reference's assets is used.
+//
+// Needs dvar mwx_survival 1; without it the same gametype plays as Team Deathmatch (never a dead
+// server). Backend: mwx_survival_backend (bots | agents), default bots until the agent probe passes.
+//
+// November faults (docs\survival-spike.md in origin/archive/survival) that are fixed here and in the
+// client: 1) getmaxagents() was 0 - gamemodes.cpp sets scr_survival_maxagents = "24" before the map
+// load; 2) the wave loop waited for a clear it never saw - the clear check counts the enemies the
+// mode spawned, not level.players; 3) the old bot fallback could take the human for an enemy - the
+// spawn waits for a bot that was not there before (survival_enemy.gsc).
+
+#include maps\mp\_utility;
+#include maps\mp\gametypes\_hud_util;
+#include maps\mp\gametypes\_mwx_modes;
+#include scripts\survival_enemy;
+
+main()
+{
+    if (getdvar("mapname") == "mp_background")
+        return;
+
+    // the stock gametype setup every mode does
+    maps\mp\gametypes\_globallogic::init();
+    maps\mp\gametypes\_callbacksetup::setupcallbacks();
+    maps\mp\gametypes\_globallogic::setupcallbacks();
+
+    if (isusingmatchrulesdata())
+    {
+        level.initializematchrules = ::initializematchrules;
+        [[level.initializematchrules]]();
+        level thread maps\mp\_utility::reinitializematchrulesonmigration();
+    }
+    else
+    {
+        maps\mp\_utility::registertimelimitdvar(level.gametype, 60);
+        maps\mp\_utility::registerscorelimitdvar(level.gametype, 0);
+        maps\mp\_utility::registerroundlimitdvar(level.gametype, 1);
+        maps\mp\_utility::registerwinlimitdvar(level.gametype, 1);
+        maps\mp\_utility::registernumlivesdvar(level.gametype, 0);
+        maps\mp\_utility::registerhalftimedvar(level.gametype, 0);
+        level.matchrules_damagemultiplier = 0;
+        level.matchrules_vampirism = 0;
+    }
+
+    setdynamicdvar("scr_game_hardpoints", 0); // no killstreak rewards from kills
+    setdynamicdvar("scr_player_maxhealth", 100);
+
+    level.teambased = 1;
+    level.classicgamemode = 1;
+    level.getspawnpoint = maps\mp\gametypes\war::getspawnpoint;
+    level.onstartgametype = maps\mp\gametypes\war::onstartgametype;
+    game["dialog"]["gametype"] = "team_deathmtch";
+
+    // a fresh match: the HUD and the shop dvars of the previous one must not leak in
+    setdvar("mwx_surv_hud", "");
+    setdvar("mwx_shop_open", "0");
+    setdvar("mwx_shop_buy", "");
+
+    if (getdvar("mwx_survival") != "1")
+    {
+        // no difference for a normal match: war keeps its own death handling
+        print("[survival] mwx_survival is not 1 - running as Team Deathmatch");
+        return;
+    }
+
+    // the mode's own hooks, only while it runs: money per kill, and the killing blow of a human with
+    // a living partner becomes the engine's downed state (startlaststand)
+    level.onnormaldeath = ::mwx_surv_normaldeath;
+    level.modifyplayerdamage = ::mwx_surv_modifydamage;
+
+    level.mwx_surv = spawnstruct();
+    level.mwx_surv.enemies = [];
+    level.mwx_surv.kills = 0;
+    level.mwx_surv.wave = 0;
+    level.mwx_surv.money = [];
+    level.mwx_surv.down = [];
+    level.mwx_surv.downsince = [];
+    level.mwx_surv.revived = [];
+    level.mwx_surv.state = "wait";
+    level.mwx_surv.timer = 0;
+    level.mwx_surv.summary = "";
+    level.mwx_surv.placeholder = [];
+    level.mwx_surv.stations = [];
+    level.mwx_surv.shopbuy = "";
+    level.mwx_surv.downmarker = [];
+    level.mwx_surv.downuntil = [];
+    level.mwx_surv.inlaststand = [];
+    level.mwx_surv.inlaststandpoint = [];
+    level.mwx_surv.revived_ok = [];
+    level.mwx_surv.wavecount = 0;
+    level.mwx_surv.spawned = 0;
+    level.mwx_surv.last_kill = undefined;
+    level.mwx_surv.shopplayer = undefined;
+    level.mwx_surv.shopstation = "";
+    level.mwx_surv.shopitems = [];
+    level.mwx_surv.backend = getdvar("mwx_survival_backend");
+    if (level.mwx_surv.backend == "" || level.mwx_surv.backend == "agents")
+        level.mwx_surv.backend = "bots"; // the agent probe decides; bots work today
+
+    // the use prompt at the stations (H1 shows "+USE" for trigger_use when this is set)
+    level.quickmessagetoall = 1;
+    level.mwx_surv.revive_time = getdvarfloat("scr_survival_revive_time", 25);
+    if (level.mwx_surv.revive_time <= 0)
+        level.mwx_surv.revive_time = 25;
+
+    if (getdvar("scr_survival_test") == "1")
+    {
+        // a test drives the mode itself (stations, shop, spawns); the wave loop stays off
+        level.mwx_surv.state = "test";
+        level thread mwx_surv_test_setup();
+        return;
+    }
+
+    level thread mwx_surv_main();
+}
+
+// the parts a test needs without the wave loop
+// agents first, bots as the fallback - chosen by itself at mode start
+mwx_surv_choose_backend()
+{
+    wanted = level.mwx_surv.backend;
+
+    if (wanted == "bots")
+    {
+        level.mwx_surv.backend = "bots";
+        print("[survival] backend: bots (forced by mwx_survival_backend)");
+        return;
+    }
+
+    if (scripts\survival_agents::mwx_surv_agents_init())
+    {
+        level.mwx_surv.backend = "agents";
+        return;
+    }
+
+    level.mwx_surv.backend = "bots";
+    print("[survival] backend: bots (the agent path is not available)");
+}
+
+mwx_surv_test_setup()
+{
+    level endon("game_ended");
+
+    while (mwx_surv_humans().size == 0)
+        wait 0.5;
+
+    mwx_surv_choose_backend();
+    mwx_surv_stations_init();
+    mwx_surv_shop_watch();
+    mwx_surv_hud();
+}
+
+initializematchrules()
+{
+    maps\mp\_utility::setcommonrulesfrommatchrulesdata(1);
+
+    setdynamicdvar("scr_survival_roundswitch", 0);
+    maps\mp\_utility::registerroundswitchdvar(level.gametype, 0, 0, 9);
+    setdynamicdvar("scr_survival_roundlimit", 1);
+    maps\mp\_utility::registerroundlimitdvar(level.gametype, 1);
+    setdynamicdvar("scr_survival_winlimit", 1);
+    maps\mp\_utility::registerwinlimitdvar(level.gametype, 1);
+    setdynamicdvar("scr_survival_halftime", 0);
+    maps\mp\_utility::registerhalftimedvar(level.gametype, 0);
+    setdynamicdvar("scr_player_maxhealth", 100);
+
+    // the wave manager decides when the match ends, not a score limit
+    maps\mp\_utility::setoverridewatchdvar("scorelimit", 0);
+}
+
+// the human players only: level.players holds the bots too
+mwx_surv_humans()
+{
+    humans = [];
+
+    foreach (player in level.players)
+    {
+        if (!isdefined(player) || isbot(player))
+            continue;
+
+        humans[humans.size] = player;
+    }
+
+    return humans;
+}
+
+mwx_surv_money(player)
+{
+    id = player getentitynumber();
+
+    if (!isdefined(level.mwx_surv.money[id]))
+        level.mwx_surv.money[id] = 500;
+
+    return level.mwx_surv.money[id];
+}
+
+mwx_surv_addmoney(player, amount)
+{
+    id = player getentitynumber();
+    level.mwx_surv.money[id] = mwx_surv_money(player) + amount;
+}
+
+mwx_surv_spend(player, amount)
+{
+    id = player getentitynumber();
+
+    if (mwx_surv_money(player) < amount)
+        return 0;
+
+    level.mwx_surv.money[id] = mwx_surv_money(player) - amount;
+    return 1;
+}
+
+// a kill of a player by a player: the killer gets the money
+mwx_surv_normaldeath(victim, attacker, inflictor)
+{
+    if (!isdefined(level.mwx_surv))
+        return;
+
+    if (isdefined(attacker) && isplayer(attacker) && attacker != victim && !isbot(attacker))
+        mwx_surv_addmoney(attacker, 60);
+
+    // last stand: a human death is a revive window while a partner is up
+    if (isdefined(victim) && isplayer(victim) && !isbot(victim))
+        victim thread mwx_surv_down(victim);
+}
+
+// --- last stand + revive ------------------------------------------------------------------------
+
+// A human whose killing blow lands while a partner is up goes down instead of dying (the engine's
+// own last stand: prone, pistol, bleed-out). `startlaststand()` is the builtin H1 itself uses
+// (_damage.gsc callback_playergrenadesuicide in horde); one save per life. A second lethal hit, or
+// no partner, or a suicide kills as usual - and the revive window below still covers a death.
+mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
+{
+    if (!isdefined(victim) || !isplayer(victim) || isbot(victim))
+        return damage;
+
+    if (!isdefined(level.mwx_surv))
+        return damage;
+
+    if (damage < victim.health)
+        return damage;
+
+    // a suicide or a world kill is no last stand
+    if (!isdefined(attacker) || attacker == victim)
+        return damage;
+
+    if (!mwx_surv_partner_up(victim))
+        return damage;
+
+    id = victim getentitynumber();
+
+    // already down (ours or the engine's): the next lethal hit kills
+    if (isdefined(level.mwx_surv.inlaststand[id]) && level.mwx_surv.inlaststand[id])
+        return damage;
+
+    if (isdefined(victim.inlaststand) && victim.inlaststand)
+        return damage;
+
+    level.mwx_surv.inlaststand[id] = 1;
+    victim startlaststand();
+
+    // the partner revives at the body (the engine draws the bleed-out bar itself)
+    level.mwx_surv.inlaststandpoint[id] = mwx_surv_revive_point(victim, victim.origin);
+
+    print("[survival] " + victim.name + " is in last stand (partner up)");
+    return 0;
+}
+
+// a marker + a use box at a downed player, so a partner can revive him (last stand or the window)
+mwx_surv_revive_point(player, origin)
+{
+    tagmodel = scripts\mp\mwx_era::role("mugger_tag");
+    if (!isdefined(tagmodel) || tagmodel == "none")
+        tagmodel = "com_cardboardbox06";
+
+    marker = spawn("script_model", origin);
+    marker setmodel(tagmodel);
+    marker.angles = (0, 0, 0);
+
+    trigger = spawn("trigger_use", origin);
+    trigger setmodel("tag_origin");
+    trigger.angles = (0, 0, 0);
+    trigger thread mwx_surv_revive_watch(player, trigger);
+
+    marker.mwx_surv_trigger = trigger;
+    return marker;
+}
+
+mwx_surv_revive_watch(player, trigger)
+{
+    level endon("game_ended");
+    trigger endon("delete");
+
+    for (;;)
+    {
+        trigger waittill("trigger", user);
+
+        if (!isdefined(user) || isbot(user) || user == player)
+            continue;
+
+        if (mwx_surv_tryrevive(user, player))
+        {
+            trigger delete();
+            return;
+        }
+    }
+}
+
+// any other human alive?
+mwx_surv_partner_up(player)
+{
+    foreach (other in mwx_surv_humans())
+    {
+        if (!isdefined(other) || other == player)
+            continue;
+
+        if (isalive(other))
+            return 1;
+    }
+
+    return 0;
+}
+
+// A dead player gets a revive window: the partner can revive him at his body (use). Both down at
+// the same time = defeat. The window ends in a normal respawn (the engine's own respawn brings him
+// back; the mode only decides when the match is lost).
+mwx_surv_down(player)
+{
+    level endon("game_ended");
+    player endon("disconnect");
+
+    id = player getentitynumber();
+    level.mwx_surv.down[id] = 1;
+    level.mwx_surv.downsince[id] = gettime();
+    // gettime() is milliseconds, revive_time is seconds
+    level.mwx_surv.downuntil[id] = gettime() + level.mwx_surv.revive_time * 1000;
+    level.mwx_surv.revived[id] = 0;
+
+    // the body: a marker and a use box, so a partner sees and can reach him
+    level.mwx_surv.downmarker[id] = mwx_surv_revive_point(player, player.origin);
+
+    mwx_surv_hud();
+
+    while (gettime() < level.mwx_surv.downuntil[id])
+    {
+        if (level.mwx_surv.revived[id])
+            break;
+        wait 0.5;
+    }
+
+    if (isdefined(level.mwx_surv.downmarker[id]))
+        level.mwx_surv.downmarker[id] delete();
+
+    level.mwx_surv.downmarker[id] = undefined;
+    level.mwx_surv.down[id] = 0;
+    level.mwx_surv.revived[id] = 0;
+
+    if (!isdefined(level.mwx_surv.revived_ok[id]))
+    {
+        // not revived: he waits for the engine's respawn, nothing else to do here
+    }
+
+    mwx_surv_hud();
+}
+
+// the partner stands at the body and presses use
+mwx_surv_tryrevive(player, downed)
+{
+    if (!isdefined(downed) || !isplayer(downed) || isbot(downed))
+        return 0;
+
+    id = downed getentitynumber();
+
+    // a player who is DOWN in the engine's last stand (alive, prone, bleeding out)
+    if (isalive(downed) && isdefined(downed.inlaststand) && downed.inlaststand)
+    {
+        // the stock revive path: clears the perk, sets the stance, notifies "revive"
+        downed maps\mp\gametypes\_playerlogic::laststandrespawnplayer();
+        level.mwx_surv.inlaststand[id] = 0;
+
+        player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED");
+        downed maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED_SELF");
+        mwx_surv_addmoney(player, 100);
+        print("[survival] " + player.name + " revived " + downed.name + " from last stand");
+        return 1;
+    }
+
+    if (!isdefined(level.mwx_surv.down[id]) || !level.mwx_surv.down[id])
+        return 0;
+
+    if (level.mwx_surv.revived[id])
+        return 0;
+
+    level.mwx_surv.revived[id] = 1;
+    level.mwx_surv.revived_ok[id] = 1;
+
+    player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED");
+    downed maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED_SELF");
+
+    // the engine's respawn does the rest; the money reward for the reviver
+    mwx_surv_addmoney(player, 100);
+    return 1;
+}
+
+mwx_surv_all_down()
+{
+    count = 0;
+    down = 0;
+
+    foreach (player in mwx_surv_humans())
+    {
+        if (!isdefined(player))
+            continue;
+
+        count++;
+
+        if (!isalive(player))
+            down++;
+    }
+
+    return count > 0 && down == count;
+}
+
+// --- the wave loop ------------------------------------------------------------------------------
+
+mwx_surv_main()
+{
+    level endon("game_ended");
+
+    while (mwx_surv_humans().size == 0)
+        wait 0.5;
+
+    mwx_surv_choose_backend();
+    mwx_surv_stations_init();
+    mwx_surv_shop_watch();
+    level thread mwx_surv_hud_loop();
+
+    wait 3.0;
+
+    waves = scripts\survival_data::mwx_surv_waves();
+    level.mwx_surv.wavecount = waves.size;
+
+    for (wave = 1; wave <= waves.size; wave++)
+    {
+        level.mwx_surv.wave = wave;
+        level.mwx_surv.state = "wave";
+        level.mwx_surv.timer = 0;
+        level.mwx_surv.summary = "";
+        level.mwx_surv.placeholder = [];
+        mwx_surv_hud();
+
+        // a wave's unlock opens its station
+        unlock = waves[wave - 1][1];
+        if (unlock > 0)
+            mwx_surv_unlock_station(unlock);
+
+        extra = mwx_surv_humans().size - 1;
+        if (extra < 0)
+            extra = 0;
+
+        spawned = 0;
+        foreach (group in waves[wave - 1][0])
+        {
+            type = group[0];
+            count = group[1] + extra;
+
+            for (i = 0; i < count; i++)
+            {
+                origin = mwx_surv_spawn_origin();
+                e = mwx_surv_spawn(type, origin, (0, randomint(360), 0));
+
+                if (isdefined(e))
+                {
+                    mwx_surv_set_goal(e, mwx_surv_nearest_player(e.origin));
+                    spawned++;
+                }
+            }
+
+            // the wave summary names a placeholder type instead of pretending it exists
+            resolved = scripts\survival_data::mwx_surv_spawn_type(type);
+            if (resolved[1])
+                level.mwx_surv.placeholder[level.mwx_surv.placeholder.size] = type;
+        }
+
+        level.mwx_surv.spawned = spawned;
+        mwx_surv_hud();
+
+        // the wave runs until every enemy it spawned is dead (November fault 2)
+        while (mwx_surv_count_alive() > 0)
+        {
+            wait 1.0;
+            mwx_surv_police();
+            mwx_surv_hud();
+
+            if (mwx_surv_all_down())
+            {
+                mwx_surv_end("defeat");
+                return;
+            }
+        }
+
+        level.mwx_surv.summary = mwx_surv_summary(wave, spawned);
+        level.mwx_surv.state = "cleared";
+        mwx_surv_hud();
+        wait 4.0;
+
+        if (wave < waves.size)
+        {
+            level.mwx_surv.state = "break";
+            level.mwx_surv.summary = "";
+            mwx_surv_hud();
+            wait 30.0;
+        }
+    }
+
+    mwx_surv_end("victory");
+}
+
+mwx_surv_summary(wave, spawned)
+{
+    text = "WAVE " + wave + " CLEARED - " + spawned + " ENEMIES";
+
+    if (level.mwx_surv.placeholder.size > 0)
+    {
+        text = text + " | ";
+        foreach (type in level.mwx_surv.placeholder)
+            text = text + type + " (placeholder) ";
+    }
+
+    return text;
+}
+
+// nobody stands still: no progress for 5 s = new goal, 15 s = respawn somewhere else (logged)
+mwx_surv_police()
+{
+    state = mwx_surv_enemies();
+
+    foreach (e in state.enemies)
+    {
+        if (!mwx_surv_alive(e))
+            continue;
+
+        if (!isdefined(e.mwx_surv_last_origin))
+        {
+            e.mwx_surv_last_origin = e.origin;
+            e.mwx_surv_stuck = 0;
+            continue;
+        }
+
+        if (distance(e.origin, e.mwx_surv_last_origin) < 32)
+        {
+            e.mwx_surv_stuck++;
+        }
+        else
+        {
+            e.mwx_surv_stuck = 0;
+            e.mwx_surv_last_origin = e.origin;
+        }
+
+        // the think's goal: the nearest LIVING player, renewed every second (two players split the
+        // enemies between them by distance)
+        mwx_surv_set_goal(e, mwx_surv_nearest_player(e.origin));
+
+        if (e.mwx_surv_stuck == 5)
+        {
+            print("[survival] enemy stuck 5 s, new goal");
+        }
+
+        if (e.mwx_surv_stuck >= 15)
+        {
+            e setorigin(mwx_surv_spawn_origin());
+            e.mwx_surv_stuck = 0;
+            e.mwx_surv_last_origin = e.origin;
+            mwx_surv_set_goal(e, mwx_surv_nearest_player(e.origin));
+            print("[survival] enemy stuck 15 s, respawned elsewhere");
+        }
+    }
+}
+
+// a spawn point out of the players' sight, at least 600 units away (the tiered sides of our modes
+// work on every map: start spawns -> tdm spawns -> ctf bases -> map bounds)
+mwx_surv_spawn_origin()
+{
+    for (attempt = 0; attempt < 12; attempt++)
+    {
+        candidate = mwxmodes_spawnpoint("axis");
+
+        if (!isdefined(candidate) || !isdefined(candidate.origin))
+            break;
+
+        far = 1;
+
+        foreach (player in mwx_surv_humans())
+        {
+            if (isdefined(player) && isalive(player) && distance(player.origin, candidate.origin) < 600)
+                far = 0;
+        }
+
+        if (far)
+            return candidate.origin + (0, 0, 16);
+    }
+
+    return mwxmodes_reachable(mwxmodes_sideorigin("axis"));
+}
+
+mwx_surv_nearest_player(origin)
+{
+    best = undefined;
+    best_distance = 999999;
+
+    foreach (player in mwx_surv_humans())
+    {
+        if (!isdefined(player) || !isalive(player))
+            continue;
+
+        d = distance(origin, player.origin);
+
+        if (d < best_distance)
+        {
+            best_distance = d;
+            best = player;
+        }
+    }
+
+    return best;
+}
+
+// --- the three stations -------------------------------------------------------------------------
+
+// One crate per station at the allies' side: a mapper's survival_station_<key> entity wins, else a
+// point 200/0/-200 units along the side, ground-traced (mwxmodes_reachable). The use prompt is a
+// trigger_use box at each crate.
+mwx_surv_stations_init()
+{
+    level.mwx_surv.stations = [];
+
+    mwxmodes_init();
+    side = mwxmodes_sideorigin("allies");
+    forward = level.mwxmodes_mapcentre - side;
+
+    if (distance(forward, (0, 0, 0)) < 1)
+        forward = (1, 0, 0);
+    else
+        forward = vectornormalize(forward);
+
+    right = (forward[1], -forward[0], 0);
+
+    keys = scripts\survival_data::mwx_surv_stations();
+    index = 0;
+
+    foreach (station in keys)
+    {
+        key = station[0];
+        placed = getentarray("survival_station_" + key, "targetname");
+        origin = undefined;
+
+        if (isdefined(placed) && placed.size > 0)
+        {
+            origin = placed[0].origin;
+        }
+        else
+        {
+            offset = (index - 1) * 220;
+            origin = mwxmodes_reachable(side + right * offset - forward * 160);
+        }
+
+        model = scripts\mp\mwx_era::role("survival_station");
+        // the stock generic military case (the same model the MWR Dropzone crate uses)
+        if (!isdefined(model) || model == "none")
+            model = "com_plasticcase_green_big";
+
+        crate = spawn("script_model", origin);
+        crate setmodel(model);
+        crate.angles = (0, 0, 0);
+
+        // the use box: 80 units around the crate, one per station, for both players
+        trigger = spawn("trigger_use", origin);
+        trigger setmodel("tag_origin");
+        trigger.angles = (0, 0, 0);
+        trigger thread mwx_surv_station_watch(key, station[1], station[2], trigger);
+
+        entry = [];
+        entry["key"] = key;
+        entry["name"] = station[1];
+        entry["unlock"] = station[2];
+        entry["origin"] = origin;
+        entry["crate"] = crate;
+        entry["trigger"] = trigger;
+        entry["open"] = 0;
+        level.mwx_surv.stations[level.mwx_surv.stations.size] = entry;
+
+        index++;
+    }
+
+    print("[survival] " + level.mwx_surv.stations.size + " stations placed");
+}
+
+mwx_surv_unlock_station(index)
+{
+    foreach (station in level.mwx_surv.stations)
+    {
+        if (station["unlock"] == index && !station["open"])
+        {
+            station["open"] = 1;
+            print("[survival] station " + station["key"] + " opened (wave " + index + ")");
+        }
+    }
+
+    mwx_surv_hud();
+}
+
+mwx_surv_station(key)
+{
+    foreach (station in level.mwx_surv.stations)
+    {
+        if (station["key"] == key)
+            return station;
+    }
+
+    return undefined;
+}
+
+mwx_surv_station_watch(key, namekey, unlock, trigger)
+{
+    level endon("game_ended");
+
+    for (;;)
+    {
+        trigger waittill("trigger", player);
+
+        if (!isdefined(player) || isbot(player))
+            continue;
+
+        station = mwx_surv_station(key);
+
+        if (!isdefined(station) || !station["open"])
+        {
+            player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_STATION_LOCKED");
+            continue;
+        }
+
+        // a downed partner at the crate: the use revives him (last stand)
+        if (mwx_surv_tryrevive(player, mwx_surv_nearest_downed(player)))
+            continue;
+
+        mwx_surv_shop_open(station, player);
+    }
+}
+
+mwx_surv_nearest_downed(player)
+{
+    best = undefined;
+    best_distance = 999999;
+
+    foreach (other in mwx_surv_humans())
+    {
+        if (!isdefined(other) || other == player)
+            continue;
+
+        id = other getentitynumber();
+
+        if (!isdefined(level.mwx_surv.down[id]) || !level.mwx_surv.down[id])
+            continue;
+
+        d = distance(player.origin, other.origin);
+
+        if (d < best_distance && d < 200)
+        {
+            best_distance = d;
+            best = other;
+        }
+    }
+
+    return best;
+}
+
+// --- the shop -----------------------------------------------------------------------------------
+
+// The items of a station for the current era: the era's own guns with MW3's price classes
+// (weapons), its lethal/tactical equipment (equipment), armour + ammo (support). The Lua popup
+// draws what GSC writes into mwx_shop_items and answers with mwx_shop_buy.
+mwx_surv_shop_open(station, player)
+{
+    items = [];
+    key = station["key"];
+
+    if (key == "weapons")
+    {
+        foreach (weapon in scripts\mp\mwx_era_gunsets::mwx_era_guns("primary"))
+            items[items.size] = [weapon, mwx_surv_weapon_price(weapon), "weapon"];
+
+        foreach (weapon in scripts\mp\mwx_era_gunsets::mwx_era_guns("secondary"))
+            items[items.size] = [weapon, mwx_surv_weapon_price(weapon), "weapon"];
+    }
+    else if (key == "equipment")
+    {
+        foreach (ref in scripts\mp\mwx_era::list("lethal"))
+            items[items.size] = [ref, scripts\survival_data::mwx_surv_price("grenade"), "lethal"];
+
+        foreach (ref in scripts\mp\mwx_era::list("tactical"))
+            items[items.size] = [ref, scripts\survival_data::mwx_surv_price("grenade"), "tactical"];
+    }
+    else
+    {
+        items[items.size] = ["armor", scripts\survival_data::mwx_surv_price("armor"), "armor"];
+        items[items.size] = ["ammo", scripts\survival_data::mwx_surv_price("ammo"), "ammo"];
+    }
+
+    // era hmw has no lists: the stations still work, with today's own guns (the CAC table)
+    if (items.size == 0 && key == "weapons")
+    {
+        foreach (ref in mwx_surv_default_guns())
+            items[items.size] = [ref, mwx_surv_weapon_price(ref), "weapon"];
+    }
+
+    if (items.size == 0 && key == "equipment")
+    {
+        foreach (ref in mwx_surv_default_equipment())
+            items[items.size] = [ref, scripts\survival_data::mwx_surv_price("grenade"), "lethal"];
+    }
+
+    if (items.size == 0)
+    {
+        player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_EMPTY");
+        return;
+    }
+
+    level.mwx_surv.shopbuy = "";
+    level.mwx_surv.shopplayer = player;
+    level.mwx_surv.shopstation = key;
+    level.mwx_surv.shopitems = items;
+
+    // the Lua popup: state + the list as one string "ref|price|kind;..."
+    text = "";
+
+    foreach (item in items)
+    {
+        if (text != "")
+            text = text + ";";
+
+        text = text + item[0] + "|" + item[1] + "|" + item[2];
+    }
+
+    setdvar("mwx_shop_items", text);
+    setdvar("mwx_shop_title", station["name"]);
+    setdvar("mwx_shop_money", mwx_surv_money(player));
+
+    // which split-screen half opened it: the popup belongs on that controller
+    half = 1;
+    if (player issplitscreenplayerprimary())
+        half = 0;
+    setdvar("mwx_shop_player", half);
+
+    setdvar("mwx_shop_open", 1);
+
+    player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_OPEN");
+
+    // if the popup never answers (a Lua that could not build), the shop closes itself
+    level thread mwx_surv_shop_timeout(player);
+}
+
+mwx_surv_shop_timeout(player)
+{
+    level endon("game_ended");
+    wait 30.0;
+
+    if (getdvar("mwx_shop_open") == "1")
+    {
+        setdvar("mwx_shop_open", 0);
+        setdvar("mwx_shop_buy", "");
+        print("[survival] shop closed after 30 s without an answer");
+    }
+}
+
+mwx_surv_weapon_price(weapon)
+{
+    // the class is in the name (h1_/h2_ refs follow the era tables): the price classes of MW3
+    if (issubstr(weapon, "pistol") || issubstr(weapon, "usp") || issubstr(weapon, "beretta")
+        || issubstr(weapon, "colt45") || issubstr(weapon, "deserteagle") || issubstr(weapon, "glock")
+        || issubstr(weapon, "m9") || issubstr(weapon, "coltanaconda") || issubstr(weapon, "janpst"))
+        return scripts\survival_data::mwx_surv_price("pistol");
+
+    if (issubstr(weapon, "smg") || issubstr(weapon, "mp5") || issubstr(weapon, "uzi")
+        || issubstr(weapon, "p90") || issubstr(weapon, "kriss") || issubstr(weapon, "ak74u")
+        || issubstr(weapon, "ump45") || issubstr(weapon, "skorpion") || issubstr(weapon, "mac10"))
+        return scripts\survival_data::mwx_surv_price("smg");
+
+    if (issubstr(weapon, "sniper") || issubstr(weapon, "m40a3") || issubstr(weapon, "m21")
+        || issubstr(weapon, "wa2000") || issubstr(weapon, "barrett") || issubstr(weapon, "cheytac")
+        || issubstr(weapon, "dragunov") || issubstr(weapon, "remington700") || issubstr(weapon, "r700"))
+        return scripts\survival_data::mwx_surv_price("sniper");
+
+    if (issubstr(weapon, "lmg") || issubstr(weapon, "m240") || issubstr(weapon, "mg4")
+        || issubstr(weapon, "rpd") || issubstr(weapon, "sa80") || issubstr(weapon, "m60")
+        || issubstr(weapon, "saw") || issubstr(weapon, "lmg"))
+        return scripts\survival_data::mwx_surv_price("lmg");
+
+    if (issubstr(weapon, "shotgun") || issubstr(weapon, "spas") || issubstr(weapon, "aa12")
+        || issubstr(weapon, "striker") || issubstr(weapon, "ranger") || issubstr(weapon, "m1014")
+        || issubstr(weapon, "winchester") || issubstr(weapon, "model1887"))
+        return scripts\survival_data::mwx_surv_price("shotgun");
+
+    if (issubstr(weapon, "rpg") || issubstr(weapon, "launcher") || issubstr(weapon, "at4"))
+        return scripts\survival_data::mwx_surv_price("launcher");
+
+    return scripts\survival_data::mwx_surv_price("assault");
+}
+
+// era hmw: the CAC's own equipment is the shop stock (the era has no list)
+mwx_surv_default_equipment()
+{
+    return [ "h1_fraggrenade", "h1_flashgrenade", "h1_smokegrenade", "h1_c4", "h1_claymore" ];
+}
+
+// era hmw: the CAC's own guns are the shop stock (the era has no list)
+mwx_surv_default_guns()
+{
+    return [ "h2_masada", "h2_ak47", "h2_m4", "h2_scar", "h2_m16", "h2_mp5k", "h2_ump45",
+        "h2_p90", "h2_spas12", "h2_m40a3", "h2_wa2000", "h2_barrett", "h2_m240", "h2_mg4",
+        "h2_m9", "h2_usp", "h2_deserteagle", "h2_colt45" ];
+}
+
+// the shop answers through the dvar mwx_shop_buy (the Lua popup sets it)
+mwx_surv_shop_watch()
+{
+    level endon("game_ended");
+
+    for (;;)
+    {
+        wait 0.1;
+
+        buy = getdvar("mwx_shop_buy");
+
+        if (buy == "")
+            continue;
+
+        setdvar("mwx_shop_buy", "");
+        setdvar("mwx_shop_open", 0);
+
+        player = level.mwx_surv.shopplayer;
+
+        if (!isdefined(player) || !isplayer(player))
+            continue;
+
+        mwx_surv_buy(player, buy);
+    }
+}
+
+mwx_surv_buy(player, ref)
+{
+    items = level.mwx_surv.shopitems;
+    chosen = undefined;
+
+    foreach (item in items)
+    {
+        if (item[0] == ref)
+            chosen = item;
+    }
+
+    if (!isdefined(chosen))
+        return;
+
+    price = chosen[1];
+    kind = chosen[2];
+
+    if (!mwx_surv_spend(player, price))
+    {
+        player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_NOMONEY");
+        return;
+    }
+
+    if (kind == "weapon")
+    {
+        weapon = scripts\mp\mwx_era_gunsets::mwx_era_weaponname(ref);
+        while (!player loadweapons(weapon))
+            waitframe();
+
+        player giveweapon(weapon);
+        player switchtoweapon(weapon);
+        player setweaponammoclip(weapon, weaponclipsize(weapon));
+        player setweaponammostock(weapon, weaponclipsize(weapon) * 3);
+    }
+    else if (kind == "lethal")
+    {
+        player giveweapon(ref);
+        player setlethalweapon(ref);
+    }
+    else if (kind == "tactical")
+    {
+        player giveweapon(ref);
+        player settacticalweapon(ref);
+    }
+    else if (kind == "armor")
+    {
+        player.maxhealth = 250;
+        player.health = 250;
+        player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_ARMOR");
+    }
+    else if (kind == "ammo")
+    {
+        weapon = player getcurrentweapon();
+        player setweaponammoclip(weapon, weaponclipsize(weapon));
+        player setweaponammostock(weapon, weaponclipsize(weapon) * 3);
+    }
+
+    player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_BOUGHT");
+    setdvar("mwx_shop_money", mwx_surv_money(player));
+    mwx_surv_hud();
+}
+
+// --- HUD (the Lua draws it; no iprintln) ---------------------------------------------------------
+
+mwx_surv_hud()
+{
+    state = level.mwx_surv.state;
+    wave = level.mwx_surv.wave;
+    total = level.mwx_surv.wavecount;
+
+    if (!isdefined(total))
+        total = 0;
+
+    // "state|wave|total|enemies|timer|summary"
+    text = state + "|" + wave + "|" + total + "|" + mwx_surv_count_alive() + "|" + level.mwx_surv.timer
+        + "|" + level.mwx_surv.summary;
+
+    setdvar("mwx_surv_hud", text);
+
+    // one money dvar per split-screen half (the client number is the half)
+    index = 0;
+
+    foreach (player in mwx_surv_humans())
+    {
+        if (index > 1)
+            break;
+
+        setdvar("mwx_surv_money_" + index, mwx_surv_money(player));
+        index++;
+    }
+}
+
+mwx_surv_hud_loop()
+{
+    level endon("game_ended");
+
+    for (;;)
+    {
+        if (level.mwx_surv.state == "break" && level.mwx_surv.timer > 0)
+            level.mwx_surv.timer--;
+
+        mwx_surv_hud();
+        wait 1.0;
+    }
+}
+
+// --- end ----------------------------------------------------------------------------------------
+
+mwx_surv_end(result)
+{
+    level.mwx_surv.state = "end";
+    text = "DEFEAT";
+    if (result == "victory")
+        text = "VICTORY";
+
+    level.mwx_surv.summary = text + " - WAVE " + level.mwx_surv.wave + ", "
+        + level.mwx_surv.kills + " KILLS";
+    mwx_surv_hud();
+
+    // teardown: no shop and no stale HUD in the next match
+    setdvar("mwx_shop_open", "0");
+    setdvar("mwx_shop_buy", "");
+
+    wait 5.0;
+
+    winner = "allies";
+    level thread maps\mp\gametypes\_gamelogic::endgame(winner, game["end_reason"]["game_ended"]);
+}
