@@ -165,6 +165,7 @@ def build_streamed(image, blocks, sizes):
     struct_bytes[0x35] = 1                                  # streamed
     struct.pack_into("<Q", struct_bytes, 0x38, 0)           # pixelData
     # stream table
+    cum_levels = 0
     for i in range(4):
         off = 0x40 + i * 8
         if not blocks[i]:
@@ -174,9 +175,11 @@ def build_streamed(image, blocks, sizes):
         top = mips[0]
         w = max(1, image["width"] >> top)
         h = max(1, image["height"] >> top)
-        levels = top + len(mips)          # cumulative level count through this block
+        # levelCount is CUMULATIVE from the smallest mip up through this block (stock: a
+        # 256x256 image has 7, 8, 9 in blocks 0..2), not the index of the top mip
+        cum_levels += len(mips)
         size = sum(sizes[top:])
-        lcs = (levels << 26) | size
+        lcs = (cum_levels << 26) | size
         struct.pack_into("<HHI", struct_bytes, off, w, h, lcs)
     struct.pack_into("<Q", struct_bytes, 0x60, 0)           # name pointer
 
