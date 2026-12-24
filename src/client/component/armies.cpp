@@ -6,6 +6,7 @@
 
 #include "console.hpp"
 #include "armies.hpp"
+#include "armies_port_data.hpp"
 #include "stock_weapons.hpp"
 
 #include <utils/hook.hpp>
@@ -38,6 +39,9 @@ namespace armies
 	namespace
 	{
 		constexpr auto costume_table = "mp/costumemodeltable.csv";
+
+		// the class order of port_armies (armies_port_data.hpp)
+		constexpr const char* port_classes[] = {"assault", "smg", "lmg", "shotgun", "sniper"};
 
 		utils::memory::allocator allocator;
 
@@ -299,6 +303,26 @@ namespace armies
 				{
 					rows.push_back({"tag_origin", "gloves", army.hands_sniper, army.environment, army.side,
 						"sniper", "", false});
+				}
+			}
+
+			// v15 (user: "the right army on EVERY map"): a Modern Warfare 2 / 3 port map answers the
+			// costume table with its arena's faction ref (custom_teams mwx_costume_environment), so
+			// both sides of the map get their own army - the environment alone cannot tell two armies
+			// of the same side apart (Aground allies `ic`, Moab allies `delta`, both desert).
+			for (const auto& army : port_armies)
+			{
+				for (const auto* side : {"ally", "!ally"})
+				{
+					for (size_t c = 0; c < 5; ++c)
+					{
+						rows.push_back({army.body[c], "shirt", "", army.army, side, port_classes[c],
+							"!female", true});
+						rows.push_back({army.head[c], "head", "", army.army, side, port_classes[c],
+							"", false});
+					}
+
+					rows.push_back({"tag_origin", "gloves", army.hands, army.army, side, "", "", false});
 				}
 			}
 
@@ -613,6 +637,12 @@ namespace armies
 				"mw2_desert", "mw2_urban", "mw2_woodland", "mw2_snow"})
 			{
 				utils::hook::invoke<int>(0x63230_b, group);
+			}
+
+			// v15: one group per port army (the map arena's faction ref)
+			for (const auto& army : port_armies)
+			{
+				utils::hook::invoke<int>(0x63230_b, army.army);
 			}
 		}
 	}
