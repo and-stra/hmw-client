@@ -307,6 +307,7 @@ local function add_rows(menu)
     pcall(function() custom = MatchRules.IsUsingCustomMapRotation() and true or false end)
     local selected_load = Engine.GetDvarString("ui_mapname")
 
+    local first_focus = nil
     for index, row in ipairs(rows) do
         local selected = (selected_load ~= nil and selected_load == row.loadName)
         local props = {
@@ -322,6 +323,7 @@ local function add_rows(menu)
             button.properties.button_map_index = index
             button.properties.button_load_name = row.loadName
             button.listDefaultFocus = selected
+            if first_focus == nil then first_focus = button end
             if rotation_allowed and custom then
                 local in_rotation = false
                 pcall(function() in_rotation = Lobby.IsMapInRotation(row.loadName) and true or false end)
@@ -331,6 +333,14 @@ local function add_rows(menu)
             end
             if selected then MWX.chosen_row = row end
         end
+    end
+    -- REPLY-ERA-SHOTS-1 point F: after a tab change the FIRST row of the new list gets focus, and the
+    -- card/background follow it - before this the details window kept the previous tab's map (AMBUSH).
+    if rows[1] ~= nil then
+        if MWX.chosen_row == nil and first_focus ~= nil then
+            pcall(function() first_focus.listDefaultFocus = true end)
+        end
+        MWX.ShowDetails(rows[1])
     end
     if #rows == 0 then
         pcall(function() menu:AddHeader("@MWX_ERA_NO_MAPS") end)

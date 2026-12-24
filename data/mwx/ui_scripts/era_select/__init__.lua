@@ -1,22 +1,29 @@
--- MWX era selector in the main menu (SIDE, era-mw2, 24 Dec 2026, v11).
+-- MWX era selector in the main menu (SIDE, era-int, 24 Dec 2026, v15 look pass).
 --
--- SIDE.md v11: "today's main menu stays exactly as it is (background, 3D scene, fonts, buttons,
--- animations); era_select only adds logo + name and tints the accents." So this file draws NO panel,
--- no line, no hint and moves nothing: it adds the era's logo in the free bottom-left corner (the
--- stock friends widget is bottom-right, the news ticker runs across the top -
--- ui\lui\common_menus\friendswidget.dec.lua:118-121, ui\lui\mp_menus\newsticker.dec.lua:31) and, only
--- when the era has no logo material, the era name as a text. In era hmw it adds nothing and restores
--- the stock colours, so era hmw = today's menu exactly.
+-- ONE block in the free space at the top right (MWR's own menu draws its logo top left, the friends
+-- widget sits bottom right, the help bar at the bottom): `[LB]  <logo of the era>  [RB]` and under it
+-- the three eras as small names, the current one lit. Keyboard players see Q / E instead of LB / RB
+-- (the menu knows the last input device). Nothing overlaps the help bar at 16:9, 16:10, 21:9 or in
+-- splitscreen: the block is anchored to the top right corner and never grows downward past 200 px.
+--
+-- Colours: the era's accent on the selected button, the title line and the small lines (Colors.mw1_green
+-- and Colors.s1Hud_gold are what the stock menu template and HMW's buttons use); nothing else changes.
+-- Era hmw: today's colours and no block at all.
 --
 -- Controls (SIDE.md item 3): LB / RB and Q / E in the main menu, player 1 only, never in a lobby.
 --   * LB/RB: the raw button events of the menu root (H1 names them button_shoulderr/button_shoulderl,
 --     ui\lui\cod.dec.lua:926-934, h1menutab.dec.lua:466-477).
 --   * Q/E: the client polls them while a menu has the keyboard and calls LUI.MWXMenuKeys.OnKey
---     (src\client\component\menu_keys.cpp, ui_scripts\menu_keys). That helper is a separate ui_script,
---     so its OnKey is wrapped as soon as it exists; every other menu still goes to it.
--- The switch itself: MWXEra.Set (MAIN's generated Lua API) -> Engine.MWXEraSet (the engine binding) ->
--- the dvar `mwx_era` MAIN watches (E1). The path that worked is in MWX.SelfTest(). Colours and logo
--- change at once, a 0.45 s fade covers the menu rebuild, and the dvar keeps the last era.
+--     (src\client\component\menu_keys.cpp); that helper is wrapped as soon as it exists.
+-- The switch: MWXEra.Set (MAIN's API) -> Engine.MWXEraSet -> the dvar `mwx_era` MAIN watches.
+--
+-- Look fixes from the first pictures (REPLY-ERA-MENU-LOOK, REPLY-ERA-SHOTS-1):
+--   A  a logo whose image is not in the game is not drawn - the era name is text then, never a white
+--      box (the material's aspect is the probe: our plate is 4:1, a default image is 1:1);
+--   B  the block is one group, small font, no wrapping, and the back/quit button is moved last in
+--      every era (NormaliseMainMenu);
+--   C  the accent reaches the selected button and the title line (s1Hud_gold, mw1_green, swatches);
+--   G  the build number ("play-24dec") is not drawn in any menu any more - it stays in the console.
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then
 	return
 end
@@ -27,22 +34,13 @@ end
 LUI.MWXEraSelect = LUI.MWXEraSelect or {}
 local MWX = LUI.MWXEraSelect
 
--- the help-bar label of the bumper prompt (stock help bar, see add_era_help below)
-pcall(function()
-	game:addlocalizedstring("MWX_ERA_HELP", "ERA")
-end)
-
 MWX.order = { "mwr", "mw2" }
 MWX.menu = nil
-MWX.logo = nil
-MWX.name = nil
+MWX.block = nil
 MWX.key_wrapped = false
 
--- Fallback rows, used until MWXEra.Data(era) exists (MAIN generates it from data\mwx\eras.json).
--- MWR's accent is H1's own menu green (ui\lui\cod.dec.lua: Colors.mw1_green = 0.27/0.65/0.32); MW2's
--- is HMW's own accent (the era mw2 look is today's HMW look, v11; same values as frame hmw in
--- eras.json), which is also the 2009 game's orange-gold.
--- logo_size is [width, height] in pixels for the plate (1024x256) or the stock logo (571x256).
+-- Fallback rows, used until MWXEra.Era(name) answers (MAIN generates it from data\mwx\eras.json).
+-- logo: a material that a loaded zone has; logo_size keeps the picture's own aspect.
 MWX.fallback = {
 	mwr = {
 		name = "Modern Warfare Remastered",
@@ -59,6 +57,14 @@ MWX.fallback = {
 		logo_size = { 320, 80 },
 		colors = { accent = { 0.95, 0.55, 0.10 }, accent_dim = { 0.38, 0.22, 0.04 },
 			background = { 0.06, 0.06, 0.07 } }
+	},
+	hmw = {
+		name = "Horizon MW",
+		short = "HMW",
+		logo = "h2m_mod_logo",
+		logo_size = { 320, 80 },
+		colors = { accent = { 0.95, 0.55, 0.10 }, accent_dim = { 0.38, 0.22, 0.04 },
+			background = { 0.06, 0.06, 0.07 } }
 	}
 }
 
@@ -67,9 +73,7 @@ local function color(rgb)
 	return { r = rgb[1] or 1, g = rgb[2] or 1, b = rgb[3] or 1 }
 end
 
--- MAIN's generated API first, the local table second. Integration (era-int): MWXEra.Data() returns
--- the WHOLE joined table ({eras = {hmw = .., mwr = .., mw2 = ..}}) and MWXEra.Era(name) one era of it;
--- a bare era table is still accepted (older stub), so the selector works on every branch.
+-- MAIN's API: Era(name) is one era, Data() the whole joined table; a bare era table still works.
 function MWX.Data(era)
 	if type(MWXEra) == "table" then
 		if type(MWXEra.Era) == "function" then
@@ -100,7 +104,6 @@ function MWX.Current()
 	return "hmw"
 end
 
--- era::set: MAIN's API, else the dvar it watches (E1 registers `mwx_era`, hmw | mwr | mw2).
 function MWX.Set(era)
 	if type(MWXEra) == "table" and type(MWXEra.Set) == "function" then
 		local ok = pcall(MWXEra.Set, era)
@@ -116,8 +119,6 @@ function MWX.Set(era)
 			return true
 		end
 	end
-	-- the console command is the path this build definitely has; Engine.SetDvarString is tried too
-	-- and may not exist in the Lua binding
 	local ok_exec = pcall(function() Engine.Exec("mwx_era " .. era) end)
 	local ok_set = pcall(function() Engine.SetDvarString("mwx_era", era) end)
 	if ok_exec or ok_set then
@@ -126,50 +127,72 @@ function MWX.Set(era)
 	return ok_exec or ok_set
 end
 
--- Tint the accents. H1's menu builds every element with Colors.mw1_green / Colors.s1.text_focused /
--- Swatches.HUD at build time (ui\lui\menutemplate.dec.lua:77,350-368), so the values are
--- changed here and the menu rebuild in MWX.Switch makes them visible everywhere; our own two
--- elements take the accent immediately.
+-- --- colours ----------------------------------------------------------------
+
 local function remember_colors()
 	if MWX.stock_colors ~= nil then return end
 	MWX.stock_colors = {
 		mw1_green = Colors.mw1_green,
+		s1hud_gold = Colors.s1Hud_gold,
 		text_focused = Colors.s1 and Colors.s1.text_focused,
+		hud_highlight = Swatches and Swatches.HUD and Swatches.HUD.Highlight,
 		hud_alt = Swatches and Swatches.HUD and Swatches.HUD.HighlightAlt,
 		hud_line = Swatches and Swatches.HUD and Swatches.HUD.AccentLine
 	}
 end
 
-local function apply_colors(data)
-	remember_colors()
-	if data == nil then
-		-- era hmw: put the stock colours back (today's menu)
-		local stock = MWX.stock_colors or {}
-		pcall(function() Colors.mw1_green = stock.mw1_green end)
-		pcall(function() if Colors.s1 ~= nil then Colors.s1.text_focused = stock.text_focused end end)
-		pcall(function()
-			if Swatches == nil or Swatches.HUD == nil then return end
-			Swatches.HUD.HighlightAlt = stock.hud_alt
-			Swatches.HUD.AccentLine = stock.hud_line
-		end)
-		return nil
-	end
-	local accent = color(data.colors and data.colors.accent)
-	local dim = color(data.colors and data.colors.accent_dim)
+local function set_colors(accent, dim)
 	pcall(function() Colors.mw1_green = accent end)
+	pcall(function() Colors.s1Hud_gold = accent end)
 	pcall(function() if Colors.s1 ~= nil then Colors.s1.text_focused = accent end end)
 	pcall(function()
 		if Swatches == nil or Swatches.HUD == nil then return end
+		Swatches.HUD.Highlight = accent
 		Swatches.HUD.HighlightAlt = accent
 		Swatches.HUD.AccentLine = dim
 	end)
-	return accent
 end
+
+local function apply_colors(data)
+	remember_colors()
+	local stock = MWX.stock_colors or {}
+	if data == nil then
+		pcall(function() Colors.mw1_green = stock.mw1_green end)
+		pcall(function() Colors.s1Hud_gold = stock.s1hud_gold end)
+		pcall(function() if Colors.s1 ~= nil then Colors.s1.text_focused = stock.text_focused end end)
+		pcall(function()
+			if Swatches == nil or Swatches.HUD == nil then return end
+			Swatches.HUD.Highlight = stock.hud_highlight
+			Swatches.HUD.HighlightAlt = stock.hud_alt
+			Swatches.HUD.AccentLine = stock.hud_line
+		end)
+		return nil, nil
+	end
+
+	local accent = color(data.colors and data.colors.accent)
+	local dim = color(data.colors and data.colors.accent_dim)
+	set_colors(accent, dim)
+	return accent, dim
+end
+
+-- --- small helpers ----------------------------------------------------------
 
 local function register(material)
 	if type(material) ~= "string" or material == "" then return nil end
 	local ok, mat = pcall(RegisterMaterial, material)
 	if ok and mat ~= nil then return mat end
+	return nil
+end
+
+-- A: a material whose image is missing draws as a white box. The stock logo materials are 2.2:1 and
+-- our plate is 4:1, a default/white image is 1:1 - so a sane aspect is what makes a picture usable.
+local function usable_image(material)
+	local mat = register(material)
+	if mat == nil then return nil end
+	local ok, aspect = pcall(function() return Engine.GetMaterialAspectRatio(mat) end)
+	if ok and type(aspect) == "number" and aspect > 1.4 and aspect < 8 then
+		return mat, aspect
+	end
 	return nil
 end
 
@@ -179,87 +202,163 @@ local function set_alpha(element, value)
 	if not ok then pcall(function() element.alpha = value end) end
 end
 
--- The stock help bar is the place for a prompt that costs no layout (MenuTemplate.AddHelp, the same
--- calls the stock menus use, ui\lui\menus... : mpmapsetupmenu.dec.lua:229-247): LB/RB (and Q/E) change
--- the era. Added once per menu build; the stock bar rebuilds with the menu.
-local function add_era_help(menu)
-	if type(menu.AddHelp) ~= "function" then return end
-	pcall(function()
-		menu:AddHelp({
-			name = "add_button_helper_text",
-			button_ref = "button_shoulderr",
-			helper_text = Engine.Localize("@MWX_ERA_HELP"),
-			side = "right",
-			clickable = true,
-			priority = -1000,
-		}, function() MWX.Step(1, 0) end)
-	end)
-	pcall(function()
-		menu:AddHelp({
-			name = "add_button_helper_text",
-			button_ref = "button_shoulderl",
-			helper_text = Engine.Localize("@MWX_ERA_HELP"),
-			side = "left",
-			clickable = true,
-			priority = -1000,
-		}, function() MWX.Step(-1, 0) end)
-	end)
+local function gamepad()
+	local ok, value = pcall(function() return Engine.IsConsoleGame() or Engine.IsGamepadEnabled() end)
+	return ok and value or false
 end
 
--- Two elements, bottom-left, no panel: the era logo and (only without a logo) the era name.
-local function build(menu)
-	if MWX.logo ~= nil then return true end
-	local ok = pcall(function()
-		local logoState = CoD.CreateState(28, -30, nil, nil, CoD.AnchorTypes.BottomLeft)
-		logoState.width = 320
-		logoState.height = 80
-		logoState.material = nil
-		logoState.color = Colors.white
-		logoState.alpha = 0
-		MWX.logo = LUI.UIImage.new(logoState)
-		MWX.logo.id = "mwx_era_logo"
-		menu:addElement(MWX.logo)
+-- B: the back/quit button last, our own buttons together just before it.
+local OUR_LABELS = { "MODS", "SPLITSCREEN", "LEAVE SPLITSCREEN", "LAN GAME" }
+local QUIT_LABELS = { "QUIT", "EXIT", "BACK", "LEAVE", "QUIT GAME", "EXIT GAME" }
 
-		local nameState = CoD.CreateState(30, -44, nil, nil, CoD.AnchorTypes.BottomLeft)
-		nameState.width = 420
-		nameState.height = 26
-		nameState.font = CoD.TextSettings.BodyFont.Font
-		nameState.alignment = LUI.Alignment.Left
-		nameState.color = Colors.white
-		nameState.alpha = 0
-		MWX.name = LUI.UIText.new(nameState)
-		MWX.name.id = "mwx_era_name"
-		menu:addElement(MWX.name)
+local function label_of(element)
+	local ok, text = pcall(function() return element:getText() end)
+	if ok and type(text) == "string" then return string.upper(text) end
+	return ""
+end
+
+local function in_list(label, list)
+	for _, value in ipairs(list) do
+		if label == value then return true end
+	end
+	return false
+end
+
+function MWX.NormaliseMainMenu(menu)
+	if menu == nil or menu.list == nil then return end
+	local children = {}
+	local child = menu.list:getFirstChild()
+	while child ~= nil do
+		children[#children + 1] = child
+		child = child:getNextSibling()
+	end
+	if #children < 3 then return end
+
+	local rest, ours, quit = {}, {}, {}
+	for _, element in ipairs(children) do
+		local label = label_of(element)
+		if in_list(label, QUIT_LABELS) then
+			quit[#quit + 1] = element
+		elseif in_list(label, OUR_LABELS) then
+			ours[#ours + 1] = element
+		else
+			rest[#rest + 1] = element
+		end
+	end
+	if #ours == 0 and #quit == 0 then return end
+
+	for _, element in ipairs(children) do
+		pcall(function() menu.list:removeElement(element) end)
+	end
+	for _, element in ipairs(rest) do menu.list:addElement(element) end
+	for _, element in ipairs(ours) do menu.list:addElement(element) end
+	for _, element in ipairs(quit) do menu.list:addElement(element) end
+	MWX.normalised = true
+end
+
+-- G: no build number in the menus (it read "play-24dec" above MULTIPLAYER); the console keeps it.
+if type(LUI.MenuTemplate) == "table" and type(LUI.MenuTemplate.AddBuildNumber) == "function" then
+	LUI.MenuTemplate.AddBuildNumber = function() end
+end
+
+-- --- the block --------------------------------------------------------------
+
+local function build(menu)
+	if MWX.block ~= nil then return true end
+	local ok = pcall(function()
+		local block = LUI.UIElement.new({
+			rightAnchor = true, topAnchor = true, right = -40, top = 40,
+			width = 520, height = 132
+		})
+		block.id = "mwx_era_block"
+		menu:addElement(block)
+		MWX.block = block
+
+		local hintFont = CoD.TextSettings.BodyFontSmall
+		local left = LUI.UIText.new({
+			leftAnchor = true, topAnchor = true, left = 0, top = 34, width = 40,
+			height = hintFont.Height, font = hintFont.Font, alignment = LUI.Alignment.Left
+		})
+		left.id = "mwx_era_hint_left"
+		left:setText("LB")
+		block:addElement(left)
+		MWX.hint_left = left
+
+		local logo = LUI.UIImage.new({
+			leftAnchor = true, topAnchor = true, left = 48, top = 0, width = 420, height = 84,
+			alpha = 0
+		})
+		logo.id = "mwx_era_logo"
+		block:addElement(logo)
+		MWX.logo = logo
+
+		local name = LUI.UIText.new({
+			leftAnchor = true, topAnchor = true, left = 48, top = 18, width = 420,
+			height = CoD.TextSettings.TitleFontSmallBold.Height,
+			font = CoD.TextSettings.TitleFontSmallBold.Font, alignment = LUI.Alignment.Left, alpha = 0
+		})
+		name.id = "mwx_era_name"
+		block:addElement(name)
+		MWX.name = name
+
+		local right = LUI.UIText.new({
+			rightAnchor = true, topAnchor = true, right = 0, top = 34, width = 40,
+			height = hintFont.Height, font = hintFont.Font, alignment = LUI.Alignment.Right
+		})
+		right.id = "mwx_era_hint_right"
+		right:setText("RB")
+		block:addElement(right)
+		MWX.hint_right = right
+
+		-- the three eras as small names, the current one lit
+		local names = LUI.UIHorizontalList.new({
+			leftAnchor = true, topAnchor = true, left = 48, top = 96, height = hintFont.Height,
+			spacing = 18
+		})
+		names.id = "mwx_era_names"
+		block:addElement(names)
+		MWX.dots = {}
+		for _, era in ipairs({ "mwr", "mw2", "hmw" }) do
+			local dot = LUI.UIText.new({
+				leftAnchor = true, topAnchor = true, width = 80, height = hintFont.Height,
+				font = hintFont.Font, alignment = LUI.Alignment.Left, alpha = 0.45
+			})
+			local data = MWX.Data(era)
+			dot:setText(string.upper((data and data.short) or era))
+			names:addElement(dot)
+			MWX.dots[era] = dot
+		end
 	end)
 	if not ok then
-		MWX.logo = nil
-		MWX.name = nil
+		MWX.block = nil
 		return false
 	end
 	return true
 end
 
--- Show one era: logo (or name), accent. era hmw shows nothing at all.
+local function refresh_hints()
+	local pad = gamepad()
+	if MWX.hint_left ~= nil then pcall(function() MWX.hint_left:setText(pad and "LB" or "Q") end) end
+	if MWX.hint_right ~= nil then pcall(function() MWX.hint_right:setText(pad and "RB" or "E") end) end
+end
+
 function MWX.Show(era)
 	local data = MWX.Data(era)
-	local accent = apply_colors(data)
-	if MWX.logo == nil and MWX.name == nil then return end
+	local accent, dim = apply_colors(data)
+	if MWX.block == nil then return end
+	refresh_hints()
 
 	if data == nil then
 		set_alpha(MWX.logo, 0)
 		set_alpha(MWX.name, 0)
 		MWX.shown = nil
+		for _, dot in pairs(MWX.dots or {}) do set_alpha(dot, 0.45) end
 		return
 	end
 
-	local mat = register(data.logo)
-	-- era mwr: the stock main menu already draws MWR's own logo (h1_logo_mw_medium,
-	-- ui\lui\mp_menus\s1mpmainmenu.dec.lua:246-249), so a second one would sit next to it. There the
-	-- era is shown as a small accent tag instead; era mw2 has no logo of its own in the game, so the
-	-- plate is drawn.
-	if mat ~= nil and era ~= "mwr" then
+	local mat = usable_image(data.logo)
+	if mat ~= nil then
 		pcall(function()
-			-- the stock MWR logo is 571x256, our MW2 plate 1024x256: keep each one's own aspect
 			local size = data.logo_size
 			if type(size) ~= "table" then
 				local fallback = MWX.fallback[era]
@@ -274,7 +373,7 @@ function MWX.Show(era)
 		set_alpha(MWX.logo, 1)
 		set_alpha(MWX.name, 0)
 	else
-		-- no logo asset: the era name is the title
+		-- A: no usable picture -> the era's name as text, never a white box
 		set_alpha(MWX.logo, 0)
 		pcall(function()
 			MWX.name:setText(string.upper(data.name or data.short or era))
@@ -282,10 +381,21 @@ function MWX.Show(era)
 		end)
 		set_alpha(MWX.name, 1)
 	end
+
+	for name, dot in pairs(MWX.dots or {}) do
+		if name == era then
+			pcall(function() dot:setColor(accent or Colors.white) end)
+			set_alpha(dot, 1)
+		else
+			pcall(function() dot:setColor(dim or Colors.white) end)
+			set_alpha(dot, 0.45)
+		end
+	end
 	MWX.shown = era
 end
 
--- The short fade over the menu while it rebuilds (ERA-SPLIT: target < 3 s; the fade is 0.45 s).
+-- --- the switch -------------------------------------------------------------
+
 local function fade(menu, done)
 	local ok = pcall(function()
 		local state = CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.None)
@@ -321,9 +431,6 @@ local function fade(menu, done)
 	if not ok and done ~= nil then done() end
 end
 
--- Leave and rebuild the main menu: the LUI rebuild we know from vid_restart without the renderer
--- restart. The client answers the era by name already, so the rebuild only re-reads the tables
--- (classes, guns, colours). If the menu does not come back, ask for it again.
 local function reload_menu()
 	if MWX.menu_reloading then return end
 	MWX.menu_reloading = true
@@ -364,7 +471,6 @@ local function reload_menu()
 	end)
 end
 
--- Is a lobby open? The era may only be changed in the main menu (SIDE.md item 3).
 local function in_lobby()
 	local fm = LUI.FlowManager
 	if fm == nil or type(fm.IsMenuOpenAndVisible) ~= "function" then return false end
@@ -379,8 +485,6 @@ local function main_menu_open()
 	return ok and open ~= nil and open ~= false
 end
 
--- One step through the era list. current == nil means "era hmw, which is not in the menu": going
--- right lands on the first era, going left on the last.
 function MWX.Step(delta, controller)
 	if controller ~= nil and controller ~= 0 then return false end   -- player 1 only
 	if not main_menu_open() or in_lobby() then return false end
@@ -405,7 +509,6 @@ end
 function MWX.Switch(era)
 	if era == nil then return end
 	MWX.Set(era)
-	-- logo, name and accent change at once; the rest of the menu follows the rebuild
 	MWX.Show(era)
 	local menu = MWX.menu
 	if menu ~= nil then
@@ -415,13 +518,12 @@ function MWX.Switch(era)
 	end
 end
 
--- Q / E: wrap the client's key helper (menu_keys) as soon as it exists.
 function MWX.WrapKeys()
 	if type(LUI.MWXMenuKeys) ~= "table" or type(LUI.MWXMenuKeys.OnKey) ~= "function" then return false end
 	if LUI.MWXMenuKeys.OnKey == MWX.wrapped_onkey then return true end
 	local original = LUI.MWXMenuKeys.OnKey
 	MWX.wrapped_onkey = function(direction)
-		if MWX.logo ~= nil and main_menu_open() and not in_lobby() then
+		if MWX.block ~= nil and main_menu_open() and not in_lobby() then
 			if MWX.Step(direction == "next" and 1 or -1, 0) then return end
 		end
 		if type(original) == "function" then original(direction) end
@@ -434,13 +536,10 @@ end
 local function on_open(menu)
 	if menu == nil or type(menu.addElement) ~= "function" then return end
 	MWX.menu = menu
-	-- the menu we saw before may be the one this rebuild replaced: its elements are gone
-	MWX.logo = nil
-	MWX.name = nil
+	MWX.block = nil
 	build(menu)
 	MWX.Show(MWX.Current())
 	MWX.WrapKeys()
-	add_era_help(menu)
 
 	pcall(function()
 		menu:registerEventHandler("button_shoulderr", function(element, event)
@@ -450,28 +549,41 @@ local function on_open(menu)
 			return MWX.Step(-1, event and event.controller or 0)
 		end)
 	end)
+
+	-- B: after every script that adds a button has run, put the back/quit button last
+	pcall(function()
+		local timer = LUI.UITimer.new(60, "mwx_era_normalise", nil, true)
+		menu:addElement(timer)
+		menu:registerEventHandler("mwx_era_normalise", function()
+			MWX.NormaliseMainMenu(menu)
+			refresh_hints()
+			return true
+		end)
+	end)
 end
 
 LUI.onmenuopen("mp_main_menu", on_open)
 LUI.onmenuopen("menu_xboxlive", function()
-	-- a lobby is not the place for the era: drop our elements, the main menu builds them again
-	MWX.logo = nil
-	MWX.name = nil
+	MWX.block = nil
 	MWX.menu = nil
 end)
 
--- Console check for the READY file: lua_eval "return LUI.MWXEraSelect.SelfTest()"
+-- console check: lua_eval "return LUI.MWXEraSelect.SelfTest()"
 function MWX.SelfTest()
 	local current, shown = "?", "?"
 	pcall(function() current = tostring(MWX.Current()) end)
 	pcall(function() shown = tostring(MWX.shown) end)
 	local data = MWX.Data(shown ~= "?" and shown or "mw2")
-	local logo = "?"
-	pcall(function() logo = tostring(data and data.logo) end)
+	local logo, aspect = "?", "?"
+	pcall(function()
+		logo = tostring(data and data.logo)
+		local mat = data and usable_image(data.logo)
+		aspect = mat ~= nil and "usable" or "text"
+	end)
 	return "MWXEraSelect current=" .. current .. " shown=" .. shown
 		.. " set=" .. tostring(MWX.last_set_path)
 		.. " keys=" .. tostring(MWX.key_wrapped)
-		.. " logo_el=" .. tostring(MWX.logo ~= nil)
-		.. " logo=" .. logo
-		.. " reloading=" .. tostring(MWX.menu_reloading)
+		.. " block=" .. tostring(MWX.block ~= nil)
+		.. " logo=" .. logo .. "(" .. aspect .. ")"
+		.. " normalised=" .. tostring(MWX.normalised)
 end
