@@ -20,10 +20,32 @@ namespace bots
 {
 	namespace
 	{
-		bool can_add()
+		// the console ring buffer is drowned by load_timing during a map load (the reason the
+		// "spawnBot added no bot" report had no line to read): keep the bot decisions in a file too
+		void bots_log(const std::string& line)
 		{
-			return party::get_client_count() < *game::svs_numclients
-				&& game::SV_Loaded() && !game::VirtualLobby_Loaded();
+			console::info("%s\n", line.c_str());
+			utils::io::write_file("mwx-logs/bots.log", line + "\n", true);
+		}
+
+		bool can_add(std::string* why = nullptr)
+		{
+			const auto clients = party::get_client_count();
+			const auto max = game::svs_numclients ? *game::svs_numclients : 0;
+			const auto sv = game::SV_Loaded();
+			const auto vlobby = game::VirtualLobby_Loaded();
+
+			if (clients < max && sv && !vlobby)
+			{
+				return true;
+			}
+
+			if (why)
+			{
+				*why = utils::string::va("clients %i/%i, sv_loaded %i, virtual_lobby %i",
+					clients, max, sv ? 1 : 0, vlobby ? 1 : 0);
+			}
+			return false;
 		}
 
 		void bot_team_join(const int entity_num, bool spawnAtMe = false)
@@ -56,6 +78,7 @@ namespace bots
 		void spawn_bot(const int entity_num, bool spawnAtMe = false)
 		{
 			game::SV_SpawnTestClient(&game::g_entities[entity_num]);
+			bots_log(utils::string::va("[bots] added bot num %i", entity_num));
 			if (game::Com_GetCurrentCoDPlayMode() == game::CODPLAYMODE_CORE)
 			{
 				bot_team_join(entity_num, spawnAtMe);
@@ -66,8 +89,10 @@ namespace bots
 
 		void add_bot()
 		{
-			if (!can_add())
+			std::string why;
+			if (!can_add(&why))
 			{
+				bots_log("[bots] no bot: " + why);
 				return;
 			}
 
@@ -80,10 +105,47 @@ namespace bots
 			}
 			else
 			{
+				// the retry used to be silent forever: say it once per second of trying (10 tries)
+				static int tries = 0;
+				if (++tries % 10 == 1)
+				{
+					bots_log(utils::string::va("[bots] SV_AddBot('%s') returned null, retrying (try %i)", bot_name, tries));
+				}
+
 				scheduler::once([]
 				{
 					add_bot();
 				}, scheduler::pipeline::server, 100ms);
+			}
+		}
+
+		// spawnBot can arrive while the server is still loading (the map is up, SV_Loaded() is not):
+		// keep the request and retry every 250 ms, `left` times (READY-ERA-1 item 9: the request used
+		// to be dropped without a word)
+		void spawn_bots_when_ready(const int count, const int left)
+		{
+			std::string why;
+
+			if (!can_add(&why))
+			{
+				if (left > 0 && !game::VirtualLobby_Loaded())
+				{
+					scheduler::once([count, left]
+					{
+						spawn_bots_when_ready(count, left - 1);
+					}, scheduler::pipeline::server, 250ms);
+					return;
+				}
+
+				bots_log("[bots] no bot: " + why);
+				return;
+			}
+
+			const auto num = std::min(count, game::svs_numclients ? *game::svs_numclients : 0);
+
+			for (auto i = 0; i < num; i++)
+			{
+				scheduler::once(add_bot, scheduler::pipeline::server, 100ms * i);
 			}
 		}
 
@@ -184,23 +246,15 @@ namespace bots
 		{
 			command::add("spawnBot", [](const command::params& params)
 			{
-				if (!can_add())
-				{
-					return;
-				}
-
 				auto num_bots = 1;
 				if (params.size() == 2)
 				{
 					num_bots = atoi(params.get(1));
 				}
 
-				num_bots = std::min(num_bots, *game::svs_numclients);
-
-				for (auto i = 0; i < num_bots; i++)
-				{
-					scheduler::once(add_bot, scheduler::pipeline::server, 100ms * i);
-				}
+				// READY-ERA-1 item 9: a spawnBot right after a map start landed before the server
+				// was loaded and was dropped without a word. Wait for the server instead (20 s).
+				spawn_bots_when_ready(num_bots, 80);
 			});
 
 #ifdef DEBUG

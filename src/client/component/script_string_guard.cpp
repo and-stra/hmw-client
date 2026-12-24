@@ -25,15 +25,16 @@
 // (reports\CRASH-MATCH-END.md).
 //
 // ONE hook: SL_FreeString (ecx = id, rdx = the string's chars, r8d = length), only called when a
-// string is really freed. Before the engine unlinks it, the guard walks the id's bucket itself
-// (sl_string_scan.hpp: same hash, same table, with an end condition). Found -> the original runs.
-// Not found -> the id is logged (id, text, length, map) and the original is skipped, so that one
-// string leaks instead of the game hanging.
+// string is really freed. The guard walks the id's bucket itself (sl_string_scan.hpp: same hash,
+// same table, with an end condition) and logs every miss with id, text, length and map - the name
+// the freeze's owner never had.
 //
-// A shadow reference count over SL_GetString/AddRef/RemoveRef was the first attempt and was wrong:
-// the engine also changes the count inline (lock xadd in 0x508000-0x508780, SL_GetStringOfSize,
-// SL_AddUser), so the shadow drifts, skips releases that were right (the string table fills up) and
-// costs time on the VM's hottest path. mwx_string_guard 0 turns the guard off; mwx_string_refs prints
+// DIAGNOSTIC ONLY (24 Dec, 19:25): the first version skipped the original call on a miss, so that
+// one string "leaked instead of hanging". In a real session the walk missed many frees that were
+// valid (the log's text is empty and the lengths do not match the bucket walk), the string table
+// filled up and the game died with `MT_AllocIndex: failed memory allocation ... for script string`
+// - and bot spawns stopped working before that. The guard now always calls the original; the walk
+// only names the ids. mwx_string_guard 0 stops the walk (and the logging); mwx_string_refs prints
 // what it has seen.
 namespace script_string_guard
 {
@@ -41,7 +42,7 @@ namespace script_string_guard
 	{
 		std::mutex seen_mutex;
 		std::unordered_set<unsigned int> seen_ids; // ids logged once
-		unsigned int skipped = 0;
+		unsigned int skipped = 0; // misses (logged, never skipped any more)
 		unsigned int checked = 0;
 		bool enabled = true;
 		unsigned int last_id = 0;
@@ -80,21 +81,21 @@ namespace script_string_guard
 
 						const auto* map = game::Dvar_FindVar("mapname");
 						const auto line = utils::string::va(
-							"[mwx-strings] id 0x%X not in its bucket (len %u, walked %u) \"%s\" map \"%s\" - unlink skipped\n",
+							"[mwx-strings] id 0x%X not in its bucket (len %u, walked %u) \"%s\" map \"%s\" - freed anyway\n",
 							id, len, steps, text.c_str(), map && map->current.string ? map->current.string : "?");
 						console::warn("%s", line);
 						utils::io::write_file("mwx-logs/script-string-guard.log", line, true);
 					}
-
-					// no original call: the string stays in the table (it leaks once) instead of an
-					// endless walk
-					return;
 				}
-
-				std::lock_guard _0(seen_mutex);
-				checked++;
+				else
+				{
+					std::lock_guard _0(seen_mutex);
+					checked++;
+				}
 			}
 
+			// always the engine's own free: skipping a valid unlink leaks the string and fills the
+			// table (MT_AllocIndex ... script string)
 			sl_free_string_hook.invoke<void>(id, str, len);
 		}
 
@@ -104,7 +105,7 @@ namespace script_string_guard
 
 			const auto* map = game::Dvar_FindVar("mapname");
 			const auto line = utils::string::va(
-				"[mwx-strings] map \"%s\": guard %s, %u frees checked, %u skipped, %zu ids logged (last 0x%X)\n",
+				"[mwx-strings] map \"%s\": guard %s, %u frees found, %u misses logged, %zu ids (last 0x%X)\n",
 				map && map->current.string ? map->current.string : "?", enabled ? "on" : "off", checked,
 				skipped, seen_ids.size(), last_id);
 
@@ -123,7 +124,7 @@ namespace script_string_guard
 				scheduler::once([]()
 				{
 					dvars::register_bool("mwx_string_guard", true, game::DVAR_FLAG_NONE,
-						"Skip (and log) a script string free whose id is not in its hash bucket");
+						"Log a script string free whose id is not in its hash bucket (never skips the free)");
 					command::add("mwx_string_refs", []()
 					{
 						print_state();
@@ -132,7 +133,7 @@ namespace script_string_guard
 
 				dvars::callback::on_new_value("mwx_string_guard", [](game::dvar_value* value)
 				{
-					enabled = !value || !value->enabled;
+					enabled = !value || value->enabled;
 				});
 			}
 		};

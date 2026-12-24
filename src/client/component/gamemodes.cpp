@@ -1323,15 +1323,32 @@ namespace gamemodes
 		// Survival (v4): GSC cannot run console commands (executecommand is not a H1 function), so the
 		// mode asks for a bot with mwx_surv_bots 1 and the client spawns it here - the same three
 		// calls bots.cpp's spawnBot command makes (SV_AddBot, SV_SpawnTestClient, the team/class
-		// notifies), one bot per request.
-		void spawn_survival_bot()
+		// notifies), one bot per request. The request can arrive during the load (the mode sets the
+		// dvar from its first wave), so it waits for the server instead of being dropped.
+		void spawn_survival_bot(const int left = 80)
 		{
 			if (!game::SV_Loaded() || game::VirtualLobby_Loaded())
 			{
+				if (left > 0 && !game::VirtualLobby_Loaded())
+				{
+					scheduler::once([left]
+					{
+						spawn_survival_bot(left - 1);
+					}, scheduler::pipeline::server, 250ms);
+					return;
+				}
+
+				console::info("[survival] no bot: sv_loaded %i, virtual_lobby %i\n",
+					game::SV_Loaded() ? 1 : 0, game::VirtualLobby_Loaded() ? 1 : 0);
 				return;
 			}
 
-			if (!game::svs_numclients || party::get_client_count() >= *game::svs_numclients)			{
+			const auto max_clients = game::svs_numclients ? *game::svs_numclients : 0;
+			const auto clients = party::get_client_count();
+
+			if (clients >= max_clients)
+			{
+				console::info("[survival] no bot: clients %i/%i\n", clients, max_clients);
 				return;
 			}
 
@@ -1339,6 +1356,8 @@ namespace gamemodes
 			const auto* bot_ent = game::SV_AddBot(name);
 			if (!bot_ent)
 			{
+				console::info("[survival] SV_AddBot('%s') returned null, retrying\n", name);
+
 				// the server was not ready: try again once
 				scheduler::once([]()
 				{
