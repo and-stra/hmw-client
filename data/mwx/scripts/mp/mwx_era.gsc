@@ -105,7 +105,7 @@ mwx_era_list_mw2(what)
     switch (what)
     {
         case "camos":
-            return ["desert", "woodland", "digital", "bluetiger", "redtiger", "gold"];
+            return ["desert", "woodland", "digital", "bluetiger", "redtiger"];
         case "lethal":
             return ["h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore"];
         case "tactical":

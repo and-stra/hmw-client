@@ -131,7 +131,10 @@ def main():
         'tables': {},
         'guns': guns(),
         'attachments': era_attachments(),
-        'camos': ['desert', 'woodland', 'digital', 'bluetiger', 'redtiger', 'gold'],
+        # 5 static camos: the MW2 ones this install has a row for. MWR's worker checked the list
+        # (READY-ERA-MW2-CHECK): gold is not an MW2 camo, and arctic/fall/autumn have no row in the
+        # MWR camotable - they stay in reports\ERA\mw2-missing.md as missing.
+        'camos': ['desert', 'woodland', 'digital', 'bluetiger', 'redtiger'],
         'lethal': ['h1_fraggrenade', 'h2_semtex', 'iw9_throwknife', 'h1_c4', 'h1_claymore'],
         'tactical': ['h1_flashgrenade', 'h1_concussiongrenade', 'h1_smokegrenade',
                      'specialty_tacticalinsertion'],
