@@ -220,6 +220,28 @@ main()
         }
 
         test_assert(!isalive(victim), "1 damage kills", "dead", isalive(victim) ? "alive" : "dead");
+
+        // BACKLOG-24DEC "oic with real hits": a limb hit with health above maxhealth (armour perk,
+        // last stand) must kill too - the hook adds a fixed large value on top of the victim's health
+        test_step("a hit kills through extra health");
+        victim = first_alive(attacker);
+
+        if (isdefined(victim))
+        {
+            victim.maxhealth = 100;
+            victim.health = 400; // above maxhealth, as an armour perk / last stand leaves it
+            victim dodamage(1, victim.origin, attacker, attacker, "MOD_RIFLE_BULLET", attacker.oic_weapon);
+
+            waited = 0;
+            while (waited < 3 && isalive(victim))
+            {
+                wait 0.25;
+                waited = waited + 0.25;
+            }
+
+            test_assert(!isalive(victim), "a hit kills through 400 health", "dead",
+                isalive(victim) ? "alive" : "dead");
+        }
     }
 
     test_step("lives");
