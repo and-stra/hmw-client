@@ -132,6 +132,14 @@ MODES = {
     "survival": {"fixed": ["h1_m1014_mp"], "note": "the bought gun"},
 }
 
+# v19 point 2: the exact weapon of the mw2 picture - an allowed gun must never be taken away
+CASES = [
+    ("mw2", "war", "h2_m4_mp"),            # the MW2 preset primary: kept
+    ("mw2", "war", "h2_m4_mp_silencer"),   # an allowed gun with a kit: kept
+    ("mwr", "war", "h1_ak47_mp"),          # the MWR preset primary: kept
+    ("mwr", "war", "h2_m4_mp"),            # an MW2 gun in era mwr: replaced
+]
+
 CLASSES = {
     "mwr_native": ["h1_ak47_mp", "h1_beretta_mp", "h1_fraggrenade_mp", "h1_meleeshovel_mp"],
     "mw2_native": ["h2_m4_mp", "h2_m9_mp", "h2_semtex_mp", "h2_colt45_mp"],
@@ -190,6 +198,18 @@ def main():
                     if verdict == "BUG":
                         bugs.append("%s/%s/%s: %s - %s" % (era_name, mode_name, cls_name, weapon, why))
     print("modes:", len(MODES), "| classes:", len(CLASSES), "| eras: 2")
+
+    # the single-weapon cases (v19 point 2): the verdict the script would give
+    for era_name, mode_name, weapon in CASES:
+        era_table = MWR if era_name == "mwr" else MW2
+        findings = enforce([weapon], era_table, MODES[mode_name])
+        kept = len(findings) == 0
+        expected_kept = weapon.startswith("h2_") if era_name == "mw2" else weapon.startswith("h1_")
+        state = "PASS" if kept == expected_kept else "FAIL"
+        print("case %-4s %-6s %-24s %s" % (era_name, mode_name, weapon, state))
+        if state == "FAIL":
+            bugs.append("case %s/%s: %s %s" % (era_name, mode_name, weapon,
+                "was taken away" if not kept else "was kept"))
     if bugs:
         print("BUG findings (%d):" % len(bugs))
         seen = set()

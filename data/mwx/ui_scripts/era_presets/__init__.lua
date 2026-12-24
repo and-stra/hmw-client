@@ -187,10 +187,37 @@ function MWX.SelfTest()
 	return "MWXEraPresets era=" .. tostring(name) .. " last=" .. tostring(MWX.log)
 end
 
+-- v19 point 4: at a switch the order is era::set -> (main thread) switch_blob -> UI reload. This
+-- script can load before the blob is in, so a refused attempt is retried for a few seconds instead of
+-- being dropped (and each attempt checks the era again: a second switch cancels the first).
+function MWX.ApplyWithRetry(attempt)
+	attempt = attempt or 1
+	local name = era()
+	if name == "hmw" then return end
+
+	local result = MWX.Apply()
+	if type(result) == "string" and string.find(result, "not applied", 1, true) and attempt <= 6 then
+		local token = (MWX.retry_token or 0) + 1
+		MWX.retry_token = token
+		local timer = LUI.UITimer.new(500, "mwx_era_presets_retry", nil, true)
+		timer.id = "mwx_era_presets_retry_timer"
+		local root = Engine.GetLuiRoot()
+		if root ~= nil then
+			root:addElement(timer)
+			root:registerEventHandler("mwx_era_presets_retry", function()
+				if MWX.retry_token ~= token then return true end
+				pcall(function() timer:close() end)
+				MWX.ApplyWithRetry(attempt + 1)
+				return true
+			end)
+		end
+	end
+end
+
 -- on every era change (MAIN's generated API), and once at load when the game starts in an era
 if type(MWXEra) == "table" and type(MWXEra.OnChange) == "function" then
-	pcall(function() MWXEra.OnChange(function() MWX.Apply() end) end)
+	pcall(function() MWXEra.OnChange(function() MWX.ApplyWithRetry(1) end) end)
 end
 if era() ~= "hmw" then
-	pcall(MWX.Apply)
+	pcall(function() MWX.ApplyWithRetry(1) end)
 end

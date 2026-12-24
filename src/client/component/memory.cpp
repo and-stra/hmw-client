@@ -6,6 +6,7 @@
 #include "fastfiles.hpp"
 #include "load_timing.hpp"
 #include "command.hpp"
+#include "console.hpp"
 #include "scheduler.hpp"
 
 #include "game/game.hpp"
@@ -112,7 +113,24 @@ namespace memory
 		char* pmem_alloc_stub(const size_t size, unsigned int alignment, unsigned int type,
 			game::PMem_Source source)
 		{
+			// v19 point 1: a request that cannot fit is logged BEFORE the original call - the engine's
+			// out-of-memory path then shows a box (fatal_box.cpp logs it and, in a test run, exits with
+			// a code). size / alignment / type / pool limit / open zone are what the report needs.
+			if (size >= 4 * 1024 * 1024)
+			{
+				console::info("[pmem] big request size=%zu align=%u type=%u pool=%llu zone=%s\n", size,
+					alignment, type, static_cast<unsigned long long>(*game::pmem_size),
+					fastfiles::get_current_fastfile().c_str());
+			}
+
 			const auto result = pmem_alloc_hook.invoke<char*>(size, alignment, type, source);
+
+			if (!result)
+			{
+				console::error("[pmem] allocation FAILED size=%zu align=%u type=%u pool=%llu zone=%s\n",
+					size, alignment, type, static_cast<unsigned long long>(*game::pmem_size),
+					fastfiles::get_current_fastfile().c_str());
+			}
 			if (load_timing::trace_enabled() &&
 				(size >= 0x10000 || source == game::PMEM_SOURCE_DATABASE))
 			{

@@ -221,8 +221,26 @@ local OUR_LABELS = { "MODS", "SPLITSCREEN", "LEAVE SPLITSCREEN", "LAN GAME" }
 local QUIT_LABELS = { "QUIT", "EXIT", "BACK", "LEAVE", "QUIT GAME", "EXIT GAME" }
 
 local function label_of(element)
-	local ok, text = pcall(function() return element:getText() end)
-	if not ok or type(text) ~= "string" then return "" end
+	local text = nil
+	local ok, value = pcall(function() return element:getText() end)
+	if ok and type(value) == "string" and value ~= "" then
+		text = value
+	else
+		-- a composite button keeps its label in a child (HMW's own Quit button does)
+		pcall(function()
+			local child = element:getFirstChild()
+			local guard = 0
+			while child ~= nil and guard < 8 and text == nil do
+				guard = guard + 1
+				local child_ok, child_text = pcall(function() return child:getText() end)
+				if child_ok and type(child_text) == "string" and child_text ~= "" then
+					text = child_text
+				end
+				child = child:getNextSibling()
+			end
+		end)
+	end
+	if type(text) ~= "string" then return "" end
 	text = string.upper(text)
 	-- a button that was built with its key and not localized yet still tells us what it is
 	if string.sub(text, 1, 1) == "@" then
@@ -419,7 +437,9 @@ function MWX.Show(era)
 		-- A: no usable picture -> the era's name as text, never a white box
 		set_alpha(MWX.logo, 0)
 		pcall(function()
-			MWX.name:setText(string.upper(data.name or data.short or era))
+			-- one line, the short name, smaller: never a wrapped name over the help bar
+			MWX.name:setText(string.upper(data.short or era))
+			MWX.name:setFont(CoD.TextSettings.TitleFontSmallBold.Font)
 			if accent ~= nil then MWX.name:setColor(accent) end
 		end)
 		set_alpha(MWX.name, 1)
