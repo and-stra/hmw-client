@@ -333,9 +333,9 @@ namespace ddl_weapon_enum
 
 		for (const auto* name : era_mwr_weapons)
 		{
-			if (!seen[name])
+			// `seen` also holds the rows era hmw leaves out, which are the ones wanted here
+			if (std::find(wanted.begin(), wanted.end(), name) == wanted.end())
 			{
-				seen[name] = true;
 				wanted.emplace_back(name);
 			}
 		}

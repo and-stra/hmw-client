@@ -436,7 +436,9 @@ namespace fastfiles
 						result.stringTable = factions::patch_stringtable(result.stringTable);
 						result.stringTable = armies::patch_stringtable(result.stringTable);
 
-						const auto override_stringtable = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, override_asset_name.data(), 0);
+						// our override tables replace HMW's, never the era's own
+						const auto override_stringtable = era_answered ? game::XAssetHeader{} :
+							db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, override_asset_name.data(), 0);
 						if (override_stringtable.stringTable)
 						{
 							result.stringTable = override_stringtable.stringTable;
