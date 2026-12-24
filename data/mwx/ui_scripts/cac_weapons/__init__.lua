@@ -16,6 +16,14 @@
 --   2. a row whose name cannot be resolved is not listed,
 --   3. the destructive part of the sync (remove/dedupe) runs once per UI session and never while a
 --      CacDetails list is open; later opens only append missing rows.
+-- SIDE v12 (24 Dec 2026): era mwr runs MWR's own stock menus and its own Create-a-Class. This patch
+-- targets HMW's layer (HMW's CAC / class storage / lobby card) and must not touch the stock one.
+-- era hmw and era mw2 are unchanged.
+if type(MWXEra) == "table" and type(MWXEra.Name) == "function" then
+    local ok, era_name = pcall(MWXEra.Name)
+    if ok and era_name == "mwr" then return end
+end
+
 local out_of_scope = {
     h1_janpst = true,
     h1_junsho = true,

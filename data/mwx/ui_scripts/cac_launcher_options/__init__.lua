@@ -15,6 +15,14 @@
 -- name and image from (loadout_editor.lua: weaponRef of the category), so that one stays real;
 -- only the option checks after it see the launcher.
 
+-- SIDE v12 (24 Dec 2026): era mwr runs MWR's own stock menus and its own Create-a-Class. This patch
+-- targets HMW's layer (HMW's CAC / class storage / lobby card) and must not touch the stock one.
+-- era hmw and era mw2 are unchanged.
+if type(MWXEra) == "table" and type(MWXEra.Name) == "function" then
+    local ok, era_name = pcall(MWXEra.Name)
+    if ok and era_name == "mwr" then return end
+end
+
 local M320 = 'h2_m320'
 local LAUNCHER = 'h2_rpg' -- any ref LauncherInUseCheck knows
 local H2_MELEE = { h2_shovel = true, h2_karambit = true, h2_hatchet = true, h2_icepick = true, h2_sickle = true }

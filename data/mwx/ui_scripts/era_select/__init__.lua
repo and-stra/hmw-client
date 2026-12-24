@@ -207,7 +207,11 @@ function MWX.Show(era)
 	end
 
 	local mat = register(data.logo)
-	if mat ~= nil then
+	-- era mwr: the stock main menu already draws MWR's own logo (h1_logo_mw_medium,
+	-- ui\lui\mp_menus\s1mpmainmenu.dec.lua:246-249), so a second one would sit next to it. There the
+	-- era is shown as a small accent tag instead; era mw2 has no logo of its own in the game, so the
+	-- plate is drawn.
+	if mat ~= nil and era ~= "mwr" then
 		pcall(function()
 			-- the stock MWR logo is 571x256, our MW2 plate 1024x256: keep each one's own aspect
 			local size = data.logo_size

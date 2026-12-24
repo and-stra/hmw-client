@@ -9,6 +9,14 @@
 -- Same shape as ui_scripts/cac_no_elements (args filter) and cac_launcher_options (type wrap):
 -- no engine call at load time, the wrap is installed when LUI.MenuBuilder exists, retried on
 -- the first menu open.
+-- SIDE v12 (24 Dec 2026): era mwr runs MWR's own stock menus and its own Create-a-Class. This patch
+-- targets HMW's layer (HMW's CAC / class storage / lobby card) and must not touch the stock one.
+-- era hmw and era mw2 are unchanged.
+if type(MWXEra) == "table" and type(MWXEra.Name) == "function" then
+    local ok, era_name = pcall(MWXEra.Name)
+    if ok and era_name == "mwr" then return end
+end
+
 if not LUI then return end
 
 local TAB = {

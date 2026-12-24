@@ -33,6 +33,13 @@ SCRIPTS = [
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'lobby_card', '__init__.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'server_list', 'serverlist.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'mods', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'cac_weapons', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'cac_no_elements', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'cac_launcher_options', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'cac_shotgun_tab', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'class_sync', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'aw_weapons', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'lobby_map', '__init__.lua'),
 ]
 
 CHECKED_NAMESPACES = ('LUI', 'CoD', 'Lobby', 'Colors', 'MatchRules', 'MPConfig',
@@ -43,6 +50,8 @@ NATIVE_NAMESPACES = ('Engine', 'DataSources', 'UIExpressionsUtil', 'H1MenuDims',
 # rely on it in game), luiglobals is the engine's Lua globals table, LUI.MWX* is our own API.
 NATIVE_NAMES = ('LUI.onmenuopen',)
 NATIVE_PREFIXES = ('luiglobals.', 'LUI.MWX')
+# MWXEra is MAIN's generated era API (tools\era\gen-era.py); MWXEra.* is never HMW's Lua.
+NATIVE_PREFIXES = NATIVE_PREFIXES + ('MWXEra.',)
 
 rows = []
 
@@ -125,6 +134,19 @@ def main():
         # 3 structure
         ok, note = block_ok(text)
         add('lua-structure', name, 'PASS' if ok else 'FAIL', note)
+
+        # 5 our own table: every MWX.<name> used must be defined in the same file (catches typos)
+        defined = set(re.findall(r'function\s+MWX\.([A-Za-z_][A-Za-z0-9_]*)', code))
+        defined |= set(re.findall(r'MWX\.([A-Za-z_][A-Za-z0-9_]*)\s*=', code))
+        used_mwx = set(re.findall(r'MWX\.([A-Za-z_][A-Za-z0-9_]*)', code))
+        state = {'maps', 'tab', 'menu', 'visible', 'chosen_row', 'installed', 'original_build', 'saved',
+                 'filtered', 'log', 'eras', 'known', 'order', 'logo', 'name', 'key_wrapped',
+                 'wrapped_onkey', 'last_set_path', 'shown', 'menu_reloading', 'stock_colors',
+                 'menu_wrapped', 'menu_original'}
+        undefined = sorted(used_mwx - defined - state)
+        add('self-names', name, 'PASS' if not undefined else 'FAIL',
+            ('used but not defined: ' + ', '.join(undefined)) if undefined else
+            '%d own names, all defined' % len(used_mwx))
 
     add('engine-native', '%d Engine.* calls' % native_calls, 'INFO',
         'native, not checkable offline (MAIN sees them in game)')
