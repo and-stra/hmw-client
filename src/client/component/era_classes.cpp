@@ -30,6 +30,7 @@ namespace era_classes
 		// is the ranked one. The source that answered is remembered and reused for the write, so the
 		// read and the write always hit the same buffer.
 		int g_ddl_source = -1;
+		int g_ddl_group = 0;
 
 		std::string g_last_era = era::hmw;
 
@@ -337,9 +338,22 @@ namespace era_classes
 		// in the log file, not only in the console.
 		const auto active = game::LiveStorage_GetActiveStatsSource(0);
 
-		// the active source first (and the one that answered before), then 0 and 1: the ranked buffer
-		// exists even while a private match is running (see the comment at g_ddl_source)
-		int candidates[4] = {g_ddl_source, active, 0, 1};
+		// v29 (MAIN, 23:40: GetDDLBuffer returns 0 in EVERY state while the engine's own read of the
+		// same file works -> the ARGUMENTS are wrong): the disassembly of 0x6FC50 shows
+		// f(DDLContext* ctx, int controller, int group, int source) and the pair (group, source) picks
+		// the buffer. Try the pairs that make sense for class data - Ranked (0) and Private (1), with
+		// the active source and 0/1 - and remember the pair that answered, for the write.
+		struct ddl_pair { int arg3; int arg4; };
+		const ddl_pair candidates[] = {
+			{g_ddl_source, 0},
+			{active, 0},
+			{0, 0},
+			{1, 0},
+			{2, 0},
+			{3, 0},
+			{4, 0},
+			{5, 0},
+		};
 
 		// v28 (MAIN, 23:20: "class switch fault on the dedicated server too"): a dedicated server has no
 		// local player data at all, so this is not a fault there - say nothing and answer false.
@@ -348,30 +362,32 @@ namespace era_classes
 		std::string reason;
 		for (int attempt = 0; attempt < (dedi ? 1 : 4); attempt++)
 		{
-			for (const auto source : candidates)
+			for (const auto& pair : candidates)
 			{
-				if (source < 0)
+				if (pair.arg3 < 0)
 				{
 					continue;
 				}
 
 				game::DDLContext context{};
-				const auto ok = game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source);
+				const auto ok = game::CL_PlayerData_GetDDLBuffer(&context, 0, pair.arg3, pair.arg4);
 				if (ok && context.buff && context.len > 0)
 				{
 					blob.assign(static_cast<const char*>(context.buff), static_cast<size_t>(context.len));
-					if (g_ddl_source != source || attempt > 0)
+					if (g_ddl_source != pair.arg3 || attempt > 0)
 					{
 						append_log(utils::string::va(
-							"[era] classes: player data buffer from source %d (active %d, attempt %d)",
-							source, active, attempt + 1));
+							"[era] classes: player data buffer from arg3 %d arg4 %d (active %d, attempt %d)",
+							pair.arg3, pair.arg4, active, attempt + 1));
 					}
-					g_ddl_source = source;
+					g_ddl_source = pair.arg3;
+					g_ddl_group = pair.arg4;
 					return true;
 				}
 
-				reason = utils::string::va("GetDDLBuffer %s, buff %p, len %d, source %d",
-					ok ? "ok" : "failed", static_cast<void*>(context.buff), context.len, source);
+				reason = utils::string::va("GetDDLBuffer %s, buff %p, len %d, arg3 %d, arg4 %d",
+					ok ? "ok" : "failed", static_cast<void*>(context.buff), context.len, pair.arg3,
+					pair.arg4);
 			}
 
 			if (attempt < 3)
@@ -393,7 +409,9 @@ namespace era_classes
 	{
 		game::DDLContext context{};
 		const auto source = g_ddl_source >= 0 ? g_ddl_source : game::LiveStorage_GetActiveStatsSource(0);
-		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source) || !context.buff || context.len <= 0)
+		const auto group = g_ddl_group;
+		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, group, source) || !context.buff ||
+			context.len <= 0)
 		{
 			console::warn("[era] classes: no player data buffer to write into\n");
 			return false;
