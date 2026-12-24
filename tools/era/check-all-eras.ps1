@@ -66,6 +66,7 @@ try {
     Run-Step 'faction refs -> asset names (check-faction-names.py)' @($python, 'tools\era\check-faction-names.py')
     Run-Step 'no new field on a module table (check-lua-module-writes.py)' @($python, 'tools\era\check-lua-module-writes.py')
     Run-Step 'era mw2 CAC order (check-mw2-order.py)' @($python, 'tools\era\check-mw2-order.py')
+    Run-Step 'no console:: in post_load (check-console-phase.py)' @($python, 'tools\era\check-console-phase.py')
     Run-Step 'GSC compiles (check-gsc-compile.ps1)' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\era\check-gsc-compile.ps1') -Skip:$Quick
 
     if (-not $Quick) {

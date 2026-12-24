@@ -36,6 +36,9 @@ namespace fatal_box
 		utils::hook::detour box_a_hook;
 		utils::hook::detour box_w_hook;
 
+		bool box_a_ok = false;
+		bool box_w_ok = false;
+
 		std::string g_last;
 
 		void log_box(const char* text, const char* title, const unsigned int flags)
@@ -109,14 +112,12 @@ namespace fatal_box
 			return box_w_hook.invoke<int>(owner, text, title, type);
 		}
 
+		// no console:: here: this runs in post_load, where the console component has not created its
+		// printf detour yet (that call was the start crash of 10b / 10c). The result is logged in
+		// post_unpack.
 		void* exported(const char* name)
 		{
-			const auto* function = GetProcAddress(GetModuleHandleA("user32.dll"), name);
-			if (!function)
-			{
-				console::warn("[fatal] %s not found in user32.dll, the box is not logged\n", name);
-			}
-			return reinterpret_cast<void*>(function);
+			return reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("user32.dll"), name));
 		}
 	}
 
@@ -127,24 +128,28 @@ namespace fatal_box
 		{
 			// NOTHING of the game image: the box is a Windows API call (user32.dll), so the detours
 			// live in a system DLL - Arxan's integrity check does not look there.
-			const auto box_a = exported("MessageBoxA");
-			if (box_a)
+			//
+			// NO console:: call here (v25): the console component creates its printf detour in its
+			// own post_unpack, and a line from here went through an empty detour -> jump to 0, the
+			// start crash of 10b / 10c. The state is reported in post_unpack.
+			box_a_ok = exported("MessageBoxA") != nullptr;
+			if (box_a_ok)
 			{
-				box_a_hook.create(box_a, box_a_stub);
+				box_a_hook.create(exported("MessageBoxA"), box_a_stub);
 			}
 
-			const auto box_w = exported("MessageBoxW");
-			if (box_w)
+			box_w_ok = exported("MessageBoxW") != nullptr;
+			if (box_w_ok)
 			{
-				box_w_hook.create(box_w, box_w_stub);
+				box_w_hook.create(exported("MessageBoxW"), box_w_stub);
 			}
-
-			console::info("[fatal] message box hooks: MessageBoxA %s, MessageBoxW %s\n",
-				box_a ? "on" : "off", box_w ? "on" : "off");
 		}
 
 		void post_unpack() override
 		{
+			console::info("[fatal] message box hooks: MessageBoxA %s, MessageBoxW %s\n",
+				box_a_ok ? "on" : "off", box_w_ok ? "on" : "off");
+
 			command::add("mwx_fatal", []()
 			{
 				console::print(console::con_type_info, "[fatal] last: %s\n",
