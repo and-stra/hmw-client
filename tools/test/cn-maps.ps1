@@ -20,10 +20,13 @@ param(
     [string]$Out = "F:\hmw-workspace\reports\CN\cn-maps.tsv",
     [int]$LoadTimeoutS = 180,
     [int]$StayS = 12,
-    [switch]$Quit
+    [switch]$Quit,
+    [string]$Exe = ""
 )
 $ErrorActionPreference = "Stop"
-$Exe = Join-Path $GameDir "mwx.exe"
+# -File passes a comma list as ONE string: split it
+if ($Maps.Count -eq 1 -and $Maps[0] -match ",") { $Maps = @($Maps[0] -split ",") }
+$Exe = if ($Exe) { if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $GameDir $Exe } } else { Join-Path $GameDir "mwx.exe" }
 New-Item -ItemType Directory -Force -Path (Split-Path $Out -Parent) | Out-Null
 $shotDir = Join-Path $GameDir "mwx-logs\cn-maps"
 New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
