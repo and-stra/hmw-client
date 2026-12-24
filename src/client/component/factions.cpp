@@ -54,6 +54,14 @@ namespace factions
 			// template - the HUD emblem, the team bar (soft emblem), the head icon and the
 			// announcer were HMW's MW2 ones. Every name is in an always-loaded zone
 			// (code_post_gfx_mp / common_mp).
+			// v17: the stock maps' axis rows, MWR-only refs (the arena answers them for the 24 stock
+			// maps): `opfor`/`russian` stay HMW's MW2 rows for the ports.
+			{"opfor_mwr", "opfor", "MP_OPFOR_NAME", "MPUI_OPFOR_SHORT", "h1_faction_opfor",
+				"h1_faction_opfor_soft", "AB_", "mp_spawn_opfor", "mp_victory_opfor",
+				"h1_headicon_opfor", ""},
+			{"russian_mwr", "russian", "MP_SPETSNAZ_NAME", "MPUI_SPETSNAZ_SHORT", "h1_faction_russian",
+				"h1_faction_russian_soft", "RU_", "mp_spawn_soviet", "mp_victory_soviet",
+				"h1_headicon_russian", ""},
 			{"marines", "tf141", "MP_MARINES_NAME", "MPUI_MARINES_SHORT", "h1_faction_marines",
 				"h1_faction_marines_soft", "US_", "mp_spawn_usa", "mp_victory_usa",
 				"h1_headicon_marines", ""},
