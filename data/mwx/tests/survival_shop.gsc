@@ -98,15 +98,16 @@ main()
 
     items = getdvar("mwx_shop_items");
     test_assert(items != "", "the shop list is written for the Lua", "text", items);
+
+    era_guns = scripts\mp\mwx_era_gunsets::mwx_era_guns("primary");
+
+    if (era_guns.size == 0)
+        era_guns = mwx_surv_default_guns();
+
+    ref = era_guns[0];
     test_assert(getdvar("mwx_shop_open") == "1", "the shop is open", "1", getdvar("mwx_shop_open"));
 
-    // the first item of the list
-    ref = items;
-    if (issubstr(items, ";"))
-        ref = getsubstr(items, 0, getindexofchar(items, ";"));
 
-    if (issubstr(ref, "|"))
-        ref = getsubstr(ref, 0, getindexofchar(ref, "|"));
 
     setdvar("mwx_shop_buy", ref);
     waited = 0;

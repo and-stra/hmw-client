@@ -76,6 +76,14 @@ main()
     level.mwx_surv.placeholder = [];
     level.mwx_surv.stations = [];
     level.mwx_surv.shopbuy = "";
+    level.mwx_surv.downmarker = [];
+    level.mwx_surv.revived_ok = [];
+    level.mwx_surv.wavecount = 0;
+    level.mwx_surv.spawned = 0;
+    level.mwx_surv.last_kill = undefined;
+    level.mwx_surv.shopplayer = undefined;
+    level.mwx_surv.shopstation = "";
+    level.mwx_surv.shopitems = [];
     level.mwx_surv.backend = getdvar("mwx_survival_backend");
     if (level.mwx_surv.backend == "" || level.mwx_surv.backend == "agents")
         level.mwx_surv.backend = "bots"; // the agent probe decides; bots work today
@@ -178,8 +186,12 @@ mwx_surv_down(player)
     level.mwx_surv.revived[id] = 0;
 
     // the body marker: the era's tag model, so a partner sees where to go
+    tagmodel = scripts\mp\mwx_era::role("mugger_tag");
+    if (!isdefined(tagmodel) || tagmodel == "none")
+        tagmodel = "com_cardboardbox06";
+
     marker = spawn("script_model", player.origin);
-    marker setmodel(scripts\mp\mwx_era::role("mugger_tag"));
+    marker setmodel(tagmodel);
     marker.angles = (0, 0, 0);
     level.mwx_surv.downmarker[id] = marker;
 
@@ -784,7 +796,7 @@ mwx_surv_buy(player, ref)
         player giveweapon(weapon);
         player switchtoweapon(weapon);
         player setweaponammoclip(weapon, weaponclipsize(weapon));
-        player setweaponammostock(weapon, weaponclipmax(weapon) * 3);
+        player setweaponammostock(weapon, weaponclipsize(weapon) * 3);
     }
     else if (kind == "lethal")
     {
@@ -805,7 +817,7 @@ mwx_surv_buy(player, ref)
     {
         weapon = player getcurrentweapon();
         player setweaponammoclip(weapon, weaponclipsize(weapon));
-        player setweaponammostock(weapon, weaponclipmax(weapon) * 3);
+        player setweaponammostock(weapon, weaponclipsize(weapon) * 3);
     }
 
     player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_BOUGHT");

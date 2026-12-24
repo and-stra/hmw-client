@@ -1379,6 +1379,24 @@ namespace gamemodes
 					"Survival prototype: 1 offers and starts the survival gametype");
 				dvars::register_string("mwx_survival_backend", "bots", game::DVAR_FLAG_NONE,
 					"Survival enemy backend: bots | agents");
+				// the HUD and the shop talk to the Lua through these (string dvars: register in the
+				// main pipeline, never in post_unpack - AGENTS.md)
+				dvars::register_string("mwx_surv_hud", "", game::DVAR_FLAG_NONE,
+					"Survival HUD: state|wave|total|enemies|timer|summary");
+				dvars::register_string("mwx_surv_money_0", "", game::DVAR_FLAG_NONE,
+					"Survival money of split-screen player 1");
+				dvars::register_string("mwx_surv_money_1", "", game::DVAR_FLAG_NONE,
+					"Survival money of split-screen player 2");
+				dvars::register_string("mwx_shop_open", "", game::DVAR_FLAG_NONE,
+					"Survival shop: 1 while the popup is open");
+				dvars::register_string("mwx_shop_title", "", game::DVAR_FLAG_NONE,
+					"Survival shop: station name key");
+				dvars::register_string("mwx_shop_items", "", game::DVAR_FLAG_NONE,
+					"Survival shop: ref|price|kind;...");
+				dvars::register_string("mwx_shop_money", "", game::DVAR_FLAG_NONE,
+					"Survival shop: the buyer's money");
+				dvars::register_string("mwx_shop_buy", "", game::DVAR_FLAG_NONE,
+					"Survival shop: the ref the player picked");
 
 				// QUEUE-19 N34: the pre-match mode description fills its "&&1" from the score-limit
 				// dvar, but the map scripts register it only on a map load - before the first map
