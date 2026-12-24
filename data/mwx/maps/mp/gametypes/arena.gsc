@@ -119,7 +119,11 @@ onstartgametype()
     maps\mp\gametypes\_gameobjects::main(allowed);
 
     level.ar_flagorigin = level.mapcenter + (0, 0, 16);
-    precachemodel("h1_flag_mp_domination_default");
+    // ERA-CONTRACT E5b: the flag model is a role of the era (era hmw = h1_flag_mp_domination_default)
+    level.ar_flagmodel = scripts\mp\mwx_era::role("arena_flag");
+    if (!isdefined(level.ar_flagmodel))
+        level.ar_flagmodel = "h1_flag_mp_domination_default";
+    precachemodel(level.ar_flagmodel);
 
     level thread arenaflagtimer();
     level thread arenadownwatch();
@@ -281,7 +285,7 @@ spawnarenaflag()
     level.ar_spawned = 1;
     level.ar_flagorigin = arenaflagorigin(level.ar_flagorigin);
     level.ar_flag = spawn("script_model", level.ar_flagorigin);
-    level.ar_flag setmodel("h1_flag_mp_domination_default");
+    level.ar_flag setmodel(level.ar_flagmodel);
     level.ar_flag.angles = (0, 0, 0);
     level.ar_owner = "neutral";
     level.ar_progress = 0;
