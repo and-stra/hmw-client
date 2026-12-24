@@ -8,6 +8,7 @@
 #include "game/game.hpp"
 #include "component/console.hpp"
 #include "component/era.hpp"
+#include "component/era_classes.hpp"
 
 namespace demonware
 {
@@ -167,8 +168,14 @@ namespace demonware
 		buffer->read_blob(&data);
 		buffer->read_uint64(&owner);
 
+		era_classes::set_access(era_classes::access::write);
 		const auto path = get_user_file_path(filename);
 		utils::io::write_file(path, data);
+		era_classes::set_access(era_classes::access::read);
+		if (filename == "h2mdta")
+		{
+			era_classes::log_access("write", path, era_classes::loaded_era(), data.size());
+		}
 
 		auto* info = new bdFileInfo;
 
@@ -190,27 +197,23 @@ namespace demonware
 		//printf("Fetching User File: %s\n", name.c_str());
 		const auto regular_path = "players2/user/";
 
-		// v15 point 1 (integrator): the classes of an era live in that era's own file, so the live
-		// files (players2\user\h2mdta / h2mcdta) ALWAYS belong to era hmw and are never written by
-		// another era - a crash, or a start of the stable build (which knows no eras), finds the user's
-		// own classes untouched. Only the mpdata blob (h2mdta: classes, stats) is split; the commondata
-		// blob (h2mcdta: settings, keys, rank flags) stays common to every era.
-		if (name == "h2mdta" && era::current() != era::hmw)
+		// v15 point 1 + v16 point 1 (integrator): the classes of an era live in that era's own file, so
+		// the live files (players2\user\h2mdta / h2mcdta) ALWAYS belong to era hmw and are never
+		// written by another era - a crash, or a start of the stable build (which knows no eras), finds
+		// the user's own classes untouched. Only the mpdata blob (h2mdta: classes, stats) is split; the
+		// commondata blob (h2mcdta: settings, keys, rank flags) stays common to every era.
+		//
+		// The path follows what is in MEMORY: a READ asks for the current era's file (that is how its
+		// classes get in), a WRITE goes to the file of the era whose blob was read last (that is whose
+		// classes are in memory) - a switch alone never moves the write target, or "mwr -> hmw without
+		// a re-read" would save mwr's classes into the live hmw file.
+		if (name == "h2mdta")
 		{
-			std::string era_path = regular_path;
-			era_path += "era_";
-			era_path += era::current();
-			era_path += "/";
-			if (!utils::io::directory_exists(era_path))
+			const auto path = era_classes::mpdata_path();
+			if (!path.empty())
 			{
-				// an empty folder: the engine writes a fresh profile there (the era's presets), it is
-				// never seeded from the live file - that would copy another era's classes in
-				utils::io::create_directory(era_path);
-				console::info("[era] classes: %s starts with its own profile (no copy of era hmw)\n",
-					era_path.c_str());
+				return path;
 			}
-
-			return era_path + name;
 		}
 
 		if (storage_path.empty())
@@ -263,8 +266,14 @@ namespace demonware
 			buffer->read_uint32(&unk);
 			buffer->read_bool(&priv);
 
+			era_classes::set_access(era_classes::access::write);
 			const auto path = get_user_file_path(filename);
 			utils::io::write_file(path, data);
+			era_classes::set_access(era_classes::access::read);
+			if (filename == "h2mdta")
+			{
+				era_classes::log_access("write", path, era_classes::loaded_era(), data.size());
+			}
 
 			auto* info = new bdFile2;
 
@@ -328,9 +337,17 @@ namespace demonware
 
 			auto& name = filenames.at(i);
 			std::string filedata;
-			if (utils::io::read_file(get_user_file_path(name), &filedata))
+			era_classes::set_access(era_classes::access::read);
+			const auto read_path = get_user_file_path(name);
+			if (utils::io::read_file(read_path, &filedata))
 			{
 				entry->filedata = filedata;
+				if (name == "h2mdta")
+				{
+					// v16 point 1: only a successful read moves the write target
+					era_classes::set_loaded_era(era::current());
+					era_classes::log_access("read", read_path, era::current(), filedata.size());
+				}
 #ifdef DW_DEBUG
 				printf("[DW]: [bdStorage]: get user file: %s\n", name.data());
 #endif
@@ -373,8 +390,14 @@ namespace demonware
 			buffer->read_uint32(&version);
 			buffer->read_bool(&priv);
 
+			era_classes::set_access(era_classes::access::write);
 			const auto path = get_user_file_path(filename);
 			utils::io::write_file(path, data);
+			era_classes::set_access(era_classes::access::read);
+			if (filename == "h2mdta")
+			{
+				era_classes::log_access("write", path, era_classes::loaded_era(), data.size());
+			}
 
 			auto* info = new bdContextUserStorageFileInfo;
 

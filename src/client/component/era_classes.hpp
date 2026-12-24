@@ -1,29 +1,50 @@
 #pragma once
 
-// Per-era classes (v15 point 1, integrator). The classes live in the engine's profile blob
-// (players2\<profile>\h2mdta, "mpdata"; h2mcdta is "commondata"). The blob is binary and
+// Per-era classes (v15 point 1 + v16 point 1, integrator). The classes live in the engine's profile
+// blob (players2\<profile>\h2mdta, "mpdata"; h2mcdta is "commondata"). The blob is binary and
 // engine-owned, so this component does not parse or copy it.
 //
 // Hard rule (user, 24 Dec 18:00): **the live files h2mdta / h2mcdta always belong to era hmw and are
-// never written by another era.** So nothing here copies a file over another: the engine itself is
-// pointed at a per-era file for the mpdata blob (demonware/bdStorage::get_user_file_path ->
-// players2/user/era_<era>/h2mdta), and the commondata blob stays common (settings, keys, rank).
-// A new era starts with an EMPTY folder - the engine writes a fresh profile there, i.e. the era's
-// presets, never a copy of hmw's classes.
+// never written by another era.**
 //
-// What this component does: report (console command mwx_era_classes, mwx-logs\era-classes.txt) and
-// log every switch, so MAIN can see which file the era uses. No file is written here.
+// v16 point 1 (24 Dec 18:40): the WRITE path must follow what is in MEMORY, not era::current(). A
+// switch does not re-read the profile, so right after "mwr -> hmw" the memory still holds mwr's
+// classes; a save then wrote them into the live hmw file. So:
+//   * READS  ask for the CURRENT era's file (that is how an era's classes get in),
+//   * WRITES go to the file of `loaded_era` - the era whose blob was read last with success,
+//   * `loaded_era` changes only on a successful read of the mpdata blob.
+// Every read and write is logged (file, era, size) into mwx-logs\era-classes.txt and the console.
 namespace era_classes
 {
+	enum class access
+	{
+		read,
+		write
+	};
+
+	// What the storage service is doing right now (set by the bdStorage handlers).
+	void set_access(access mode);
+	access current_access();
+
+	// The era whose mpdata blob was read last with success ("hmw" until the first read).
+	const std::string& loaded_era();
+	void set_loaded_era(const std::string& era);
+
+	// The mpdata file the engine uses for this call: current era for reads, loaded era for writes.
+	std::string mpdata_path();
+
 	// The folder the live (era hmw) profile lives in, e.g. "players2/user". Empty when none exists.
 	std::string profile_dir();
 
-	// The mpdata file the engine uses for an era (era hmw: the live one).
+	// The mpdata file of one era (era hmw: the live one).
 	std::string era_profile(const std::string& era);
 
-	// Called on every era change: logs which profile the new era uses and whether it exists yet.
+	// Called on every era change: logs which profile the era uses and whether it exists yet.
 	void apply(const std::string& previous, const std::string& next);
 
-	// Console check (mwx_era_classes): what is live, what files exist per era.
+	// Console check (mwx_era_classes): what is live, what files exist per era, which era is loaded.
 	void status();
+
+	// A log line for the file (file, era, size, read/write) - the proof for MAIN's test.
+	void log_access(const char* what, const std::string& path, const std::string& era, size_t size);
 }

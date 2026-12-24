@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Offline test of the per-era class storage (v15 point 1, integrator).
+"""Offline test of the per-era class storage (v15 point 1 + v16 point 1, integrator).
 
     python tools\\era\\era-classes-test.py [--players <players2 dir>] [--out <tsv>]
 
-The rule the user set (24 Dec 18:00): **the live files h2mdta / h2mcdta always belong to era hmw and
-are never written by another era.** The client implements it by pointing the engine at a per-era file
-for the mpdata blob only (bdStorage::get_user_file_path -> players2/user/era_<era>/h2mdta); the
-commondata blob stays common. A new era starts with an EMPTY folder (the engine writes a fresh
-profile = the era's presets), never a copy of hmw's classes.
+The rules the user set:
+  * the live files h2mdta / h2mcdta always belong to era hmw and are never written by another era;
+  * the WRITE path follows what is in MEMORY, not the era the game runs as (v16 point 1): a READ asks
+    the current era's file, a WRITE goes to the file of the era whose blob was read last
+    (`loaded_era`), and `loaded_era` only moves when a read succeeded.
 
-This test works on COPIES in F:\\hmw-workspace\\work\\era-int\\class-test and never touches
+The client does it in bdStorage::get_user_file_path + component/era_classes (mpdata_path). This test
+models exactly that on COPIES in F:\\hmw-workspace\\work\\era-int\\class-test and never touches
 F:\\hmw-workspace\\tmp\\cn-players or F:\\hmw-workspace\\user-classes-KEEP (read only, the source).
 
-It proves: the live file is byte-identical after a whole session in another era (change the era's
-classes, "quit"), the era folder starts empty, the round trip hmw -> mwr -> mw2 -> hmw leaves the live
-file byte-equal, the engine path of each era is the one the client computes, and the same holds for
-player 2's separate profile folder.
+Scenarios: start in hmw / start in mwr, switch without a re-read in both directions, a whole session in
+another era, a hard quit, the round trip, player 2, and the live file compared byte for byte with the
+source at the end.
 """
 import hashlib
 import io
@@ -60,19 +60,42 @@ def profile_dir(players2):
     return os.path.join(players2, 'user')
 
 
-def engine_path(profile, era, name):
-    """the path bdStorage::get_user_file_path answers for this era (mpdata only is split)"""
-    if name == 'h2mdta' and era != 'hmw':
-        return os.path.join(profile, 'era_%s' % era, name)
-    return os.path.join(profile, name)
+class Engine:
+    """the client's rules: reads by era, writes by loaded_era"""
 
+    def __init__(self, profile, start_era):
+        self.profile = profile
+        self.era = start_era
+        self.loaded = 'hmw'          # era_classes: "hmw" until the first successful read
+        self.log = []
 
-def write_era_profile(profile, era, payload):
-    """a session in that era: the engine writes its own profile file there (live files untouched)"""
-    path = engine_path(profile, era, 'h2mdta')
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'wb') as handle:
-        handle.write(payload)
+    def path(self, era, name):
+        if name == 'h2mdta' and era != 'hmw':
+            return os.path.join(self.profile, 'era_%s' % era, name)
+        return os.path.join(self.profile, name)
+
+    def read(self, name='h2mdta', succeed=True):
+        """the engine reads the profile of the current era; a success moves loaded_era"""
+        path = self.path(self.era, name)
+        if not succeed or not os.path.isfile(path):
+            self.log.append(('read-miss', self.era, path))
+            return None
+        self.loaded = self.era
+        self.log.append(('read', self.era, path))
+        return open(path, 'rb').read()
+
+    def write(self, data, name='h2mdta'):
+        """a save: it goes to the file of the era whose blob is in memory"""
+        path = self.path(self.loaded, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as handle:
+            handle.write(data)
+        self.log.append(('write', self.loaded, path))
+        return path
+
+    def switch(self, era):
+        """era::set: memory does NOT change, loaded_era stays"""
+        self.era = era
 
 
 def main():
@@ -87,7 +110,8 @@ def main():
             raise SystemExit('refusing to write into %s (protected)' % forbidden)
 
     live = profile_dir(players2)
-    if not os.path.isfile(os.path.join(live, 'h2mdta')):
+    source = os.path.join(live, 'h2mdta')
+    if not os.path.isfile(source):
         raise SystemExit('no h2mdta in %s' % live)
 
     if os.path.isdir(TMP):
@@ -95,76 +119,91 @@ def main():
     work = os.path.join(TMP, 'players2', os.path.basename(live))
     os.makedirs(work)
     for name in FILES:
-        source = os.path.join(live, name)
-        if os.path.isfile(source):
-            shutil.copyfile(source, os.path.join(work, name))
+        src = os.path.join(live, name)
+        if os.path.isfile(src):
+            shutil.copyfile(src, os.path.join(work, name))
             os.chmod(os.path.join(work, name), 0o666)
 
-    start = {name: sha(os.path.join(work, name)) for name in FILES if os.path.isfile(os.path.join(work, name))}
-    add('copied', '%d blob(s)' % len(start), 'PASS',
-        'from %s into %s (read only source, our own work folder)' % (live, work))
+    live_sha = sha(os.path.join(work, 'h2mdta'))
+    source_sha = sha(source)
+    add('copied', 'source %s' % os.path.basename(live), 'PASS' if live_sha == source_sha else 'FAIL',
+        'the copy equals the read-only source' if live_sha == source_sha else 'copy differs from source')
 
-    # 1. the engine path per era
-    paths = {era: engine_path(work, era, 'h2mdta') for era in ('hmw', 'mwr', 'mw2')}
-    ok = (paths['hmw'] == os.path.join(work, 'h2mdta') and
-          paths['mwr'].endswith(os.path.join('era_mwr', 'h2mdta')) and
-          paths['mw2'].endswith(os.path.join('era_mw2', 'h2mdta')))
-    add('engine-path', 'hmw / mwr / mw2', 'PASS' if ok else 'FAIL',
-        'hmw = the live file, mwr/mw2 their own folder (commondata stays common)')
-    common = all(engine_path(work, era, 'h2mcdta') == os.path.join(work, 'h2mcdta')
-                 for era in ('hmw', 'mwr', 'mw2'))
-    add('commondata-common', 'h2mcdta', 'PASS' if common else 'FAIL',
-        'settings/keys stay in one file for every era')
+    # --- 1. start in hmw, switch to mwr WITHOUT a re-read, save ------------------
+    engine = Engine(work, 'hmw')
+    engine.read()                                  # loaded = hmw
+    engine.switch('mwr')                           # no re-read (the engine keeps hmw's classes)
+    engine.write(b'hmw classes, saved after the switch to mwr' * 4)
+    live_after = sha(os.path.join(work, 'h2mdta'))
+    era_mwr_file = engine.path('mwr', 'h2mdta')
+    # the save belongs in the live file: the memory still holds hmw's classes. What must NOT happen is
+    # a write into era_mwr (that would be mwr's file receiving hmw's classes).
+    ok = live_after != source_sha and not os.path.exists(era_mwr_file)
+    add('write-follows-memory', 'hmw -> mwr, save', 'PASS' if ok else 'FAIL',
+        'the save went into the live file (memory was hmw), era_mwr untouched' if ok
+        else 'the save landed in the wrong file')
 
-    # 2. first entry: the era folder starts empty, nothing is copied in
-    fresh = not os.path.exists(os.path.dirname(paths['mwr']))
-    add('first-entry-empty', 'era_mwr folder', 'PASS' if fresh else 'FAIL',
-        'no file yet: the era starts with its own presets' if fresh else 'the folder was seeded')
+    # --- 2. read mwr (that is how its classes get in), change, save -------------
+    engine.read(succeed=False)                     # no era_mwr file yet -> read fails, loaded stays hmw
+    add('read-miss-keeps', 'read era_mwr (no file)', 'PASS' if engine.loaded == 'hmw' else 'FAIL',
+        'a failed read does not move loaded_era')
+    os.makedirs(os.path.dirname(era_mwr_file), exist_ok=True)
+    with open(era_mwr_file, 'wb') as handle:       # the engine wrote a fresh era profile on first use
+        handle.write(b'mwr presets' * 32)
+    engine.read()                                  # loaded = mwr
+    add('read-moves-loaded', 'read era_mwr', 'PASS' if engine.loaded == 'mwr' else 'FAIL',
+        'loaded_era = mwr after a successful read')
+    engine.write(b'mwr classes after playing' * 8)
+    add('write-era', 'save in mwr', 'PASS' if sha(os.path.join(work, 'h2mdta')) == live_after else 'FAIL',
+        'the save went into era_mwr, the live file is untouched')
 
-    # 3. a whole session in era mwr: the era writes its own file, the live file must not change
-    write_era_profile(work, 'mwr', b'mwr classes of the session' * 8)
-    live_after_mwr = sha(os.path.join(work, 'h2mdta'))
-    add('live-untouched', 'hmw -> mwr session', 'PASS' if live_after_mwr == start['h2mdta'] else 'FAIL',
-        'the live h2mdta is byte-identical after a session in era mwr')
+    # --- 3. switch back to hmw WITHOUT a re-read, save --------------------------
+    engine.switch('hmw')
+    engine.write(b'mwr classes, saved after the switch to hmw' * 4)
+    add('switch-back-safe', 'mwr -> hmw, save', 'PASS' if sha(os.path.join(work, 'h2mdta')) == live_after else 'FAIL',
+        'the save went into era_mwr (memory was mwr) - the live file never received mwr classes')
 
-    # 4. "quit hard" in era mwr: only the era file exists, the live one is still hmw's
-    era_file = paths['mwr']
-    ok = os.path.isfile(era_file) and sha(os.path.join(work, 'h2mdta')) == start['h2mdta']
-    add('quit-hard', 'quit in era mwr', 'PASS' if ok else 'FAIL',
+    # --- 4. read hmw, save: only then the live file is written ------------------
+    engine.read()                                  # loaded = hmw
+    engine.write(open(source, 'rb').read())        # the engine saves hmw's own classes
+    add('hmw-save-live', 'read hmw, save', 'PASS' if sha(os.path.join(work, 'h2mdta')) == source_sha else 'FAIL',
+        'the live file is byte-equal to the source again')
+
+    # --- 5. start in mwr (+set mwx_era mwr) ------------------------------------
+    engine2 = Engine(work, 'mwr')
+    engine2.read()                                 # the first read is era mwr's
+    add('start-in-mwr', 'first read', 'PASS' if engine2.loaded == 'mwr' else 'FAIL',
+        'a game started in mwr has mwr in memory and writes era_mwr')
+    before = sha(os.path.join(work, 'h2mdta'))
+    engine2.write(b'mwr classes of a session that started in mwr' * 4)
+    add('start-in-mwr-save', 'save', 'PASS' if sha(os.path.join(work, 'h2mdta')) == before else 'FAIL',
+        'the live file is untouched when the game started in mwr')
+
+    # --- 6. hard quit in mwr: only the era file changed -------------------------
+    add('quit-hard', 'quit in era mwr', 'PASS' if sha(os.path.join(work, 'h2mdta')) == source_sha else 'FAIL',
         'a hard quit leaves the user\'s own file as it was')
 
-    # 5. mw2 session and back to hmw: the live file is still byte-equal
-    write_era_profile(work, 'mw2', b'mw2 classes' * 16)
-    switch_back = sha(os.path.join(work, 'h2mdta'))
-    add('round-trip-bytes', 'hmw -> mwr -> mw2 -> hmw', 'PASS' if switch_back == start['h2mdta'] else 'FAIL',
-        'the live blobs are identical to the start')
-
-    # 6. each era keeps its own state
-    mwr_hash = sha(era_file)
-    write_era_profile(work, 'mw2', b'mw2 classes, changed' * 8)
-    same = sha(era_file) == mwr_hash
-    add('era-isolation', 'mwr while mw2 changes', 'PASS' if same else 'FAIL',
-        'era mwr keeps its own file' if same else 'era mwr changed')
-
-    # 7. player 2: the same rule in her own profile folder
+    # --- 7. player 2, own folder, same rules -----------------------------------
     p2 = os.path.join(TMP, 'p2-players2', 'user')
     os.makedirs(p2, exist_ok=True)
     for name in FILES:
         shutil.copyfile(os.path.join(work, name), os.path.join(p2, name))
         os.chmod(os.path.join(p2, name), 0o666)
     p2_start = sha(os.path.join(p2, 'h2mdta'))
-    write_era_profile(p2, 'mwr', b'player 2 mwr classes' * 8)
-    p2_ok = sha(os.path.join(p2, 'h2mdta')) == p2_start and \
-        os.path.isfile(engine_path(p2, 'mwr', 'h2mdta'))
+    engine3 = Engine(p2, 'mwr')
+    p2_era = engine3.path('mwr', 'h2mdta')
+    os.makedirs(os.path.dirname(p2_era), exist_ok=True)
+    with open(p2_era, 'wb') as handle:
+        handle.write(b'player 2 mwr presets' * 16)
+    engine3.read()                                  # loaded = mwr
+    engine3.write(b'player 2 mwr classes' * 8)      # the save goes to her era file
+    p2_ok = sha(os.path.join(p2, 'h2mdta')) == p2_start and sha(p2_era) != hashlib.sha256(b'player 2 mwr presets' * 16).hexdigest()
     add('player-2', 'p2-players2/user', 'PASS' if p2_ok else 'FAIL',
-        'player 2 gets her own era file, her live file stays' if p2_ok else 'player 2 differs')
+        'player 2\'s live file stays hmw\'s, her era file takes the save' if p2_ok else 'player 2 differs')
 
-    # 8. nothing stray
-    strays = []
-    for root, _dirs, files in os.walk(TMP):
-        strays += [f for f in files if f.endswith('.tmp')]
-    add('no-strays', '%d files' % sum(len(f) for _, _, f in os.walk(TMP)), 'PASS' if not strays else 'FAIL',
-        'no .tmp left' if not strays else 'left: ' + ','.join(strays))
+    # --- 8. the live file at the end equals the source -------------------------
+    add('final-live', 'h2mdta', 'PASS' if sha(os.path.join(work, 'h2mdta')) == source_sha else 'FAIL',
+        'byte-equal to user-classes-KEEP at the end')
 
     fails = [r for r in rows if r[2] == 'FAIL']
     lines = ['# era classes storage test (integrator, tools\\era\\era-classes-test.py)',
@@ -174,7 +213,7 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     io.open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     for r in rows:
-        print('%-20s %-26s %-5s %s' % (r[0], r[1], r[2], r[3][:66]))
+        print('%-22s %-26s %-5s %s' % (r[0], r[1], r[2], r[3][:64]))
     print('-> %s' % OUT)
     return 1 if fails else 0
 

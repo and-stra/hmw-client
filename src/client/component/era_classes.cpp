@@ -13,6 +13,8 @@
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 
+#include <atomic>
+
 namespace era_classes
 {
 	namespace
@@ -21,6 +23,8 @@ namespace era_classes
 		constexpr const char* mpdata = "h2mdta";
 
 		std::string g_last_era = era::hmw;
+		std::string g_loaded_era = era::hmw;
+		std::atomic<int> g_access{static_cast<int>(access::read)};
 
 		bool file_size(const std::string& path, size_t* size)
 		{
@@ -33,6 +37,49 @@ namespace era_classes
 			*size = data.size();
 			return true;
 		}
+
+		void append_log(const std::string& line)
+		{
+			static std::mutex mutex;
+			const std::lock_guard lock(mutex);
+
+			std::string existing;
+			utils::io::read_file("mwx-logs/era-classes.log", &existing);
+			if (existing.size() > 64 * 1024)
+			{
+				existing = existing.substr(existing.size() - 32 * 1024);
+			}
+
+			utils::io::write_file("mwx-logs/era-classes.log", existing + line + "\n", false);
+		}
+	}
+
+	void set_access(const access mode)
+	{
+		g_access = static_cast<int>(mode);
+	}
+
+	access current_access()
+	{
+		return static_cast<access>(g_access.load());
+	}
+
+	const std::string& loaded_era()
+	{
+		return g_loaded_era;
+	}
+
+	void set_loaded_era(const std::string& era)
+	{
+		g_loaded_era = era;
+	}
+
+	void log_access(const char* what, const std::string& path, const std::string& era, const size_t size)
+	{
+		const std::string line = utils::string::va("[era] classes: %s %s (era \"%s\", %zu B)", what,
+			path.c_str(), era.c_str(), size);
+		console::info("%s\n", line.c_str());
+		append_log(line);
 	}
 
 	std::string profile_dir()
@@ -69,7 +116,7 @@ namespace era_classes
 			return {};
 		}
 
-		// mirrors bdStorage::get_user_file_path: era hmw = the live file, every other era its own
+		// era hmw = the live file, every other era its own
 		if (era == era::hmw)
 		{
 			return dir + "/" + mpdata;
@@ -78,10 +125,47 @@ namespace era_classes
 		return dir + "/era_" + era + "/" + mpdata;
 	}
 
+	// v16 point 1: READS follow the era the game runs as (that is how its classes get in), WRITES
+	// follow the era whose blob is in memory (that is whose classes must be saved).
+	std::string mpdata_path()
+	{
+		const auto dir = profile_dir();
+		if (dir.empty())
+		{
+			return {};
+		}
+
+		if (current_access() == access::write)
+		{
+			return era_profile(g_loaded_era);
+		}
+
+		const auto era = era::current();
+		if (era != era::hmw)
+		{
+			std::string era_path = dir;
+			era_path += "/era_";
+			era_path += era;
+			era_path += "/";
+			if (!utils::io::directory_exists(era_path))
+			{
+				// an empty folder: the engine writes a fresh profile there (the era's presets), it is
+				// never seeded from the live file - that would copy another era's classes in
+				utils::io::create_directory(era_path);
+				console::info("[era] classes: %s starts with its own profile (no copy of era hmw)\n",
+					era_path.c_str());
+			}
+
+			return era_path + mpdata;
+		}
+
+		return dir + "/" + mpdata;
+	}
+
 	void apply(const std::string& previous, const std::string& next)
 	{
-		// NOTHING is copied here (v15 point 1): the engine reads and writes the era's own file
-		// (bdStorage::get_user_file_path), the live files stay era hmw's. This only reports.
+		// NOTHING is copied here: the engine reads and writes the era's own file (mpdata_path), the
+		// live files stay era hmw's. This only reports.
 		const auto path = era_profile(next);
 		if (path.empty())
 		{
@@ -92,13 +176,14 @@ namespace era_classes
 		size_t size = 0;
 		if (file_size(path, &size))
 		{
-			console::info("era: classes: \"%s\" uses %s (%zu B)\n", next.c_str(), path.c_str(), size);
+			console::info("era: classes: \"%s\" uses %s (%zu B), memory still holds \"%s\"\n",
+				next.c_str(), path.c_str(), size, g_loaded_era.c_str());
 		}
 		else
 		{
 			console::info("era: classes: \"%s\" has no profile yet - it starts with the era's presets "
-				"(%s), era \"%s\" keeps %s\n",
-				next.c_str(), path.c_str(), previous.c_str(), era_profile(previous).c_str());
+				"(%s), memory still holds \"%s\"\n",
+				next.c_str(), path.c_str(), g_loaded_era.c_str());
 		}
 
 		g_last_era = next;
@@ -113,8 +198,9 @@ namespace era_classes
 			return;
 		}
 
-		std::string line = utils::string::va("[era] classes: era \"%s\" uses \"%s\"", era::current().c_str(),
-			era_profile(era::current()).c_str());
+		std::string line = utils::string::va(
+			"[era] classes: era \"%s\", memory \"%s\", writes go to \"%s\"", era::current().c_str(),
+			g_loaded_era.c_str(), era_profile(g_loaded_era).c_str());
 
 		for (const auto* name : era::all)
 		{
@@ -150,9 +236,10 @@ namespace era_classes
 			// reference lint reports an unregistered key as a raw string in the UI, so it lives here
 			localized_strings::override("MWX_SURV_CHOPPER_DOWN", "Chopper down! +250");
 
-			// a game started with +set mwx_era mwr uses that era's profile from the first frame
+			// a game started with +set mwx_era mwr: the first profile read is that era's, so memory is
+			// that era from the start
 			g_last_era = era::current();
-			apply(era::hmw, era::current());
+			g_loaded_era = era::current();
 
 			era::on_change([](const std::string& next)
 			{
