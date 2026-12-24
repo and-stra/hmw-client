@@ -46,7 +46,8 @@
         "mugger_tag": "com_cardboardbox06",
         "srescue_tag": "com_cardboardbox06",
         "arena_flag": "h1_flag_mp_domination_default",
-        "reinforce_flag": "h1_flag_mp_domination_default"
+        "reinforce_flag": "h1_flag_mp_domination_default",
+        "gun_game_last": "h2_shovel"
       },
       "lists": {}
     },
@@ -83,6 +84,7 @@
         "srescue_tag": "com_cardboardbox06",
         "arena_flag": "h1_flag_mp_domination_default",
         "reinforce_flag": "h1_flag_mp_domination_default",
+        "gun_game_last": "h1_meleeshovel",
         "dropzone_crate": "me_woodcrateclosed"
       },
       "lists": {
@@ -137,6 +139,7 @@
         "srescue_tag": "com_cardboardbox06",
         "arena_flag": "h1_flag_mp_domination_default",
         "reinforce_flag": "h1_flag_mp_domination_default",
+        "gun_game_last": "h2_shovel",
         "dropzone_crate": "com_plasticcase_friendly"
       },
       "lists": {
