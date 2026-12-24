@@ -1547,6 +1547,9 @@ namespace gamemodes
 					"Survival: the map army's enemy head (variant 4)");
 				dvars::register_bool("scr_survival_test", false, game::DVAR_FLAG_NONE,
 					"Survival: 1 = a test drives the mode (no wave loop)");
+				// the endless waves past 15 are slow to reach by hand: start there
+				dvars::register_int("mwx_surv_startwave", 1, 1, 999, game::DVAR_FLAG_NONE,
+					"Survival: the first wave of the match (default 1; 15 shows the endless waves)");
 				dvars::register_string("mwx_shop_player", "0", game::DVAR_FLAG_NONE,
 					"Survival shop: the split-screen half that opened it (controller index)");
 				// GSC cannot run console commands (executecommand is not a H1 function - it does not

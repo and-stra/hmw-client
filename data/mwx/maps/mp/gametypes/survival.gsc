@@ -579,7 +579,12 @@ mwx_surv_main()
 
     // endless (MW3): the authored waves 1-15, then mwx_surv_wave() loops the last row with one more
     // enemy per group every other wave and mwx_surv_health_scale() makes them tougher
-    for (wave = 1; ; wave++)
+    start_wave = getdvarint("mwx_surv_startwave", 1);
+
+    if (start_wave < 1)
+        start_wave = 1;
+
+    for (wave = start_wave; ; wave++)
     {
         current = scripts\survival_data::mwx_surv_wave(wave);
         health_scale = scripts\survival_data::mwx_surv_health_scale(wave);
