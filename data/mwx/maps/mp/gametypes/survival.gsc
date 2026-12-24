@@ -274,6 +274,11 @@ mwx_surv_pay_kill(attacker, enemy)
         enemy.mwx_surv_paid = 1;
 
     mwx_surv_addmoney(attacker, 60);
+
+    // an agent is no player, so the engine counts no kill for it: the scoreboard and the popup
+    attacker maps\mp\_utility::incpersstat("kills", 1);
+    attacker.kills = attacker maps\mp\_utility::getpersstat("kills");
+    attacker thread maps\mp\gametypes\_rank::xppointspopup("kill", 60);
     attacker playlocalsound("scavenger_pack_pickup");
 }
 
@@ -319,11 +324,13 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
         return damage;
 
     level.mwx_surv.inlaststand[id] = 1;
+    mwx_surv_save_weapons(victim);
     victim startlaststand();
 
     // the engine's own last-stand setup (its callback runs with the victim as self here, the same
-    // way _damage.gsc:334 calls it after startlaststand)
-    [[level.callbackplayerlaststand]](attacker, attacker, damage, mod, weapon, dir, point, hitloc, 0);
+    // way _damage.gsc:334 calls it after startlaststand). It refuses headshots and explosions
+    // (maydolaststand -> suicide), and here every lethal hit is a last stand: the body, a bullet.
+    victim [[level.callbackplayerlaststand]](attacker, attacker, damage, "MOD_RIFLE_BULLET", weapon, dir, "torso_upper", 0, 0);
 
     // the partner revives at the body (the engine draws the bleed-out bar itself)
     level.mwx_surv.inlaststandpoint[id] = mwx_surv_revive_point(victim, victim.origin);
@@ -331,6 +338,54 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
     victim playlocalsound("mp_hit_kill");
     print("[survival] " + victim.name + " is in last stand (partner up)");
     return 0;
+}
+
+// the engine's last stand takes every gun but a pistol: what the player bought comes back with the
+// revive (the engine has no memory of it)
+mwx_surv_save_weapons(player)
+{
+    saved = [];
+
+    foreach (weapon in player getweaponslistprimaries())
+    {
+        entry = [];
+        entry["name"] = weapon;
+        entry["clip"] = player getweaponammoclip(weapon);
+        entry["stock"] = player getweaponammostock(weapon);
+        saved[saved.size] = entry;
+    }
+
+    player.mwx_surv_weapons = saved;
+}
+
+mwx_surv_restore_weapons(player)
+{
+    if (!isdefined(player.mwx_surv_weapons) || player.mwx_surv_weapons.size == 0)
+        return;
+
+    player takeallweapons();
+
+    foreach (entry in player.mwx_surv_weapons)
+    {
+        player giveweapon(entry["name"]);
+        player setweaponammoclip(entry["name"], entry["clip"]);
+        player setweaponammostock(entry["name"], entry["stock"]);
+    }
+
+    player enableoffhandweapons();
+    player switchtoweapon(player.mwx_surv_weapons[0]["name"]);
+    player.mwx_surv_weapons = undefined;
+}
+
+mwx_surv_remove_marker(marker)
+{
+    if (!isdefined(marker))
+        return;
+
+    if (isdefined(marker.mwx_surv_trigger))
+        marker.mwx_surv_trigger delete();
+
+    marker delete();
 }
 
 // a marker + a use entity at a downed player, so a partner can revive him (last stand or the window)
@@ -371,7 +426,8 @@ mwx_surv_revive_watch(player, trigger)
 
         if (mwx_surv_tryrevive(user, player))
         {
-            trigger delete();
+            if (isdefined(trigger))
+                trigger delete();
             return;
         }
     }
@@ -454,6 +510,9 @@ mwx_surv_down(player)
 
     id = player getentitynumber();
 
+    mwx_surv_remove_marker(level.mwx_surv.inlaststandpoint[id]);
+    level.mwx_surv.inlaststandpoint[id] = undefined;
+
     // a stale marker of a window that ended without a revive (or a re-used entity number)
     if (isdefined(level.mwx_surv.downmarker[id]))
     {
@@ -513,6 +572,9 @@ mwx_surv_tryrevive(player, downed)
         // the stock revive path: clears the perk, sets the stance, notifies "revive"
         downed maps\mp\gametypes\_playerlogic::laststandrespawnplayer();
         level.mwx_surv.inlaststand[id] = 0;
+        mwx_surv_restore_weapons(downed);
+        mwx_surv_remove_marker(level.mwx_surv.inlaststandpoint[id]);
+        level.mwx_surv.inlaststandpoint[id] = undefined;
 
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED");
         downed maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED_SELF");
