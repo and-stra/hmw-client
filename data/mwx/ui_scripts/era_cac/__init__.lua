@@ -144,6 +144,12 @@ if data ~= nil then
 		Cac.DoesAttachKitAllowReticles = function() return false end
 	end
 
+	-- MWR's weapon kits (Reactive, Lawman ...) are depot models. The match script of this client reads the
+	-- kit slot as a second attachment, so a picked kit would put a wrong attachment on the gun.
+	if era == "mwr" then
+		Cac.GetValidFurnitureKits = function() return { { "none", 0 } } end
+	end
+
 	-- the attachments of a gun: only kits that the era lists for it ("none" always stays)
 	local allowed = data.attachments
 	local kits = Cac.GetValidAttachKits
