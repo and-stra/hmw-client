@@ -1150,5 +1150,25 @@
         "dvars": {
             "mwx_test_bots": 1
         }
+    },
+    {
+        "name": "corpse_mp_radar",
+        "script": "corpse_probe",
+        "gametype": "war",
+        "map": "mp_radar",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 5
+        }
+    },
+    {
+        "name": "corpse_mp_crash",
+        "script": "corpse_probe",
+        "gametype": "war",
+        "map": "mp_crash",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 5
+        }
     }
 ]

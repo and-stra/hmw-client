@@ -897,12 +897,81 @@ mwx_mw2_map()
     return false;
 }
 
-// the environment the costume table is asked for: the map's own for a stock map, `mw2_<env>` for
-// a Modern Warfare 2 port (armies.cpp carries those rows)
-mwx_costume_environment( environment )
+// v15 (user: "the right army on EVERY map"): a Modern Warfare 2 / 3 port answers the costume table
+// with its arena's faction ref, so both sides of the map get their own army. The environment alone
+// cannot do that - two armies of the same side share it (Aground allies `ic`, Moab allies `delta`,
+// both desert). The refs are the ones armies.cpp's port_armies carries (tools/era/gen-armies.py).
+mwx_army_key_map()
+{
+    map = getdvar( "mapname" );
+
+    // Modern Warfare 2 ports (HMW's iw4_maps.lua) and Modern Warfare 3 ports (43)
+    if ( map == "mp_abandon" || map == "mp_afghan" || map == "mp_boneyard" || map == "mp_brecourt" ||
+        map == "mp_checkpoint" || map == "mp_compact" || map == "mp_complex" || map == "mp_derail" ||
+        map == "mp_estate" || map == "mp_favela" || map == "mp_fuel2" || map == "mp_highrise" ||
+        map == "mp_invasion" || map == "mp_nightshift" || map == "mp_quarry" || map == "mp_rundown" ||
+        map == "mp_rust" || map == "mp_storm" || map == "mp_subbase" || map == "mp_terminal" ||
+        map == "mp_trailerpark" || map == "mp_underpass" )
+        return true;
+
+    if ( map == "mp_aground_ss" || map == "mp_boardwalk" || map == "mp_boomtown" ||
+        map == "mp_burn_ss" || map == "mp_carbon" || map == "mp_cement" || map == "mp_cha_quad" ||
+        map == "mp_crosswalk_ss" || map == "mp_exchange" || map == "mp_firingrange" ||
+        map == "mp_hillside_ss" || map == "mp_interchange" || map == "mp_italy" ||
+        map == "mp_melee_resort" || map == "mp_meteora" || map == "mp_moab" ||
+        map == "mp_morningwood" || map == "mp_nola" || map == "mp_nuked" || map == "mp_overwatch" ||
+        map == "mp_park" || map == "mp_qadeem" || map == "mp_radar" || map == "mp_raid" ||
+        map == "mp_restrepo_ss" || map == "mp_roughneck" || map == "mp_shipbreaker" ||
+        map == "mp_six_ss" || map == "mp_tunisia" || map == "mp_village" ||
+        map == "mp_wasteland_sh" || map == "mp_alpha" || map == "mp_bootleg" || map == "mp_bravo" ||
+        map == "mp_courtyard_ss" || map == "mp_dome" || map == "mp_hardhat" || map == "mp_lambeth" ||
+        map == "mp_mogadishu" || map == "mp_paris" || map == "mp_plaza2" || map == "mp_seatown" ||
+        map == "mp_underground" )
+        return true;
+
+    return false;
+}
+
+// the armies armies.cpp carries rows for; anything else falls back to the environment (a body, not
+// an invisible player)
+mwx_known_army( army )
+{
+    if ( !isdefined( army ) )
+        return false;
+
+    return ( army == "delta" || army == "ic" || army == "sas" || army == "russian" ||
+        army == "pmcmw3" || army == "africa" || army == "gign" || army == "rangers" ||
+        army == "seals" || army == "tf141" || army == "opfor" || army == "airborne" ||
+        army == "militia" );
+}
+
+// the faction ref of the player's own side, from the map's arena (`team` is the argument
+// playercostume_stub got from _teams::playercostume, "allies" / "axis")
+mwx_port_army( team )
+{
+    if ( team == "allies" )
+        return getmapcustom( "allieschar" );
+
+    return getmapcustom( "axischar" );
+}
+
+// the environment the costume table is asked for: the map's own for a stock map, the side's army
+// for a Modern Warfare 2 / 3 port, `mw2_<env>` as the fallback when the arena names no army we
+// carry
+mwx_costume_environment( environment, team )
 {
     if ( !isdefined( environment ) )
         return environment;
+
+    if ( !isdefined( level.mwx_army_key_map ) )
+        level.mwx_army_key_map = mwx_army_key_map();
+
+    if ( level.mwx_army_key_map )
+    {
+        army = mwx_port_army( team );
+        if ( mwx_known_army( army ) )
+            return army;
+    }
 
     if ( !isdefined( level.mwx_mw2_map ) )
         level.mwx_mw2_map = mwx_mw2_map();
@@ -927,7 +996,7 @@ playercostume_stub(weapon, team, environment)
     if ( isdefined( weapon ) )
         weapon = weapon + "_mp";
 
-    self setcostumemodels( self.costume, weapon, team, mwx_costume_environment( environment ) );
+    self setcostumemodels( self.costume, weapon, team, mwx_costume_environment( environment, team ) );
 
     // a stock MWR map keeps what the costume table gave it: MWR's own army and its own hands
     if ( mwx_stock_mwr_map() )
