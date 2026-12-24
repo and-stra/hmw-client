@@ -245,7 +245,7 @@ husetweapons()
 {
     level.hu_weapons = [];
 
-    list = scripts\mp\mwx_era_guns("primary");
+    list = scripts\mp\mwx_era_lists::mwx_era_guns("primary");
     if (isdefined(list))
     {
         foreach (weapon in list)

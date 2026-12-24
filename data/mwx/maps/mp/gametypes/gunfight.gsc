@@ -235,8 +235,8 @@ gfsetloadouts()
 {
     level.gf_loadouts = [];
 
-    primaries = scripts\mp\mwx_era_guns("primary");
-    secondaries = scripts\mp\mwx_era_guns("secondary");
+    primaries = scripts\mp\mwx_era_lists::mwx_era_guns("primary");
+    secondaries = scripts\mp\mwx_era_lists::mwx_era_guns("secondary");
 
     if (isdefined(primaries) && primaries.size > 0)
     {

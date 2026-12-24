@@ -1170,7 +1170,8 @@ namespace gamemodes
 		// Sharpshooter rotation, Gunfight loadouts, Hunted crate pool)
 		bool needs_era_guns(const std::string& mode)
 		{
-			return mode == "gun" || mode == "sharpshooter" || mode == "gunfight" || mode == "hunted";
+			// Gun Game is not one of them: it has a ladder per era (HMW's, MWR's own)
+			return mode == "sharpshooter" || mode == "gunfight" || mode == "hunted";
 		}
 
 		bool era_has_guns(const nlohmann::json& data)

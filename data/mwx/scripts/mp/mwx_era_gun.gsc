@@ -17,8 +17,16 @@ replacefunc(scripts\mp\gun::isdedicatedmeleeweapon_stub, ::mwx_era_isdedicatedme
 
 mwx_era_setguns()
 {
-    eraguns = scripts\mp\mwx_era_guns("primary");
-    foreach (weapon in scripts\mp\mwx_era_guns("secondary"))
+    // MWR has Gun Game itself (its own table row "gun"), so era mwr plays MWR's own ladder -
+    // H1's maps\mp\gametypes\gun.gsc::setguns, copied below, not a list built from the gun table.
+    if (scripts\mp\mwx_era::name() == "mwr")
+    {
+        mwx_era_gunladder_mwr();
+        return;
+    }
+
+    eraguns = scripts\mp\mwx_era_lists::mwx_era_guns("primary");
+    foreach (weapon in scripts\mp\mwx_era_lists::mwx_era_guns("secondary"))
         eraguns[eraguns.size] = weapon;
 
     if (isdefined(eraguns) && eraguns.size > 0)
@@ -28,6 +36,191 @@ mwx_era_setguns()
     }
 
     mwx_era_gunladder_hmw();
+}
+
+// MWR's own Gun Game ladder (H1's setguns, unchanged: 26 guns + the RPG and the shovel at the end,
+// with the same attachment kits per step)
+mwx_era_gunladder_mwr()
+{
+    shovel = "h1_meleeshovel";
+    none_only = ["none"];
+    level.gun_guns = [];
+
+    switch (level.gun_weaponlist)
+    {
+    case 0:
+    default:
+        ar = ["none", "reflex", "gl", "silencer", "acog"];
+        smg = ["none", "silencer", "reflex", "acog"];
+        lmg = ["none", "reflex", "grip", "acog"];
+        shotgun = ["none", "reflex", "grip"];
+        sniper = ["none", "acog"];
+        pistol = ["none", "silencer"];
+
+        maps\mp\gametypes\gun::guninfo("h1_colt45", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_ak74u", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_m16", "reflex", ar);
+        maps\mp\gametypes\gun::guninfo("h1_saw", "grip", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_m40a3", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_beretta", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_p90", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_mp44", "none", none_only);
+        maps\mp\gametypes\gun::guninfo("h1_m1014", "grip", shotgun);
+        maps\mp\gametypes\gun::guninfo("h1_m21", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_usp", "silencer", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_skorpion", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_m4", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_m60e4", "none", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_dragunov", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_g3", "reflex", ar);
+        maps\mp\gametypes\gun::guninfo("h1_mp5", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_m14", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_winchester1200", "none", shotgun);
+        maps\mp\gametypes\gun::guninfo("h1_remington700", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_g36c", "acog", ar);
+        maps\mp\gametypes\gun::guninfo("h1_deserteagle", "none", none_only);
+        maps\mp\gametypes\gun::guninfo("h1_uzi", "silencer", smg);
+        maps\mp\gametypes\gun::guninfo("h1_ak47", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_rpd", "reflex", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_barrett", "none", sniper);
+        break;
+    case 1:
+        ar = ["none", "reflex", "silencer"];
+        smg = ["none", "silencer", "reflex"];
+        shotgun = ["none", "reflex", "grip"];
+        pistol = ["none", "silencer"];
+
+        maps\mp\gametypes\gun::guninfo("h1_colt45", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_ak74u", "silencer", smg);
+        maps\mp\gametypes\gun::guninfo("h1_m16", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_beretta", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_p90", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_g36c", "silencer", ar);
+        maps\mp\gametypes\gun::guninfo("h1_m1014", "grip", shotgun);
+        maps\mp\gametypes\gun::guninfo("h1_usp", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_skorpion", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_m4", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_g3", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_mp5", "silencer", smg);
+        maps\mp\gametypes\gun::guninfo("h1_m14", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_winchester1200", "grip", shotgun);
+        maps\mp\gametypes\gun::guninfo("h1_mp44", "none", none_only);
+        maps\mp\gametypes\gun::guninfo("h1_deserteagle", "none", none_only);
+        maps\mp\gametypes\gun::guninfo("h1_uzi", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_ak47", "none", ar);
+        break;
+    case 2:
+        ar = ["none", "reflex", "acog"];
+        lmg = ["none", "reflex", "grip", "acog"];
+        sniper = ["none", "acog"];
+
+        maps\mp\gametypes\gun::guninfo("h1_m16", "reflex", ar);
+        maps\mp\gametypes\gun::guninfo("h1_saw", "grip", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_m40a3", "acog", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_mp44", "none", none_only);
+        maps\mp\gametypes\gun::guninfo("h1_m21", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_m4", "acog", ar);
+        maps\mp\gametypes\gun::guninfo("h1_m60e4", "reflex", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_dragunov", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_g3", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_m14", "reflex", ar);
+        maps\mp\gametypes\gun::guninfo("h1_remington700", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_g36c", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_ak47", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_rpd", "grip", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_barrett", "none", sniper);
+        break;
+    case 3:
+        ar = ["none", "reflex", "gl", "silencer", "acog"];
+
+        maps\mp\gametypes\gun::guninfo("h1_m16", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_mp44", "none", none_only);
+        maps\mp\gametypes\gun::guninfo("h1_m4", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_g3", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_g36c", "none", ar);
+        maps\mp\gametypes\gun::guninfo("h1_ak47", "none", ar);
+        break;
+    case 4:
+        smg = ["none", "silencer", "reflex", "acog"];
+
+        maps\mp\gametypes\gun::guninfo("h1_ak74u", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_p90", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_skorpion", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_mp5", "none", smg);
+        maps\mp\gametypes\gun::guninfo("h1_uzi", "none", smg);
+        break;
+    case 5:
+        sniper = ["none", "acog"];
+
+        maps\mp\gametypes\gun::guninfo("h1_m40a3", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_m21", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_dragunov", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_remington700", "none", sniper);
+        maps\mp\gametypes\gun::guninfo("h1_barrett", "none", sniper);
+        break;
+    case 6:
+        shotgun = ["none", "reflex", "grip"];
+
+        maps\mp\gametypes\gun::guninfo("h1_m1014", "none", shotgun);
+        maps\mp\gametypes\gun::guninfo("h1_winchester1200", "none", shotgun);
+        break;
+    case 7:
+        lmg = ["none", "reflex", "grip", "acog"];
+
+        maps\mp\gametypes\gun::guninfo("h1_saw", "none", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_m60e4", "none", lmg);
+        maps\mp\gametypes\gun::guninfo("h1_rpd", "none", lmg);
+        break;
+    case 8:
+        pistol = ["none", "silencer"];
+
+        maps\mp\gametypes\gun::guninfo("h1_colt45", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_beretta", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_usp", "none", pistol);
+        maps\mp\gametypes\gun::guninfo("h1_deserteagle", "none", none_only);
+        break;
+    case 9:
+        gl_only = ["gl"];
+
+        maps\mp\gametypes\gun::guninfo("h1_m16", "gl", gl_only, 1);
+        maps\mp\gametypes\gun::guninfo("h1_m4", "gl", gl_only, 1);
+        maps\mp\gametypes\gun::guninfo("h1_g3", "gl", gl_only, 1);
+        maps\mp\gametypes\gun::guninfo("h1_m14", "gl", gl_only, 1);
+        maps\mp\gametypes\gun::guninfo("h1_g36c", "gl", gl_only, 1);
+        maps\mp\gametypes\gun::guninfo("h1_ak47", "gl", gl_only, 1);
+        break;
+    }
+
+    switch (level.gun_weaponorder)
+    {
+    case 1:
+        level.gun_guns = common_scripts\utility::array_randomize(level.gun_guns);
+        break;
+    case 2:
+        level.gun_guns = common_scripts\utility::array_reverse(level.gun_guns);
+        break;
+    }
+
+    switch (level.gun_weaponlistend)
+    {
+    case 0:
+    default:
+        maps\mp\gametypes\gun::guninfo("h1_rpg", "none", none_only);
+        maps\mp\gametypes\gun::guninfo(shovel, "none", none_only);
+        break;
+    case 1:
+        maps\mp\gametypes\gun::guninfo(shovel, "none", none_only);
+        maps\mp\gametypes\gun::guninfo("h1_rpg", "none", none_only);
+        break;
+    case 2:
+        maps\mp\gametypes\gun::guninfo("h1_rpg", "none", none_only);
+        break;
+    case 3:
+        maps\mp\gametypes\gun::guninfo(shovel, "none", none_only);
+        break;
+    case 4:
+        break;
+    }
 }
 
 // one step per gun of the era; the list carries engine weapon names (h1_m16_mp), guninfo wants the
