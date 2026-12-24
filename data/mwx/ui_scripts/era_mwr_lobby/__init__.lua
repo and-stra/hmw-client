@@ -403,6 +403,47 @@ pcall(function()
     game:addlocalizedstring("MWX_ERA_LAN_DESC", "Join a game on this network (system link)")
 end)
 
+-- Entries of Activision's online services: no depot, no store, no matchmaking on a LAN client. The
+-- stock menus ask these functions themselves; FIND GAME is taken out of the finished menu.
+function MWX.HideOnline()
+    if MWX.online_hidden then return end
+    MWX.online_hidden = true
+    pcall(function()
+        local depot = Engine.IsDepotEnabled
+        Engine.IsDepotEnabled = function(...)
+            if is_mwr() then return false end
+            return depot(...)
+        end
+    end)
+    pcall(function()
+        local store = LUI.MenuTemplate.CanShowStore
+        rawset(LUI.MenuTemplate, "CanShowStore", function(...)
+            if is_mwr() then return false end
+            return store(...)
+        end)
+    end)
+
+    local builder = LUI.MenuBuilder.m_types_build
+    local online = builder["menu_xboxlive"]
+    if type(online) ~= "function" then return end
+    builder["menu_xboxlive"] = function(menu, event)
+        if not is_mwr() then return online(menu, event) end
+        local add, find_game = LUI.MenuTemplate.AddButton, nil
+        rawset(LUI.MenuTemplate, "AddButton", function(self, text, ...)
+            local button = add(self, text, ...)
+            if text == "@PLATFORM_FIND_GAME" then find_game = button end
+            return button
+        end)
+        local ok, result = pcall(online, menu, event)
+        rawset(LUI.MenuTemplate, "AddButton", add)
+        if not ok then error(tostring(result)) end
+        pcall(function()
+            if find_game ~= nil then find_game:getParent():removeElement(find_game) end
+        end)
+        return result
+    end
+end
+
 -- console check: lua_eval "return LUI.MWXEraLobby.SelfTest()"
 function MWX.SelfTest()
     local counts = {}
@@ -418,3 +459,4 @@ end
 
 MWX.Install()
 MWX.InstallMainMenu()
+MWX.HideOnline()
