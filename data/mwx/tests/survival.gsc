@@ -60,7 +60,7 @@ main()
     humans = mwx_surv_test_humans();
     test_assert(humans.size > 0, "a human player", ">0", humans.size);
 
-    enemy = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0));
+    enemy = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0), maps\mp\gametypes\survival::mwx_surv_enemy_team());
     test_assert(isdefined(enemy), "an enemy spawned", "entity", isdefined(enemy) ? "ok" : "none");
 
     if (isdefined(enemy))
@@ -83,7 +83,7 @@ main()
 
     for (i = 0; i < 2; i++)
     {
-        e = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0));
+        e = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0), maps\mp\gametypes\survival::mwx_surv_enemy_team());
 
         if (!isdefined(e))
             break;

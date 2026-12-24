@@ -75,8 +75,9 @@ mwx_surv_agents_init()
 
 // our spawn: the stock player spawn does the engine work. The spawn POINT is H1's (MAIN's probe: an
 // origin passed as (0,0,0) dropped the agent out of the map), so the agent spawns where H1 wants and
-// is moved to the mode's point afterwards.
-mwx_surv_agent_spawn(origin, angles)
+// is moved to the mode's point afterwards. The arguments are add_humanoid_agent's var_5..var_8: the
+// difficulty is the last one (spawn_agent_player's agent_override_difficulty).
+mwx_surv_agent_spawn(origin, angles, team_entity, randomized, respawn, difficulty)
 {
     // self = the agent
     target = undefined;
@@ -84,7 +85,7 @@ mwx_surv_agent_spawn(origin, angles)
     if (isdefined(origin) && (abs(origin[0]) > 1 || abs(origin[1]) > 1))
         target = origin;
 
-    maps\mp\agents\_agents::spawn_agent_player(undefined, undefined, undefined, undefined, undefined, undefined);
+    maps\mp\agents\_agents::spawn_agent_player(undefined, undefined, undefined, randomized, respawn, difficulty);
 
     wait 0.1;
 
@@ -102,28 +103,44 @@ mwx_surv_agent_spawn(origin, angles)
         [[level.mwx_surv_on_agent_spawned]](self);
 }
 
-// the enemy army of the era: 3-4 body variants (roles survival_enemy_body[_2..4]) so a wave does
-// not look cloned; the head belongs to the body
+// the enemy army of the MAP (DECISION-FACTIONS 24 Dec): 3-4 body variants so a wave does not look
+// cloned; the head belongs to the body
 mwx_surv_agent_body(agent)
 {
     variants = [];
 
     foreach (suffix in ["", "_2", "_3", "_4"])
     {
-        body = scripts\mp\mwx_era::role("survival_enemy_body" + suffix);
+        // DECISION-FACTIONS (24 Dec): factions belong to the MAP, never the era. The army layer
+        // (MWR's map -> two armies table, ZONES' bodies) answers the map's hostile army through
+        // these dvars; the era role is only the fallback until a map answers them.
+        body = getdvar("mwx_army_enemy_body" + suffix);
+        head = getdvar("mwx_army_enemy_head" + suffix);
+
+        if (!isdefined(body) || body == "")
+        {
+            body = scripts\mp\mwx_era::role("survival_enemy_body" + suffix);
+            head = scripts\mp\mwx_era::role("survival_enemy_head" + suffix);
+
+            if (!isdefined(level.mwx_surv.armyfallbacklogged))
+            {
+                level.mwx_surv.armyfallbacklogged = 1;
+                print("[survival] agents: the map has no army body (mwx_army_enemy_body*), using the era role");
+            }
+        }
 
         if (!isdefined(body) || body == "none")
             continue;
 
         entry = [];
         entry["body"] = body;
-        entry["head"] = scripts\mp\mwx_era::role("survival_enemy_head" + suffix);
+        entry["head"] = head;
         variants[variants.size] = entry;
     }
 
     if (variants.size == 0)
     {
-        print("[survival] agents: no survival_enemy_body role for this era, the body stays empty");
+        print("[survival] agents: no army body for this map or era, the body stays empty");
         return;
     }
 
