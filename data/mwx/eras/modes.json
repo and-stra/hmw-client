@@ -149,8 +149,9 @@
     }
   },
 
-  "hidden_because": {
-    "mwr": {
+  "lists_note": "A list is an array of ENGINE weapon names (ref + _mp, e.g. h1_m16_mp / h2_m9_mp), the form the modes pass to loadweapons(); a list a mode does not get (era hmw) leaves the mode its own h2_* list, which is today's behaviour. gunfight_primary / gunfight_secondary pair up by index (the shorter list repeats).",
+
+  "hidden_because": {    "mwr": {
       "aon": "MWR has no throwing knife (the mode is an empty pistol plus a throwing knife)",
       "hunted": "MWR has no throwing knife (the mode's only weapon next to the pistol and the melee weapon)",
       "sas": "MWR has no crossbow and no throwing knife; the user's rule: MWR S&S = melee DLC + a throwing weapon if stock has one, else hidden"

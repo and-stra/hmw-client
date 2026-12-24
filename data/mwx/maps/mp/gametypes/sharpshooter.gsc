@@ -296,12 +296,13 @@ setguns()
     level.ss_guns = [];
 
     // ERA-CONTRACT E5b: an era with its own gun list rotates through that era's guns; era hmw has
-    // no list and keeps today's 18 h2_* weapons
+    // no list and keeps today's 18 h2_* weapons. An era list carries ENGINE weapon names (ref +
+    // _mp, the same form the h2_* list below uses), so it goes in as it is.
     eraguns = scripts\mp\mwx_era::list("sharpshooter");
     if (isdefined(eraguns) && eraguns.size > 0)
     {
-        foreach (ref in eraguns)
-            ssgun(ref);
+        foreach (weapon in eraguns)
+            level.ss_guns[level.ss_guns.size] = weapon;
         return;
     }
 
