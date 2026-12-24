@@ -25,6 +25,12 @@ namespace era_classes
 		// the engine's mpdata blob (patches.cpp names it); the classes live in it
 		constexpr const char* mpdata = "h2mdta";
 
+		// v27 (MAIN's log, 21:55:30: "GetDDLBuffer failed, buff 0, len 0, source 1"): the ACTIVE stats
+		// source is the private one while a LAN match runs as a private match, and the buffer we want
+		// is the ranked one. The source that answered is remembered and reused for the write, so the
+		// read and the write always hit the same buffer.
+		int g_ddl_source = -1;
+
 		std::string g_last_era = era::hmw;
 
 		// v19: the era a switch was deferred to (a match was running), retried when it ends
@@ -319,25 +325,40 @@ namespace era_classes
 		// starts in a row and then never again - intermittent, and silent enough that the era simply
 		// kept the old classes. Retry a few times (75 ms at most, main pipeline) and say WHY it failed
 		// in the log file, not only in the console.
+		const auto active = game::LiveStorage_GetActiveStatsSource(0);
+
+		// the active source first (and the one that answered before), then 0 and 1: the ranked buffer
+		// exists even while a private match is running (see the comment at g_ddl_source)
+		int candidates[4] = {g_ddl_source, active, 0, 1};
+
 		std::string reason;
 		for (int attempt = 0; attempt < 4; attempt++)
 		{
-			game::DDLContext context{};
-			const auto source = game::LiveStorage_GetActiveStatsSource(0);
-			const auto ok = game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source);
-			if (ok && context.buff && context.len > 0)
+			for (const auto source : candidates)
 			{
-				blob.assign(static_cast<const char*>(context.buff), static_cast<size_t>(context.len));
-				if (attempt > 0)
+				if (source < 0)
 				{
-					append_log(utils::string::va("[era] classes: player data buffer after %d attempt(s)",
-						attempt + 1));
+					continue;
 				}
-				return true;
-			}
 
-			reason = utils::string::va("GetDDLBuffer %s, buff %p, len %d, source %d",
-				ok ? "ok" : "failed", static_cast<void*>(context.buff), context.len, source);
+				game::DDLContext context{};
+				const auto ok = game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source);
+				if (ok && context.buff && context.len > 0)
+				{
+					blob.assign(static_cast<const char*>(context.buff), static_cast<size_t>(context.len));
+					if (g_ddl_source != source || attempt > 0)
+					{
+						append_log(utils::string::va(
+							"[era] classes: player data buffer from source %d (active %d, attempt %d)",
+							source, active, attempt + 1));
+					}
+					g_ddl_source = source;
+					return true;
+				}
+
+				reason = utils::string::va("GetDDLBuffer %s, buff %p, len %d, source %d",
+					ok ? "ok" : "failed", static_cast<void*>(context.buff), context.len, source);
+			}
 
 			if (attempt < 3)
 			{
@@ -354,7 +375,7 @@ namespace era_classes
 	bool write_ddl(const std::string& blob)
 	{
 		game::DDLContext context{};
-		const auto source = game::LiveStorage_GetActiveStatsSource(0);
+		const auto source = g_ddl_source >= 0 ? g_ddl_source : game::LiveStorage_GetActiveStatsSource(0);
 		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source) || !context.buff || context.len <= 0)
 		{
 			console::warn("[era] classes: no player data buffer to write into\n");
