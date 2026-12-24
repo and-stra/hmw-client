@@ -77,6 +77,7 @@ main()
     level.mwx_surv.stations = [];
     level.mwx_surv.shopbuy = "";
     level.mwx_surv.downmarker = [];
+    level.mwx_surv.downuntil = [];
     level.mwx_surv.revived_ok = [];
     level.mwx_surv.wavecount = 0;
     level.mwx_surv.spawned = 0;
@@ -183,6 +184,8 @@ mwx_surv_down(player)
     id = player getentitynumber();
     level.mwx_surv.down[id] = 1;
     level.mwx_surv.downsince[id] = gettime();
+    // gettime() is milliseconds, revive_time is seconds
+    level.mwx_surv.downuntil[id] = gettime() + level.mwx_surv.revive_time * 1000;
     level.mwx_surv.revived[id] = 0;
 
     // the body marker: the era's tag model, so a partner sees where to go
@@ -197,7 +200,7 @@ mwx_surv_down(player)
 
     mwx_surv_hud();
 
-    while (gettime() - level.mwx_surv.downsince[id] < level.mwx_surv.revive_time)
+    while (gettime() < level.mwx_surv.downuntil[id])
     {
         if (level.mwx_surv.revived[id])
             break;
@@ -650,6 +653,12 @@ mwx_surv_shop_open(station, player)
             items[items.size] = [ref, mwx_surv_weapon_price(ref), "weapon"];
     }
 
+    if (items.size == 0 && key == "equipment")
+    {
+        foreach (ref in mwx_surv_default_equipment())
+            items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
+    }
+
     if (items.size == 0)
     {
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_EMPTY");
@@ -730,6 +739,12 @@ mwx_surv_weapon_price(weapon)
     return scripts\survival_data::mwx_surv_price("assault");
 }
 
+// era hmw: the CAC's own equipment is the shop stock (the era has no list)
+mwx_surv_default_equipment()
+{
+    return [ "h1_fraggrenade", "h1_flashgrenade", "h1_smokegrenade", "h1_c4", "h1_claymore" ];
+}
+
 // era hmw: the CAC's own guns are the shop stock (the era has no list)
 mwx_surv_default_guns()
 {
@@ -806,6 +821,7 @@ mwx_surv_buy(player, ref)
     else if (kind == "tactical")
     {
         player giveweapon(ref);
+        player settacticalweapon(ref);
     }
     else if (kind == "armor")
     {
