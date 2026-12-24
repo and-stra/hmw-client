@@ -204,6 +204,39 @@ def main():
         if slots and slots // 2 < 10:
             problems.append("stats.cpp seeds %d custom class slots, expected at least 10" % (slots // 2))
 
+    # v13: the ten class presets - every ref must be one the era offers
+    presets = table.get("presets") or []
+    if len(presets) != 10:
+        problems.append("presets: %d, expected 10 (a new era starts with 10 filled slots)" % len(presets))
+    else:
+        allowed = set()
+        for group in ("primary", "secondary"):
+            for cls, refs in (guns.get(group) or {}).items():
+                allowed.update(refs)
+        allowed.update(table.get("lethal") or [])
+        allowed.update(table.get("tactical") or [])
+        for slot in ("1", "2", "3"):
+            allowed.update((table.get("perks") or {}).get(slot, []))
+        for i, preset in enumerate(presets):
+            if not preset.get("name"):
+                problems.append("presets[%d]: no name" % i)
+            for key in ("primary", "secondary", "lethal", "tactical", "perk1", "perk2", "perk3"):
+                ref = preset.get(key)
+                if ref in (None, "", "none", "specialty_null"):
+                    continue
+                if ref not in allowed:
+                    problems.append("presets[%d] %s: %r is not in the %s lists"
+                                    % (i, preset.get("name"), ref, era))
+            for key in ("primary_kit", "secondary_kit"):
+                kit = preset.get(key)
+                if kit in (None, "", "none"):
+                    continue
+                kits = (table.get("attachments") or {}).get(preset.get("primary" if key == "primary_kit" else "secondary"))
+                if kits is not None and kit not in kits:
+                    problems.append("presets[%d] %s: kit %r not allowed for that gun"
+                                    % (i, preset.get("name"), kit))
+        print("presets: %d, every ref in the era lists" % len(presets))
+
     total = sum(len(v) for v in primary.values()) + sum(len(v) for v in secondary.values())
     print("era %s: %d guns (%d primary + %d secondary), %d perks, %d camos, %d streaks, %d death streaks"
           % (era, total, sum(len(v) for v in primary.values()), sum(len(v) for v in secondary.values()),

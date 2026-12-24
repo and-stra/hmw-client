@@ -1254,9 +1254,9 @@
   ],
   "perks": {
    "1": [
-    "specialty_weapon_c4",
-    "specialty_weapon_claymore",
-    "specialty_weapon_rpg",
+    "c4_mp",
+    "claymore_mp",
+    "rpg_mp",
     "specialty_fraggrenade",
     "specialty_specialgrenade",
     "specialty_extraammo",
@@ -1410,6 +1410,148 @@
   "crate": {
    "model": "me_woodcrateclosed",
    "look": "plain wooden crate, both teams"
-  }
+  },
+  "presets": [
+   {
+    "name": "CLASS_CLASS1",
+    "primary": "h1_m16",
+    "primary_kit": "glmwr",
+    "secondary": "h1_beretta",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_concussiongrenade_mp",
+    "perk1": "none",
+    "perk2": "specialty_bulletdamage",
+    "perk3": "specialty_longersprint",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "CLASS_CLASS2",
+    "primary": "h1_mp5",
+    "primary_kit": "none",
+    "secondary": "h1_usp",
+    "secondary_kit": "silencermwr",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_flashgrenade_mp",
+    "perk1": "c4_mp",
+    "perk2": "specialty_explosivedamage",
+    "perk3": "specialty_bulletaccuracy",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "CLASS_CLASS3",
+    "primary": "h1_saw",
+    "primary_kit": "none",
+    "secondary": "h1_usp",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_concussiongrenade_mp",
+    "perk1": "specialty_specialgrenade",
+    "perk2": "specialty_armorvest",
+    "perk3": "specialty_bulletpenetration",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "CLASS_CLASS4",
+    "primary": "h1_winchester1200",
+    "primary_kit": "none",
+    "secondary": "h1_beretta",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_smokegrenade_mp",
+    "perk1": "rpg_mp",
+    "perk2": "specialty_explosivedamage",
+    "perk3": "specialty_longersprint",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "CLASS_CLASS5",
+    "primary": "h1_m40a3",
+    "primary_kit": "none",
+    "secondary": "h1_beretta",
+    "secondary_kit": "silencermwr",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_flashgrenade_mp",
+    "perk1": "specialty_specialgrenade",
+    "perk2": "specialty_bulletdamage",
+    "perk3": "specialty_bulletpenetration",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "MWX_CLASS_ASSAULT",
+    "primary": "h1_ak47",
+    "primary_kit": "none",
+    "secondary": "h1_usp",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_flashgrenade_mp",
+    "perk1": "specialty_extraammo",
+    "perk2": "specialty_bulletdamage",
+    "perk3": "specialty_longersprint",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "MWX_CLASS_CQB",
+    "primary": "h1_ak74u",
+    "primary_kit": "none",
+    "secondary": "h1_beretta",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_concussiongrenade_mp",
+    "perk1": "specialty_specialgrenade",
+    "perk2": "specialty_fastreload",
+    "perk3": "specialty_bulletaccuracy",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "MWX_CLASS_SUPPORT",
+    "primary": "h1_rpd",
+    "primary_kit": "none",
+    "secondary": "h1_colt45",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_smokegrenade_mp",
+    "perk1": "specialty_extraammo",
+    "perk2": "specialty_armorvest",
+    "perk3": "specialty_bulletpenetration",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "MWX_CLASS_RECON",
+    "primary": "h1_m14",
+    "primary_kit": "none",
+    "secondary": "h1_deserteagle",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_smokegrenade_mp",
+    "perk1": "claymore_mp",
+    "perk2": "specialty_bulletdamage",
+    "perk3": "specialty_quieter",
+    "camo": "none",
+    "reticle": "none"
+   },
+   {
+    "name": "MWX_CLASS_SNIPER",
+    "primary": "h1_remington700",
+    "primary_kit": "none",
+    "secondary": "h1_usp",
+    "secondary_kit": "none",
+    "lethal": "h1_fraggrenade_mp",
+    "tactical": "h1_flashgrenade_mp",
+    "perk1": "specialty_extraammo",
+    "perk2": "specialty_bulletdamage",
+    "perk3": "specialty_holdbreath",
+    "camo": "none",
+    "reticle": "none"
+   }
+  ]
  }
 }
