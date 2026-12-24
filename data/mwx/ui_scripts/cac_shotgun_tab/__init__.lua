@@ -61,7 +61,8 @@ local function install()
                 break
             end
         end
-        add_tab(args)
+        -- v27: our tab insert must never break the menu (a throw in a builder closes the menu)
+        pcall(add_tab, args)
         return base(...)
     end
     types.__mwx_shotgun_tab = true

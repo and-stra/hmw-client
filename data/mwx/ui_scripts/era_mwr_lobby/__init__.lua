@@ -466,7 +466,29 @@ function MWX.Install()
     -- captured one would restore the wrong menu
     if current ~= build then MWX.original_build = current end
     if is_mwr() then
-        if builder["mapsetup_menu_main"] ~= build then builder["mapsetup_menu_main"] = build end
+        -- v27: a builder that throws makes LUI close the menu and drop back to the main menu (that is
+        -- how the private lobby failed tonight). Ours runs in a pcall and falls back to the stock
+        -- builder, so a mistake in the map select costs the tabs, never the menu.
+        if builder["mapsetup_menu_main"] ~= build then
+            local stock = MWX.original_build
+            builder["mapsetup_menu_main"] = function(menu, controller)
+                local ok, result = pcall(build, menu, controller)
+                if ok and result ~= nil then
+                    return result
+                end
+
+                print("[mwx era] map select: our builder failed, the stock one is used")
+                if type(stock) == "function" then
+                    local stock_ok, stock_result = pcall(stock, menu, controller)
+                    if stock_ok then
+                        return stock_result
+                    end
+                end
+
+                -- nothing worked: an empty root, never an error out of a menu builder
+                return LUI.UIElement.new(CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All))
+            end
+        end
         MWX.installed = true
         return true
     end
