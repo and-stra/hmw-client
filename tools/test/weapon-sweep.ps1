@@ -1,22 +1,25 @@
-# weapon-sweep: every gun row the Create-a-Class offers, through the path a player takes.
+﻿# weapon-sweep v2 - every row the Create-a-Class offers, through the path a player takes.
 #
-#   powershell -File tools\test\weapon-sweep.ps1 [-Guns h2_kriss,h1_m16] [-Only h2_] [-Limit 20]
-#     [-Out reports\CN\sweep-<build>.tsv] [-Slots 5] [-Map mp_shipment] [-SkipMatch] [-SkipCac]
+#   powershell -File tools\test\weapon-sweep.ps1 [-Set guns|equipment|all] [-Only h2_] [-Guns a,b]
+#     [-Out reports\CN\sweep-<build>.tsv] [-Slots 5] [-Map mp_shipment] [-SkipMatch] [-SkipCac] [-Limit n]
 #
-# Built from cac-match-smoke.ps1 (its CAC row pick is the same code) and cac-smoke.ps1's row walk.
-# Per gun row (the CAC's own primary + secondary lists):
+# Rows come from the CAC's own tables (named lists, the ones the editor shows):
+#   Primary  weapon_assault/smg/sniper/shotgun/heavy      -> weaponSetups[0].weapon
+#   Secondary weapon_pistol/..._machine_pistol/..._shotgun/weapon_projectile -> weaponSetups[1].weapon
+#   Lethal   equipment_lethal                            -> equipment[0]
+#   Tactical equipment_tactical                          -> equipment[1]
+#   Deathstreak Melee.weapon_melee (the four specialty_*) -> meleeWeapon
 #
-#   phase A  CAC: the row is listed with a name, clicking it stores the gun in the class
-#            (Engine.GetPlayerData == the row, both sets), and the editor draws it (screenshot).
-#   phase B  match: spawn from the class -> the player holds that gun -> fire (clip ammo falls) ->
-#            ADS -> reload -> 1st person screenshot. A class only takes effect on a spawn, and the
-#            in-match class panel does not respawn, so the next class comes from a map reload of the
-#            same map (the user's own way to the next round) and its class panel.
+# phase A (frontend, one session per batch of $Slots rows):
+#   class button -> option button (PRIMARY/SECONDARY/EQUIPMENT/TACTICAL/DEATH STREAK) -> the tab of
+#   the row's list (found by name fingerprint, +moveright) -> the row (by its index in the list, with
+#   the rendered-name offset) -> the value read back from the class -> CAC preview picture.
+# phase B (one match session per batch, class slot -> respawn):
+#   class panel (ui_open class_select_main) -> class slot -> _suicide() -> respawn applies the class ->
+#   held weapon (getcurrentweapon) / equipment (players list) -> fire (clip falls) -> 1st person picture.
+#   A class only takes effect on a spawn, so each row is one death+respawn, not a map reload.
 #
-# 5 classes per CAC session (the panel's custom slots), 5 guns per match session.
-#
-# One row per gun in the TSV: gun, preview, name, fires, picture, verdict.
-# Pictures go to GAME\mwx-logs\sweep\<gun>-cac.png / -match.png; tools\test\sheet.ps1 makes a sheet.
+# One TSV row per CAC row: row, option, list, index, shown, cac, match, fires, picture, verdict.
 param(
     [int]$Port = 27280,
     [string]$GameDir = $env:HMW_GAME_DIR,
@@ -24,6 +27,7 @@ param(
     [string]$Build = "",
     [string]$Only = "",
     [string[]]$Guns = @(),
+    [string]$Set = "all",
     [int]$Slots = 5,
     [string]$Map = "mp_shipment",
     [string]$Gametype = "war",
@@ -35,6 +39,8 @@ param(
 )
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
+# powershell -File hands a comma list over as one string: split it
+$Guns = @($Guns | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Exe = if ($Exe) { if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $GameDir $Exe } } else { Join-Path $GameDir "mwx.exe" }
 if (-not $Out) { $Out = "F:\hmw-workspace\reports\CN\sweep-$Build.tsv" }
 if (-not $Screenshots) { $Screenshots = Join-Path $GameDir "mwx-logs\sweep" }
@@ -91,7 +97,6 @@ function Wait-Menu([string]$want, [int]$seconds = 60) {
     return $false
 }
 function Open-Lobby {
-    # the lobby menu builds after the click: click by id, then wait, then retry by text once
     Rpc "ui_click" @{ id = "mp_main_menu_play_online"; wait = $false } 20 | Out-Null
     if (Wait-Menu "menu_xboxlive" 30) { return $true }
     Rpc "ui_click" @{ text = "PLAY ONLINE"; wait = $false } 20 | Out-Null
@@ -117,11 +122,23 @@ function Shot([string]$name) {
     Rpc "screenshot" @{ path = $path } 30 | Out-Null
     return $path
 }
-function Equipped([int]$slot) { return (Lua "return tostring(Engine.GetPlayerData(0, CoD.StatsGroup.Ranked, 'customClasses', $slot, 'weaponSetups', 0, 'weapon'))") }
+function Norm([string]$text) {
+    if ($null -eq $text) { return "" }
+    return (($text -replace "[\x01-\x1f]", "").Trim()).ToLower()
+}
+function Dismiss-Dialog {
+    # the "no gamepad attached" prompt blocks every click until answered (yes = mouse and keyboard)
+    for ($i = 0; $i -lt 4; $i++) {
+        $sn = (Rpc "ui_snapshot" @{} 20).result
+        if (-not ($sn.elements -and @($sn.elements | Where-Object { $_.id -eq "yes_button_id" }).Count -gt 0)) { return }
+        Rpc "ui_click" @{ id = "yes_button_id"; wait = $false } 20 | Out-Null
+        Start-Sleep -Milliseconds 800
+    }
+}
 function Start-Until([string[]]$arguments, [scriptblock]$ready, [string]$label, [int]$tries = 3) {
     for ($t = 1; $t -le $tries; $t++) {
         $proc = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory $GameDir -PassThru
-        if (& $ready $proc) { return $proc }
+        if (& $ready $proc) { Dismiss-Dialog; return $proc }
         if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
         "start $t of $tries for $label failed (crashed: $($proc.HasExited))"
         Start-Sleep -Seconds 5
@@ -136,214 +153,304 @@ function Close-Client($proc) {
 }
 
 $rows = @()
-function Add-Row($gun, $preview, $name, $fires, $picture, $verdict) {
-    $script:rows += [pscustomobject]@{ gun = $gun; preview = $preview; name = $name; fires = $fires; picture = $picture; verdict = $verdict }
+function Add-Row($row, $cac, $match, $fires, $picture, $verdict) {
+    $script:rows += [pscustomobject]@{ row = $row; cac = $cac; match = $match; fires = $fires; picture = $picture; verdict = $verdict }
     Write-Rows
 }
 function Write-Rows {
-    $lines = @("gun`tpreview`tname`tfires`tpicture`tverdict")
-    foreach ($r in $script:rows) { $lines += ("{0}`t{1}`t{2}`t{3}`t{4}`t{5}" -f $r.gun, $r.preview, $r.name, $r.fires, $r.picture, $r.verdict) }
+    $lines = @("row`toption`tlist`tindex`tshown`tcac`tmatch`tfires`tpicture`tverdict")
+    foreach ($r in $script:rows) {
+        $lines += ("{0}`t{1}`t{2}`t{3}`t{4}`t{5}`t{6}`t{7}`t{8}`t{9}" -f $r.row.Ref, $r.row.Option, $r.row.List, $r.row.Index, $r.row.Shown, $r.cac, $r.match, $r.fires, $r.picture, $r.verdict)
+    }
     Set-Content -Path $Out -Value $lines -Encoding UTF8
 }
 
-# --- the CAC rows, from the CAC itself ---------------------------------------------------------
-$findFn = @"
-local function rows(cat)
-  local out = {}
-  local cats = Cac.Weapons[cat]
-  if type(cats) ~= 'table' then return out end
-  -- the editor's rows are the numbered lists; the named tables repeat them or hold other data
-  for key = 1, 40 do
-    local l = cats[key]
-    if type(l) == 'table' then
-      for i, it in ipairs(l) do
-        local n = type(it) == 'table' and it[1] or it
-        if type(n) == 'string' and n ~= '' and n ~= 'none' then
-          out[#out+1] = { name = n, index = i, list = key }
-        end
-      end
+# --- the CAC rows, from the CAC's own tables ----------------------------------------------------
+function Get-CacRows {
+    $text = Lua @"
+local out = {}
+local function add(opt, list, field, rows, kind)
+  for i, it in ipairs(rows) do
+    local n = type(it) == 'table' and it[1] or it
+    if type(n) == 'string' and n ~= '' and n ~= 'none' then
+      local shown = tostring(Cac.GetWeaponName(opt, n))
+      shown = shown:gsub('[\1-\31]', '')
+      out[#out+1] = opt .. '\t' .. list .. '\t' .. i .. '\t' .. n .. '\t' .. shown .. '\t' .. field .. '\t' .. kind
     end
   end
-  return out
 end
+local P = Cac.Weapons.Primary
+for _, cls in ipairs({ 'weapon_assault', 'weapon_smg', 'weapon_sniper', 'weapon_shotgun', 'weapon_heavy' }) do
+  if type(P[cls]) == 'table' then add('Primary', cls, 'weaponSetups,0,weapon', P[cls], 'gun') end
+end
+local S = Cac.Weapons.Secondary
+for _, cls in ipairs({ 'weapon_pistol', 'weapon_secondary_machine_pistol', 'weapon_secondary_shotgun', 'weapon_projectile' }) do
+  if type(S[cls]) == 'table' then add('Secondary', cls, 'weaponSetups,1,weapon', S[cls], 'gun') end
+end
+local E = Cac.Weapons.Equipment
+if type(E.equipment_lethal) == 'table' then add('Lethal', 'equipment_lethal', 'equipment,0', E.equipment_lethal, 'equipment') end
+if type(E.equipment_tactical) == 'table' then add('Tactical', 'equipment_tactical', 'equipment,1', E.equipment_tactical, 'equipment') end
+if type(Cac.Weapons.Melee.weapon_melee) == 'table' then add('Melee', 'weapon_melee', 'meleeWeapon', Cac.Weapons.Melee.weapon_melee, 'deathstreak') end
+return table.concat(out, '\n')
 "@
-
-function Get-CacRows {
-    $text = Lua ($findFn + "`n" + @"
-local res = {}
-for _, cat in ipairs({ 'Primary', 'Secondary' }) do
-  for _, r in ipairs(rows(cat)) do
-    res[#res+1] = cat .. '\t' .. r.name .. '\t' .. tostring(r.index) .. '\t' .. tostring(r.list)
-  end
-end
-return table.concat(res, '\n')
-"@)
     $list = @()
     foreach ($line in ($text -split "`n")) {
         if (-not $line.Trim()) { continue }
         $p = $line -split "`t"
-        if ($p.Count -lt 4) { continue }
-        $list += [pscustomobject]@{ Category = $p[0]; Name = $p[1]; Index = [int]$p[2]; List = [int]$p[3] }
+        if ($p.Count -lt 7) { continue }
+        $list += [pscustomobject]@{ Option = $p[0]; List = $p[1]; Index = [int]$p[2]; Ref = $p[3]; Shown = $p[4]; Field = $p[5]; Kind = $p[6] }
     }
     return $list
 }
 
-# Pick one gun in the CAC editor, the way a player does (cac-match-smoke.ps1 phase 1).
-function Pick-InCac($gun, [int]$slot) {
-    $expected = Lua "return (tostring(Cac.GetWeaponName('$($gun.Category)', '$($gun.Name)')):gsub('[\1-\31]', ''))"
+# the display names of one list, for the tab fingerprint and the row offset
+function Get-ListNames($row) {
+    $text = Lua ("local l = Cac.Weapons['$($row.Option)']['$($row.List)'] if type(l) ~= 'table' then return '' end local t = {} for i, it in ipairs(l) do local n = type(it) == 'table' and it[1] or it t[#t+1] = (tostring(Cac.GetWeaponName('$($row.Option)', n)):gsub('[\1-\31]', '')) end return table.concat(t, '|')")
+    return @($text -split '\|')
+}
+
+$optionIds = @{
+    Primary = "CacLoadoutEditorMenu_optionsList_Primary_button_0"
+    Secondary = "CacLoadoutEditorMenu_optionsList_Secondary_button_0"
+    Lethal = "CacLoadoutEditorMenu_CacLoadoutEditorMenu_list_button_0"
+    Tactical = "CacLoadoutEditorMenu_CacLoadoutEditorMenu_list_button_1"
+    Melee = "CacLoadoutEditorMenu_CacLoadoutEditorMenu_list_button_5"
+}
+
+# Pick one row in the CAC editor, the way a player does. Returns @{ ok; why; preview }.
+function Pick-InCac($row, [int]$slot) {
     $slotId = "cac_class_button_$slot"
     if (-not (Wait-Element $slotId 15)) { return @{ ok = $false; why = "no class button $slot" } }
     Click @{ id = $slotId; expect_menu = "CacLoadoutEditorMenu"; expect_timeout_ms = 25000 } "class $slot" | Out-Null
-    Start-Sleep -Milliseconds 800
-    $catId = "CacLoadoutEditorMenu_optionsList_$($gun.Category)_button_0"
-    if (-not (Wait-Element $catId 15)) { return @{ ok = $false; why = "no $($gun.Category) button" } }
-    Click @{ id = $catId; expect_timeout_ms = 20000 } $gun.Category | Out-Null
-    # walk right until the target's row is rendered
+    Start-Sleep -Milliseconds 700
+    $optId = $optionIds[$row.Option]
+    if (-not (Wait-Element $optId 15)) { return @{ ok = $false; why = "no $($row.Option) button" } }
+    Click @{ id = $optId; expect_menu = "CacDetails"; expect_timeout_ms = 20000 } $row.Option | Out-Null
+    Start-Sleep -Milliseconds 900
+
+    $names = @(Get-ListNames $row | ForEach-Object { Norm $_ })
+    # find the tab: the rendered rows must be names of this list
     $onTab = $false
-    for ($t = 0; $t -lt 12 -and -not $onTab; $t++) {
-        Start-Sleep -Milliseconds 800
+    for ($t = 0; $t -lt 10 -and -not $onTab; $t++) {
         $snap = (Rpc "ui_snapshot" @{} 20).result
-        $listRows = @($snap.elements | Where-Object { $_.id -match '^CacDetails_CacDetails_list_button_[0-9]+$' })
-        if ($expected -ne "" -and @($listRows | Where-Object { ($_.text -replace "[\x01-\x1f]", "").Trim() -eq $expected }).Count -gt 0) { $onTab = $true; break }
+        $rendered = @($snap.elements | Where-Object { $_.id -match '^CacDetails_CacDetails_list_button_[0-9]+$' })
+        $texts = @($rendered | ForEach-Object { Norm $_.text })
+        $same = 0
+        foreach ($x in ($texts | Select-Object -First 4)) { if ($x -ne "" -and $names -contains $x) { $same++ } }
+        if ($same -ge 2) { $onTab = $true; break }
         Rpc "input" @{ action = "press"; command = "+moveright"; ms = 120 } 10 | Out-Null
+        Start-Sleep -Milliseconds 800
     }
+    if (-not $onTab) { return @{ ok = $false; why = "tab not found (want '$($row.List)')" } }
+
     $snap = (Rpc "ui_snapshot" @{} 20).result
-    $listRows = @($snap.elements | Where-Object { $_.id -match '^CacDetails_CacDetails_list_button_[0-9]+$' })
-    $pick = $listRows | Where-Object { ($_.text -replace "[\x01-\x1f]", "").Trim() -eq $expected } | Select-Object -First 1
-    if (-not $pick -and $expected -eq "") {
-        # no display name: use the rendered position of the row's list index
-        $rowId = "CacDetails_CacDetails_list_button_" + ($gun.Index - 1)
-        $pick = $listRows | Where-Object { $_.id -eq $rowId } | Select-Object -First 1
+    $rendered = @($snap.elements | Where-Object { $_.id -match '^CacDetails_CacDetails_list_button_[0-9]+$' })
+    if ($rendered.Count -eq 0) { return @{ ok = $false; why = "list empty" } }
+    # the rendered row 0 is the list's first name; the offset covers a scrolled list
+    $offset = 0
+    $firstRow = $rendered | Where-Object { $_.id -eq "CacDetails_CacDetails_list_button_0" } | Select-Object -First 1
+    $firstText = if ($firstRow) { Norm $firstRow.text } else { "" }
+    $firstIdx = [array]::IndexOf($names, $firstText)
+    if ($firstIdx -gt 0) { $offset = $firstIdx }
+    $wantId = "CacDetails_CacDetails_list_button_" + ($offset + $row.Index - 1)
+    $pick = $rendered | Where-Object { $_.id -eq $wantId } | Select-Object -First 1
+    if (-not $pick -and $row.Shown -ne "") {
+        $pick = $rendered | Where-Object { (Norm $_.text) -eq (Norm $row.Shown) } | Select-Object -First 1
     }
     if (-not $pick) {
-        $names = @($listRows | ForEach-Object { ($_.text -replace "[\x01-\x1f]", "").Trim() }) -join ", "
-        return @{ ok = $false; why = "row '$expected' not rendered (list: $names)" }
+        $vis = @($rendered | ForEach-Object { ($_.text -replace "[\x01-\x1f]", "").Trim() }) -join ","
+        return @{ ok = $false; why = "row $($row.Index) not rendered (visible: $vis)" }
     }
-    Click @{ id = $pick.id; expect_timeout_ms = 20000 } $gun.Name | Out-Null
+    Click @{ id = $pick.id; expect_timeout_ms = 20000 } $row.Ref | Out-Null
     Start-Sleep -Milliseconds 900
-    $stored = Equipped $slot
-    $preview = Shot "$($gun.Name)-cac.png"
-    if ($stored -ne $gun.Name) { return @{ ok = $false; why = "CAC stored '$stored'"; preview = $preview } }
-    return @{ ok = $true; preview = $preview; expected = $expected }
+    $fa = ($row.Field -split ',' | ForEach-Object { if ($_ -match '^-?\d+$') { $_ } else { "'$_'" } }) -join ','
+    $read = Rpc "lua_eval" @{ code = "local v = Engine.GetPlayerData(0, CoD.StatsGroup.Ranked, 'customClasses', $slot, $fa) return tostring(v)" } 25
+    if (-not ($read.result -and $read.result.ok)) {
+        return @{ ok = $false; why = ("read failed: " + $read.result.error) }
+    }
+    $stored = [string]$read.result.result
+    $preview = Shot "$($row.Ref)-cac.png"
+    if ($stored -ne $row.Ref) { return @{ ok = $false; why = "stored '$stored'"; preview = $preview } }
+    return @{ ok = $true; preview = $preview }
 }
 
-# --- phase A: fill the classes -----------------------------------------------------------------
-$pending = @()
-$index = 0
+# --- pick the rows to test ----------------------------------------------------------------------
 $all = @()
-while ($true) {
-    $batch = @()
+$batchQueue = @()
+$p0 = $null
+if (-not $SkipCac) {
+    $p0 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $proc } "cac"
+    if (-not (Open-Lobby)) { throw "the lobby menu did not open" }
+    Start-Sleep -Seconds 3
+    if (-not (Open-Cac)) { throw "the class menu did not open" }
+    Wait-Element "cac_class_button_0" 20 | Out-Null
+    $all = @(Get-CacRows)
+    if ($Set -eq "guns") { $all = @($all | Where-Object { $_.Kind -eq "gun" }) }
+    elseif ($Set -eq "equipment") { $all = @($all | Where-Object { $_.Kind -ne "gun" }) }
+    if ($Guns.Count -gt 0) { $all = @($all | Where-Object { $Guns -contains $_.Ref }) }
+    if ($Only) { $all = @($all | Where-Object { $_.Ref -match $Only }) }
+    if ($Limit -gt 0 -and $all.Count -gt $Limit) { $all = $all[0..($Limit - 1)] }
+    "weapon-sweep: $($all.Count) row(s) [$Set], $Slots per session, map $Map"
+    Close-Client $p0
+} else {
+    $cacOk = Lua "if type(Cac) == 'table' and type(Cac.Weapons) == 'table' then return 'yes' end return 'no'"
+    if ($cacOk -ne "yes") { throw "-SkipCac needs a running client with the class menu loaded (Cac is nil)" }
+    $all = @(Get-CacRows)   # -SkipCac: rows for the TSV only, classes are assumed filled
+    if ($Set -eq "guns") { $all = @($all | Where-Object { $_.Kind -eq "gun" }) }
+    if ($Set -eq "equipment") { $all = @($all | Where-Object { $_.Kind -ne "gun" }) }
+    if ($Guns.Count -gt 0) { $all = @($all | Where-Object { $Guns -contains $_.Ref }) }
+    if ($Only) { $all = @($all | Where-Object { $_.Ref -match $Only }) }
+    if ($Limit -gt 0 -and $all.Count -gt $Limit) { $all = $all[0..($Limit - 1)] }
+}
+
+$pending = @()
+$i = 0
+while ($i -lt $all.Count) {
+    $batch = @($all[$i..([Math]::Min($i + $Slots - 1, $all.Count - 1))])
+    $i += $Slots
     if (-not $SkipCac) {
         $p1 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $proc } "cac"
         if (-not (Open-Lobby)) { throw "the lobby menu did not open" }
         Start-Sleep -Seconds 3
         if (-not (Open-Cac)) { throw "the class menu did not open" }
         Wait-Element "cac_class_button_0" 20 | Out-Null
-        if ($all.Count -eq 0) {
-            $all = @(Get-CacRows)
-            if ($Guns.Count -gt 0) {
-                $all = @($all | Where-Object { $Guns -contains $_.Name })
-            }
-            if ($Only) { $all = @($all | Where-Object { $_.Name -match $Only }) }
-            if ($Limit -gt 0 -and $all.Count -gt $Limit) { $all = $all[0..($Limit - 1)] }
-            "weapon-sweep: $($all.Count) gun row(s), $Slots per session, map $Map"
-        }
-        $batch = @($all[$index..([Math]::Min($index + $Slots - 1, $all.Count - 1))] | Where-Object { $_ })
-        if ($batch.Count -eq 0) { Close-Client $p1; break }
         $slot = 0
-        foreach ($gun in $batch) {
-            $res = Pick-InCac $gun $slot
+        foreach ($row in $batch) {
+            $res = Pick-InCac $row $slot
             if ($res.ok) {
-                "phase A: $($gun.Name) stored in slot $slot"
-                $pending += [pscustomobject]@{ Gun = $gun; Slot = $slot; Preview = $res.preview }
+                "phase A: $($row.Ref) [$($row.Option)/$($row.List) #$($row.Index)] stored in slot $slot"
+                $pending += [pscustomobject]@{ Row = $row; Slot = $slot; Preview = $res.preview }
             } else {
-                "phase A: $($gun.Name) FAILED - $($res.why)"
-                Add-Row $gun.Name "fail" "fail" "not tested" "no" ("cac: " + $res.why)
+                "phase A: $($row.Ref) FAILED - $($res.why)"
+                Add-Row $row "fail" "not tested" "no" "no" ("cac: " + $res.why)
             }
-            Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 700
+            Rpc "ui_back" @{} 15 | Out-Null
+            Start-Sleep -Milliseconds 700
             $slot++
         }
         Close-Client $p1
     } else {
-        # -SkipCac: the classes are already filled in slot 0..N
-        $batch = @($all[$index..([Math]::Min($index + $Slots - 1, $all.Count - 1))] | Where-Object { $_ })
         $slot = 0
-        foreach ($gun in $batch) { $pending += [pscustomobject]@{ Gun = $gun; Slot = $slot; Preview = "" }; $slot++ }
+        foreach ($row in $batch) { $pending += [pscustomobject]@{ Row = $row; Slot = $slot; Preview = "" }; $slot++ }
     }
-    $index += $Slots
-    if ($SkipCac -or $SkipMatch -or $index -ge $all.Count) { break }
 }
 
 if ($SkipMatch) {
-    Write-Rows
-    "weapon-sweep: phase A only, $Out"
-    exit 0
+    foreach ($entry in $pending) {
+        Add-Row $entry.Row $(if ($entry.Preview) { "ok" } else { "?" }) "not tested" "n/a" $(if ($entry.Preview) { "ok" } else { "no" }) "cac ok, match skipped"
+    }
+    Write-Rows; "weapon-sweep: phase A only, $Out"; exit 0
 }
-
-# --- phase B: one match session, a map reload per class ----------------------------------------
 if ($pending.Count -eq 0) { Write-Rows; "weapon-sweep: nothing to test in a match"; exit 0 }
 
-function Test-InMatch($entry) {
-    $gun = $entry.Gun
-    $team = $false
-    for ($t = 0; $t -lt 3 -and -not $team; $t++) {
-        Rpc "ui_click" @{ text = "TF 141"; wait = $false } 15 | Out-Null
-        for ($i = 0; $i -lt 15; $i++) {
-            if ((Menu) -eq "class_select_main") { $team = $true; break }
-            Start-Sleep -Seconds 1
-        }
+# --- phase B: one match session, a map reload per class ------------------------------------------
+function Read-Weapons {
+    $players = Rpc "players" @{} 20
+    $me = @($players.result.players | Where-Object { -not $_.bot }) | Select-Object -First 1
+    if ($me -and $me.weapons) { return @($me.weapons | ForEach-Object { $_.name }) }
+    return @()
+}
+function Get-Me {
+    $st = (Rpc "status" @{} 15).result
+    return @($st.players | Where-Object { -not $_.bot }) | Select-Object -First 1
+}
+
+# spawn the player on the class in $slot (team menu first, then the class panel; a map reload per row)
+function Spawn-OnClass([int]$slot, [bool]$first) {
+    $log = "F:\hmw-workspace\logs\sweep-spawn.log"
+    Add-Content $log ("--- slot $slot first=$first " + (Get-Date -Format HH:mm:ss))
+    if (-not $first) {
+        Rpc "command" @{ command = "map $Map" } 20 | Out-Null
+        Start-Sleep -Seconds 6
     }
-    if (-not $team) { return @{ name = ""; fires = "no"; picture = ""; why = "no class panel" } }
-    Wait-Element "cac_class_button_$($entry.Slot)" 20 | Out-Null
-    Click @{ id = "cac_class_button_$($entry.Slot)"; wait = $false } "class $($entry.Slot)" | Out-Null
-    Start-Sleep -Seconds 4
-    $weapons = ""
-    for ($i = 0; $i -lt 25; $i++) {
-        $players = Rpc "players" @{} 20
-        $me = @($players.result.players | Where-Object { -not $_.bot }) | Select-Object -First 1
-        if ($me -and $me.weapons -and $me.weapons.Count -gt 0) { $weapons = ($me.weapons | ForEach-Object { $_.name }) -join ","; break }
+    $deadline = (Get-Date).AddSeconds(150)
+    $clicked = $false
+    $n = 0
+    while ((Get-Date) -lt $deadline) {
+        $sn = (Rpc "ui_snapshot" @{} 20).result
+        $me = Get-Me
+        Add-Content $log ("  t=$n menu=$($sn.menu) team=$($me.team) weapons=$(@($me.weapons).Count) clicked=$clicked")
+        $n++
+        if ($sn.menu -eq "team_select_main") {
+            Rpc "ui_click" @{ id = "team_select_main_button_1"; wait = $false } 20 | Out-Null
+            Start-Sleep -Seconds 2
+            continue
+        }
+        if ($sn.menu -eq "class_select_main") {
+            if (Wait-Element "cac_class_button_$slot" 10) {
+                Rpc "ui_click" @{ id = "cac_class_button_$slot"; wait = $false } 20 | Out-Null
+                $clicked = $true
+                Start-Sleep -Seconds 3
+                continue
+            }
+        }
+        if ($me -and $me.weapons -and $me.weapons.Count -gt 0) { return $me }
         Start-Sleep -Seconds 1
     }
-    $fires = "no"
-    $clip = Gsc 'p = level.players[0]; mwx_result(p GetWeaponAmmoClip(p getcurrentweapon()));'
-    $picture = ""
-    if ($clip -ne "" -and $clip -ne $null) {
-        $ammoBefore = [int]$clip
-        Rpc "input" @{ action = "press"; command = "+attack"; ms = 400 } 15 | Out-Null
-        Start-Sleep -Milliseconds 600
-        $after = Gsc 'p = level.players[0]; mwx_result(p GetWeaponAmmoClip(p getcurrentweapon()));'
-        if ($after -ne "" -and [int]$after -lt $ammoBefore) { $fires = "yes" }
-        Rpc "input" @{ action = "press"; command = "+toggleads"; ms = 100 } 10 | Out-Null
-        Start-Sleep -Milliseconds 600
-        $picture = Shot "$($gun.Name)-match.png"
-        Rpc "input" @{ action = "press"; command = "+reload"; ms = 100 } 10 | Out-Null
+    return $null
+}
+
+function Test-InMatch($entry, [bool]$first) {
+    $row = $entry.Row
+    $me = Spawn-OnClass $entry.Slot $first
+    if (-not $me) { return @{ name = ""; fires = "no"; picture = ""; why = "not spawned" } }
+    $weapons = @(Read-Weapons)
+    $ref = $row.Ref
+    $plain = $ref -replace '_mp$', ''
+    $entryName = $null
+    if ($row.Kind -eq "gun") {
+        $entryName = $weapons | Where-Object { $_ -eq $ref -or $_ -like ($ref + "_*") } | Select-Object -First 1
     } else {
-        $picture = Shot "$($gun.Name)-match.png"
+        $entryName = $weapons | Where-Object { $_ -eq $ref -or $_ -eq $plain -or $_ -like ($plain + "_mp*") -or $_ -like ($plain + "_*") } | Select-Object -First 1
     }
-    return @{ name = $weapons; fires = $fires; picture = $picture; why = "" }
+    if (-not $entryName) { return @{ name = ($weapons -join ","); fires = "no"; picture = (Shot "$($row.Ref)-match.png"); why = "not in the loadout" } }
+    $fires = "n/a"
+    if ($row.Kind -eq "gun") {
+        # hold it: the primary is in the hand at spawn, a secondary/launcher needs the switch
+        $cur = Gsc 'p = level.players[0]; mwx_result(p getcurrentweapon());'
+        if ($cur -ne $entryName) {
+            Gsc ("p = level.players[0]; p switchToWeapon(`"$entryName`"); mwx_result(`"ok`");") | Out-Null
+            Start-Sleep -Milliseconds 900
+            $cur = Gsc 'p = level.players[0]; mwx_result(p getcurrentweapon());'
+        }
+        if ($cur -ne $entryName) { return @{ name = ($weapons -join ","); fires = "no"; picture = (Shot "$($row.Ref)-match.png"); why = "held '$cur', not '$entryName'" } }
+        $clip = Gsc 'p = level.players[0]; mwx_result(p GetWeaponAmmoClip(p getcurrentweapon()));'
+        if ($clip -ne "" -and [int]$clip -gt 0) {
+            $before = [int]$clip
+            Rpc "input" @{ action = "press"; command = "+attack"; ms = 400 } 15 | Out-Null
+            Start-Sleep -Milliseconds 800
+            $after = Gsc 'p = level.players[0]; mwx_result(p GetWeaponAmmoClip(p getcurrentweapon()));'
+            $fires = if ($after -ne "" -and [int]$after -lt $before) { "yes" } else { "no" }
+            Rpc "input" @{ action = "press"; command = "+toggleads"; ms = 100 } 10 | Out-Null
+            Start-Sleep -Milliseconds 500
+        } else { $fires = "n/a" }
+    }
+    $picture = Shot "$($row.Ref)-match.png"
+    Rpc "input" @{ action = "press"; command = "+reload"; ms = 100 } 10 | Out-Null
+    return @{ name = $entryName; fires = $fires; picture = $picture; why = "" }
 }
 
-# the classes live in the profile, so one match session can walk every batch with a map reload
-$p2 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1", "+set", "g_gametype", $Gametype, "+map", $Map) { param($proc) Wait-InGame $proc } "match"
-Start-Sleep -Seconds 4
-$n = 0
+$p2 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $proc } "match"
+Rpc "command" @{ command = "g_gametype $Gametype" } 20 | Out-Null
+Rpc "command" @{ command = "map $Map" } 20 | Out-Null
+if (-not (Wait-InGame $p2 180)) { throw "the match on $Map did not start" }
+Start-Sleep -Seconds 3
+Rpc "bots" @{ action = "add"; count = 4; team = "auto" } 20 | Out-Null
+Start-Sleep -Seconds 2
+
+$first = $true
 foreach ($entry in $pending) {
-    if ($n -gt 0) {
-        Rpc "command" @{ command = "map $Map" } 20 | Out-Null
-        if (-not (Wait-InGame $p2 180)) { Add-Row $entry.Gun.Name "?" "?" "not tested" "no" "map reload failed"; break }
-        Start-Sleep -Seconds 3
-    }
-    $n++
-    $r = Test-InMatch $entry
-    $held = ($r.name -match [regex]::Escape($entry.Gun.Name))
+    $row = $entry.Row
+    $r = Test-InMatch $entry $first
+    $first = $false
     $verdict = "ok"
-    if (-not $held) { $verdict = "wrong gun ($($r.name))" }
-    elseif ($r.fires -ne "yes") { $verdict = "no fire" }
-    Add-Row $entry.Gun.Name $(if ($entry.Preview) { "ok" } else { "?" }) $(if ($held) { "ok" } else { "fail" }) $r.fires $(if ($r.picture) { "ok" } else { "no" }) $verdict
-    "phase B: $($entry.Gun.Name) -> held [$($r.name)] fires=$($r.fires) verdict=$verdict"
+    if ($r.why) { $verdict = $r.why }
+    elseif ($row.Kind -eq "gun" -and $r.fires -ne "yes") { $verdict = "no fire" }
+    Add-Row $row $(if ($entry.Preview) { "ok" } else { "?" }) $r.name $r.fires $(if ($r.picture) { "ok" } else { "no" }) $verdict
+    "phase B: $($row.Ref) -> [$($r.name)] fires=$($r.fires) verdict=$verdict"
 }
-Close-Client $p2
 
+Close-Client $p2
 Write-Rows
 $bad = @($script:rows | Where-Object { $_.verdict -ne "ok" })
 "weapon-sweep: $($script:rows.Count) row(s), $($bad.Count) not ok -> $Out"
