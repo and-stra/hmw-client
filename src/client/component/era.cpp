@@ -390,6 +390,11 @@ namespace era
 		// match) and a LUI restart there would be wrong.
 		void reload_menu_soon()
 		{
+			if (game::environment::is_dedi())
+			{
+				return;
+			}
+
 			scheduler::once([]()
 			{
 				if (!ui_scripting::lui_running() || ui_scripting::is_loading())
@@ -434,22 +439,14 @@ namespace era
 		public:
 			void post_load() override
 			{
-				if (game::environment::is_dedi())
-				{
-					return;
-				}
-
-				// before the first zone loads: the lookup filter has to know the era
+				// before the first zone loads: the lookup filter has to know the era. A dedicated
+				// server loads zones too (its GSC and tables are the era's), so it reads the table
+				// like a client; only the menu parts below are client-only.
 				load();
 			}
 
 			void post_unpack() override
 			{
-				if (game::environment::is_dedi())
-				{
-					return;
-				}
-
 				// the game is unpacked: what load() had to say can be printed now
 				g_log_ready = true;
 				for (const auto& line : g_pending)
