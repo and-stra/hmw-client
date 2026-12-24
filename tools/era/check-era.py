@@ -38,7 +38,7 @@ EXPECT = {
         "secondary": {"shotgun": 6, "machine_pistol": 4, "pistol": 5, "launcher": 5},
         "perks": {"1": 5, "2": 5, "3": 5},
         "killstreaks": 15, "deathstreaks": 4,
-        "camos": 5, "camos_original": 8,
+        "camos": 8, "camos_original": 8,
         "lethal": 5, "tactical": 4,
         "ref_prefix": "h2_", "skip_required": False, "lua_stock_min": 0,
     },
@@ -47,8 +47,9 @@ EXPECT = {
 # HMW refs of MW2 guns that carry no h2_ prefix (the launchers)
 MW2_PLAIN_REFS = {"at4", "stinger", "javelin"}
 
-# the 8 camos of MW2 (2009); the MWR camotable has 5 of them, the rest are ported later
-MW2_CAMOS = {"arctic", "desert", "woodland", "digital", "bluetiger", "redtiger", "fall", "autumn"}
+# the 8 camos of MW2 (2009): HMW camo table rows 1..8 (desert, arctic, woodland, digital, urban, blue
+# tiger, red tiger, fall)
+MW2_CAMOS = {"camo%03d" % n for n in range(16, 24)}
 
 # HMW guns that are NOT MW2 (MW3, Ghosts, AW): they must never appear in era mw2
 MW2_OUT_OF_LIST = {
