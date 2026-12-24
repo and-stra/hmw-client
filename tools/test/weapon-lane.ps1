@@ -4,8 +4,8 @@
 #   powershell -File tools\test\weapon-lane.ps1 [-Set guns|equipment|all] [-Guns a,b] [-Only h2_]
 #     [-Out reports\CN\lane-<build>.tsv] [-Batch 10] [-Map mp_shipment]
 #
-# One frontend session writes 10 custom classes (primary + secondary per slot, the way
-# cn-cacstore.ps1 writes them: Engine.SetPlayerData, mirrored to the private set by class_sync),
+# One frontend session writes 5 custom classes (the in-match class panel shows 5 custom slots,
+# primary + secondary per slot, the way cn-cacstore.ps1 writes them: Engine.SetPlayerData, mirrored to the private set by class_sync),
 # then one match on $Map walks the slots: the class panel picks the slot, a suicide respawns on it,
 # and the player record (MCP players: current_weapon, weapons[] with clip/stock) says what is in
 # hand and whether a shot takes ammo. The secondary is put in hand with switchToWeapon. A picture
@@ -21,7 +21,7 @@ param(
     [string]$Only = "",
     [string[]]$Guns = @(),
     [string]$Set = "guns",
-    [int]$Batch = 10,
+    [int]$Batch = 5,
     [string]$Map = "mp_shipment",
     [string]$Gametype = "war",
     [string]$Exe = "",
@@ -165,18 +165,45 @@ return table.concat(out, '\n')
 # --- class writes -------------------------------------------------------------------------------
 function Write-Classes($slots) {
     $lines = @()
+    $checks = @()
     for ($i = 0; $i -lt $slots.Count; $i++) {
         $s = $slots[$i]
-        if ($s.Primary) { $lines += ("Engine.SetPlayerData(0, CoD.StatsGroup.Ranked, 'customClasses', $i, 'weaponSetups', 0, 'weapon', '{0}')" -f $s.Primary.Ref) }
-        if ($s.Secondary) { $lines += ("Engine.SetPlayerData(0, CoD.StatsGroup.Ranked, 'customClasses', $i, 'weaponSetups', 1, 'weapon', '{0}')" -f $s.Secondary.Ref) }
+        if ($s.Primary) {
+            $lines += ("Engine.SetPlayerData(0, CoD.StatsGroup.Ranked, 'customClasses', $i, 'weaponSetups', 0, 'weapon', '{0}')" -f $s.Primary.Ref)
+            $checks += ("t[#t+1] = 'p$i=' .. tostring(Engine.GetPlayerData(0, CoD.StatsGroup.Private, 'privateMatchCustomClasses', $i, 'weaponSetups', 0, 'weapon'))")
+        }
+        if ($s.Secondary) {
+            $lines += ("Engine.SetPlayerData(0, CoD.StatsGroup.Ranked, 'customClasses', $i, 'weaponSetups', 1, 'weapon', '{0}')" -f $s.Secondary.Ref)
+            $checks += ("t[#t+1] = 's$i=' .. tostring(Engine.GetPlayerData(0, CoD.StatsGroup.Private, 'privateMatchCustomClasses', $i, 'weaponSetups', 1, 'weapon'))")
+        }
         foreach ($e in @($s.Equipment)) {
             if (-not $e) { continue }
             $fa = ($e.Field -split ',' | ForEach-Object { if ($_ -match '^-?\d+$') { $_ } else { "'$_'" } }) -join ','
             $lines += ("Engine.SetPlayerData(0, CoD.StatsGroup.Ranked, 'customClasses', $i, $fa, '{0}')" -f $e.Ref)
+            $checks += ("t[#t+1] = 'e$i=' .. tostring(Engine.GetPlayerData(0, CoD.StatsGroup.Private, 'privateMatchCustomClasses', $i, $fa))")
         }
     }
     if ($lines.Count -eq 0) { return "nothing" }
-    return (Lua (($lines -join "`n") + "`nreturn 'written'"))
+    # the private set is what a LAN private match reads (class_sync mirrors every ranked write); read
+    # it back, and write again when a slot did not take (a write right after a disconnect can be lost)
+    $want = @{}
+    for ($i = 0; $i -lt $slots.Count; $i++) {
+        $s = $slots[$i]
+        if ($s.Primary) { $want["p$i"] = $s.Primary.Ref }
+        if ($s.Secondary) { $want["s$i"] = $s.Secondary.Ref }
+        foreach ($e in @($s.Equipment)) { if ($e) { $want["e$i"] = $e.Ref } }
+    }
+    $got = ""
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $got = Lua (($lines -join "`n") + "`nlocal t = {}`n" + ($checks -join "`n") + "`nreturn table.concat(t, ',')")
+        $bad = @()
+        foreach ($k in $want.Keys) {
+            if ($got -notmatch ([regex]::Escape("$k=" + $want[$k]) + '(,|$)')) { $bad += $k }
+        }
+        if ($bad.Count -eq 0) { return "written+verified (attempt $attempt)" }
+        Start-Sleep -Seconds 2
+    }
+    return ("written, NOT verified: " + ($bad -join ",") + " readback " + $got)
 }
 
 # --- match ---------------------------------------------------------------------------------------
@@ -230,6 +257,12 @@ function Hold-And-Fire($row, $me) {
     }
     $before = ($me.weapons | Where-Object { $_.name -eq $cur } | Select-Object -First 1).clip
     $fires = "n/a"
+    # the clip can read 0 for a moment after the spawn: wait for it instead of calling it n/a
+    for ($w = 0; $w -lt 4 -and ($null -eq $before -or [int]$before -le 0); $w++) {
+        Start-Sleep -Seconds 1
+        $me = Me
+        $before = ($me.weapons | Where-Object { $_.name -eq $cur } | Select-Object -First 1).clip
+    }
     if ($null -ne $before -and [int]$before -gt 0) {
         # a shot right at the spawn can be swallowed: settle, fire, and retry once
         Start-Sleep -Milliseconds 900
@@ -245,6 +278,16 @@ function Hold-And-Fire($row, $me) {
         }
         Rpc "input" @{ action = "press"; command = "+toggleads"; ms = 100 } 10 | Out-Null
         Start-Sleep -Milliseconds 400
+    } elseif ($null -ne $before) {
+        # a launcher with no clip: the stock has to fall instead
+        $stockBefore = ($me.weapons | Where-Object { $_.name -eq $cur } | Select-Object -First 1).stock
+        if ($null -ne $stockBefore -and [int]$stockBefore -gt 0) {
+            Rpc "input" @{ action = "press"; command = "+attack"; ms = 500 } 15 | Out-Null
+            Start-Sleep -Seconds 1
+            $me = Me
+            $stockAfter = ($me.weapons | Where-Object { $_.name -eq $cur } | Select-Object -First 1).stock
+            if ($null -ne $stockAfter -and [int]$stockAfter -lt [int]$stockBefore) { $fires = "yes (stock $stockBefore -> $([int]$stockAfter))" }
+        }
     }
     return @{ ok = $true; weapon = $cur; fires = $fires; why = "" }
 }
@@ -263,7 +306,7 @@ Start-Sleep -Seconds 3
 
 $all = @(Get-CacRows)
 if ($Set -eq "guns") { $all = @($all | Where-Object { $_.Kind -eq "gun" }) }
-elseif ($Set -eq "equipment") { $all = @($all | Where-Object { $_.Kind -ne "gun" }) }
+elseif ($Set -eq "equipment") { $all = @($all | Where-Object { $_.Kind -eq "equipment" }) }
 if ($Guns.Count -gt 0) { $all = @($all | Where-Object { $Guns -contains $_.Ref }) }
 if ($Only) { $all = @($all | Where-Object { $_.Ref -match $Only }) }
 if ($Limit -gt 0 -and $all.Count -gt $Limit) { $all = $all[0..($Limit - 1)] }
@@ -289,8 +332,15 @@ for ($l = 0; $l -lt $loads; $l++) {
     $first = $true
     Rpc "command" @{ command = "g_gametype $Gametype" } 20 | Out-Null
     Rpc "command" @{ command = "map $Map" } 20 | Out-Null
-    if (-not (Wait-InGame $proc 180)) { throw "the match on $Map did not start" }
-    Start-Sleep -Seconds 3
+    $started = $false
+    for ($k = 0; $k -lt 120; $k++) {
+        Start-Sleep -Seconds 2
+        $st = (Rpc "status" @{} 5).result
+        if ($st -and $st.in_game -and $st.map -eq $Map -and -not $st.virtual_lobby) { $started = $true; break }
+        if ($k -eq 30 -or $k -eq 60) { Rpc "command" @{ command = "map $Map" } 20 | Out-Null }  # a map right after a disconnect can be swallowed
+    }
+    if (-not $started) { throw "the match on $Map did not start" }
+    Start-Sleep -Seconds 8   # the "MATCH BEGINS IN" countdown: before it ends the clip reads 0
     Rpc "bots" @{ action = "add"; count = 1; team = "auto" } 20 | Out-Null
     for ($i = 0; $i -lt $Batch; $i++) {
         $s = $slots[$i]
@@ -299,7 +349,11 @@ for ($l = 0; $l -lt $loads; $l++) {
         if ($s.Secondary) { $slotRows += $s.Secondary }
         foreach ($e in $s.Equipment) { if ($e) { $slotRows += $e } }
         if ($slotRows.Count -eq 0) { continue }
-        $ok = Spawn-Slot $i $first
+        $ok = $false
+        for ($try = 0; $try -lt 3 -and -not $ok; $try++) {
+            $ok = Spawn-Slot $i ($first -and $try -eq 0)
+            if (-not $ok) { Start-Sleep -Seconds 2 }
+        }
         $first = $false
         if (-not $ok) {
             $me = Me
@@ -322,16 +376,19 @@ for ($l = 0; $l -lt $loads; $l++) {
                 $pic = Shot "$($row.Ref)-1p.png"
                 $verdict = "ok"
                 if ($r.why) { $verdict = $r.why }
-                elseif ($r.fires -ne "yes" -and $r.fires -ne "n/a") { $verdict = "no fire" }
+                elseif (-not ($r.fires -like "yes*") -and $r.fires -ne "n/a") { $verdict = "no fire" }
                 Add-Row $row $me.class $r.weapon $r.fires "ok" $verdict
             }
             "slot $($i): $($row.Ref) -> $($row.Kind) $($script:rows[-1].verdict)"
         }
     }
     if ($l -lt $loads - 1) {
+        # the class data is read when the client loads the frontend stats: back to the lobby (no
+        # client restart), write the next five there, then map again. A write made inside a running
+        # match does NOT reach the next map (08:23 run: load 2 spawned on load 1's classes).
         Rpc "command" @{ command = "disconnect" } 20 | Out-Null
         for ($i = 0; $i -lt 40; $i++) { if ((Menu) -eq "menu_xboxlive") { break }; Start-Sleep -Seconds 1 }
-        Start-Sleep -Seconds 3
+        Start-Sleep -Seconds 4
     }
 }
 

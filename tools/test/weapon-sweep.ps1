@@ -33,6 +33,7 @@ param(
     [string]$Gametype = "war",
     [switch]$SkipMatch,
     [switch]$SkipCac,
+    [switch]$OneSession,
     [string]$Screenshots = "",
     [string]$Exe = "",
     [int]$Limit = 0
@@ -309,11 +310,19 @@ while ($i -lt $all.Count) {
     $batch = @($all[$i..([Math]::Min($i + $Slots - 1, $all.Count - 1))])
     $i += $Slots
     if (-not $SkipCac) {
-        $p1 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $proc } "cac"
-        if (-not (Open-Lobby)) { throw "the lobby menu did not open" }
-        Start-Sleep -Seconds 3
-        if (-not (Open-Cac)) { throw "the class menu did not open" }
-        Wait-Element "cac_class_button_0" 20 | Out-Null
+        if ($OneSession -and $script:keepClient -and -not $script:keepClient.HasExited) {
+            # one frontend session for all batches: back to the class list and go on
+            for ($b = 0; $b -lt 3; $b++) { Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 800; if ((Menu) -eq "CacMenu") { break } }
+            if ((Menu) -ne "CacMenu") { if (-not (Open-Cac)) { throw "the class menu did not open" } }
+            Wait-Element "cac_class_button_0" 20 | Out-Null
+        } else {
+            $p1 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $proc } "cac"
+            $script:keepClient = $p1
+            if (-not (Open-Lobby)) { throw "the lobby menu did not open" }
+            Start-Sleep -Seconds 3
+            if (-not (Open-Cac)) { throw "the class menu did not open" }
+            Wait-Element "cac_class_button_0" 20 | Out-Null
+        }
         $slot = 0
         foreach ($row in $batch) {
             $res = Pick-InCac $row $slot
@@ -328,7 +337,7 @@ while ($i -lt $all.Count) {
             Start-Sleep -Milliseconds 700
             $slot++
         }
-        Close-Client $p1
+        if (-not $OneSession) { Close-Client $p1 }
     } else {
         $slot = 0
         foreach ($row in $batch) { $pending += [pscustomobject]@{ Row = $row; Slot = $slot; Preview = "" }; $slot++ }

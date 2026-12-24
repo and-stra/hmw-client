@@ -400,6 +400,10 @@ mwx_isvalidsecondary(weapon, flag, isdefault)
         // QUEUE-19: the two unreleased HMW DLC secondaries (machine pistol + revolver)
         case "h2_fmg9":
         case "h2_mp412":
+        // CLEAN-DAY (24 Dec): the CAC lists the P226 (Secondary.weapon_pistol #6) and the validator
+        // did not know it, so a class with it fell back to the class default (h2_m9) - the same
+        // family as the 13 refused primaries of 2d208fc4.
+        case "h2_p226":
         // CLEAN-NIGHT (23 Dec): in HMW's own list, missing here (see mwx_isvalidprimary)
         case "h2_ksg":
         case "h2_m320":
