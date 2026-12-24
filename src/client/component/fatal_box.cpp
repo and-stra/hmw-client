@@ -36,13 +36,18 @@ namespace fatal_box
 
 		std::string g_last;
 
-		void log_box(const char* text, const char* title, const unsigned int flags)
+		// the engine function takes FOUR register arguments (rcx, rdx, r8, r9d - read in the menu dump:
+		// the prologue stores all four and the fourth is an int). The v19 order (text, title, flags) is
+		// the first three; the fourth is passed through untouched, so the original call is exactly what
+		// the engine made.
+		void log_box(const char* text, const char* title, const unsigned int flags, const unsigned int code)
 		{
 			const auto zone = fastfiles::get_current_fastfile();
 			const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
 
-			const std::string line = utils::string::va("[fatal] \"%s\" \"%s\" flags=%#x zone=%s caller=%#zx",
-				title ? title : "", text ? text : "", flags, zone.c_str(), caller);
+			const std::string line = utils::string::va(
+				"[fatal] \"%s\" \"%s\" flags=%#x code=%#x zone=%s caller=%#zx", title ? title : "",
+				text ? text : "", flags, code, zone.c_str(), caller);
 
 			g_last = line;
 			console::error("%s\n", line.c_str());
@@ -51,9 +56,9 @@ namespace fatal_box
 			utils::io::write_file("mwx-logs/load_times.log", line + "\n", true);
 		}
 
-		int box_stub(const char* text, const char* title, const unsigned int flags)
+		int box_stub(const char* text, const char* title, const unsigned int flags, const unsigned int code)
 		{
-			log_box(text, title, flags);
+			log_box(text, title, flags, code);
 
 			if (test_mode::is_test_run())
 			{
@@ -63,7 +68,7 @@ namespace fatal_box
 				return 0;
 			}
 
-			return box_hook.invoke<int>(text, title, flags);
+			return box_hook.invoke<int>(text, title, flags, code);
 		}
 	}
 
