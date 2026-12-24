@@ -51,7 +51,7 @@ main()
         pairs[pairs.size] = [ "arena_flag", "h1_flag_mp_domination_default" ];
         pairs[pairs.size] = [ "reinforce_flag", "h1_flag_mp_domination_default" ];
         pairs[pairs.size] = [ "gun_game_last", "h1_meleeshovel" ];
-        pairs[pairs.size] = [ "dropzone_crate", "me_woodcrateclosed" ];
+        pairs[pairs.size] = [ "dropzone_crate", "com_plasticcase_green_big" ];
 
         // MWR has no throwing knife and no crossbow: the three modes that need them are hidden
         hidden = [ "aon", "hunted", "sas" ];
