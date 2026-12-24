@@ -91,11 +91,16 @@ local function watch(menu)
 
 	local button = nil
 	pcall(function() button = menu:getFirstDescendById(BUTTON_ID) end)
-	if button == nil then return end
+	if button == nil then
+		print("[mwx era] private match: no button " .. BUTTON_ID .. " in menu_xboxlive")
+		return
+	end
+	print("[mwx era] private match: watching " .. BUTTON_ID)
 
 	pcall(function()
 		button:registerEventHandler("button_action", function(element, event)
 			local controller = event and event.controller or 0
+			print("[mwx era] private match: pressed")
 			-- did the stock handler get anywhere? give it 400 ms
 			local timer = LUI.UITimer.new(400, "mwx_era_private_check", nil, true)
 			timer.id = "mwx_era_private_timer"
@@ -111,6 +116,32 @@ local function watch(menu)
 		end)
 	end)
 end
+
+-- v27 (MAIN, 23:15): the stock private-lobby builder is NIL in era mwr ("Error processing event:
+-- function expected instead of nil" from lui_common's build), so requesting that menu throws and the
+-- flow drops to the main menu - and the button-based fallback below never saw a press. This intercepts
+-- the request itself: a menu whose builder is nil is replaced by the setup menu (mode / rules / map
+-- select), which era_mwr_lobby does provide. Replacing an existing function on LUI.FlowManager is
+-- allowed (a NEW field would raise "Tried to create module variable").
+do
+	local request = LUI.FlowManager and LUI.FlowManager.RequestAddMenu
+	if type(request) == "function" and not LUI.MWXEraPrivate.__redirect then
+		LUI.MWXEraPrivate.__redirect = true
+		LUI.FlowManager.RequestAddMenu = function(self, name, ...)
+			if type(name) == "string" and era() == "mwr" and name == LOBBY and not menu_exists(LOBBY) then
+				print("[mwx era] private match: lobby builder is nil -> " .. SETUP)
+				if menu_exists(SETUP) then
+					return request(self, SETUP, ...)
+				end
+			end
+			return request(self, name, ...)
+		end
+	end
+end
+
+print(("[mwx era] private match: loaded (era %s, lobby %s, setup %s, redirect %s)"):format(
+	tostring(era()), tostring(menu_exists(LOBBY)), tostring(menu_exists(SETUP)),
+	tostring(LUI.MWXEraPrivate.__redirect == true)))
 
 LUI.onmenuopen("menu_xboxlive", watch)
 
