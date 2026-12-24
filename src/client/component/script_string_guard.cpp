@@ -9,147 +9,104 @@
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
+#include "gsc/sl_string_scan.hpp"
+
 #include <utils/hook.hpp>
 #include <utils/io.hpp>
 #include <utils/string.hpp>
 
 #include <mutex>
 #include <string>
-#include <unordered_map>
+#include <unordered_set>
 
 // Terminal freeze (24 Dec 2026): the main thread ends up in SL_FreeString's bucket walk
 // (game+0x508120) looking for a string id that is no longer in its hash chain - the walk has no end
-// condition, so the game hangs at match end while the level's script variables are released. Either
-// the string was released once too often (a missing AddRef) or its characters were changed after it
-// was interned (see reports\CRASH-MATCH-END.md).
+// condition, so the game hangs at match end while the level's script variables are released
+// (reports\CRASH-MATCH-END.md).
 //
-// This component keeps a shadow reference count per script string and turns the "release below zero"
-// case into one log line instead of the endless walk: a VAR_STRING release that would take a string
-// below zero is logged (id, text, map) and skipped. Always on; mwx_string_guard 0 switches it off for
-// an A/B run. `mwx_string_refs` prints the table.
+// ONE hook: SL_FreeString (ecx = id, rdx = the string's chars, r8d = length), only called when a
+// string is really freed. Before the engine unlinks it, the guard walks the id's bucket itself
+// (sl_string_scan.hpp: same hash, same table, with an end condition). Found -> the original runs.
+// Not found -> the id is logged (id, text, length, map) and the original is skipped, so that one
+// string leaks instead of the game hanging.
+//
+// A shadow reference count over SL_GetString/AddRef/RemoveRef was the first attempt and was wrong:
+// the engine also changes the count inline (lock xadd in 0x508000-0x508780, SL_GetStringOfSize,
+// SL_AddUser), so the shadow drifts, skips releases that were right (the string table fills up) and
+// costs time on the VM's hottest path. mwx_string_guard 0 turns the guard off; mwx_string_refs prints
+// what it has seen.
 namespace script_string_guard
 {
 	namespace
 	{
-		struct entry
-		{
-			int refs = 0;
-			std::string text;
-		};
-
-		std::mutex table_mutex;
-		std::unordered_map<unsigned int, entry> table;
+		std::mutex seen_mutex;
+		std::unordered_set<unsigned int> seen_ids; // ids logged once
 		unsigned int skipped = 0;
-		unsigned int logged = 0;
+		unsigned int checked = 0;
 		bool enabled = true;
+		unsigned int last_id = 0;
 
-		utils::hook::detour sl_get_string_hook;
-		utils::hook::detour add_ref_to_value_hook;
-		utils::hook::detour remove_ref_to_value_hook;
+		utils::hook::detour sl_free_string_hook;
 
-		game::scr_string_t sl_get_string_stub(const char* str, const unsigned int user)
+		const unsigned int* string_table()
 		{
-			const auto id = sl_get_string_hook.invoke<game::scr_string_t>(str, user);
-
-			if (enabled && id)
-			{
-				std::lock_guard _0(table_mutex);
-				auto& slot = table[id];
-				slot.refs++;
-
-				if (slot.text.empty() && str)
-				{
-					slot.text = str;
-				}
-			}
-
-			return id;
+			return reinterpret_cast<const unsigned int*>(0xB08FF80_b);
 		}
 
-		void add_ref_to_value_stub(const int type, const game::VariableUnion u)
+		void sl_free_string_stub(const unsigned int id, const char* str, const unsigned int len)
 		{
-			if (enabled && type == game::VAR_STRING)
+			if (enabled)
 			{
-				std::lock_guard _0(table_mutex);
-				table[static_cast<unsigned int>(u.stringValue)].refs++;
+				unsigned int steps = 0;
+
+				if (!sl_scan::in_chain_any(string_table(), id, str, len, &steps))
+				{
+					{
+						std::lock_guard _0(seen_mutex);
+						skipped++;
+						last_id = id;
+					}
+
+					if (!seen_ids.contains(id) && seen_ids.size() < 64)
+					{
+						seen_ids.insert(id);
+
+						std::string text = "(no chars)";
+
+						if (str)
+						{
+							text.assign(str, strnlen(str, 64));
+						}
+
+						const auto* map = game::Dvar_FindVar("mapname");
+						const auto line = utils::string::va(
+							"[mwx-strings] id 0x%X not in its bucket (len %u, walked %u) \"%s\" map \"%s\" - unlink skipped\n",
+							id, len, steps, text.c_str(), map && map->current.string ? map->current.string : "?");
+						console::warn("%s", line);
+						utils::io::write_file("mwx-logs/script-string-guard.log", line, true);
+					}
+
+					// no original call: the string stays in the table (it leaks once) instead of an
+					// endless walk
+					return;
+				}
+
+				std::lock_guard _0(seen_mutex);
+				checked++;
 			}
 
-			add_ref_to_value_hook.invoke<void>(type, u);
+			sl_free_string_hook.invoke<void>(id, str, len);
 		}
 
-		void remove_ref_to_value_stub(const int type, const game::VariableUnion u)
+		void print_state()
 		{
-			if (!enabled || type != game::VAR_STRING)
-			{
-				remove_ref_to_value_hook.invoke<void>(type, u);
-				return;
-			}
-
-			const auto id = static_cast<unsigned int>(u.stringValue);
-			std::string text;
-			bool underflow = false;
-
-			{
-				std::lock_guard _0(table_mutex);
-				auto& slot = table[id];
-
-				if (slot.refs <= 0)
-				{
-					underflow = true;
-					text = slot.text;
-				}
-				else
-				{
-					slot.refs--;
-				}
-			}
-
-			if (!underflow)
-			{
-				remove_ref_to_value_hook.invoke<void>(type, u);
-				return;
-			}
-
-			// the release the engine would walk forever for: log it and play on
-			{
-				std::lock_guard _0(table_mutex);
-				skipped++;
-			}
-
-			if (logged < 64)
-			{
-				logged++;
-
-				const auto* map = game::Dvar_FindVar("mapname");
-				const auto line = utils::string::va(
-					"[mwx-strings] release below zero: id 0x%X \"%s\" map \"%s\" - release skipped\n",
-					id, text.c_str(), map && map->current.string ? map->current.string : "?");
-				console::warn("%s", line);
-				utils::io::write_file("mwx-logs/script-string-guard.log", line, true);
-			}
-		}
-
-		void dump_table()
-		{
-			std::lock_guard _0(table_mutex);
-
-			unsigned int live = 0;
-			unsigned int refs = 0;
-
-			for (const auto& [id, slot] : table)
-			{
-				if (slot.refs > 0)
-				{
-					live++;
-					refs += static_cast<unsigned int>(slot.refs);
-				}
-			}
+			std::lock_guard _0(seen_mutex);
 
 			const auto* map = game::Dvar_FindVar("mapname");
 			const auto line = utils::string::va(
-				"[mwx-strings] map \"%s\": %zu tracked, %u with a positive count (%u refs), %u skipped, %u logged\n",
-				map && map->current.string ? map->current.string : "?", table.size(), live, refs, skipped,
-				logged);
+				"[mwx-strings] map \"%s\": guard %s, %u frees checked, %u skipped, %zu ids logged (last 0x%X)\n",
+				map && map->current.string ? map->current.string : "?", enabled ? "on" : "off", checked,
+				skipped, seen_ids.size(), last_id);
 
 			console::info("%s", line);
 			utils::io::write_file("mwx-logs/script-string-guard.log", line, true);
@@ -160,17 +117,16 @@ namespace script_string_guard
 		public:
 			void post_unpack() override
 			{
-				sl_get_string_hook.create(game::SL_GetString, sl_get_string_stub);
-				add_ref_to_value_hook.create(game::AddRefToValue, add_ref_to_value_stub);
-				remove_ref_to_value_hook.create(game::RemoveRefToValue, remove_ref_to_value_stub);
+				// SL_FreeString: ecx = id, rdx = chars, r8d = length (game+0x508120)
+				sl_free_string_hook.create(0x508120_b, sl_free_string_stub);
 
 				scheduler::once([]()
 				{
 					dvars::register_bool("mwx_string_guard", true, game::DVAR_FLAG_NONE,
-						"Log a script string released below zero instead of letting the engine walk forever");
+						"Skip (and log) a script string free whose id is not in its hash bucket");
 					command::add("mwx_string_refs", []()
 					{
-						dump_table();
+						print_state();
 					});
 				}, scheduler::pipeline::main);
 
