@@ -46,6 +46,8 @@ Push-Location $repo
 try {
     Run-Step 'readers current (gen-era.py --check)' @($python, 'tools\era\gen-era.py', '--check')
     Run-Step 'era mwr table (check-mwr.py)' @($python, 'tools\era\check-mwr.py')
+    Run-Step 'era mwr table, generalised (check-era.py --era mwr)' @($python, 'tools\era\check-era.py', '--era', 'mwr')
+    Run-Step 'era mw2 table (check-era.py --era mw2)' @($python, 'tools\era\check-era.py', '--era', 'mw2')
     Run-Step 'era mwr calls (check-mwr-calls.py)' @($python, 'tools\era\check-mwr-calls.py')
     Run-Step 'era mwr bots (check-mwr-bots.py)' @($python, 'tools\era\check-mwr-bots.py') -Skip:$Quick
     Run-Step 'modes x eras (check-modes.py)' @($python, 'tools\modes\check-modes.py')

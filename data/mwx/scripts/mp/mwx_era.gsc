@@ -85,6 +85,8 @@ mwx_era_list_mwr(what)
             return ["h1_ak47", "h1_aprast", "h1_augast", "h1_g3", "h1_g36c", "h1_m14", "h1_m16", "h1_m4", "h1_mp44", "h1_xmlar"];
         case "guns_primary_smg":
             return ["h1_ak74u", "h1_aprsmg", "h1_augsmg", "h1_febsmg", "h1_mp5", "h1_p90", "h1_skorpion", "h1_uzi"];
+        case "guns_primary_lmg":
+            return ["h1_feblmg", "h1_junlmg", "h1_m60e4", "h1_rpd", "h1_saw"];
         case "guns_primary_sniper":
             return ["h1_barrett", "h1_dragunov", "h1_febsnp", "h1_junsnp", "h1_m21", "h1_m40a3", "h1_remington700"];
         case "guns_primary_shotgun":

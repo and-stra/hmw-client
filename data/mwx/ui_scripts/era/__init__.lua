@@ -153,13 +153,12 @@ MWXEra.data = {
                 primary = {
                     assault = {"h1_ak47", "h1_aprast", "h1_augast", "h1_g3", "h1_g36c", "h1_m14", "h1_m16", "h1_m4", "h1_mp44", "h1_xmlar"},
                     smg = {"h1_ak74u", "h1_aprsmg", "h1_augsmg", "h1_febsmg", "h1_mp5", "h1_p90", "h1_skorpion", "h1_uzi"},
-                    lmg = {},
+                    lmg = {"h1_feblmg", "h1_junlmg", "h1_m60e4", "h1_rpd", "h1_saw"},
                     sniper = {"h1_barrett", "h1_dragunov", "h1_febsnp", "h1_junsnp", "h1_m21", "h1_m40a3", "h1_remington700"},
                     shotgun = {"h1_junsho", "h1_kam12", "h1_m1014", "h1_winchester1200"},
                     marksman = {},
                     launcher = {},
                     special = {},
-                    heavy = {"h1_feblmg", "h1_junlmg", "h1_m60e4", "h1_rpd", "h1_saw"},
                 },
                 secondary = {
                     shotgun = {},

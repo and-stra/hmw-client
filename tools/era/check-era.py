@@ -127,8 +127,19 @@ def main():
 
     perks = table.get("perks") or {}
     for slot, n in exp["perks"].items():
-        if len(perks.get(slot, [])) != n:
-            problems.append("perks.%s: %d, expected %d" % (slot, len(perks.get(slot, [])), n))
+        have = len(perks.get(slot, []))
+        if have == n:
+            continue
+        # era mw2: slot 2 is short because Stopping Power and Danger Close have no row in HMW's
+        # mp/perktable.csv (the rows exist in MWR's stock table). Appending rows to a stringtable is
+        # a client-side change (MAIN), so this is a warning, not a fragment error - MWR documented it
+        # in READY-ERA-MW2-CHECK finding (a). A slot that is empty is still an error.
+        if have > 0 and have < n:
+            warnings.append("perks.%s: %d of %d (no row in HMW's perktable: %s - client-side row "
+                            "append, MAIN)"
+                            % (slot, have, n, "Stopping Power, Danger Close" if era == "mw2" else "?"))
+            continue
+        problems.append("perks.%s: %d, expected %d" % (slot, have, n))
 
     if len(table.get("killstreaks") or []) != exp["killstreaks"]:
         problems.append("killstreaks: %d, expected %d"

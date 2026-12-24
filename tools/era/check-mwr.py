@@ -7,7 +7,7 @@
 Joins the frame with the fragments exactly like the loader does (src\\client\\component\\era.cpp:
 objects merge key by key, arrays and scalars replace) and fails when era mwr is empty or incomplete:
 
-  42 guns (assault 10, smg 8, heavy 5, sniper 7, shotgun 4, pistol 8), 28 melee, 1 launcher,
+  42 guns (assault 10, smg 8, lmg 5, sniper 7, shotgun 4, pistol 8), 28 melee, 1 launcher,
   22 perks (7/7/8), 367 camos, 3 killstreaks, 1 lethal + 3 tactical, a default class that is an
   MWR class, and the 159 stock Lua names in lua_skip (a name in the list is what makes the era
   answer with its own copy - an empty list means "today's behaviour", i.e. an empty era).
@@ -24,7 +24,7 @@ import os
 import sys
 
 EXPECT = {
-    "guns": {"assault": 10, "smg": 8, "heavy": 5, "sniper": 7, "shotgun": 4, "pistol": 8},
+    "guns": {"assault": 10, "smg": 8, "lmg": 5, "sniper": 7, "shotgun": 4, "pistol": 8},
     "melee": 28, "launcher": 1,
     "perks": {"1": 7, "2": 7, "3": 8},
     "camos": 366,
