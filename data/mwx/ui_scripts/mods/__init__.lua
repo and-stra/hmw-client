@@ -108,10 +108,19 @@ local function move_before_last(list)
     list:addElement(children[count - 1])
 end
 
-if LUI.MenuBuilder == nil or LUI.MenuBuilder.m_types_build == nil then return end
-local build_main_menu = LUI.MenuBuilder.m_types_build["mp_main_menu"]
-if type(build_main_menu) == "function" then
-    LUI.MenuBuilder.m_types_build["mp_main_menu"] = function(menu, event)
+-- SIDE v12 (24 Dec 2026): installed lazily and retried - in era mwr HMW's frontend does not load,
+-- so the stock menus register their types after this ui_script runs, and the old "return if the type
+-- is not there yet" left the MODS button out (same fault as menu_keys SIDE-FIX-4).
+local wrapped = false
+
+local function wrap_main_menu()
+    if wrapped then return true end
+    local builder = LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
+    if type(builder) ~= "table" then return false end
+    local build_main_menu = builder["mp_main_menu"]
+    if type(build_main_menu) ~= "function" then return false end
+    wrapped = true
+    builder["mp_main_menu"] = function(menu, event)
         local result = build_main_menu(menu, event)
         result:AddButton("@MWX_MENU_MODS", function()
             LUI.FlowManager.RequestAddMenu(nil, "mwx_mods_menu")
@@ -123,4 +132,10 @@ if type(build_main_menu) == "function" then
 
         return result
     end
+    return true
+end
+
+wrap_main_menu()
+if not wrapped then
+    pcall(function() LUI.onmenuopen("mp_main_menu", function() wrap_main_menu() end) end)
 end

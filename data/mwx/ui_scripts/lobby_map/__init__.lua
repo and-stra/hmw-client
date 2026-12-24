@@ -14,6 +14,14 @@
 -- which reads as a letterboxed picture instead of a squashed one).
 --
 -- Loaded like every mwx ui_script (data\mwx\ui_scripts\<name>\__init__.lua) after HMW's own.
+-- SIDE v12 (24 Dec 2026): era mwr runs MWR's own stock menus and its own Create-a-Class. This patch
+-- targets HMW's layer (HMW's CAC / class storage / lobby card) and must not touch the stock one.
+-- era hmw and era mw2 are unchanged.
+if type(MWXEra) == "table" and type(MWXEra.Name) == "function" then
+    local ok, era_name = pcall(MWXEra.Name)
+    if ok and era_name == "mwr" then return end
+end
+
 if not Engine.InFrontend() or not Engine.IsMultiplayer() then return end
 if not LUI or not LUI.MPLobbyMap then return end
 if type(LUI.MPLobbyMap.SetMapImage) ~= "function" then return end

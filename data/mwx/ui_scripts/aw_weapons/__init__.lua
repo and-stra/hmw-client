@@ -18,6 +18,14 @@
 -- engine call in that window is the 0xC0000005 at 0x1400BCB13 crash pattern (see the note in
 -- gamemodes/__init__.lua). In a VM without the class menus (Cac absent) there is nothing to wrap;
 -- return without touching any engine binding.
+-- SIDE v12 (24 Dec 2026): era mwr runs MWR's own stock menus and its own Create-a-Class. This patch
+-- targets HMW's layer (HMW's CAC / class storage / lobby card) and must not touch the stock one.
+-- era hmw and era mw2 are unchanged.
+if type(MWXEra) == "table" and type(MWXEra.Name) == "function" then
+    local ok, era_name = pcall(MWXEra.Name)
+    if ok and era_name == "mwr" then return end
+end
+
 if Cac == nil then
     return
 end

@@ -4,6 +4,14 @@
 -- type (same pattern as cac_launcher_options) and hand it a filtered copy without "Elements".
 -- P8 (21 Dec): the same module drops the elemental rows themselves (they are listed as a second
 -- "None" in the Classic tab), see drop_none_rows.
+-- SIDE v12 (24 Dec 2026): era mwr runs MWR's own stock menus and its own Create-a-Class. This patch
+-- targets HMW's layer (HMW's CAC / class storage / lobby card) and must not touch the stock one.
+-- era hmw and era mw2 are unchanged.
+if type(MWXEra) == "table" and type(MWXEra.Name) == "function" then
+    local ok, era_name = pcall(MWXEra.Name)
+    if ok and era_name == "mwr" then return end
+end
+
 local function filter_tabs(args)
     if type(args) ~= "table" then return end
     local function drop(list)

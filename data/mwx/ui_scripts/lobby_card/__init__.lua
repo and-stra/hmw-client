@@ -6,7 +6,7 @@
 if not Engine.IsMultiplayer() then return end
 
 -- M2: this script is loaded on every LUI (re)start; do not depend on lobby/menu globals being ready.
-if Lobby == nil or LUI.MenuBuilder == nil or LUI.MenuBuilder.m_types_build == nil then return end
+if LUI.MenuBuilder == nil then return end
 
 local function hide(element)
     if element == nil then return end
@@ -271,9 +271,18 @@ if LUI.Playercard ~= nil and type(LUI.Playercard.FeedContent) == "function" and 
     end
 end
 
-local build = LUI.MenuBuilder.m_types_build["menu_xboxlive_privatelobby"]
-if type(build) == "function" then
-    LUI.MenuBuilder.m_types_build["menu_xboxlive_privatelobby"] = function(menu, event)
+-- SIDE v12 (24 Dec 2026): installed lazily and retried - in era mwr HMW's frontend does not load, so
+-- the stock menus register their types after this ui_script runs (same fault as menu_keys SIDE-FIX-4).
+local card_wrapped = false
+
+local function wrap_lobby()
+    if card_wrapped then return true end
+    local builder = LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
+    if type(builder) ~= "table" then return false end
+    local build = builder["menu_xboxlive_privatelobby"]
+    if type(build) ~= "function" then return false end
+    card_wrapped = true
+    builder["menu_xboxlive_privatelobby"] = function(menu, event)
         local result = build(menu, event)
 
         -- the card is filled by a feeder after the build; check it on a slow timer
@@ -285,4 +294,13 @@ if type(build) == "function" then
 
         return result
     end
+    return true
+end
+
+wrap_lobby()
+if not card_wrapped then
+    pcall(function()
+        LUI.onmenuopen("menu_xboxlive_privatelobby", function() wrap_lobby() end)
+        LUI.onmenuopen("menu_xboxlive", function() wrap_lobby() end)
+    end)
 end
