@@ -1348,7 +1348,69 @@ namespace weapon
 
 			// WCAP-2: prove what a name that the budget skipped does - a miss registers it in the
 			// 256-entry table (RP-B, 0x2E31B0), it does not fail.
-			command::add("mwxWeaponLookup", [](const command::params& params)
+			// v16 (READY-MWR-16): one probe line for the "grey gun / plastic hands" question. The
+		// renderer resolves a model's materials by name at draw time; when the material was never
+		// loaded (the transient weapon/viewarm zone is not in) the surface is drawn with the
+		// engine's default material. `mwx_asset_probe <type> <name>` asks the same lookup the
+		// renderer uses and prints what came back, `mwx_zone_probe <substr>` lists the loaded zones
+		// matching a substring (e.g. mp_vm_ak47).
+		command::add("mwx_asset_probe", [](const command::params& params)
+		{
+			if (params.size() < 3)
+			{
+				console::info("usage: mwx_asset_probe <material|xmodel|image> <name>\n");
+				return;
+			}
+
+			const std::string type = params.get(1);
+			const std::string name = params.get(2);
+			game::XAssetType asset_type{};
+			if (type == "material")
+			{
+				asset_type = game::ASSET_TYPE_MATERIAL;
+			}
+			else if (type == "xmodel")
+			{
+				asset_type = game::ASSET_TYPE_XMODEL;
+			}
+			else if (type == "image")
+			{
+				asset_type = game::ASSET_TYPE_IMAGE;
+			}
+			else
+			{
+				console::info("mwx_asset_probe: unknown type \"%s\"\n", type.data());
+				return;
+			}
+
+			const auto header = game::DB_FindXAssetHeader(asset_type, name.data(), 0);
+			const auto* found = header.material ? reinterpret_cast<const char*>(header.material) : nullptr;
+			console::info("mwx_asset_probe: %s \"%s\" -> %s\n", type.data(), name.data(),
+				found ? "found" : "NULL (the renderer would use its default)");
+		});
+
+		command::add("mwx_zone_probe", [](const command::params& params)
+		{
+			const std::string filter = params.size() > 1 ? params.get(1) : "";
+			auto shown = 0;
+			for (unsigned int index = 0; index < 512; ++index)
+			{
+				const auto* zone = fastfiles::get_zone_name(index);
+				if (!zone || !*zone)
+				{
+					continue;
+				}
+				if (!filter.empty() && std::string(zone).find(filter) == std::string::npos)
+				{
+					continue;
+				}
+				console::info("mwx_zone_probe: %u %s\n", index, zone);
+				++shown;
+			}
+			console::info("mwx_zone_probe: %d zone(s) matching \"%s\"\n", shown, filter.data());
+		});
+
+		command::add("mwxWeaponLookup", [](const command::params& params)
 			{
 				if (params.size() < 2)
 				{
