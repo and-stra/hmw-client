@@ -333,6 +333,80 @@ namespace arena
 			answers_logged[entry] = value;
 		}
 
+		// v16: the stock MWR maps' own two factions and environment (the stock game's
+		// mp/basemaps.arena, dumped). HMW's hmw_pre_gfx ships an 18-entry basemaps.arena that does
+		// not list most stock maps, and the engine's lookup then answers ANOTHER map's row -
+		// `[mwx-faction] mp_crash: allies=rangers axis=opfor` while the stock arena says
+		// marines/opfor. That is the HUD's "RANGER" on a stock map (the faction row decides the
+		// team name, the emblem and the announcer). The stock value wins here for the three keys
+		// the arena owns. v17: the axis refs are `opfor_mwr`/`russian_mwr`, MWR-only copies of the
+		// stock rows, because `opfor`/`russian` are also the MW2/MW3 ports' faction refs and those
+		// keep HMW's MW2 art - a stock map now shows MWR's own art on both sides.
+		struct stock_arena_def
+		{
+			const char* map;
+			const char* allies;
+			const char* axis;
+			const char* environment;
+		};
+
+		constexpr stock_arena_def stock_arenas[] =
+		{
+			{"mp_convoy", "marines", "opfor_mwr", "desert"},
+			{"mp_backlot", "marines", "opfor_mwr", "desert"},
+			{"mp_bloc", "sas", "russian_mwr", "woodland"},
+			{"mp_bog", "marines", "opfor_mwr", "desert"},
+			{"mp_broadcast", "marines", "opfor_mwr", "desert"},
+			{"mp_carentan", "sas", "russian_mwr", "urban"},
+			{"mp_countdown", "sas", "russian_mwr", "woodland"},
+			{"mp_crash", "marines", "opfor_mwr", "desert"},
+			{"mp_creek", "sas", "russian_mwr", "woodland"},
+			{"mp_crossfire", "marines", "opfor_mwr", "desert"},
+			{"mp_citystreets", "marines", "opfor_mwr", "desert"},
+			{"mp_farm", "sas", "russian_mwr", "woodland"},
+			{"mp_killhouse", "sas", "russian_mwr", "urban"},
+			{"mp_overgrown", "sas", "russian_mwr", "woodland"},
+			{"mp_pipeline", "sas", "russian_mwr", "woodland"},
+			{"mp_shipment", "sas", "russian_mwr", "urban"},
+			{"mp_showdown", "marines", "opfor_mwr", "desert"},
+			{"mp_strike", "marines", "opfor_mwr", "desert"},
+			{"mp_vacant", "sas", "russian_mwr", "urban"},
+			{"mp_cargoship", "sas", "russian_mwr", "urban"},
+			{"mp_crash_snow", "marines", "opfor_mwr", "desert"},
+			{"mp_farm_spring", "sas", "russian_mwr", "woodland"},
+			{"mp_bog_summer", "marines", "opfor_mwr", "desert"},
+			{"mp_vlobby_room", "sas", "russian_mwr", "urban"},
+		};
+
+		const char* stock_arena_value(const char* key, const char* mapname)
+		{
+			const auto wanted = to_lower(key);
+			const auto map = to_lower(mapname);
+			for (const auto& arena : stock_arenas)
+			{
+				if (map != arena.map)
+				{
+					continue;
+				}
+
+				if (wanted == "allieschar")
+				{
+					return arena.allies;
+				}
+				if (wanted == "axischar")
+				{
+					return arena.axis;
+				}
+				if (wanted == "environment")
+				{
+					return arena.environment;
+				}
+				return nullptr;
+			}
+
+			return nullptr;
+		}
+
 		const char* get_map_custom_stub(const char* key, const char* mapname)
 		{
 			std::unique_lock<arena_mutex_t> lock(arena_mutex, std::defer_lock);
@@ -360,6 +434,20 @@ namespace arena
 					{
 						log_answer(key, mapname, value->second.c_str(), "usermap arena");
 						return intern_value(value->second);
+					}
+				}
+			}
+
+			// v16: a stock MWR map answers its own factions/environment, whatever the engine's
+			// mixed arena list says (see stock_arenas)
+			if (key && *key && mapname && *mapname)
+			{
+				if (const auto* stock = stock_arena_value(key, mapname))
+				{
+					if (!result || !*result || std::strcmp(result, stock) != 0)
+					{
+						log_answer(key, mapname, stock, "stock arena");
+						return intern_value(stock);
 					}
 				}
 			}

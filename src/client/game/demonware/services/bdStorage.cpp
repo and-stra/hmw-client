@@ -177,6 +177,13 @@ namespace demonware
 		}
 		else
 		{
+			if (filename == "h2mcdta")
+			{
+				// v20 point 3: keep the last good commondata and log its size (228 -> 112 B in MAIN's
+				// session). This file is never split per era - we only make the shrink readable.
+				era_classes::backup_common_data(path, data.size());
+			}
+
 			utils::io::write_file(path, data);
 		}
 		era_classes::set_access(era_classes::access::read);
@@ -372,9 +379,11 @@ namespace demonware
 				entry->errorcode = game::BD_NO_FILE;
 				if (name == "h2mdta")
 				{
-					// 3c point 1: no file for this era -> the engine makes the era's DEFAULT classes in
-					// memory, so a later save belongs to this era (never to the live hmw file)
-					era_classes::set_loaded_era(era::current());
+					// v20 (REPLY-SIDE-CLASSES6 point 1): a miss does NOT make the memory this era's.
+					// The engine leaves the memory as it was, so the era of the blob in memory is
+					// unknown now - every write is refused until a read succeeds (era_classes), and
+					// the seed (era_classes::seed_era_file) makes sure a miss cannot happen again.
+					era_classes::set_loaded_era("");
 					era_classes::log_access("read-miss", era_classes::era_profile(era::current()),
 						era::current(), 0);
 				}

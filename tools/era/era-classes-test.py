@@ -74,13 +74,32 @@ class Engine:
             return os.path.join(self.profile, 'era_%s' % era, name)
         return os.path.join(self.profile, name)
 
+    def seed(self, era, name='h2mdta'):
+        """v20 point 1: the era's file exists BEFORE anybody reads it - copied byte for byte from era
+        hmw's file (never from memory). A miss can then not happen."""
+        if era == 'hmw':
+            return False
+        path = self.path(era, name)
+        hmw = self.path('hmw', name)
+        if os.path.isfile(path):
+            return True
+        if not os.path.isfile(hmw):
+            self.log.append(('seed-impossible', era, hmw))
+            return False
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(hmw, 'rb') as source, open(path, 'wb') as target:
+            target.write(source.read())
+        self.log.append(('seed', era, path))
+        return True
+
     def read(self, name='h2mdta'):
-        """the engine reads the profile of the current era. A hit loads that era's classes, a MISS
-        makes the engine build the era's DEFAULT classes - either way the memory is that era's (3c
-        point 1), so loaded_era follows the ANSWER, not only a successful read."""
+        """the engine reads the profile of the current era. The file was seeded first, so this is a
+        hit; a miss (no hmw file either) leaves the memory as it was - the era of the blob in memory
+        is UNKNOWN then (v20, REPLY-SIDE-CLASSES6 point 1), so loaded_era = None."""
+        self.seed(self.era, name)
         path = self.path(self.era, name)
         if not os.path.isfile(path):
-            self.loaded = self.era
+            self.loaded = None
             self.log.append(('read-miss', self.era, path))
             return None
         self.loaded = self.era
@@ -107,8 +126,10 @@ class Engine:
         return path
 
     def switch(self, era):
-        """era::set: memory does NOT change, loaded_era stays"""
+        """era::set: memory does NOT change, loaded_era stays; the new era's file is seeded at once
+        (v20), so the engine's own read is a hit"""
         self.era = era
+        self.seed(era)
 
 
 def main():
@@ -151,17 +172,19 @@ def main():
     era_mwr_file = engine.path('mwr', 'h2mdta')
     # the save belongs in the live file: the memory still holds hmw's classes. What must NOT happen is
     # a write into era_mwr (that would be mwr's file receiving hmw's classes).
-    ok = live_after != source_sha and not os.path.exists(era_mwr_file)
+    # v20: the switch seeds era_mwr from hmw's file (so the engine's own read is a hit); the save
+    # still goes into the live file, because the memory was hmw's
+    seeded = os.path.isfile(era_mwr_file) and sha(era_mwr_file) == source_sha
+    ok = live_after != source_sha and seeded
     add('write-follows-memory', 'hmw -> mwr, save', 'PASS' if ok else 'FAIL',
-        'the save went into the live file (memory was hmw), era_mwr untouched' if ok
-        else 'the save landed in the wrong file')
+        'the save went into the live file (memory was hmw); era_mwr was seeded, not written' if ok
+        else 'the save or the seed landed in the wrong file')
 
     # --- 2. read mwr (that is how its classes get in), change, save -------------
-    engine.read()                                  # no era_mwr file yet -> a MISS: the engine builds
-    add('read-miss-moves', 'read era_mwr (no file)', 'PASS' if engine.loaded == 'mwr' else 'FAIL',
-        'a miss makes the era\'s defaults in memory, so loaded_era = mwr (3c point 1)')
-    os.makedirs(os.path.dirname(era_mwr_file), exist_ok=True)
-    with open(era_mwr_file, 'wb') as handle:       # the engine wrote a fresh era profile on first use
+    engine.read()                                  # v20: seeded in step 1 -> a HIT, no miss at all
+    add('read-hit-after-seed', 'read era_mwr (seeded)', 'PASS' if engine.loaded == 'mwr' else 'FAIL',
+        'the seed made the read a hit; a miss cannot happen while era hmw has a file')
+    with open(era_mwr_file, 'wb') as handle:       # the era's classes get their own values
         handle.write(b'mwr presets' * 32)
     engine.read()                                  # loaded = mwr
     add('read-moves-loaded', 'read era_mwr', 'PASS' if engine.loaded == 'mwr' else 'FAIL',
@@ -218,12 +241,14 @@ def main():
     fresh_dir = os.path.join(TMP, 'players2-fresh')
     os.makedirs(fresh_dir, exist_ok=True)
     engine4 = Engine(fresh_dir, 'mwr')
-    engine4.read()                                 # miss -> mwr defaults in memory
+    engine4.read()                                 # no hmw file to seed from -> a MISS
+    add('read-miss-unknown', 'read era_mwr, no hmw file', 'PASS' if engine4.loaded is None else 'FAIL',
+        'v20: a miss leaves the memory as it was - the era is unknown, every write is refused')
     engine4.write(b'mwr defaults of a first entry' * 8)
     era_mwr_new = os.path.join(fresh_dir, 'era_mwr', 'h2mdta')
-    ok = os.path.isfile(era_mwr_new) and not os.path.isfile(os.path.join(fresh_dir, 'h2mdta'))
-    add('first-entry-mwr', 'start in mwr, no file', 'PASS' if ok else 'FAIL',
-        'the defaults are saved into era_mwr, the live path stays empty' if ok else 'wrong file')
+    ok = engine4.log[-1][0] == 'write-refused' and not os.path.isfile(era_mwr_new)
+    add('first-entry-mwr', 'start in mwr, no hmw file', 'PASS' if ok else 'FAIL',
+        'the write is refused (memory era unknown) and nothing is created' if ok else 'wrong file')
 
     engine5 = Engine(work, 'mw2')
     engine5.write(b'write before any read' * 4)     # loaded unknown -> refused
@@ -231,12 +256,12 @@ def main():
         'a write before the first read answer is refused')
 
     engine6 = Engine(fresh_dir, 'mw2')
-    engine6.read()                                  # miss -> mw2 defaults
+    engine6.read()                                  # no hmw file -> a miss
     engine6.write(b'mw2 defaults of a first entry' * 8)
-    ok = os.path.isfile(os.path.join(fresh_dir, 'era_mw2', 'h2mdta')) and \
-        not os.path.isfile(os.path.join(fresh_dir, 'h2mdta'))
-    add('reread-mw2', 're-read into mw2, no file', 'PASS' if ok else 'FAIL',
-        'the mw2 defaults go into era_mw2')
+    ok = engine6.log[-1][0] == 'write-refused' and \
+        not os.path.isfile(os.path.join(fresh_dir, 'era_mw2', 'h2mdta'))
+    add('reread-mw2', 're-read into mw2, no hmw file', 'PASS' if ok else 'FAIL',
+        'also refused: without an hmw file there is nothing to seed and the memory era is unknown')
 
     fresh2 = os.path.join(TMP, 'players2-install')
     os.makedirs(fresh2, exist_ok=True)
