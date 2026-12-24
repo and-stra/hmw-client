@@ -353,6 +353,16 @@ namespace attach_kits
 			localized_strings::override("MPUI_FMJ", "FMJ");
 			localized_strings::override("MPUI_THERMAL", "Thermal");
 			localized_strings::override("MPUI_HEARTBEAT", "Heartbeat Sensor");
+
+			// Era mw2 (v6, MWR): the two MW2 perks HMW's mp/perktable.csv has no row for are
+			// added by the era's table copy (mw2/mp/perktable.csv, built by
+			// work\era-mw2\originals\mw2\mp\perktable.csv). Their name/description keys are ours:
+			// HMW's own PERKS_* keys come from its localized zone, these two do not exist there.
+			// Same English text the stock MWR rows show, so era mwr is unchanged by them.
+			localized_strings::override("PERKS_STOPPING_POWER", "Stopping Power");
+			localized_strings::override("PERKS_INCREASED_BULLET_DAMAGE", "Increased bullet damage.");
+			localized_strings::override("PERKS_DANGERCLOSE", "Danger Close");
+			localized_strings::override("PERKS_HIGHER_EXPLOSIVE_WEAPON", "Higher explosive damage.");
 		}
 	};
 }
