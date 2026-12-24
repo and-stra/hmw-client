@@ -51,6 +51,11 @@ main()
     level.ss_weaponindex = 0;
     level.ss_rotation = 0;
 
+    // ERA-CONTRACT E5b: the class ref of the shared loadout is a role of the era
+    level.ss_classref = scripts\mp\mwx_era::role("sharpshooter_class");
+    if (!isdefined(level.ss_classref))
+        level.ss_classref = "none";
+
     level.teambased = 1;
     level.classicgamemode = 1;
     level.doprematch = 1;
@@ -199,7 +204,7 @@ ssgivecurrentgun()
     self givestartammo(weapon);
 
     self.pers["gamemodeLoadout"] = maps\mp\gametypes\_class::getemptyloadout();
-    self.pers["gamemodeLoadout"]["loadoutPrimary"] = "h1_ak47"; // class ref only, the engine weapon is set above
+    self.pers["gamemodeLoadout"]["loadoutPrimary"] = level.ss_classref; // class ref only, the engine weapon is set above
     self.ss_weapon = weapon;
 }
 
@@ -289,6 +294,16 @@ sharpshooterhud()
 setguns()
 {
     level.ss_guns = [];
+
+    // ERA-CONTRACT E5b: an era with its own gun list rotates through that era's guns; era hmw has
+    // no list and keeps today's 18 h2_* weapons
+    eraguns = scripts\mp\mwx_era::list("sharpshooter");
+    if (isdefined(eraguns) && eraguns.size > 0)
+    {
+        foreach (ref in eraguns)
+            ssgun(ref);
+        return;
+    }
 
     ssgun("h2_colt45");
     ssgun("h2_ak74u");

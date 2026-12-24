@@ -54,6 +54,25 @@ main()
         gunsize = level.ss_guns.size;
     test_assert(gunsize > 1, "the weapon rotation list is filled", ">1", gunsize);
 
+    // ERA-CONTRACT E5b: an era with its own gun list rotates through that era's guns only
+    eraguns = scripts\mp\mwx_era::list("sharpshooter");
+    if (isdefined(eraguns) && eraguns.size > 0)
+    {
+        foreign = 0;
+        foreach (weapon in level.ss_guns)
+        {
+            inlist = 0;
+            foreach (ref in eraguns)
+            {
+                if (issubstr(weapon, ref))
+                    inlist = 1;
+            }
+            if (!inlist)
+                foreign++;
+        }
+        test_assert(foreign == 0, "every rotation weapon is an era gun (list sharpshooter)", "0", foreign);
+    }
+
     test_step("the weapon rotates");
 
     before = level.ss_weaponindex;
