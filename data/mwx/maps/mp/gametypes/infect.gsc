@@ -767,13 +767,27 @@ setspecialloadouts()
     level.infect_loadouts["axis_initial"] = maps\mp\gametypes\_class::getemptyloadout();
     level.infect_loadouts["axis_initial"]["loadoutPrimary"] = level.infect_role["first_primary"];
     level.infect_loadouts["axis_initial"]["loadoutEquipment"] = level.infect_role["knife"];
-    // HMW melee weapons (hatchet, karambit, ...) are real weapons in the secondary slot; gamemode
-    // loadouts skip HMW's class validation, so they can also be the only weapon
-    level.infect_loadouts["axis_initial"]["loadoutSecondary"] = level.infect_role["melee"];
 
     level.infect_loadouts["axis"] = maps\mp\gametypes\_class::getemptyloadout();
-    level.infect_loadouts["axis"]["loadoutPrimary"] = level.infect_role["melee"];
     level.infect_loadouts["axis"]["loadoutEquipment"] = level.infect_role["knife"];
+
+    // HMW melee weapons (hatchet, karambit, ...) are real weapons in the secondary slot, so they can
+    // be the infected's only weapon. MWR's melee weapons (h1_melee*) are MELEE-SLOT weapons, not
+    // primaries: they go into loadoutMelee and the infected has no gun (that is MWR's Infected).
+    melee = level.infect_role["melee"];
+
+    if (issubstr(melee, "h1_melee"))
+    {
+        level.infect_loadouts["axis"]["loadoutPrimary"] = "none";
+        level.infect_loadouts["axis"]["loadoutMelee"] = melee;
+        level.infect_loadouts["axis_initial"]["loadoutSecondary"] = "none";
+        level.infect_loadouts["axis_initial"]["loadoutMelee"] = melee;
+    }
+    else
+    {
+        level.infect_loadouts["axis_initial"]["loadoutSecondary"] = melee;
+        level.infect_loadouts["axis"]["loadoutPrimary"] = melee;
+    }
 }
 
 // ERA-CONTRACT E5b: every fixed item of the mode is a role of the era
