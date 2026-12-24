@@ -31,6 +31,31 @@ TYPE_EXT = {
     "attachment": ".json", "weapon": ".json", "material": ".json", "sound": ".json",
 }
 MENU_EXT = (".txt", ".menu")
+# zone dumps that can hold a missing original (checked in this order)
+FALLBACK_ZONES = ["patch_common_mp", "techsets_ui_mp", "ui_mp", "patch_ui_mp", "common_mp",
+                  "common_core_mp"]
+
+
+def fallback_source(dumps, atype, name):
+    """look for the original in a zone dump (no game start: `x64zt dumpzone <zone>`)"""
+    sub = {"material": "materials", "image": "images", "attachment": "attachments",
+           "weapon": "weapons", "sound": "sounds", "loaded_sound": "loaded_sound"}
+    for dump in dumps:
+        for zone in FALLBACK_ZONES:
+            base = os.path.join(dump, zone)
+            if not os.path.isdir(base):
+                continue
+            if atype == "scriptfile":
+                p = os.path.join(base, name + ".gscbin")
+            elif atype in ("menufile", "rawfile", "stringtable", "luafile"):
+                p = os.path.join(base, name)
+            elif atype == "image":
+                p = os.path.join(base, "images", name + ".h1Image")
+            else:
+                p = os.path.join(base, sub.get(atype, atype), name + ".json")
+            if os.path.isfile(p):
+                return p
+    return None
 
 
 def read_tsv(path):
@@ -44,6 +69,8 @@ def main(argv):
     ap.add_argument("--list", default=os.path.join(REPORTS, "mwr-originals.tsv"))
     ap.add_argument("--out", required=True)
     ap.add_argument("--csv", required=True)
+    ap.add_argument("--dump", action="append", default=[],
+                    help="zone dump root(s) to fall back on, e.g. work\\era-zones\\game7\\dump")
     args = ap.parse_args(argv)
 
     rows = read_tsv(args.list)
@@ -66,14 +93,20 @@ def main(argv):
         if needed not in ("yes",):
             continue
         if not src or not os.path.isfile(src):
+            src = fallback_source(args.dump, atype, name)
+        if not src or not os.path.isfile(src):
             missing[atype] += 1
             continue
         if atype == "scriptfile":
             # h1_dump ships the raw compiled script; the tool needs the gscbin container
             if not src.lower().endswith(".gscbin"):
-                missing[atype] += 1
-                reasons["scriptfile: source is .gsc, not .gscbin"] += 1
-                continue
+                alt = fallback_source(args.dump, atype, name)
+                if alt and alt.lower().endswith(".gscbin"):
+                    src = alt
+                else:
+                    missing[atype] += 1
+                    reasons["scriptfile: source is .gsc, not .gscbin"] += 1
+                    continue
             put(src, os.path.join("mwr", name + ".gscbin"))
             csv_rows.append("scriptfile,mwr/" + name)
         elif atype == "luafile":
@@ -160,4 +193,6 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
+
 

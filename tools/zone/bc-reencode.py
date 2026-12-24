@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 """bc-reencode - shrink a resident image that is too big for a stream block (ZONES v3 item 3).
 
 A stream block is at most 4 MB (the stock maximum the tool writes, see
@@ -31,7 +31,7 @@ DXGI = {
     80: (4, 4, 8), 83: (4, 4, 16), 84: (4, 4, 16), 95: (4, 4, 16), 98: (4, 4, 16),
     99: (4, 4, 16),
 }
-BC1, BC3, BC5 = 71, 77, 83
+BC1, BC3, BC5, BC7 = 71, 77, 83, 98
 
 
 def read_image(path):
@@ -179,6 +179,86 @@ def encode_bc3(img, pixels_rgba):
     return bytes(out)
 
 
+def pack_bits(fields):
+    """fields: list of (value, bitcount) written LSB-first into 16 bytes (BC7)"""
+    acc = 0
+    pos = 0
+    for value, bits in fields:
+        acc |= (value & ((1 << bits) - 1)) << pos
+        pos += bits
+    return acc.to_bytes(16, "little")
+
+
+def encode_bc7_block(pixels):
+    """BC7 mode 6 (single subset, 2 RGBA endpoints, 4-bit indices) -> 16 bytes"""
+    lo = [255, 255, 255, 255]
+    hi = [0, 0, 0, 0]
+    for p in pixels:
+        for c in range(4):
+            lo[c] = min(lo[c], p[c])
+            hi[c] = max(hi[c], p[c])
+    e0 = [v >> 1 for v in hi]      # 7-bit endpoints
+    e1 = [v >> 1 for v in lo]
+    if e0 == e1:
+        palette = [(e0[0] << 1, e0[1] << 1, e0[2] << 1, e0[3] << 1)] * 16
+    else:
+        palette = []
+        for i in range(16):
+            palette.append(tuple(((e0[c] * (15 - i) + e1[c] * i) * 2 + 7) // 15
+                                 for c in range(4)))
+    indices = []
+    for p in pixels:
+        best, bestd = 0, 1 << 30
+        for i, q in enumerate(palette):
+            d = sum((p[c] - q[c]) ** 2 for c in range(4))
+            if d < bestd:
+                best, bestd = i, d
+        indices.append(best)
+    fields = [(0, 6), (1, 1)]                       # mode 6
+    for c in range(4):
+        fields.append((e0[c], 7))
+        fields.append((e1[c], 7))
+    for i in indices:
+        fields.append((i, 4))
+    return pack_bits(fields)
+
+
+def encode_bc7(img, pixels_rgba):
+    w, h = img["width"], img["height"]
+    out = bytearray()
+    for by in range(0, h, 4):
+        for bx in range(0, w, 4):
+            block = []
+            for y in range(4):
+                for x in range(4):
+                    px = min(bx + x, w - 1)
+                    py = min(by + y, h - 1)
+                    o = (py * w + px) * 4
+                    block.append((pixels_rgba[o], pixels_rgba[o + 1],
+                                  pixels_rgba[o + 2], pixels_rgba[o + 3]))
+            out += encode_bc7_block(block)
+    return bytes(out)
+
+
+def decode_bc7_block(blk):
+    acc = int.from_bytes(blk, "little")
+    if ((acc >> 6) & 1) != 1:
+        raise ValueError("not a mode-6 block")
+    pos = 7
+    ep = []
+    for _ in range(8):
+        ep.append((acc >> pos) & 0x7F)
+        pos += 7
+    e0 = (ep[0], ep[2], ep[4], ep[6])
+    e1 = (ep[1], ep[3], ep[5], ep[7])
+    out = []
+    for _ in range(16):
+        i = (acc >> pos) & 0xF
+        pos += 4
+        out.append(tuple(((e0[c] * (15 - i) + e1[c] * i) * 2 + 7) // 15 for c in range(4)))
+    return out
+
+
 def decode_png(img, pixels_rgba, path, max_side=512):
     """RGBA buffer -> PNG (downsampled by an integer factor)"""
     w, h = img["width"], img["height"]
@@ -264,11 +344,7 @@ def reencode(img, png_dir=None):
     if name.endswith(("_n", "_nml", "_nrm")):
         fmt, data = BC5, encode_bc5(img, src)
     else:
-        alpha = any(src[i] < 250 for i in range(3, len(src), 4))
-        if alpha:
-            fmt, data = BC3, encode_bc3(img, src)
-        else:
-            fmt, data = BC1, encode_bc1(img, src)
+        fmt, data = BC7, encode_bc7(img, src)
     if png_dir:
         os.makedirs(png_dir, exist_ok=True)
         decode_png(img, src, os.path.join(png_dir, img["name"] + "-before.png"))
@@ -387,3 +463,4 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
