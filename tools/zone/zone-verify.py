@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 """zone-verify - the gate a built zone must pass before it ships (ZONES v9 item 3).
 
   1. block table (XZoneMemory<7>): no block above 1 GB, none with the high bit set, the sum within
@@ -55,6 +55,8 @@ def check_streams(ff):
     dirty = past = 0
     for i in range(count):
         e = data[0x1C + i * 24:0x1C + (i + 1) * 24]
+        if e == b"\x00" * 24:
+            continue                      # an unused slot: the engine skips it
         pad = e[4:8]
         off, end = struct.unpack_from("<QQ", e, 8)
         if pad != b"\x00\x00\x00\x00":
@@ -109,3 +111,4 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
