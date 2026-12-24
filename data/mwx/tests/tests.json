@@ -914,5 +914,16 @@
                       "mwx_test_bots":  4,
                       "mwx_era":  "mw2"
                   }
+    },
+    {
+        "name":  "string_refs",
+        "script":  "string_refs",
+        "gametype":  "war",
+        "map":  "mp_crash",
+        "timeout_s":  420,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_test_bots":  1
+                  }
     }
 ]
