@@ -310,7 +310,10 @@ namespace patches
 		utils::hook::detour cl_gamepad_scrolling_buttons_hook;
 		void cl_gamepad_scrolling_buttons_stub(int local_client_num, int a2)
 		{
-			if (local_client_num <= 3)
+			// The caller can hand over a garbage client number. It is an int: a negative one (0x9CDB30EA on
+			// 23 Dec) passed the old "<= 3" and the engine indexed its client array with it (0x14013325C:
+			// player 2 on 23 Dec 21:08, player 1 on mp_terminal 23:24 and on mp_roughneck 24 Dec 12:45).
+			if (local_client_num >= 0 && local_client_num <= 3)
 			{
 				cl_gamepad_scrolling_buttons_hook.invoke<void>(local_client_num, a2);
 			}
