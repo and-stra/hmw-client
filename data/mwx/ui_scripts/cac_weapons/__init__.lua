@@ -167,6 +167,14 @@ local function sync_cac_weapons(cleanup)
         return
     end
 
+    -- v27 (MAIN: era mwr's CAC showed UMP45 / MP412): `era_sets` was read ONCE when this chunk
+    -- loaded - in era hmw, i.e. nil - so the era filter did nothing after a switch to mwr and HMW's
+    -- MW2 guns stayed in Cac.Weapons. Read the era again on every sync (MWXEraLists caches per era).
+    if type(MWXEraLists) == "table" and type(MWXEraLists.Data) == "function" then
+        local sets_ok, sets = pcall(MWXEraLists.Data)
+        era_sets = sets_ok and sets or nil
+    end
+
     local csv = "mp/customweapons.csv"
     local ok, rows = pcall(function() return Engine.TableGetRowCount(csv) end)
     if not ok or rows == nil then
@@ -349,6 +357,11 @@ local function on_cac_closed()
     if Engine ~= nil then
         pcall(function() Engine.ExecNow("mwx_cac_zone 0") end)
     end
+
+    -- v27: back in the lobby the CAC is closed, so the NEXT open may prune again. Without this the
+    -- destructive pass ran once per UI session and a switch to era mwr left HMW's MW2 guns in
+    -- Cac.Weapons until a restart (MAIN: UMP45 / MP412 in era mwr's CAC).
+    pcall(function() rawset(_G, "__mwx_cac_sync", nil) end)
 end
 
 install_name_guards()
