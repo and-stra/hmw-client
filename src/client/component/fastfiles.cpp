@@ -292,6 +292,7 @@ namespace fastfiles
 					if (era_result.data)
 					{
 						result = era_result;
+						era::note_filter_hit();
 						console::debug("era: \"%s\" answers with the copy of era \"%s\"\n", name,
 							era::current().c_str());
 					}

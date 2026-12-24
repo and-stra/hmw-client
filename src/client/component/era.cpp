@@ -68,6 +68,8 @@ namespace era
 		std::atomic<bool> g_log_ready{false};
 		std::vector<pending_line> g_pending;
 
+		std::atomic<int> g_filter_hits{0};
+
 		void log_line(const int type, std::string text)
 		{
 			if (g_log_ready)
@@ -377,6 +379,35 @@ namespace era
 			return nullptr;
 		}
 
+		// ERA-SPLIT: the era changes at run time - the menu Lua is reloaded behind the picture (the
+		// LUI restart we know from vid_restart, without the renderer restart); no zone is unloaded.
+		// Only in the frontend: in a match the era is read at the next start anyway (GSC loads per
+		// match) and a LUI restart there would be wrong.
+		void reload_menu()
+		{
+			scheduler::once([]()
+			{
+				if (!ui_scripting::lui_running() || ui_scripting::is_loading())
+				{
+					console::info("[era] no menu to reload (LUI is not running)\n");
+					return;
+				}
+
+				if (game::CL_IsCgameInitialized() && !game::VirtualLobby_Loaded())
+				{
+					console::info("[era] in a match: the menu takes the era at the next start\n");
+					return;
+				}
+
+				const auto start = game::Sys_Milliseconds();
+				ui_scripting::restart([start]()
+				{
+					console::info("[era] the menu took the era in %i ms\n",
+						game::Sys_Milliseconds() - start);
+				});
+			}, scheduler::pipeline::main);
+		}
+
 		void on_dvar_changed(game::dvar_value* value)
 		{
 			if (!value || !value->string || !*value->string || g_applying_dvar)
@@ -428,6 +459,18 @@ namespace era
 					g_dvar = dvars::register_string("mwx_era", current().c_str(), game::DVAR_FLAG_NONE,
 						"The era the game runs as: hmw (today's behaviour) | mwr | mw2");
 					dvars::callback::on_new_value("mwx_era", on_dvar_changed);
+
+					// the in-game check of the frame: era, where the table came from, how often the
+					// lookup filter answered (era hmw: 0)
+					command::add("mwx_era_status", []()
+					{
+						const auto line = utils::string::va(
+							"[era] era \"%s\", table \"%s\" (%s), filter hits %i\n", current().c_str(),
+							path().c_str(), loaded() ? "loaded" : "missing", filter_hits());
+						console::print(console::con_type_info, "%s", line);
+						// the machine-readable copy the hmw = no difference test reads
+						utils::io::write_file("mwx-logs/era-status.txt", line);
+					});
 
 					// +set mwx_era mwr on the command line is applied before the dvar exists
 					command::read_startup_variable("mwx_era");
@@ -516,6 +559,7 @@ namespace era
 		}
 
 		notify(name);
+		reload_menu();
 		return true;
 	}
 
@@ -611,6 +655,16 @@ namespace era
 	bool loaded()
 	{
 		return g_loaded.load();
+	}
+
+	void note_filter_hit()
+	{
+		++g_filter_hits;
+	}
+
+	int filter_hits()
+	{
+		return g_filter_hits.load();
 	}
 }
 

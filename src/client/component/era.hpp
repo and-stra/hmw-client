@@ -55,11 +55,15 @@ namespace era
 	// The names the current era answers with its own copy, for one kind (lower case). Empty in era
 	// hmw. The lookup filter collects the copies of these names once per zone load.
 	std::vector<std::string> skip_names(const std::string& kind);
-
 	// Re-read the json + the fragments and rebuild the lists (debug API, tests). The era stays.
 	bool reload();
 
 	// Where the table came from (absolute path), empty when nothing loaded.
 	std::string path();
 	bool loaded();
+
+	// How often the lookup filter answered a name with the era's copy. Era hmw must stay at 0 - that
+	// is the "era hmw = no difference" test (tools\era\check-hmw.ps1, console: mwx_era_status).
+	void note_filter_hit();
+	int filter_hits();
 }
