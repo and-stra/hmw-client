@@ -111,15 +111,16 @@ def main():
 
     data = {
         '_generated': 'tools\\era-mw2\\gen-mw2-json.py (SIDE, era-mw2) - do not edit by hand',
+        '_note': 'MW2 colours are our own approximation of the 2009 look (MW2 is not installed here); '
+                 'the logo is our own text plate (assets\\ui\\era). perk_pro is not in MAIN\'s frame '
+                 'schema yet: base perk -> pro ref, the era mw2 script carries the same table.',
         'name': 'Modern Warfare 2',
         'short': 'MW2',
         'logo': 'mwx_era_logo_mw2',
         'colors': {
             'accent': [0.55, 0.66, 0.24],
             'accent_dim': [0.32, 0.39, 0.14],
-            'background': [0.05, 0.06, 0.05],
-            '_note': 'own approximation of the 2009 look (MW2 is not installed here); '
-                     'the logo is our own text plate, see assets\\ui\\era'
+            'background': [0.05, 0.06, 0.05]
         },
         # MW2 keeps the HMW layer: nothing is skipped per file, the filtering is by the lists below.
         'lua_skip': [],
