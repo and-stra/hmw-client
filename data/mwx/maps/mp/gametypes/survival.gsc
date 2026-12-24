@@ -583,6 +583,9 @@ mwx_surv_main()
     while (mwx_surv_active_humans().size == 0)
         wait 0.5;
 
+    // the match countdown freezes the players: the first wave waits for its end
+    maps\mp\_utility::gameflagwait("prematch_done");
+
     mwx_surv_choose_backend();
 
     // DECISION-FACTIONS: the armies are the MAP's, never the era's - the players hold the map's
@@ -624,9 +627,8 @@ mwx_surv_main()
         mwx_surv_sound("ui_mp_timer_countdown");
 
         // a wave's unlock opens its station
-        unlock = current[1];
-        if (unlock > 0)
-            mwx_surv_unlock_station(unlock);
+        // (the unlock is the wave's number for 1-3; a later start wave opens all of them)
+        mwx_surv_unlock_station(wave);
 
         extra = mwx_surv_active_humans().size - 1;
         if (extra < 0)
@@ -683,8 +685,14 @@ mwx_surv_main()
 
         level.mwx_surv.state = "break";
         level.mwx_surv.summary = "";
-        mwx_surv_hud();
-        wait 30.0;
+        level.mwx_surv.timer = getdvarint("mwx_surv_break", 30);
+
+        while (level.mwx_surv.timer > 0)
+        {
+            mwx_surv_hud();
+            wait 1.0;
+            level.mwx_surv.timer--;
+        }
     }
 }
 
@@ -902,12 +910,13 @@ mwx_surv_stations_init()
 
 mwx_surv_unlock_station(index)
 {
-    foreach (station in level.mwx_surv.stations)
+    // GSC arrays are values: a foreach copy keeps nothing, the entry itself has to be written
+    for (i = 0; i < level.mwx_surv.stations.size; i++)
     {
-        if (station["unlock"] == index && !station["open"])
+        if (level.mwx_surv.stations[i]["unlock"] <= index && !level.mwx_surv.stations[i]["open"])
         {
-            station["open"] = 1;
-            print("[survival] station " + station["key"] + " opened (wave " + index + ")");
+            level.mwx_surv.stations[i]["open"] = 1;
+            print("[survival] station " + level.mwx_surv.stations[i]["key"] + " opened (wave " + index + ")");
         }
     }
 
@@ -1274,9 +1283,6 @@ mwx_surv_hud_loop()
 
     for (;;)
     {
-        if (level.mwx_surv.state == "break" && level.mwx_surv.timer > 0)
-            level.mwx_surv.timer--;
-
         mwx_surv_hud();
 
         // both players down is the defeat in every state, not only while enemies are alive (a

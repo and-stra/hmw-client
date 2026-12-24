@@ -1,31 +1,11 @@
 -- MWX survival HUD (24 Dec 2026, MODES): wave, enemies left, money, the between-waves timer and the
--- wave summary, per player (left half = player 1, right half = player 2), drawn from the dvars the
+-- wave summary, per player (one per split-screen half), drawn from the dvars the
 -- mode writes (mwx_surv_hud = "state|wave|total|enemies|timer|summary", mwx_surv_money_0/1).
 --
--- HMW extends the in-game HUD by wrapping LUI.mp_hud.MPHud.initWidgets (ui_scripts/mp/hud/mp_hud.lua
--- does the same for its killstreak widgets); this module does exactly that and nothing else. Every
--- step is inside pcall: a HUD that cannot be built must leave the stock HUD alone, never break it.
+-- Every step is inside pcall: a HUD that cannot be built must leave the stock HUD alone.
 if Engine == nil or Engine.InFrontend == nil then return end
 
--- ui_scripts load ONCE, in the frontend: the HUD module of the game (LUI.mp_hud.MPHud) does not exist
--- yet, so nothing is required at load. The client calls MWXSurvivalHud_Install() when the survival mode
--- is running (ui_scripting::eval from gamemodes.cpp), and that installs the widget wrapper.
-
-local function build_text(left, top, width, alignment)
-    return LUI.UIText.new({
-        leftAnchor = (alignment == "left"),
-        rightAnchor = (alignment == "right"),
-        topAnchor = true,
-        left = left,
-        right = left,
-        top = top,
-        width = width,
-        height = 22,
-        alignment = (alignment == "left") and LUI.Alignment.Left or LUI.Alignment.Right,
-        color = Colors.white,
-        font = CoD.TextSettings.BodyFont.Font,
-    })
-end
+-- ui_scripts load once, in the frontend: the client installs the HUD when the mode runs (below).
 
 local function update()
     local hud = Engine.GetDvarString("mwx_surv_hud")
@@ -46,7 +26,8 @@ local function update()
             waveText = waveText .. " / " .. tostring(total)
         end
 
-        lines[#lines + 1] = waveText .. "  NEXT IN " .. tostring(timer)
+        lines[#lines + 1] = waveText
+        lines[#lines + 1] = "NEXT WAVE IN " .. tostring(timer)
     elseif state == "cleared" then
         lines[#lines + 1] = summary ~= "" and summary or "WAVE CLEARED"
     elseif state == "end" then
@@ -64,94 +45,88 @@ local function update()
     return lines
 end
 
-local function build_hud()
+-- one HUD per LUI root: split screen has one root per half, so each half shows its own player's money
+local function build_hud(index)
     local root = LUI.UIElement.new({
         topAnchor = true, bottomAnchor = true, leftAnchor = true, rightAnchor = true
     })
     root.id = "mwx_survival_hud"
 
-    local columns = {}
+    local column = LUI.UIElement.new({
+        topAnchor = true, top = 40, rightAnchor = true, right = -60, width = 420, height = 110,
+    })
+    column.id = "mwx_survival_hud_column"
 
-    for player = 0, 1 do
-        local column = LUI.UIVerticalList.new({
-            topAnchor = true, top = 90,
-            leftAnchor = (player == 0), rightAnchor = (player == 1),
-            left = (player == 0) and 40 or -400,
-            right = (player == 0) and 400 or -40,
-            width = 360,
-            spacing = 2,
-            alignment = (player == 0) and LUI.Alignment.Left or LUI.Alignment.Right,
+    local function line(top, height, r, g, b)
+        local text = LUI.UIText.new({
+            topAnchor = true, top = top, height = height, leftAnchor = true, rightAnchor = true,
+            left = 0, right = 0,
+            alignment = LUI.Alignment.Right,
+            font = CoD.TextSettings.BodyFont.Font,
+            color = { r = r, g = g, b = b }, alpha = 1,
         })
-        column.id = "mwx_survival_hud_" .. player
-
-        local waveText = build_text(0, 0, 360, (player == 0) and "left" or "right")
-        local moneyText = build_text(0, 0, 360, (player == 0) and "left" or "right")
-        local timerText = build_text(0, 0, 360, (player == 0) and "left" or "right")
-
-        column:addElement(waveText)
-        column:addElement(moneyText)
-        column:addElement(timerText)
-
-        column.texts = { waveText, moneyText, timerText }
-        columns[player] = column
-        root:addElement(column)
+        text.id = "mwx_survival_hud_line_" .. top
+        column:addElement(text)
+        return text
     end
 
-    -- one tick for the whole HUD
+    local wave = line(0, 26, 1, 1, 1)
+    local enemies = line(30, 22, 0.85, 0.85, 0.85)
+    local money = line(56, 26, 0.55, 0.95, 0.45)
+    root:addElement(column)
+
+    local shown = {}
+    local function set(element, key, text)
+        if shown[key] ~= text then
+            shown[key] = text
+            element:setText(text)
+        end
+    end
+
     root:registerEventHandler("mwx_survival_tick", function(element, _)
         pcall(function()
             local lines = update()
+            local visible = lines ~= nil and not Engine.InFrontend()
 
-            for player = 0, 1 do
-                local column = columns[player]
-                if column == nil then return end
+            -- the pause menu, the shop and the class menu own the screen while they are open
+            pcall(function()
+                local lui = LUI.roots[element.mwx_root_name]
+                if visible and lui ~= nil and lui:AnyActiveMenusInStack() then visible = false end
+            end)
 
-                local money = Engine.GetDvarString("mwx_surv_money_" .. player)
-                local text = (lines ~= nil and lines[1]) or ""
-                local text2 = (lines ~= nil and lines[2]) or ""
-
-                column.texts[1]:setText(text)
-                column.texts[2]:setText(text2)
-
-                if money ~= nil and money ~= "" then
-                    column.texts[3]:setText("$" .. tostring(money))
-                else
-                    column.texts[3]:setText("")
-                end
+            if not visible then
+                set(wave, "wave", "")
+                set(enemies, "enemies", "")
+                set(money, "money", "")
+                return
             end
+
+            local cash = Engine.GetDvarString("mwx_surv_money_" .. index)
+            set(wave, "wave", lines[1] or "")
+            set(enemies, "enemies", lines[2] or "")
+            set(money, "money", (cash ~= nil and cash ~= "") and ("$" .. cash) or "")
         end)
     end)
-    root:addElement(LUI.UITimer.new(250, "mwx_survival_tick", nil, true))
+    root:addElement(LUI.UITimer.new(250, "mwx_survival_tick", nil, false))
 
     return root
 end
 
--- LUI module tables forbid new members ("Tried to create module variable"): the install flag is a
--- module-local, not a field on MPHud (MODES, lane 2)
-local installed = false
-
+-- The client calls this once a second while the survival mode runs (gamemodes.cpp). The match HUD is
+-- built before the mode's first line runs, so wrapping MPHud.initWidgets came too late for the
+-- running match; the HUD therefore sits on the LUI root itself, and a root that lost it (a rebuilt
+-- LUI) gets it again.
 MWXSurvivalHud_Install = function()
-    local ok, MPHud = pcall(function()
-        return luiglobals.require("LUI.mp_hud.MPHud")
-    end)
+    if LUI.roots == nil or Engine.InFrontend() then return end
 
-    if not ok or type(MPHud) ~= "table" or type(MPHud.initWidgets) ~= "function" then
-        if type(mwx_trace) == "function" then mwx_trace("survival_hud: no MPHud") end
-        return
-    end
-
-    if installed then return end
-    installed = true
-
-    local original = MPHud.initWidgets
-    MPHud.initWidgets = function(hud, ...)
-        original(hud, ...)
-
-        pcall(function()
-            if hud ~= nil then
-                MPHud.addWidget(hud, build_hud(), {})
-            end
-        end)
+    for name, lui in pairs(LUI.roots) do
+        if lui.mwx_survival_hud == nil then
+            local index = tonumber(string.match(tostring(name), "%d+") or "0") or 0
+            local hud = build_hud(index)
+            hud.mwx_root_name = name
+            lui.mwx_survival_hud = hud
+            lui:addElement(hud)
+        end
     end
 
     MWXSurvivalHud_Installed = true

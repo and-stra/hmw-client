@@ -100,7 +100,24 @@ mwx_surv_spawn( type, origin, angles, team, health_scale )
 
 	if ( isdefined( enemy ) )
 	{
-		state.enemies[state.enemies.size] = enemy;
+		// an agent slot is used again after a death: the entity must not be in the list twice, or one
+		// living enemy counts as two and the wave never ends
+		kept = [];
+		foreach ( e in state.enemies )
+		{
+			if ( isdefined( e ) && e != enemy )
+				kept[kept.size] = e;
+		}
+		kept[kept.size] = enemy;
+		state.enemies = kept;
+
+		if ( !isdefined( state.nextid ) )
+			state.nextid = 0;
+		state.nextid++;
+		enemy.mwx_surv_id = state.nextid;
+		enemy.mwx_surv_paid = undefined;
+		enemy.mwx_surv_goal = undefined;
+		enemy.mwx_surv_last_origin = undefined;
 		enemy.mwx_surv_type = type;
 		enemy.mwx_surv_spawn_as = spawn_as;
 		enemy.mwx_surv_placeholder = resolved[1];
@@ -131,15 +148,12 @@ mwx_surv_apply_type( enemy, type, health_scale )
 	{
 		weapon = scripts\mp\mwx_era_gunsets::mwx_era_weaponname( ref );
 
-		if ( !( enemy hasweapon( weapon ) ) )
-		{
-			while ( !enemy loadweapons( weapon ) )
-				waitframe();
-
-			enemy giveweapon( weapon );
-		}
-
-		enemy switchtoweapon( weapon );
+		// only the type's weapon: with the class guns still in the bag the bot logic switches back
+		enemy takeallweapons();
+		enemy giveweapon( weapon );
+		enemy givemaxammo( weapon );
+		enemy switchtoweaponimmediate( weapon );
+		enemy.primaryweapon = weapon;
 	}
 
 	if ( isdefined( data[1] ) && data[1] > 0 )
@@ -198,23 +212,18 @@ mwx_surv_new_bot( before )
 // removed: mwx_surv_last_bot() tagged any untagged player, which is the HUMAN on the first spawn.
 // mwx_surv_new_bot() (above) only ever returns a bot that appeared after the spawnBot command.
 
-// the enemy hunts a player; agents take a goal entity, bots a script enemy
+// the enemy hunts a player. Agents run the bots' think, so both kinds take the bots' script goal;
+// the goal is only set again when the player has moved (a new goal every second makes them stutter)
 mwx_surv_set_goal( enemy, player )
 {
-	if ( !isdefined( enemy ) || !isdefined( player ) )
-	{
+	if ( !isdefined( enemy ) || !isdefined( player ) || isdefined( enemy.mwx_surv_chopper ) )
 		return;
-	}
-	if ( isagent( enemy ) )
-	{
-		enemy setgoalentity( player );
-		enemy setagentattacker( player );
-	}
-	else
-	{
-		enemy botsetscriptenemy( player );
-		enemy botsetscriptgoal( player.origin );
-	}
+
+	if ( isdefined( enemy.mwx_surv_goal ) && distance( enemy.mwx_surv_goal, player.origin ) < 160 )
+		return;
+
+	enemy.mwx_surv_goal = player.origin;
+	enemy botsetscriptgoal( player.origin, 192, "critical" );
 }
 
 mwx_surv_alive( enemy )
@@ -269,19 +278,25 @@ mwx_surv_despawn( enemy )
 mwx_surv_watch( enemy )
 {
 	level endon( "game_ended" );
-	while ( mwx_surv_alive( enemy ) )
+
+	// the slot's script variables are cleared 0.05 s after the death: remember what is needed here
+	id = enemy.mwx_surv_id;
+	type = enemy.mwx_surv_spawn_as;
+	origin = enemy.origin;
+
+	while ( isdefined( enemy ) && isdefined( enemy.mwx_surv_id ) && enemy.mwx_surv_id == id && mwx_surv_alive( enemy ) )
 	{
-		wait 0.25;
+		origin = enemy.origin;
+		wait 0.05;
 	}
 
 	state = mwx_surv_enemies();
 	state.kills++;
 
 	types = mwx_surv_types();
-	type = enemy.mwx_surv_spawn_as;
 
 	if ( isdefined( type ) && isdefined( types[type] ) && issubstr( types[type][4], "martyrdom" ) )
-		enemy thread mwx_surv_martyrdom( enemy );
+		level thread mwx_surv_martyrdom( origin );
 
 	if ( isdefined( level.mwx_surv_on_kill ) )
 	{
@@ -291,14 +306,8 @@ mwx_surv_watch( enemy )
 
 // martyrdom: a live grenade on the spot, 1 s after the death (the reference's "grenade on death";
 // a scripted explosion, not a physical grenade entity - noted in READY-SURVIVAL-2)
-mwx_surv_martyrdom( enemy )
+mwx_surv_martyrdom( origin )
 {
-	origin = enemy.origin;
-	attacker = undefined;
-
-	if ( isdefined( enemy.mwx_surv_last_attacker ) )
-		attacker = enemy.mwx_surv_last_attacker;
-
 	wait 1.0;
-	radiusdamage( origin, 200, 120, 20, attacker, "MOD_EXPLOSIVE", "h1_fraggrenade_mp" );
+	radiusdamage( origin + ( 0, 0, 16 ), 200, 120, 20, undefined, "MOD_EXPLOSIVE", "h1_fraggrenade_mp" );
 }

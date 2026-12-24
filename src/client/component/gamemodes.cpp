@@ -344,11 +344,10 @@ namespace gamemodes
 				}
 			};
 
-			// LANE 2 (MODES, 24 Dec 22:50): the engine reads this list into a small fixed buffer -
-			// the stock file is 59 bytes and the appended refs are cut around the 14th entry
-			// (gridiron loaded, everything after it - hunted, sas, survival - never did; the
-			// survival gametype script was never loaded, so a survival start fell back to war).
-			// The refs the mode table needs first, the long tail last; the buffer keeps the head.
+			// The engine keeps at most 32 gametypes of this list (0x1CE3B0: 0x1080 bytes / 0x84 per
+			// entry) and drops the rest without a word: with HMW's own refs in front, the last of ours
+			// (survival) fell off and a survival start became war. Survival goes first; the count is
+			// logged below.
 			append("survival");
 
 			for (const auto& m : modes)
@@ -365,6 +364,18 @@ namespace gamemodes
 				{
 					append(g.ref);
 				}
+			}
+
+			constexpr auto max_gametypes = 32u;
+			if (listed.size() > max_gametypes)
+			{
+				std::string lost;
+				for (auto i = static_cast<size_t>(max_gametypes); i < listed.size(); ++i)
+				{
+					lost += " " + listed[i];
+				}
+				console::warn("[gamemodes] %zu gametypes listed, the engine keeps %u - lost:%s\n",
+					listed.size(), max_gametypes, lost.data());
 			}
 
 			auto* result = allocator.allocate<game::RawFile>();
@@ -1221,38 +1232,51 @@ namespace gamemodes
 			}
 		}
 
-		void install_survival_lua_when_running()
+		// The HUD and the shop watcher sit on the LUI roots; the install is a no-op for a root that has
+		// them. Runs once a second while a survival match writes its HUD dvar, and clears that dvar in
+		// the menu so nothing of the last match is left on screen.
+		void run_survival_lua_install()
 		{
-			static std::atomic_bool watching{false};
-			if (watching)
+			const auto* hud = game::Dvar_FindVar("mwx_surv_hud");
+			if (!hud || !hud->current.string || !*hud->current.string)
 			{
 				return;
 			}
 
-			watching = true;
-
-			scheduler::loop([]()
+			if (game::VirtualLobby_Loaded())
 			{
-				const auto* hud = game::Dvar_FindVar("mwx_surv_hud");
-
-				if (!hud || !hud->current.string || !*hud->current.string)
+				for (const auto* name : {"mwx_surv_hud", "mwx_surv_money_0", "mwx_surv_money_1", "mwx_shop_open"})
 				{
-					return;
+					game::Dvar_SetFromStringByNameFromSource(name, "", game::DVAR_SOURCE_INTERNAL);
 				}
+				return;
+			}
 
-				if (!ui_scripting::lui_running())
-				{
-					return;
-				}
+			if (!ui_scripting::lui_running())
+			{
+				return;
+			}
 
-				std::string error;
-				ui_scripting::eval(
-					"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
-					"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
+			std::string error;
+			ui_scripting::eval(
+				"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
+				"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
 
-				console::info("[survival] HUD/shop Lua installed on the running match%s%s\n",
-					error.empty() ? "" : ": ", error.c_str());
-			}, scheduler::pipeline::main, 1s);
+			static std::string last = "-";
+			if (error != last)
+			{
+				last = error;
+				console::info("[survival] HUD/shop Lua: %s\n", error.empty() ? "installed" : error.c_str());
+			}
+		}
+
+		void install_survival_lua_when_running()
+		{
+			static std::atomic_bool watching{false};
+			if (!watching.exchange(true))
+			{
+				scheduler::loop(run_survival_lua_install, scheduler::pipeline::main, 1s);
+			}
 		}
 
 		// ERA-CONTRACT E5b (MODES): a hidden mode leaves the whitelist and the table, so the next
@@ -1444,49 +1468,6 @@ namespace gamemodes
 					}, scheduler::pipeline::server, 2s);
 				}, scheduler::pipeline::server, 2s);
 			}
-		}
-
-		// the survival HUD/shop Lua install themselves when the client asks: ui_scripts load once in the
-		// frontend, where the game HUD module does not exist yet (MAIN's first run: "never installs")
-		void install_survival_lua()
-		{
-			if (game::VirtualLobby_Loaded() || !game::SV_Loaded())
-			{
-				return;
-			}
-
-			static std::atomic_bool requested{false};
-			if (requested)
-			{
-				return;
-			}
-
-			requested = true;
-
-			scheduler::once([]()
-			{
-				if (ui_scripting::lui_running())
-				{
-					std::string error;
-					ui_scripting::eval(
-						"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
-						"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
-					console::info("[survival] HUD/shop Lua install requested%s%s\\n",
-						error.empty() ? "" : ": ", error.c_str());
-				}
-
-				// the HUD module only exists once the match is up: keep trying while we are in a game
-				scheduler::once([]()
-				{
-					std::string error;
-					if (ui_scripting::lui_running())
-					{
-						ui_scripting::eval(
-							"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
-							"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
-					}
-				}, scheduler::pipeline::main, 3s);
-			}, scheduler::pipeline::main, 2s);
 		}
 
 		void on_surv_bots(game::dvar_value* value)
@@ -1849,6 +1830,8 @@ namespace gamemodes
 				// the endless waves past 15 are slow to reach by hand: start there
 				dvars::register_int("mwx_surv_startwave", 1, 1, 999, game::DVAR_FLAG_NONE,
 					"Survival: the first wave of the match (default 1; 15 shows the endless waves)");
+				dvars::register_int("mwx_surv_break", 30, 1, 600, game::DVAR_FLAG_NONE,
+					"Survival: seconds between two waves (tests use a short one)");
 				dvars::register_string("mwx_shop_player", "0", game::DVAR_FLAG_NONE,
 					"Survival shop: the split-screen half that opened it (controller index)");
 				// GSC cannot run console commands (executecommand is not a H1 function - it does not
@@ -1864,7 +1847,7 @@ namespace gamemodes
 				{
 					// the HUD/shop Lua installs on demand: ui_scripts load once in the frontend, where
 					// the game HUD module does not exist yet (MAIN's first run: it never installed)
-					install_survival_lua();
+					install_survival_lua_when_running();
 
 					const auto on = params.size() < 2 || std::strcmp(params.get(1), "0") != 0;
 

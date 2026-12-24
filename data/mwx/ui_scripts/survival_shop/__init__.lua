@@ -13,10 +13,6 @@
 if Engine == nil or Engine.InFrontend == nil then return end
 if LUI == nil or LUI.MenuBuilder == nil then return end
 
--- ui_scripts load ONCE, in the frontend: the game HUD module does not exist yet and a match is not
--- running. The client calls MWXSurvivalShop_Install() while the survival mode runs
--- (ui_scripting::eval from gamemodes.cpp); it is idempotent.
-
 local open_menu = nil
 
 local function parse_items(text)
@@ -72,11 +68,13 @@ LUI.MenuBuilder.registerType("mwx_survival_shop", function(root)
     for _, item in ipairs(items) do
         menu:AddButton(item_label(item), function()
             buy(item)
+            open_menu = nil
             pcall(function() LUI.FlowManager.RequestLeaveMenu(menu) end)
         end, nil, true, nil, { desc_text = item.kind })
     end
 
     menu:AddBackButton(function(m)
+        open_menu = nil
         pcall(function() Engine.SetDvarInt("mwx_shop_open", 0) end)
         pcall(function() LUI.FlowManager.RequestLeaveMenu(m) end)
     end)
@@ -88,30 +86,26 @@ LUI.MenuBuilder.registerType("mwx_survival_shop", function(root)
     return menu
 end)
 
--- the mode's dvar opens the popup; the HUD side already ticks, so this is a small watcher of its own
--- (the install flag is a module-local: LUI module tables forbid new members, "Tried to create module
--- variable __mwx_survival_shop")
-local installed = false
-
-MWXSurvivalShop_Install = function()
-    if installed then return end
-    installed = true
-
+-- The mode's dvar opens the popup: one small watcher per LUI root (split screen has one root per
+-- half), and only the half that used the station (mwx_shop_player) opens it, so the popup belongs to
+-- that controller. The client calls the install once a second while the mode runs (gamemodes.cpp).
+local function build_watcher(index)
+    local watcher = LUI.UIElement.new({ topAnchor = true, leftAnchor = true, width = 1, height = 1 })
+    watcher.id = "mwx_survival_shop_watch"
     local was_open = false
 
-    local function tick()
+    watcher:registerEventHandler("mwx_shop_watch", function()
         pcall(function()
-            local open = Engine.GetDvarString("mwx_shop_open")
-            -- two clients: the server marks the shopper's client (split screen is one client, and
-            -- mwx_shop_player then picks the half); without the mark every screen went modal
+            local open = Engine.GetDvarString("mwx_shop_open") == "1"
+            -- two clients: the server marks the shopper's client; split screen is one client and
+            -- mwx_shop_player then picks the half
             local mine = Engine.GetDvarString("mwx_shop_open_client")
+            local half = tonumber(Engine.GetDvarString("mwx_shop_player") or "0") or 0
 
-            if open == "1" and (mine == nil or mine == "" or mine == "1") and not was_open then
+            if open and mine ~= "0" and half == index and not was_open then
                 was_open = true
-                -- the split-screen half that used the station owns the popup (controller index)
-                local controller = tonumber(Engine.GetDvarString("mwx_shop_player") or "0") or 0
-                LUI.FlowManager.RequestAddMenu(nil, "mwx_survival_shop", true, controller, false)
-            elseif open ~= "1" and was_open then
+                LUI.FlowManager.RequestAddMenu(nil, "mwx_survival_shop", true, index, false)
+            elseif not open and was_open then
                 was_open = false
                 if open_menu ~= nil then
                     local menu = open_menu
@@ -120,27 +114,21 @@ MWXSurvivalShop_Install = function()
                 end
             end
         end)
-    end
+    end)
+    watcher:addElement(LUI.UITimer.new(250, "mwx_shop_watch", nil, false))
+    return watcher
+end
 
-    -- a timer element needs a parent menu; use the HUD root the survival HUD installs, else the
-    -- game's own hud element when it exists
-    local ok, MPHud = pcall(function() return luiglobals.require("LUI.mp_hud.MPHud") end)
+MWXSurvivalShop_Install = function()
+    if LUI.roots == nil or Engine.InFrontend() then return end
 
-    if not ok or type(MPHud) ~= "table" or type(MPHud.initWidgets) ~= "function" then
-        return
-    end
-
-    local original = MPHud.initWidgets
-    MPHud.initWidgets = function(hud, ...)
-        original(hud, ...)
-
-        pcall(function()
-            if hud == nil then return end
-            local watcher = LUI.UIElement.new({ topAnchor = true, leftAnchor = true, width = 1, height = 1 })
-            watcher:registerEventHandler("mwx_shop_watch", function() tick() end)
-            watcher:addElement(LUI.UITimer.new(250, "mwx_shop_watch", nil, true))
-            MPHud.addWidget(hud, watcher, {})
-        end)
+    for name, lui in pairs(LUI.roots) do
+        if lui.mwx_survival_shop == nil then
+            local index = tonumber(string.match(tostring(name), "%d+") or "0") or 0
+            local watcher = build_watcher(index)
+            lui.mwx_survival_shop = watcher
+            lui:addElement(watcher)
+        end
     end
 
     MWXSurvivalShop_Installed = true

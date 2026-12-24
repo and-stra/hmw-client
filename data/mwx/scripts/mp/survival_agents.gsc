@@ -111,77 +111,25 @@ mwx_surv_agent_spawn(origin, angles, team_entity, randomized, respawn, difficult
         [[level.mwx_surv_on_agent_spawned]](self);
 }
 
-// the enemy army of the MAP (DECISION-FACTIONS 24 Dec): 3-4 body variants so a wave does not look
-// cloned; the head belongs to the body
-mwx_surv_agent_body(agent)
+// The enemy army of the MAP (user rule: factions belong to the map, never to the era). A player and a
+// bot of the hostile side get their body from the costume table (mp/costumemodeltable.csv) with the
+// map's environment or the port's army; the stock code only skips agents (_teams::playercostume). The
+// agent asks the same table with the same arguments, so every map gives the army it gives its bots.
+mwx_surv_agent_body(agent, weapon)
 {
-    variants = [];
-
-    foreach (suffix in ["", "_2", "_3", "_4"])
-    {
-        // DECISION-FACTIONS (24 Dec): factions belong to the MAP, never the era. The army layer
-        // (MWR's map -> two armies table, ZONES' bodies) answers the map's hostile army through
-        // these dvars; the era role is only the fallback until a map answers them.
-        body = getdvar("mwx_army_enemy_body" + suffix);
-        head = getdvar("mwx_army_enemy_head" + suffix);
-
-        if (!isdefined(body) || body == "")
-        {
-            body = scripts\mp\mwx_era::role("survival_enemy_body" + suffix);
-            head = scripts\mp\mwx_era::role("survival_enemy_head" + suffix);
-
-            if (!isdefined(level.mwx_surv.armyfallbacklogged))
-            {
-                level.mwx_surv.armyfallbacklogged = 1;
-                print("[survival] agents: the map has no army body (mwx_army_enemy_body*), using the era role");
-            }
-        }
-
-        if (!isdefined(body) || body == "none")
-            continue;
-
-        entry = [];
-        entry["body"] = body;
-        entry["head"] = head;
-        variants[variants.size] = entry;
-    }
-
-    if (variants.size == 0)
-    {
-        print("[survival] agents: no army body for this map or era, the body stays empty");
-        return;
-    }
-
-    variant = variants[randomint(variants.size)];
-    body = variant["body"];
-    head = variant["head"];
-
-    // a re-used slot keeps its old attachments
     agent detachall();
-    agent setmodel(body);
+    agent.costume = maps\mp\gametypes\_teams::getdefaultcostume();
 
-    // a body the loaded zones do not have leaves model empty: fall back to a model that always is
-    // (era mwr names OpFor bodies that only mwx_era_mwr ships, see reports\ERA\STATE-ZONES.md)
-    if (!isdefined(agent.model) || agent.model == "")
+    if (!isdefined(weapon))
+        weapon = agent getcurrentweapon();
+
+    environment = scripts\mp_patches\custom_teams::mwx_costume_environment(getmapcustom("environment"), agent.team);
+    agent setcostumemodels(agent.costume, maps\mp\_utility::getbaseweaponname(weapon) + "_mp", agent.team, environment);
+
+    if (!isdefined(level.mwx_surv.bodylogged))
     {
-        fallback = scripts\mp\mwx_era::role("survival_enemy_body_fallback");
-        if (!isdefined(fallback) || fallback == "none")
-            fallback = "body_usmc_desert_assault_mp";
-
-        agent setmodel(fallback);
-        head = scripts\mp\mwx_era::role("survival_enemy_head_fallback");
-
-        if (!isdefined(level.mwx_surv.bodyfallbacklogged))
-        {
-            level.mwx_surv.bodyfallbacklogged = 1;
-            print("[survival] agents: body " + body + " is not in the loaded zones, using " + fallback);
-        }
-    }
-
-    if (isdefined(head) && head != "none")
-    {
-        agent attach(head, "", 1);
-        agent.headmodel = head;
+        level.mwx_surv.bodylogged = 1;
+        print("[survival] agents: body from the costume table, team " + agent.team + ", environment " + environment + ", model '" + agent.model + "'");
     }
 }
 
