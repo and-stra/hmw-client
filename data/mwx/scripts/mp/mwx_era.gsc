@@ -223,7 +223,7 @@ mwx_era_role_mwr(r)
         case "arena_flag": return "h1_flag_mp_domination_default";
         case "reinforce_flag": return "h1_flag_mp_domination_default";
         case "gun_game_last": return "h1_meleeshovel";
-        case "dropzone_crate": return "me_woodcrateclosed";
+        case "dropzone_crate": return "com_plasticcase_green_big";
         case "default_class": return "h1_m16";
         case "starter_pistol": return "h1_beretta";
         case "one_shot_gun": return "h1_m40a3";
