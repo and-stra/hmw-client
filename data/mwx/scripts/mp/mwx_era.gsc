@@ -74,7 +74,7 @@ mwx_era_list_mwr(what)
         case "tactical":
             return ["h1_concussiongrenade_mp", "h1_flashgrenade_mp", "h1_smokegrenade_mp"];
         case "perks1":
-            return ["specialty_weapon_c4", "specialty_weapon_claymore", "specialty_weapon_rpg", "specialty_fraggrenade", "specialty_specialgrenade", "specialty_extraammo", "specialty_detectexplosive"];
+            return ["c4_mp", "claymore_mp", "rpg_mp", "specialty_fraggrenade", "specialty_specialgrenade", "specialty_extraammo", "specialty_detectexplosive"];
         case "perks2":
             return ["specialty_bulletdamage", "specialty_armorvest", "specialty_fastreload", "specialty_rof", "specialty_twoprimaries", "specialty_gpsjammer", "specialty_explosivedamage"];
         case "perks3":

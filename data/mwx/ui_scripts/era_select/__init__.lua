@@ -325,7 +325,9 @@ local function build(menu)
 		block:addElement(right)
 		MWX.hint_right = right
 
-		-- the three eras as small names, the current one lit
+		-- the three eras as small names, the current one lit, and each one CLICKABLE (v17 point 4):
+		-- a LUI.UIButton per name (the stock clickable element: it handles the mouse itself), the text
+		-- inside it is what the colours touch.
 		local names = LUI.UIHorizontalList.new({
 			leftAnchor = true, topAnchor = true, left = 48, top = 96, height = hintFont.Height,
 			spacing = 18
@@ -333,15 +335,31 @@ local function build(menu)
 		names.id = "mwx_era_names"
 		block:addElement(names)
 		MWX.dots = {}
+		MWX.dot_buttons = {}
 		for _, era in ipairs({ "mwr", "mw2", "hmw" }) do
+			local holder = LUI.UIButton.new({
+				leftAnchor = true, topAnchor = true, width = 84, height = hintFont.Height
+			})
+			holder.id = "mwx_era_tab_" .. era
+			holder:registerEventHandler("button_action", function()
+				MWX.Switch(era)
+			end)
+			holder:registerEventHandler("button_over", function()
+				MWX.Hover(era, true)
+			end)
+			holder:registerEventHandler("button_up", function()
+				MWX.Hover(era, false)
+			end)
 			local dot = LUI.UIText.new({
-				leftAnchor = true, topAnchor = true, width = 80, height = hintFont.Height,
+				leftAnchor = true, topAnchor = true, width = 84, height = hintFont.Height,
 				font = hintFont.Font, alignment = LUI.Alignment.Left, alpha = 0.45
 			})
 			local data = MWX.Data(era)
 			dot:setText(string.upper((data and data.short) or era))
-			names:addElement(dot)
+			holder:addElement(dot)
+			names:addElement(holder)
 			MWX.dots[era] = dot
+			MWX.dot_buttons[era] = holder
 		end
 	end)
 	if not ok then
@@ -355,6 +373,16 @@ local function refresh_hints()
 	local pad = gamepad()
 	if MWX.hint_left ~= nil then pcall(function() MWX.hint_left:setText(pad and "LB" or "Q") end) end
 	if MWX.hint_right ~= nil then pcall(function() MWX.hint_right:setText(pad and "RB" or "E") end) end
+end
+
+function MWX.Hover(era, on)
+	if MWX.dots == nil or MWX.dots[era] == nil then return end
+	if on then
+		local data = MWX.Data(era)
+		local accent = data and color(data.colors and data.colors.accent) or Colors.white
+		pcall(function() MWX.dots[era]:setColor(accent) end)
+		set_alpha(MWX.dots[era], 1)
+	end
 end
 
 function MWX.Show(era)
