@@ -93,14 +93,10 @@ namespace gamemodes
 					g.class_choice ? nullptr : "0"});
 			}
 
-			// survival prototype: without the dvar its script is a plain Team Deathmatch, so it is not
-			// offered at all (no menu row, no table entry, no whitelist line)
-			const auto* survival = game::Dvar_FindVar("mwx_survival");
-			const bool survival_on = survival && survival->current.string && std::strcmp(survival->current.string, "1") == 0;
-			if (!survival_on)
-			{
-				std::erase_if(result, [](const extra_gametype& g) { return std::strcmp(g.ref, "survival") == 0; });
-			}
+			// the survival gametype stays registered even with mwx_survival 0: the menu never lists it
+			// (it is not in the party list) and its script is a plain Team Deathmatch then. Gating it
+			// here meant a command line that set mwx_survival before the table was built lost the ref
+			// (MAIN first run: "started as war").
 
 			return result;
 		}
