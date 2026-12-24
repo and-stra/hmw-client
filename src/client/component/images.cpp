@@ -16,6 +16,8 @@
 #include <utils/io.hpp>
 #include <utils/concurrency.hpp>
 
+#include <DirectXPackedVector.h>
+
 namespace images
 {
 	namespace
@@ -108,6 +110,118 @@ namespace images
 			return true;
 		}
 
+		// The black places on the ported maps (Vortex barn, Lookout, Gulch, Quarry, Estate; 25 Dec 2026).
+		//
+		// A world surface is lit with `half0.rgb + half1.rgb * saturate(dot(normal, dir))`, both halves
+		// from the secondary lightmap, and `dir.xy` is their ALPHA. H1's own maps store that image as
+		// R16G16B16A16_FLOAT, so alpha is signed and the shader (lmo_sm_*.hlsl) uses it as it is. IW4/IW5
+		// store 8 bits with alpha = xy * 0.5 + 0.5, and the converter copies them unchanged: "no tilt"
+		// (128) arrives as 0.5/0.5, and wherever the light comes in at an angle the vector leaves the
+		// unit circle, dir.z becomes 0 and the surface turns black. Rewritten to H1's format at load,
+		// it holds for every port without a zone rebuild (HMW's own map zones stay untouched).
+		game::dvar_t* lightmap_fix = nullptr;
+
+		// 0 = leave it, 4 = 8 bits per channel, 8 = half floats that still carry the unsigned alpha
+		// (HMW converted some of its MW2 maps, e.g. Estate, to the right format but not the values)
+		unsigned int get_ported_lightmap_size(const unsigned char* pixels, const game::GfxImage* image)
+		{
+			if (!image || !image->name || image->streamed || image->levelCount != 1 ||
+				reinterpret_cast<std::uintptr_t>(pixels) < 0x10000)
+			{
+				return 0;
+			}
+
+			const std::string_view name = image->name;
+			if (!name.starts_with("*lightmap") || !name.ends_with("_secondary"))
+			{
+				return 0;
+			}
+
+			const auto count = static_cast<unsigned int>(image->width) * image->height;
+			if (image->imageFormat == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || image->imageFormat == DXGI_FORMAT_R8G8B8A8_UNORM)
+			{
+				return image->dataLen1 == count * 4 ? 4 : 0;
+			}
+
+			if (image->imageFormat != DXGI_FORMAT_R16G16B16A16_FLOAT || image->dataLen1 != count * 8)
+			{
+				return 0;
+			}
+
+			// a real H1 lightmap has light from both sides, so some alpha is negative
+			const auto* values = reinterpret_cast<const std::uint16_t*>(pixels);
+			auto tilted = false;
+			for (auto i = 0u; i < count; ++i)
+			{
+				const auto alpha = values[i * 4 + 3];
+				if (alpha > 0x8000)
+				{
+					return 0;
+				}
+
+				tilted |= alpha != 0;
+			}
+
+			return tilted ? 8 : 0;
+		}
+
+		// Load_Texture(unsigned char** pixels, GfxImage* image): the pixels come through the first argument
+		void load_ported_lightmap(unsigned char** load_def, game::GfxImage* image, const unsigned int texel_size)
+		{
+			using namespace DirectX::PackedVector;
+
+			static const auto tables = []
+			{
+				std::array<std::array<std::uint16_t, 256>, 3> result{};
+				for (auto i = 0; i < 256; ++i)
+				{
+					const auto value = static_cast<float>(i) / 255.0f;
+					const auto linear = value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+					result[0][i] = XMConvertFloatToHalf(linear);
+					result[1][i] = XMConvertFloatToHalf(value);
+					result[2][i] = XMConvertFloatToHalf(std::max(-1.0f, static_cast<float>(i - 128) / 127.0f));
+				}
+				return result;
+			}();
+
+			auto* const source = *load_def;
+			const auto channels = static_cast<unsigned int>(image->width) * image->height * 4;
+
+			std::vector<std::uint16_t> pixels(channels);
+			if (texel_size == 4)
+			{
+				const auto& color = tables[image->imageFormat == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ? 0 : 1];
+				for (auto i = 0u; i < channels; ++i)
+				{
+					pixels[i] = (i & 3) == 3 ? tables[2][source[i]] : color[source[i]];
+				}
+			}
+			else
+			{
+				std::memcpy(pixels.data(), source, channels * sizeof(std::uint16_t));
+				for (auto i = 3u; i < channels; i += 4)
+				{
+					const auto stored = std::lround(XMConvertHalfToFloat(pixels[i]) * 255.0f);
+					pixels[i] = tables[2][std::clamp(static_cast<int>(stored), 0, 255)];
+				}
+			}
+
+			image->imageFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
+			image->dataLen2 = image->dataLen2 / texel_size * 8;
+			image->dataLen1 = channels * 2;
+			*load_def = reinterpret_cast<unsigned char*>(pixels.data());
+			load_texture_hook.invoke<void>(load_def, image);
+
+			// the loader has copied the pixels into the texture; the zone keeps its own block
+			if (*load_def == reinterpret_cast<unsigned char*>(pixels.data()))
+			{
+				*load_def = source;
+			}
+
+			console::info("[images] %s (zone %s): ported lightmap (%u bytes per texel), light directions converted\n",
+				image->name, fastfiles::get_current_fastfile().data(), texel_size);
+		}
+
 		void load_texture_stub(void* a1, game::GfxImage* image)
 		{
 			log_null_pixels(image);
@@ -136,6 +250,16 @@ namespace images
 			catch (std::exception& e)
 			{
 				console::error("Failed to load image %s: %s\n", image->name, e.what());
+			}
+
+			if (lightmap_fix && lightmap_fix->current.enabled && a1)
+			{
+				auto** const load_def = static_cast<unsigned char**>(a1);
+				if (const auto texel_size = get_ported_lightmap_size(*load_def, image))
+				{
+					load_ported_lightmap(load_def, image, texel_size);
+					return;
+				}
 			}
 
 			load_texture_hook.invoke<void>(a1, image);
@@ -185,6 +309,9 @@ namespace images
 			{
 				return;
 			}
+
+			lightmap_fix = dvars::register_bool("mwx_lightmap_fix", true, game::DVAR_FLAG_NONE,
+				"Convert the light directions of ported (IW4/IW5) lightmaps to H1's format at map load");
 
 			setup_texture_hook.create(0xA4AA0_b, setup_texture_stub);
 			load_texture_hook.create(0x6829C0_b, load_texture_stub);
