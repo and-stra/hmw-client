@@ -389,8 +389,14 @@ end
 
 local function refresh_hints()
 	local pad = gamepad()
-	if MWX.hint_left ~= nil then pcall(function() MWX.hint_left:setText(pad and "LB" or "Q") end) end
-	if MWX.hint_right ~= nil then pcall(function() MWX.hint_right:setText(pad and "RB" or "E") end) end
+	-- the help bar draws a pad button from its raw name in brackets (the stock "B Back" prompt uses
+	-- the same form); the raw names are shoulderl / shoulderr (ui\lui\cod.dec.lua:926-934)
+	if MWX.hint_left ~= nil then
+		pcall(function() MWX.hint_left:setText(pad and "[{+shoulderl}]" or "Q") end)
+	end
+	if MWX.hint_right ~= nil then
+		pcall(function() MWX.hint_right:setText(pad and "[{+shoulderr}]" or "E") end)
+	end
 end
 
 function MWX.Hover(era, on)
