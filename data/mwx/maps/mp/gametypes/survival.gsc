@@ -1064,19 +1064,38 @@ mwx_surv_shop_open(station, player)
 
     if (key == "weapons")
     {
-        foreach (weapon in scripts\mp\mwx_era_gunsets::mwx_era_guns("primary"))
-            items[items.size] = [weapon, mwx_surv_weapon_price(weapon), "weapon"];
+        // the price class is the era table's own weapon class
+        foreach (slot in ["primary", "secondary"])
+        {
+            foreach (klass in scripts\mp\mwx_era_gunsets::mwx_era_gun_classes())
+            {
+                if (klass == "melee")
+                    continue;
 
-        foreach (weapon in scripts\mp\mwx_era_gunsets::mwx_era_guns("secondary"))
-            items[items.size] = [weapon, mwx_surv_weapon_price(weapon), "weapon"];
+                refs = scripts\mp\mwx_era::list("guns_" + slot + "_" + klass);
+
+                if (!isdefined(refs))
+                    continue;
+
+                foreach (ref in refs)
+                    items[items.size] = [ref, mwx_surv_class_price(klass), "weapon"];
+            }
+        }
     }
     else if (key == "equipment")
     {
+        // "specialty_*" entries are perks that place something (tactical insertion): no throwable
         foreach (ref in scripts\mp\mwx_era::list("lethal"))
-            items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
+        {
+            if (!issubstr(ref, "specialty_"))
+                items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
+        }
 
         foreach (ref in scripts\mp\mwx_era::list("tactical"))
-            items[items.size] = [ref, mwx_surv_price("grenade"), "tactical"];
+        {
+            if (!issubstr(ref, "specialty_"))
+                items[items.size] = [ref, mwx_surv_price("grenade"), "tactical"];
+        }
     }
     else
     {
@@ -1172,6 +1191,24 @@ mwx_surv_shop_timeout(player)
         mwx_surv_shop_close();
         print("[survival] shop closed after 30 s without an answer");
     }
+}
+
+mwx_surv_class_price(klass)
+{
+    switch (klass)
+    {
+    case "pistol": return mwx_surv_price("pistol");
+    case "smg": return mwx_surv_price("smg");
+    case "shotgun": return mwx_surv_price("shotgun");
+    case "sniper":
+    case "marksman": return mwx_surv_price("sniper");
+    case "lmg":
+    case "heavy": return mwx_surv_price("lmg");
+    case "launcher":
+    case "special": return mwx_surv_price("launcher");
+    }
+
+    return mwx_surv_price("assault");
 }
 
 mwx_surv_weapon_price(weapon)
@@ -1284,13 +1321,17 @@ mwx_surv_buy(player, ref)
     }
     else if (kind == "lethal")
     {
-        player giveweapon(ref);
-        player setlethalweapon(ref);
+        weapon = scripts\mp\mwx_era_gunsets::mwx_era_weaponname(ref);
+        player setlethalweapon(weapon);
+        player giveweapon(weapon);
+        player givemaxammo(weapon);
     }
     else if (kind == "tactical")
     {
-        player giveweapon(ref);
-        player settacticalweapon(ref);
+        weapon = scripts\mp\mwx_era_gunsets::mwx_era_weaponname(ref);
+        player settacticalweapon(weapon);
+        player giveweapon(weapon);
+        player givemaxammo(weapon);
     }
     else if (kind == "armor")
     {
