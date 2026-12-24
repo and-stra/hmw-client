@@ -312,6 +312,11 @@ namespace armies
 			// of the same side apart (Aground allies `ic`, Moab allies `delta`, both desert).
 			for (const auto& army : port_armies)
 			{
+				// LANE 2 (MODES, 24 Dec 20:33): the port armies also exceed the engine's shirt limit
+				// (256) - "Customization: too many shirt models registered: limit: 256" at every map
+				// load. The whole block is off in this lane until SIDE/MWR thin the costume rows.
+				break;
+
 				for (const auto* side : {"ally", "!ally"})
 				{
 					for (size_t c = 0; c < 5; ++c)
@@ -322,7 +327,12 @@ namespace armies
 							"", false});
 					}
 
-					rows.push_back({"tag_origin", "gloves", army.hands, army.army, side, "", "", false});
+					// LANE 2 (MODES, 24 Dec 20:30): the 13 port armies' own gloves models pushed the
+					// engine's gloves table over its limit of 32 and every match died at startup with
+					// "Customization: too many gloves models registered: limit: 32" (game+0x11776FA6
+					// afterwards). The rows are off in this lane until SIDE/MWR share the hands models;
+					// the stock gloves apply and the bodies/heads above stay.
+					// rows.push_back({"tag_origin", "gloves", army.hands, army.army, side, "", "", false});
 				}
 			}
 
