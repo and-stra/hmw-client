@@ -33,6 +33,8 @@ SCRIPTS = [
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'lobby_card', '__init__.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'server_list', 'serverlist.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'mods', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'era_presets', '__init__.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'era_slots', '__init__.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'cac_weapons', '__init__.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'cac_no_elements', '__init__.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'cac_launcher_options', '__init__.lua'),
