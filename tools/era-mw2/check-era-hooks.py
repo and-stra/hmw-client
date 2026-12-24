@@ -127,6 +127,12 @@ def main():
             add(name + ':menu', menu, 'PASS' if menu in stock_menus else 'FAIL',
                 'a stock menu name' if menu in stock_menus else 'no stock script opens/registers it')
 
+        # the element ids the script looks up in a stock menu must exist in that menu's source
+        for match in re.finditer(r'getChildById\s*\(\s*"([\w/]+)"', code):
+            element = match.group(1)
+            add(name + ':id', element, 'PASS' if element in stock else 'FAIL',
+                'a stock element id' if element in stock else 'no stock menu builds this id')
+
     fails = [row for row in rows if row[2] == 'FAIL']
     lines = ['# era hooks against the stock MWR Lua (tools\\era-mw2\\check-era-hooks.py)',
              '# check\titem\tstate\tnote']
