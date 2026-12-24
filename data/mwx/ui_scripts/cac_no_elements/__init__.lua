@@ -111,7 +111,7 @@ local function install()
             -- era mwr: the stock CAC reads its rows from this native (there is no Cac.Weapons
             -- table in the stock menus), so the era filter has to sit here too.
             if type(MWXEraLists) == "table" and type(MWXEraLists.Keep) == "function" then
-                local ok, filtered = pcall(MWXEraLists.Keep, kept)
+                local ok, filtered = pcall(MWXEraLists.Keep, storageCategory, kept)
                 if ok and type(filtered) == "table" then
                     kept = filtered
                 end

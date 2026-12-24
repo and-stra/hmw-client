@@ -185,7 +185,7 @@ mwx_sab_initspawns_stock()
 	{
 		if ( !isdefined( var_2.script_noteworthy ) )
 		{
-			maps\mp\gametypes\sab::spawnpointerror( var_2 );
+			mwx_sab_spawn_error( var_2 );
 			continue;
 		}
 
@@ -202,10 +202,24 @@ mwx_sab_initspawns_stock()
 			level.spawn_allies_planted[level.spawn_allies_planted.size] = var_2;
 			continue;
 		default:
-			maps\mp\gametypes\sab::spawnpointerror( var_2 );
+			mwx_sab_spawn_error( var_2 );
 			continue;
 		}
 	}
+}
+
+// Era mwr (tasks\ERA-CONTRACT.md): sab::spawnpointerror is HMW's own function (the stock H1 sab.gsc
+// has no such name - refs\dumps\hmw_files\maps\mp\gametypes\sab.gsc), so the same message is logged
+// here instead of calling it. Era hmw keeps the HMW function below.
+mwx_sab_spawn_error( spawnpoint )
+{
+	if ( scripts\mp\mwx_era::name() == "mwr" )
+	{
+		logprint( "mwx sab: spawn point without script_noteworthy: " + spawnpoint.origin );
+		return;
+	}
+
+	maps\mp\gametypes\sab::spawnpointerror( spawnpoint );
 }
 
 // sab::getspawnpoint. Stock branch = HMW's shipped sab.gsc (its planted-spawn branch is commented

@@ -287,8 +287,22 @@ mwx_bots_build_tables()
 		}
 	}
 
+	// era mwr (ERA-CONTRACT): only the era's guns, so a bot never spawns with HMW's h2_* row
+	if ( scripts\mp\mwx_era::name() != "hmw" )
+	{
+		level.mwx_bot_primary = mwx_bots_era_guns( level.mwx_bot_primary );
+		level.mwx_bot_secondary = mwx_bots_era_guns( level.mwx_bot_secondary );
+	}
+
 	// HMW's isvalidcamo whitelist (custom_weapons.gsc), validated again at pick time
 	level.mwx_bot_camo = ["none"];
+	if ( scripts\mp\mwx_era::name() != "hmw" )
+	{
+		// era (ERA-CONTRACT): the era's own camo list, not HMW's whitelist
+		level.mwx_bot_camo = mwx_bots_era_list( "camos", level.mwx_bot_camo );
+	}
+	else
+	{
 	for ( i = 16; i <= 54; i++ )
 		level.mwx_bot_camo[level.mwx_bot_camo.size] = "camo" + mwx_bots_pad3( i );
 	level.mwx_bot_camo[level.mwx_bot_camo.size] = "toxicwaste";
@@ -296,11 +310,21 @@ mwx_bots_build_tables()
 		level.mwx_bot_camo[level.mwx_bot_camo.size] = "camo" + mwx_bots_pad3( i );
 	level.mwx_bot_camo[level.mwx_bot_camo.size] = "gold";
 	level.mwx_bot_camo[level.mwx_bot_camo.size] = "golddiamond";
+	}
 
 	// HMW's isvalidequipment / isvalidoffhand lists (custom_weapons.gsc)
+	if ( scripts\mp\mwx_era::name() != "hmw" )
+	{
+		// era: the stock MWR lethal/tactical rows only (no h2_semtex, no iw9_throwknife)
+		level.mwx_bot_lethal = mwx_bots_era_list( "lethal", ["h1_fraggrenade_mp"] );
+		level.mwx_bot_tactical = mwx_bots_era_list( "tactical", ["h1_flashgrenade_mp"] );
+	}
+	else
+	{
 	level.mwx_bot_lethal = ["h1_fraggrenade_mp", "h2_semtex_mp", "iw9_throwknife_mp",
 		"h1_claymore_mp", "h1_c4_mp", "specialty_tacticalinsertion", "specialty_blastshield"];
 	level.mwx_bot_tactical = ["h1_flashgrenade_mp", "h1_concussiongrenade_mp", "h1_smokegrenade_mp"];
+	}
 
 	// _perks::validateperk's slot lists; the pick filters through validateperk again, so a mode
 	// with scr_game_perks 0 still gets specialty_null
@@ -436,6 +460,45 @@ mwx_bots_pad3( number )
 		return "0" + number;
 
 	return "" + number;
+}
+
+// Era (tasks\ERA-CONTRACT.md): the era's own list for a category (camos, lethal, tactical, ...), or
+// the fallback when the era has none (era hmw answers an empty list for everything).
+mwx_bots_era_list( what, fallback )
+{
+	list = scripts\mp\mwx_era::list( what );
+	if ( !isdefined( list ) || list.size == 0 )
+		return fallback;
+
+	return list;
+}
+
+// Era: keep only the guns the era offers. The statstable rows carry HMW's h2_* guns as well, and a
+// bot with a gun that is not loaded spawns without a weapon.
+mwx_bots_era_guns( list )
+{
+	allowed = [];
+	foreach ( cls in ["assault", "smg", "lmg", "sniper", "shotgun", "marksman"] )
+	{
+		refs = scripts\mp\mwx_era::list( "guns_primary_" + cls );
+		foreach ( ref in refs )
+			allowed[ref] = 1;
+	}
+	foreach ( cls in ["pistol", "launcher", "melee", "shotgun", "special"] )
+	{
+		refs = scripts\mp\mwx_era::list( "guns_secondary_" + cls );
+		foreach ( ref in refs )
+			allowed[ref] = 1;
+	}
+
+	kept = [];
+	foreach ( ref in list )
+	{
+		if ( isdefined( allowed[ref] ) )
+			kept[kept.size] = ref;
+	}
+
+	return kept;
 }
 
 mwx_bots_log( line )

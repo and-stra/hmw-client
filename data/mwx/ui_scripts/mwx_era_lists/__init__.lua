@@ -1,10 +1,10 @@
 -- Shared era list helper (tasks\ERA-CONTRACT.md).
 --
--- One place that answers "which refs does the current era offer": the CAC (both HMW's menu layer
--- and the stock MWR menus), the camo tabs and the class editor all filter through it, so nobody
--- keeps a second copy of the lists. In era hmw Allowed() returns nil and every caller keeps today's
--- behaviour. The lists come from MWXEra.Data() (MAIN's loader joins data\mwx\eras\*.json); the
--- helper rebuilds them when the era name changes (the era switches at run time, no restart).
+-- One place that answers "which refs does the current era offer": the CAC (HMW's menu layer and the
+-- stock MWR menus), the camo tabs and the mode list all filter through it, so nobody keeps a second
+-- copy of the lists. In era hmw every function answers nil/false and every caller keeps today's
+-- behaviour. The lists come from MWXEra.Data() (MAIN's loader joins data\mwx\eras\*.json) and are
+-- rebuilt when the era name changes - the era switches at run time, no restart.
 if MWXEraLists == nil then
 	MWXEraLists = {}
 end
@@ -20,80 +20,97 @@ local function era_name()
 	return "hmw"
 end
 
+local function new_set()
+	return {}
+end
+
+local function allow(set, list)
+	if type(list) ~= "table" then
+		return
+	end
+	for _, v in ipairs(list) do
+		if type(v) == "string" then
+			set[v] = true
+		elseif type(v) == "table" then
+			if type(v.ref) == "string" then
+				set[v.ref] = true
+			elseif type(v[1]) == "string" then
+				set[v[1]] = true
+			end
+		end
+	end
+end
+
 local function build()
 	local ok, data = pcall(MWXEra.Data)
 	if not ok or type(data) ~= "table" then
 		return nil
 	end
-	local set = {}
-	local function allow(list)
-		if type(list) ~= "table" then
-			return
-		end
-		for _, v in ipairs(list) do
-			if type(v) == "string" then
-				set[v] = true
-			elseif type(v) == "table" then
-				if type(v.ref) == "string" then
-					set[v.ref] = true
-				end
-				-- guns{kills} entries in killstreaks
-				if type(v[1]) == "string" then
-					set[v[1]] = true
-				end
-			end
-		end
-	end
+	local sets = {weapons = new_set(), camos = new_set()}
 	if type(data.guns) == "table" then
 		for _, group in pairs(data.guns) do
 			if type(group) == "table" then
 				for _, list in pairs(group) do
-					allow(list)
+					allow(sets.weapons, list)
 				end
 			end
 		end
 	end
-	if type(data.attachments) == "table" then
-		for _, list in pairs(data.attachments) do
-			allow(list)
+	allow(sets.weapons, data.lethal)
+	allow(sets.weapons, data.tactical)
+	allow(sets.camos, data.camos)
+	sets.modes = {}
+	if type(data.modes) == "table" then
+		for mode, state in pairs(data.modes) do
+			sets.modes[mode] = state
 		end
 	end
-	allow(data.lethal)
-	allow(data.tactical)
-	allow(data.camos)
-	allow(data.killstreaks)
-	allow(data.deathstreaks)
-	if type(data.perks) == "table" then
-		for _, list in pairs(data.perks) do
-			allow(list)
-		end
-	end
-	if next(set) == nil then
+	if next(sets.weapons) == nil and next(sets.camos) == nil then
 		return nil
 	end
-	return set
+	return sets
 end
 
--- nil in era hmw (or when no era data is loaded): callers then do exactly what they do today.
-function MWXEraLists.Allowed()
+-- nil in era hmw (or with no era data): callers then do exactly what they do today.
+function MWXEraLists.Data()
 	local name = era_name()
 	if name == "hmw" then
-		MWXEraLists.__set = nil
+		MWXEraLists.__sets = nil
 		MWXEraLists.__for = nil
 		return nil
 	end
 	if MWXEraLists.__for ~= name then
 		MWXEraLists.__for = name
-		MWXEraLists.__set = build()
+		MWXEraLists.__sets = build()
 	end
-	return MWXEraLists.__set
+	return MWXEraLists.__sets
 end
 
--- keeps the rows of a Cac list whose ref the era offers; the list itself is returned unchanged
--- when there is no era filter.
-function MWXEraLists.Keep(list)
-	local allowed = MWXEraLists.Allowed()
-	if allowed == nil or type(list) ~= "table" then
+-- Which set a CAC storage category answers from. Reticles, attachment kits and furniture kits are
+-- not era content (every era shows the same ones), so they are never filtered.
+local function set_for(sets, category)
+	if type(category) ~= "string" then
+		return nil
+	end
+	if category == "Primary" or category == "Secondary" or category == "Melee"
+		or category == "Lethal" or category == "Tactical" then
+		return sets.weapons
+	end
+	if category == "Primary_Camo" or category == "Secondary_Camo" or category == "Camo" then
+		return sets.camos
+	end
+	return nil
+end
+
+-- keeps the rows of a Cac list whose ref the era offers; the list is returned unchanged when the
+-- category is not era content or when there is no era filter.
+function MWXEraLists.Keep(category, list)
+	local sets = MWXEraLists.Data()
+	if sets == nil or type(list) ~= "table" then
+		return list
+	end
+	local allowed = set_for(sets, category)
+	if allowed == nil or next(allowed) == nil then
 		return list
 	end
 	local kept = {}
@@ -105,4 +122,14 @@ function MWXEraLists.Keep(list)
 		end
 	end
 	return kept
+end
+
+-- "hidden" when the era's mode table says so (MODES' eras\modes.json); every mode is visible in
+-- era hmw and when the table has no row for it.
+function MWXEraLists.ModeHidden(mode)
+	local sets = MWXEraLists.Data()
+	if sets == nil or type(sets.modes) ~= "table" or type(mode) ~= "string" then
+		return false
+	end
+	return sets.modes[mode] == "hidden"
 end
