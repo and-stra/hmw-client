@@ -1,0 +1,177 @@
+#!/usr/bin/env python
+# SIDE (era-mw2), 24 Dec 2026: writes data\mwx\eras\mw2.json from the same tables as the inventory
+# (tools\era-mw2\gen-mw2-inventory.py), so the era file and the report cannot drift apart.
+#
+#   python tools\era-mw2\gen-mw2-json.py
+#
+# The schema is ERA-CONTRACT.md ("One source: data\mwx\eras.json"): name, short, logo, colors,
+# lua_skip, gsc_skip, tables, guns, attachments, camos, lethal, tactical, perks, killstreaks,
+# deathstreaks, feel, crate. modes/roles belong to MODES' file (eras\modes.json) and are not here.
+#
+# Attachments: the era may only offer a kit that both MW2 had and this install has, so the per-gun
+# list is MW2's set (roles) mapped back to the HMW kit refs that exist on that gun in the CAC dump.
+import importlib.util
+import io
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+OUT = os.path.join(REPO, 'data', 'mwx', 'eras', 'mw2.json')
+
+spec = importlib.util.spec_from_file_location(
+    'mw2inv', os.path.join(HERE, 'gen-mw2-inventory.py'))
+inv = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(inv)
+
+# canonical role -> the HMW kit ref this install uses for it, per class family (first that exists)
+ROLE_REFS = {
+    'acog': ['acogh2', 'acogmwr'],
+    'rds': ['reflex', 'reflexmwr'],
+    'holo': ['holo', 'holosightmwr'],
+    'gl': ['gl', 'glak47', 'glmwr'],
+    'shg': ['sho', 'masterkeymwr'],
+    'sil': ['silencerar', 'silencersmg', 'silencerlmg', 'silencersniper', 'silencershotgun',
+            'silencerpistol', 'silencermwr'],
+    'fmj': ['fmj'],
+    'hbs': ['heartbeat'],
+    'thermal': ['thermal', 'thermalmwr'],
+    'xmag': ['xmag', 'xmagmwr'],
+    'grip': ['foregrip', 'gripmwr'],
+    'akimbo': ['akimbo'],
+    'tacknife': None,  # per gun: tacknife<gun>
+}
+
+
+def kits_per_gun():
+    """gun ref -> ordered list of HMW kit refs, from the CAC dump (raw refs, not roles)."""
+    out = {}
+    with io.open(inv.KITS, encoding='utf-8', errors='replace') as fh:
+        for line in fh:
+            parts = line.rstrip('\n').split('|')
+            if len(parts) < 4:
+                continue
+            ref, kit = parts[2], parts[3]
+            if not kit:
+                continue
+            names = [e.split('=', 1)[0] for e in kit.split(',') if e]
+            out[ref] = names
+    return out
+
+
+def era_attachments():
+    raw = kits_per_gun()
+    result = {}
+    for cls, name, ref, _note in inv.PRIMARY + inv.SECONDARY:
+        if ref is None:
+            continue
+        want = inv.ATTACH_OVERRIDE.get((cls, name), inv.MW2_ATTACH.get(cls, []))
+        if not want:
+            continue
+        have = raw.get(ref, [])
+        keep = []
+        for role in want:
+            if role == 'tacknife':
+                hit = [h for h in have if h.startswith('tacknife')]
+            else:
+                hit = [h for h in have if h in (ROLE_REFS.get(role) or [])]
+            if hit:
+                keep.append(hit[0])
+        if keep:
+            result[ref] = keep
+    return result
+
+
+def guns():
+    primary = {}
+    secondary = {}
+    for cls, name, ref, _note in inv.PRIMARY:
+        if ref is None:
+            continue
+        primary.setdefault(cls, []).append(ref)
+    for cls, name, ref, _note in inv.SECONDARY:
+        secondary.setdefault(cls, []).append(ref)
+    return {'primary': primary, 'secondary': secondary}
+
+
+def main():
+    perks = {1: [], 2: [], 3: []}
+    perk_pro = {}
+    for slot, name, pro, mref, href, hpro, state, source in inv.PERKS:
+        if not href:
+            continue
+        perks[slot].append(href)
+        if hpro:
+            perk_pro[href] = hpro
+
+    streaks = [{'ref': ref, 'kills': kills} for name, kills, ref, state, source in inv.KILLSTREAKS]
+    deathstreaks = []
+    for name, deaths, ref, state, source, detail in inv.DEATHSTREAKS:
+        deathstreaks.append({'ref': ref, 'deaths': deaths, 'name': name})
+
+    data = {
+        '_generated': 'tools\\era-mw2\\gen-mw2-json.py (SIDE, era-mw2) - do not edit by hand',
+        'name': 'Modern Warfare 2',
+        'short': 'MW2',
+        'logo': 'mwx_era_logo_mw2',
+        'colors': {
+            'accent': [0.55, 0.66, 0.24],
+            'accent_dim': [0.32, 0.39, 0.14],
+            'background': [0.05, 0.06, 0.05],
+            '_note': 'own approximation of the 2009 look (MW2 is not installed here); '
+                     'the logo is our own text plate, see assets\\ui\\era'
+        },
+        # MW2 keeps the HMW layer: nothing is skipped per file, the filtering is by the lists below.
+        'lua_skip': [],
+        'gsc_skip': [],
+        'tables': {},
+        'guns': guns(),
+        'attachments': era_attachments(),
+        'camos': ['desert', 'woodland', 'digital', 'bluetiger', 'redtiger', 'gold'],
+        'lethal': ['h1_fraggrenade', 'h2_semtex', 'iw9_throwknife', 'h1_c4', 'h1_claymore'],
+        'tactical': ['h1_flashgrenade', 'h1_concussiongrenade', 'h1_smokegrenade',
+                     'specialty_tacticalinsertion'],
+        'perks': {str(k): v for k, v in perks.items()},
+        'perk_pro': perk_pro,
+        'killstreaks': streaks,
+        'deathstreaks': deathstreaks,
+        'feel': {},  # filled from reports\ERA\feel.tsv (gen-mw2-json.py --feel)
+        'crate': {
+            'model': 'com_plasticcase',
+            'look': 'team plastic case (h2_getTeamCrateModel, HMW _airdrop.gsc:588) with the '
+                    'signal smoke grenade; MW2 care package, no faction wooden crate'
+        }
+    }
+
+    feel_path = os.path.join(os.path.dirname(inv.OUT_DIR), 'ERA', 'feel.tsv')
+    if os.path.isfile(feel_path):
+        data['feel'] = read_feel(feel_path)
+
+    if not os.path.isdir(os.path.dirname(OUT)):
+        os.makedirs(os.path.dirname(OUT))
+    with io.open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write(json.dumps(data, indent=2, ensure_ascii=False))
+        fh.write('\n')
+    print('wrote %s (%d guns, %d attachment lists, %d streaks)' % (
+        OUT, sum(len(v) for v in data['guns']['primary'].values()) +
+        sum(len(v) for v in data['guns']['secondary'].values()),
+        len(data['attachments']), len(streaks)))
+
+
+def read_feel(path):
+    """feel.tsv: key<TAB>mwr<TAB>hmw<TAB>mw2<TAB>source -> {key: mw2 value}."""
+    out = {}
+    with io.open(path, encoding='utf-8') as fh:
+        for line in fh:
+            if line.startswith('#') or not line.strip():
+                continue
+            cols = line.rstrip('\n').split('\t')
+            if len(cols) < 4:
+                continue
+            key, mw2 = cols[0], cols[3]
+            out[key] = mw2 if mw2 not in ('', '-') else None
+    return out
+
+
+if __name__ == '__main__':
+    main()

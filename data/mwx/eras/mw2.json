@@ -1,0 +1,583 @@
+{
+  "_generated": "tools\\era-mw2\\gen-mw2-json.py (SIDE, era-mw2) - do not edit by hand",
+  "name": "Modern Warfare 2",
+  "short": "MW2",
+  "logo": "mwx_era_logo_mw2",
+  "colors": {
+    "accent": [
+      0.55,
+      0.66,
+      0.24
+    ],
+    "accent_dim": [
+      0.32,
+      0.39,
+      0.14
+    ],
+    "background": [
+      0.05,
+      0.06,
+      0.05
+    ],
+    "_note": "own approximation of the 2009 look (MW2 is not installed here); the logo is our own text plate, see assets\\ui\\era"
+  },
+  "lua_skip": [],
+  "gsc_skip": [],
+  "tables": {},
+  "guns": {
+    "primary": {
+      "assault": [
+        "h2_m4",
+        "h2_famas",
+        "h2_scar",
+        "h2_tavor",
+        "h2_fal",
+        "h2_m16",
+        "h2_masada",
+        "h2_fn2000",
+        "h2_ak47"
+      ],
+      "smg": [
+        "h2_mp5k",
+        "h2_ump45",
+        "h2_kriss",
+        "h2_p90",
+        "h2_uzi",
+        "h2_ak74u"
+      ],
+      "lmg": [
+        "h2_sa80",
+        "h2_rpd",
+        "h2_mg4",
+        "h2_aug"
+      ],
+      "sniper": [
+        "h2_cheytac",
+        "h2_barrett",
+        "h2_wa2000",
+        "h2_m21"
+      ]
+    },
+    "secondary": {
+      "shotgun": [
+        "h2_spas12",
+        "h2_aa12",
+        "h2_striker",
+        "h2_m1014",
+        "h2_model1887",
+        "h2_ranger"
+      ],
+      "machine_pistol": [
+        "h2_pp2000",
+        "h2_glock",
+        "h2_beretta393",
+        "h2_tmp"
+      ],
+      "pistol": [
+        "h2_usp",
+        "h2_m9",
+        "h2_coltanaconda",
+        "h2_deserteagle",
+        "h2_colt45"
+      ],
+      "launcher": [
+        "at4",
+        "h2_m79",
+        "h2_rpg",
+        "stinger",
+        "javelin"
+      ]
+    }
+  },
+  "attachments": {
+    "h2_m4": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "gl",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_famas": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_scar": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "gl",
+      "sho",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_tavor": [
+      "acogh2",
+      "holo",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_fal": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "sho",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_m16": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "gl",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_masada": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "gl",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_fn2000": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_ak47": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "glak47",
+      "sho",
+      "silencerar",
+      "fmj",
+      "heartbeat",
+      "thermal",
+      "xmag"
+    ],
+    "h2_mp5k": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencersmg",
+      "fmj",
+      "thermal",
+      "xmag"
+    ],
+    "h2_ump45": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencersmg",
+      "fmj",
+      "thermal",
+      "xmag"
+    ],
+    "h2_kriss": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencersmg",
+      "fmj",
+      "thermal",
+      "xmag"
+    ],
+    "h2_p90": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencersmg",
+      "fmj",
+      "thermal",
+      "xmag"
+    ],
+    "h2_uzi": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencersmg",
+      "fmj",
+      "thermal",
+      "xmag"
+    ],
+    "h2_ak74u": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencersmg",
+      "fmj",
+      "thermal",
+      "xmag"
+    ],
+    "h2_sa80": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencerlmg",
+      "fmj",
+      "thermal",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_rpd": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencerlmg",
+      "fmj",
+      "thermal",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_mg4": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencerlmg",
+      "fmj",
+      "thermal",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_aug": [
+      "acogh2",
+      "reflex",
+      "holo",
+      "silencerlmg",
+      "fmj",
+      "thermal",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_cheytac": [
+      "acogh2",
+      "thermal",
+      "fmj",
+      "xmag",
+      "heartbeat"
+    ],
+    "h2_barrett": [
+      "acogh2",
+      "thermal",
+      "fmj",
+      "xmag",
+      "heartbeat"
+    ],
+    "h2_wa2000": [
+      "acogh2",
+      "thermal",
+      "fmj",
+      "xmag",
+      "heartbeat"
+    ],
+    "h2_m21": [
+      "acogh2",
+      "thermal",
+      "fmj",
+      "xmag",
+      "heartbeat"
+    ],
+    "h2_spas12": [
+      "reflex",
+      "holo",
+      "fmj",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_aa12": [
+      "reflex",
+      "holo",
+      "fmj",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_striker": [
+      "reflex",
+      "holo",
+      "fmj",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_m1014": [
+      "reflex",
+      "holo",
+      "fmj",
+      "xmag",
+      "foregrip"
+    ],
+    "h2_model1887": [
+      "fmj",
+      "akimbo"
+    ],
+    "h2_ranger": [
+      "fmj",
+      "akimbo"
+    ],
+    "h2_pp2000": [
+      "reflex",
+      "holo",
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifepp2000"
+    ],
+    "h2_glock": [
+      "reflex",
+      "holo",
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifeglock"
+    ],
+    "h2_beretta393": [
+      "reflex",
+      "holo",
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifeberetta393"
+    ],
+    "h2_tmp": [
+      "reflex",
+      "holo",
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifetmp"
+    ],
+    "h2_usp": [
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifeusp"
+    ],
+    "h2_m9": [
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifem9"
+    ],
+    "h2_coltanaconda": [
+      "fmj",
+      "xmag",
+      "akimbo",
+      "tacknifecolt44"
+    ],
+    "h2_deserteagle": [
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifedeagle"
+    ],
+    "h2_colt45": [
+      "fmj",
+      "silencerpistol",
+      "xmag",
+      "akimbo",
+      "tacknifecolt45"
+    ]
+  },
+  "camos": [
+    "desert",
+    "woodland",
+    "digital",
+    "bluetiger",
+    "redtiger",
+    "gold"
+  ],
+  "lethal": [
+    "h1_fraggrenade",
+    "h2_semtex",
+    "iw9_throwknife",
+    "h1_c4",
+    "h1_claymore"
+  ],
+  "tactical": [
+    "h1_flashgrenade",
+    "h1_concussiongrenade",
+    "h1_smokegrenade",
+    "specialty_tacticalinsertion"
+  ],
+  "perks": {
+    "1": [
+      "specialty_longersprint",
+      "specialty_fastreload",
+      "specialty_scavenger",
+      "specialty_bling",
+      "specialty_onemanarmy"
+    ],
+    "2": [
+      "specialty_lightweight",
+      "specialty_hardline",
+      "specialty_radarimmune"
+    ],
+    "3": [
+      "specialty_extendedmelee",
+      "specialty_bulletaccuracy",
+      "specialty_autospot",
+      "specialty_quieter",
+      "specialty_detectexplosive"
+    ]
+  },
+  "perk_pro": {
+    "specialty_longersprint": "specialty_fastmantle",
+    "specialty_fastreload": "specialty_quickswap",
+    "specialty_scavenger": "specialty_extraammo",
+    "specialty_bling": "specialty_secondarybling",
+    "specialty_onemanarmy": "specialty_omaquickchange",
+    "specialty_lightweight": "specialty_stalker",
+    "specialty_hardline": "specialty_rollover",
+    "specialty_radarimmune": "specialty_spygame",
+    "specialty_extendedmelee": "specialty_falldamage",
+    "specialty_bulletaccuracy": "specialty_holdbreath",
+    "specialty_autospot": "specialty_fastsprintrecovery",
+    "specialty_quieter": "specialty_delaymine",
+    "specialty_detectexplosive": "specialty_selectivehearing"
+  },
+  "killstreaks": [
+    {
+      "ref": "radar_mp",
+      "kills": 3
+    },
+    {
+      "ref": "airdrop_marker_mp",
+      "kills": 4
+    },
+    {
+      "ref": "counter_radar_mp",
+      "kills": 4
+    },
+    {
+      "ref": "sentry_mp",
+      "kills": 5
+    },
+    {
+      "ref": "predator_mp",
+      "kills": 5
+    },
+    {
+      "ref": "airstrike_mp",
+      "kills": 6
+    },
+    {
+      "ref": "harrier_airstrike_mp",
+      "kills": 7
+    },
+    {
+      "ref": "helicopter_mp",
+      "kills": 7
+    },
+    {
+      "ref": "airdrop_mega_marker_mp",
+      "kills": 8
+    },
+    {
+      "ref": "pavelow_mp",
+      "kills": 9
+    },
+    {
+      "ref": "stealth_airstrike_mp",
+      "kills": 9
+    },
+    {
+      "ref": "chopper_gunner_mp",
+      "kills": 11
+    },
+    {
+      "ref": "ac130_mp",
+      "kills": 11
+    },
+    {
+      "ref": "emp_mp",
+      "kills": 15
+    },
+    {
+      "ref": "nuke_mp",
+      "kills": 25
+    }
+  ],
+  "deathstreaks": [
+    {
+      "ref": "specialty_combathigh",
+      "deaths": 3,
+      "name": "Painkiller"
+    },
+    {
+      "ref": "specialty_copycat",
+      "deaths": 4,
+      "name": "Copycat"
+    },
+    {
+      "ref": "specialty_grenadepulldeath",
+      "deaths": 4,
+      "name": "Martyrdom"
+    },
+    {
+      "ref": "specialty_finalstand",
+      "deaths": 4,
+      "name": "Final Stand"
+    }
+  ],
+  "feel": {
+    "hit_marker": "own marker, white cross + a short click; no splash text",
+    "announcer": "MW2 announcer (US Ranger / Spetsnaz), killstreak callouts per side",
+    "music_spawn": "MW2 spawn sting per faction",
+    "music_win": "MW2 win/lose sting",
+    "music_levelup": "MW2 \"rank up\" splash + jingle",
+    "kill_texts": "MW2 kill feed + MW2 medal names (Comeback, Buzzkill ...)",
+    "medal_texts": "MW2 medals with their own names and order",
+    "hud_ammo": "MW2 ammo counter (clip / reserve), no weapon name line",
+    "hud_minimap": "MW2 square-ish minimap, same UAV rules",
+    "hud_streak_row": "MW2's 15 streaks, three slots + earned items",
+    "move_sprint": "4 s base sprint, Marathon Pro unlimited",
+    "move_jump": "MW2 jump; no dive in MP",
+    "move_lunge": "MW2 Commando Pro lunge is longer",
+    "health_max": "100",
+    "health_regen": "MW2 regen delay ~3 s, same 100 HP",
+    "era_name_loading": "\"Modern Warfare 2\" on the loading screen and in the lobby",
+    "era_name_lobby": "MW2 lobby header + era in the party card"
+  },
+  "crate": {
+    "model": "com_plasticcase",
+    "look": "team plastic case (h2_getTeamCrateModel, HMW _airdrop.gsc:588) with the signal smoke grenade; MW2 care package, no faction wooden crate"
+  }
+}
