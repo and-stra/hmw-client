@@ -390,10 +390,81 @@ namespace weapon
 				return name.empty() ? nullptr : &name;
 			}
 
-			// one slot: the current name, and the reference name to compare it with
+			// v12: only a name of this family is a weapon model - a prop, a vehicle, a flag or an fx
+			// model that a stale pointer happens to hit is never taken as the reference (the v11 run
+			// recorded "h1_vehicle_mig29", "vehicle_cobra_helicopter_fly" and wrote them for good).
+			bool looks_like_weapon_model(const char* name)
+			{
+				if (!name || !*name)
+				{
+					return false;
+				}
+
+				static constexpr const char* prefixes[] = {
+					"wpn_", "weapon_", "mwx_wpn_", "mwx_weapon_", "viewmodel", "vm_", "npc_",
+					"attach_", "h1_wpn_", "h1_vm_", "h1_npc_",
+				};
+				for (const auto* prefix : prefixes)
+				{
+					if (std::strncmp(name, prefix, std::strlen(prefix)) == 0)
+					{
+						return true;
+					}
+				}
+				return false;
+			}
+
+			// v12: the reference is recorded at the moment the def is linked, i.e. in use_mwx_models,
+			// where the pointer is still the model the asset names (the "[weapon] <gun> wm <name>" line
+			// of the v11 log proves it); a later observation can already be stale.
+			void record_reference(const std::string& def_name, const void* def, bool view, int slot,
+				const char* name)
+			{
+				if (!looks_like_weapon_model(name))
+				{
+					return;
+				}
+
+				auto& ref = refs[def_name];
+				if (ref.def != reinterpret_cast<std::uintptr_t>(def))
+				{
+					ref = model_ref{};
+					ref.def = reinterpret_cast<std::uintptr_t>(def);
+				}
+
+				auto& target = view ? ref.vm[slot] : ref.wm[slot];
+				if (target.empty() || !looks_like_weapon_model(target.c_str()))
+				{
+					target = name;
+				}
+			}
+
+			// v12: the material side - the engine's stub (mc/gfx_missing_fx, 73 defs on every map in the
+			// v11 log) is normal and never becomes a reference
+			bool looks_like_material(const char* name)
+			{
+				return name && *name && std::strcmp(name, "mc/gfx_missing_fx") != 0;
+			}
+
+			const char* material_reference(std::string& slot, const char* current)
+			{
+				if (!looks_like_material(current))
+				{
+					return slot.c_str();
+				}
+				if (slot.empty() || !looks_like_material(slot.c_str()))
+				{
+					slot = current;
+				}
+				return slot.c_str();
+			}
+
+			// one slot: the current name, and the reference name to compare it with (only a weapon model
+			// name may become the reference - a poisoned one is dropped here)
 			const char* reference_slot(std::string& slot, const char* current)
 			{
-				if (slot.empty() && current && *current)
+				if ((slot.empty() || !looks_like_weapon_model(slot.c_str()))
+					&& looks_like_weapon_model(current))
 				{
 					slot = current;
 				}
@@ -485,7 +556,7 @@ namespace weapon
 				const auto* material = model_material(weapon->gunModel ? weapon->gunModel[0] : nullptr);
 				if (*material)
 				{
-					const auto* expected = reference_slot(ref.material, material);
+					const auto* expected = material_reference(ref.material, material);
 					if (!fresh_def && std::strcmp(expected, material) != 0)
 					{
 						bad++;
@@ -605,9 +676,18 @@ namespace weapon
 					const auto is_view_model = models == weapon->gunModel;
 					for (auto i = 0; models && i < 2; i++)
 					{
-						// v9: the def's model must be the one the reference names (taken after our swaps
-						// on the first map); anything else - a freed slot, or the slot refilled with
-						// another model - is re-resolved from the reference name
+						// v12: the reference is recorded HERE, where the pointer is the model the asset
+						// names (v11 recorded it later and got a prop), and only a weapon-model name counts
+						if (const auto* current_name = model_name(models[i]))
+						{
+							if (*current_name)
+							{
+								record_reference(weapon_name, weapon, is_view_model, i, current_name);
+							}
+						}
+
+						// then the def's model must be the one the reference names; anything else - a freed
+						// slot, or the slot refilled with another model - is re-resolved from the reference
 						auto* model = models[i];
 						if (const auto* wanted = peek_reference(weapon_name, weapon, is_view_model, i))
 						{
@@ -616,11 +696,19 @@ namespace weapon
 							{
 								const auto* fresh = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL,
 									wanted->c_str(), 0).model;
-								if (fresh)
+								// v12: no asset for the name -> the engine hands the DEFAULT model; keep
+								// the pointer we have (our resident mwx_ copy) instead of the default
+								if (fresh && looks_like_weapon_model(fresh->name))
 								{
 									model = const_cast<game::XModel*>(fresh);
 									models[i] = model;
 									weapon_log("[weapon] %s %s%i was %s, reference %s -> re-resolved", weapon_name,
+										is_view_model ? "vm" : "wm", i, *current ? current : "(not a model)",
+										wanted->c_str());
+								}
+								else
+								{
+									weapon_log("[weapon] %s %s%i stays %s, reference %s has no asset", weapon_name,
 										is_view_model ? "vm" : "wm", i, *current ? current : "(not a model)",
 										wanted->c_str());
 								}
