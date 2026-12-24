@@ -85,7 +85,29 @@ def main():
                     continue
                 problems.append("%s: mode %s is %s but role %s has no value" % (era, mode, state, role))
 
-    # 3. the generated readers must carry what modes.json says
+    # 3. every class name an era table uses must be one gen-era.py emits, else the guns never reach
+    #    mwx_era::list (MWR's table said "heavy"/"melee" and the generator knew neither)
+    gen = os.path.join(ROOT, "tools", "era", "gen-era.py")
+    classes = []
+    if os.path.isfile(gen):
+        match = re.search(r"GUN_CLASSES\s*=\s*\[(.*?)\]", read(gen), re.S)
+        if match:
+            classes = re.findall(r'"([a-z0-9_]+)"', match.group(1))
+    if classes:
+        for era, data in eras.items():
+            guns = data.get("guns", {})
+            if not isinstance(guns, dict):
+                continue
+            for slot, by_class in guns.items():
+                if not isinstance(by_class, dict):
+                    continue
+                for klass, refs in by_class.items():
+                    if isinstance(refs, list) and refs and klass not in classes:
+                        problems.append("%s.guns.%s.%s: %d guns in a class gen-era.py does not emit "
+                                        "(GUN_CLASSES) - they never reach the GSC list"
+                                        % (era, slot, klass, len(refs)))
+
+    # 4. the generated readers must carry what modes.json says
     gsc = read(GSC)
     lua = read(LUA)
     for era, data in eras.items():
