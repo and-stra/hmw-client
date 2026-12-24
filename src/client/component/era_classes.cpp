@@ -6,12 +6,15 @@
 #include "era.hpp"
 #include "era_classes.hpp"
 #include "localized_strings.hpp"
+#include "scheduler.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
 #include <utils/io.hpp>
 #include <utils/string.hpp>
+
+#include <zlib.h>
 
 #include <atomic>
 
@@ -24,6 +27,29 @@ namespace era_classes
 
 		std::string g_last_era = era::hmw;
 		std::string g_loaded_era;   // "" = unknown: no successful read yet (3c point 2)
+
+		// v18 point 1: the state is exported to Lua (the era UI must not touch the classes when the
+		// memory does not belong to the era the game runs as). C++ decides, Lua only reads.
+		game::dvar_t* g_state_dvar = nullptr;
+
+		void publish_state()
+		{
+			if (!g_state_dvar)
+			{
+				// string dvars cannot be registered in post_unpack (AGENTS.md): main pipeline, once
+				scheduler::once([]()
+				{
+					g_state_dvar = game::Dvar_RegisterString(
+						game::generateHashValue("mwx_era_classes_loaded"), "mwx_era_classes_loaded",
+						g_loaded_era.c_str(), game::DVAR_FLAG_NONE);
+					console::info("[era] classes: state dvar registered (\"%s\")\n", g_loaded_era.c_str());
+				}, scheduler::pipeline::main);
+				return;
+			}
+
+			game::Dvar_SetFromStringByNameFromSource("mwx_era_classes_loaded", g_loaded_era.c_str(),
+				game::DVAR_SOURCE_INTERNAL);
+		}
 		std::atomic<int> g_access{static_cast<int>(access::read)};
 
 		bool file_size(const std::string& path, size_t* size)
@@ -72,6 +98,7 @@ namespace era_classes
 	void set_loaded_era(const std::string& era)
 	{
 		g_loaded_era = era;
+		publish_state();
 	}
 
 	// 3c point 3: once per session, before the first write of the live (era hmw) file, keep a copy -
@@ -188,6 +215,18 @@ namespace era_classes
 				return {};
 			}
 
+			// v18 point 1: the memory must be the era the game runs as. "mwr -> hmw without a re-read"
+			// keeps hmw's live file intact: the CAC's save is refused (log) instead of writing mwr's
+			// classes (or the era's presets) into it.
+			if (g_loaded_era != era::current())
+			{
+				console::warn("[era] classes: save refused - memory holds \"%s\", the game runs as "
+					"\"%s\"\n", g_loaded_era.c_str(), era::current().c_str());
+				append_log(utils::string::va("[era] classes: save refused (memory \"%s\", era \"%s\")",
+					g_loaded_era.c_str(), era::current().c_str()));
+				return {};
+			}
+
 			const auto path = era_profile(g_loaded_era);
 			if (g_loaded_era == era::hmw)
 			{
@@ -216,6 +255,219 @@ namespace era_classes
 		}
 
 		return dir + "/" + mpdata;
+	}
+
+	// --- the profile blob itself (v18 point 2) -----------------------------------------------
+	//
+	// The engine's mpdata file is: u32 crc32(inflated) little endian, then one zlib stream of the
+	// player data (21076 bytes; proven against user-classes-KEEP: python zlib.decompress(data[4:])).
+	// The live buffer is what CL_PlayerData_GetDDLBuffer hands out - the same bytes, so the switch can
+	// be done by us instead of the engine's (Arxan hidden) read task.
+
+	bool read_ddl(std::string& blob)
+	{
+		game::DDLContext context{};
+		const auto source = game::LiveStorage_GetActiveStatsSource(0);
+		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source) || !context.buff || context.len <= 0)
+		{
+			console::warn("[era] classes: no player data buffer (GetDDLBuffer failed)\n");
+			return false;
+		}
+
+		blob.assign(static_cast<const char*>(context.buff), static_cast<size_t>(context.len));
+		return true;
+	}
+
+	bool write_ddl(const std::string& blob)
+	{
+		game::DDLContext context{};
+		const auto source = game::LiveStorage_GetActiveStatsSource(0);
+		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, 0, source) || !context.buff || context.len <= 0)
+		{
+			console::warn("[era] classes: no player data buffer to write into\n");
+			return false;
+		}
+
+		if (static_cast<size_t>(context.len) != blob.size())
+		{
+			console::warn("[era] classes: blob size %zu != buffer size %i, nothing copied\n", blob.size(),
+				context.len);
+			return false;
+		}
+
+		std::memcpy(context.buff, blob.data(), blob.size());
+		return true;
+	}
+
+	std::string pack_blob(const std::string& blob)
+	{
+		const auto checksum = static_cast<uint32_t>(crc32(0, reinterpret_cast<const Bytef*>(blob.data()),
+			static_cast<uInt>(blob.size())));
+
+		uLongf packed_size = compressBound(static_cast<uLong>(blob.size()));
+		std::string packed(packed_size, '\0');
+		if (compress2(reinterpret_cast<Bytef*>(packed.data()), &packed_size,
+				reinterpret_cast<const Bytef*>(blob.data()), static_cast<uLong>(blob.size()),
+				Z_DEFAULT_COMPRESSION) != Z_OK)
+		{
+			return {};
+		}
+
+		packed.resize(packed_size);
+		std::string out;
+		out.append(reinterpret_cast<const char*>(&checksum), sizeof(checksum));
+		out += packed;
+		return out;
+	}
+
+	bool unpack_blob(const std::string& file, std::string& blob)
+	{
+		if (file.size() <= sizeof(uint32_t))
+		{
+			return false;
+		}
+
+		uint32_t checksum = 0;
+		std::memcpy(&checksum, file.data(), sizeof(checksum));
+
+		// the inflated size is not stored: try the buffer size first, then a generous bound
+		for (const auto size : {static_cast<uLongf>(21076), static_cast<uLongf>(65536)})
+		{
+			std::string out(size, '\0');
+			auto out_size = size;
+			const auto status = uncompress(reinterpret_cast<Bytef*>(out.data()), &out_size,
+				reinterpret_cast<const Bytef*>(file.data() + sizeof(uint32_t)),
+				static_cast<uLong>(file.size() - sizeof(uint32_t)));
+			if (status != Z_OK)
+			{
+				continue;
+			}
+
+			out.resize(out_size);
+			const auto actual = static_cast<uint32_t>(crc32(0, reinterpret_cast<const Bytef*>(out.data()),
+				static_cast<uInt>(out.size())));
+			if (actual != checksum)
+			{
+				console::warn("[era] classes: checksum mismatch (%08x != %08x), file ignored\n", actual,
+					checksum);
+				return false;
+			}
+
+			blob = std::move(out);
+			return true;
+		}
+
+		return false;
+	}
+
+	// write the blob into the era's file (atomic: tmp + rename, like everything else here)
+	bool save_era_blob(const std::string& era, const std::string& blob)
+	{
+		const auto path = era_profile(era);
+		if (path.empty() || blob.empty())
+		{
+			return false;
+		}
+
+		const auto packed = pack_blob(blob);
+		if (packed.empty())
+		{
+			console::warn("[era] classes: cannot compress the blob for \"%s\"\n", era.c_str());
+			return false;
+		}
+
+		const auto dir = path.substr(0, path.find_last_of('/'));
+		if (!dir.empty() && !utils::io::directory_exists(dir))
+		{
+			utils::io::create_directory(dir);
+		}
+
+		const auto tmp = path + ".tmp";
+		if (!utils::io::write_file(tmp, packed, false))
+		{
+			console::warn("[era] classes: cannot write %s\n", tmp.c_str());
+			return false;
+		}
+
+		if (utils::io::file_exists(path))
+		{
+			utils::io::remove_file(path);
+		}
+
+		if (!utils::io::move_file(tmp, path))
+		{
+			console::warn("[era] classes: cannot rename %s\n", tmp.c_str());
+			return false;
+		}
+
+		log_access("flush", path, era, packed.size());
+		return true;
+	}
+
+	// the switch itself: flush the memory into loaded_era's file, load the new era's blob into memory.
+	// Runs on the main thread and only in the frontend (no server running).
+	void switch_blob(const std::string& next)
+	{
+		if (next == g_loaded_era)
+		{
+			return;
+		}
+
+		std::string blob;
+		if (!read_ddl(blob))
+		{
+			return;
+		}
+
+		// 1. keep what is in memory with the era it belongs to
+		if (!g_loaded_era.empty() && !save_era_blob(g_loaded_era, blob))
+		{
+			console::warn("[era] classes: flush of \"%s\" failed, the switch is not done\n",
+				g_loaded_era.c_str());
+			return;
+		}
+
+		// 2. load the new era's blob
+		std::string file;
+		const auto path = era_profile(next);
+		if (!path.empty() && utils::io::file_exists(path) && utils::io::read_file(path, &file))
+		{
+			std::string target;
+			if (!unpack_blob(file, target) || target.size() != blob.size())
+			{
+				console::warn("[era] classes: \"%s\" is not usable (size/checksum), nothing copied\n",
+					next.c_str());
+				return;
+			}
+
+			if (!write_ddl(target))
+			{
+				return;
+			}
+
+			set_loaded_era(next);
+			log_access("load", path, next, target.size());
+			return;
+		}
+
+		// 3. no file for that era yet: start from hmw's blob (rank, unlocks, prestige stay) and let the
+		//    era's presets replace the classes (ui_scripts\era_presets, gated on loaded_era == current)
+		std::string hmw_file;
+		const auto hmw_path = era_profile(era::hmw);
+		if (!hmw_path.empty() && utils::io::file_exists(hmw_path) && utils::io::read_file(hmw_path, &hmw_file))
+		{
+			std::string target;
+			if (unpack_blob(hmw_file, target) && target.size() == blob.size() && write_ddl(target))
+			{
+				set_loaded_era(next);
+				log_access("load-fresh", hmw_path, next, target.size());
+				return;
+			}
+		}
+
+		// hmw has no file either (a fresh install): the memory already is the default profile
+		set_loaded_era(next);
+		log_access("load-default", "", next, blob.size());
 	}
 
 	void apply(const std::string& previous, const std::string& next)
@@ -272,6 +524,12 @@ namespace era_classes
 			}
 		}
 
+		std::string blob;
+		if (read_ddl(blob))
+		{
+			line += utils::string::va(", memory blob %zu B", blob.size());
+		}
+
 		line += "\n";
 		console::print(console::con_type_info, "%s", line.c_str());
 		utils::io::write_file("mwx-logs/era-classes.txt", line);
@@ -296,10 +554,24 @@ namespace era_classes
 			// that era from the start
 			g_last_era = era::current();
 			g_loaded_era = era::current();
+			publish_state();
 
 			era::on_change([](const std::string& next)
 			{
 				apply(g_last_era, next);
+
+				// v18 point 2: the classes change at the switch. Flush + load run on the main thread
+				// and only in the frontend (a running server keeps its classes until the match ends).
+				scheduler::once([next]()
+				{
+					if (game::SV_Loaded() && !game::VirtualLobby_Loaded())
+					{
+						console::info("[era] classes: in a match, the classes switch after it\n");
+						return;
+					}
+
+					switch_blob(next);
+				}, scheduler::pipeline::main);
 			});
 
 			command::add("mwx_era_classes", []()

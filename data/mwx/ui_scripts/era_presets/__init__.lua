@@ -99,9 +99,31 @@ local function set(controller, group, slot, field, value)
 	return pcall(Engine.SetPlayerData, unpack(args))
 end
 
+-- v18 point 1: the presets may only be written when the MEMORY belongs to the era the game runs as.
+-- C++ owns that answer (era_classes publishes it as mwx_era_classes_loaded after every profile read);
+-- this side never decides it. hmw -> mwr without a re-read keeps memory = hmw's classes, and writing
+-- the presets then would put them into the user's own file on the next save.
+local function memory_is_this_era(name)
+	local ok, loaded = pcall(function() return Engine.GetDvarString("mwx_era_classes_loaded") end)
+	if not ok or type(loaded) ~= "string" or loaded == "" then
+		return false, "memory era unknown"
+	end
+	if loaded ~= name then
+		return false, ("memory holds \"%s\""):format(loaded)
+	end
+	return true, "ok"
+end
+
 function MWX.Apply()
 	local name = era()
 	if name == "hmw" then return "era hmw" end
+
+	local ready, why = memory_is_this_era(name)
+	if not ready then
+		MWX.log = "not applied: " .. why
+		print("mwx era: presets " .. MWX.log)
+		return MWX.log
+	end
 
 	local data = era_data(name)
 	if data == nil or type(data.presets) ~= "table" or #data.presets == 0 then
