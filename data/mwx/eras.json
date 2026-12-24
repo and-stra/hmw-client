@@ -46,6 +46,8 @@
 					"special": []
 				},
 				"secondary": {
+					"shotgun": [],
+					"machine_pistol": [],
 					"pistol": [],
 					"launcher": [],
 					"special": []
@@ -94,6 +96,8 @@
 					"special": []
 				},
 				"secondary": {
+					"shotgun": [],
+					"machine_pistol": [],
 					"pistol": [],
 					"launcher": [],
 					"special": []
@@ -142,6 +146,8 @@
 					"special": []
 				},
 				"secondary": {
+					"shotgun": [],
+					"machine_pistol": [],
 					"pistol": [],
 					"launcher": [],
 					"special": []

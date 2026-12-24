@@ -23,7 +23,7 @@ title()
     if (e == "mwr")
         return "Call of Duty: Modern Warfare Remastered";
     if (e == "mw2")
-        return "Call of Duty: Modern Warfare 2";
+        return "Modern Warfare 2";
     return "";
 }
 
@@ -78,6 +78,36 @@ mwx_era_list_mw2(what)
 {
     switch (what)
     {
+        case "camos":
+            return ["desert", "woodland", "digital", "bluetiger", "redtiger", "gold"];
+        case "lethal":
+            return ["h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore"];
+        case "tactical":
+            return ["h1_flashgrenade", "h1_concussiongrenade", "h1_smokegrenade", "specialty_tacticalinsertion"];
+        case "deathstreaks":
+            return ["{'ref': 'specialty_combathigh', 'deaths': 3, 'name': 'Painkiller'}", "{'ref': 'specialty_copycat', 'deaths': 4, 'name': 'Copycat'}", "{'ref': 'specialty_grenadepulldeath', 'deaths': 4, 'name': 'Martyrdom'}", "{'ref': 'specialty_finalstand', 'deaths': 4, 'name': 'Final Stand'}"];
+        case "perks1":
+            return ["specialty_longersprint", "specialty_fastreload", "specialty_scavenger", "specialty_bling", "specialty_onemanarmy"];
+        case "perks2":
+            return ["specialty_lightweight", "specialty_hardline", "specialty_radarimmune"];
+        case "perks3":
+            return ["specialty_extendedmelee", "specialty_bulletaccuracy", "specialty_autospot", "specialty_quieter", "specialty_detectexplosive"];
+        case "killstreaks":
+            return ["radar_mp", "airdrop_marker_mp", "counter_radar_mp", "sentry_mp", "predator_mp", "airstrike_mp", "harrier_airstrike_mp", "helicopter_mp", "airdrop_mega_marker_mp", "pavelow_mp", "stealth_airstrike_mp", "chopper_gunner_mp", "ac130_mp", "emp_mp", "nuke_mp"];
+        case "guns_primary_assault":
+            return ["h2_m4", "h2_famas", "h2_scar", "h2_tavor", "h2_fal", "h2_m16", "h2_masada", "h2_fn2000", "h2_ak47"];
+        case "guns_primary_smg":
+            return ["h2_mp5k", "h2_ump45", "h2_kriss", "h2_p90", "h2_uzi", "h2_ak74u"];
+        case "guns_primary_lmg":
+            return ["h2_sa80", "h2_rpd", "h2_mg4", "h2_aug"];
+        case "guns_primary_sniper":
+            return ["h2_cheytac", "h2_barrett", "h2_wa2000", "h2_m21"];
+        case "guns_secondary_shotgun":
+            return ["h2_spas12", "h2_aa12", "h2_striker", "h2_m1014", "h2_model1887", "h2_ranger"];
+        case "guns_secondary_launcher":
+            return ["at4", "h2_m79", "h2_rpg", "stinger", "javelin"];
+        case "guns_secondary_pistol":
+            return ["h2_usp", "h2_m9", "h2_coltanaconda", "h2_deserteagle", "h2_colt45"];
         case "modes":
             return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];
@@ -358,6 +388,25 @@ mwx_era_streak_kills_mwr(ref)
 
 mwx_era_streak_kills_mw2(ref)
 {
+    switch (ref)
+    {
+        case "radar_mp": return 3;
+        case "airdrop_marker_mp": return 4;
+        case "counter_radar_mp": return 4;
+        case "sentry_mp": return 5;
+        case "predator_mp": return 5;
+        case "airstrike_mp": return 6;
+        case "harrier_airstrike_mp": return 7;
+        case "helicopter_mp": return 7;
+        case "airdrop_mega_marker_mp": return 8;
+        case "pavelow_mp": return 9;
+        case "stealth_airstrike_mp": return 9;
+        case "chopper_gunner_mp": return 11;
+        case "ac130_mp": return 11;
+        case "emp_mp": return 15;
+        case "nuke_mp": return 25;
+        default: return 0;
+    }
     return 0;
 }
 
@@ -386,6 +435,86 @@ mwx_era_attachments_mwr(gun)
 
 mwx_era_attachments_mw2(gun)
 {
+    switch (gun)
+    {
+        case "h2_m4":
+            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+        case "h2_famas":
+            return ["reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+        case "h2_scar":
+            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "sho", "heartbeat"];
+        case "h2_tavor":
+            return ["mars", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+        case "h2_fal":
+            return ["reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "sho", "heartbeat"];
+        case "h2_m16":
+            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+        case "h2_masada":
+            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+        case "h2_fn2000":
+            return ["reflex", "f2000scope", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+        case "h2_ak47":
+            return ["glak47", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "sho", "heartbeat"];
+        case "h2_mp5k":
+            return ["fastfire", "reflex", "silencersmg", "acogh2", "fmj", "akimbo", "holo", "thermal", "xmag"];
+        case "h2_ump45":
+            return ["fastfire", "reflex", "silencersmg", "acogh2", "fmj", "akimbo", "holo", "thermal", "xmag"];
+        case "h2_kriss":
+            return ["fastfire", "reflex", "silencersmg", "acogh2", "fmj", "akimbo", "holo", "thermal", "xmag"];
+        case "h2_p90":
+            return ["fastfire", "reflex", "silencersmg", "acogh2", "fmj", "akimbo", "holo", "thermal", "xmag"];
+        case "h2_uzi":
+            return ["fastfire", "reflex", "silencersmg", "acogh2", "fmj", "akimbo", "holo", "thermal", "xmag"];
+        case "h2_ak74u":
+            return ["fastfire", "reflex", "silencersmg", "acogh2", "fmj", "akimbo", "holo", "thermal", "xmag"];
+        case "h2_sa80":
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
+        case "h2_rpd":
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
+        case "h2_mg4":
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
+        case "h2_aug":
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "augscope", "fmj", "holo", "thermal", "xmag"];
+        case "h2_cheytac":
+            return ["silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"];
+        case "h2_barrett":
+            return ["silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"];
+        case "h2_wa2000":
+            return ["silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"];
+        case "h2_m21":
+            return ["silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"];
+        case "h2_spas12":
+            return ["foregrip", "reflex", "silencershotgun", "fmj", "holo", "xmag"];
+        case "h2_aa12":
+            return ["foregrip", "reflex", "silencershotgun", "fmj", "holo", "xmag"];
+        case "h2_striker":
+            return ["foregrip", "reflex", "silencershotgun", "fmj", "holo", "xmag"];
+        case "h2_m1014":
+            return ["foregrip", "reflex", "silencershotgun", "fmj", "holo", "xmag"];
+        case "h2_model1887":
+            return ["fmj", "akimbo"];
+        case "h2_ranger":
+            return ["fmj", "akimbo"];
+        case "h2_pp2000":
+            return ["reflex", "fmj", "silencerpistol", "akimbo", "holo", "xmag", "tacknifepp2000"];
+        case "h2_glock":
+            return ["reflex", "fmj", "silencerpistol", "akimbo", "holo", "xmag", "tacknifeglock"];
+        case "h2_beretta393":
+            return ["reflex", "fmj", "silencerpistol", "akimbo", "holo", "xmag", "tacknifeberetta393"];
+        case "h2_tmp":
+            return ["reflex", "fmj", "silencerpistol", "akimbo", "holo", "xmag", "tacknifetmp"];
+        case "h2_usp":
+            return ["fmj", "silencerpistol", "akimbo", "tacknifeusp", "xmag"];
+        case "h2_m9":
+            return ["fmj", "silencerpistol", "akimbo", "tacknifem9", "xmag"];
+        case "h2_coltanaconda":
+            return ["fmj", "tacknifecolt44", "akimbo", "xmag"];
+        case "h2_deserteagle":
+            return ["fmj", "silencerpistol", "tacknifedeagle", "akimbo", "xmag"];
+        case "h2_colt45":
+            return ["fmj", "silencerpistol", "akimbo", "tacknifecolt45", "xmag"];
+        default: return [];
+    }
     return [];
 }
 
@@ -430,9 +559,9 @@ mwx_era_color_mw2(which)
 {
     switch (which)
     {
-        case "accent": return [0.55, 0.75, 0.2];
-        case "accent_dim": return [0.2, 0.3, 0.06];
-        case "background": return [0.04, 0.05, 0.04];
+        case "accent": return [0.95, 0.55, 0.1];
+        case "accent_dim": return [0.38, 0.22, 0.04];
+        case "background": return [0.06, 0.06, 0.07];
         default: return [1, 1, 1];
     }
     return [1, 1, 1];
