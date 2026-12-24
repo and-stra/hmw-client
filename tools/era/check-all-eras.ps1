@@ -60,6 +60,8 @@ try {
         Run-Step 'era loadout (test-era-loadout.py)' @($python, 'tools\era\test-era-loadout.py')
     }
     Run-Step 'class data rewrite (check-class-fix.py)' @($python, 'tools\era\check-class-fix.py')
+    Run-Step 'LUI script era filter (check-ui-script-enum.py)' @($python, 'tools\era\check-ui-script-enum.py')
+    Run-Step 'era hooks vs stock Lua (check-era-hooks.py)' @($python, 'tools\era-mw2\check-era-hooks.py')
     Run-Step 'GSC compiles (check-gsc-compile.ps1)' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\era\check-gsc-compile.ps1') -Skip:$Quick
 
     if (-not $Quick) {

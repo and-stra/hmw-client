@@ -22,7 +22,13 @@ import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-STOCK = r'F:\refs\binaries\h1_dump\h1_dump\ui\lui'
+# the stock MWR Lua, from two independent copies: the decompiled dump and ZONES' A-file source
+# (work\era-zones\eras_src\mwr\ui\lui, the original bytecode decompiled - v21). A name only counts
+# as stock when it is in one of them; the A-file copy is the one era mwr really ships.
+STOCKS = (
+    r'F:\refs\binaries\h1_dump\h1_dump\ui\lui',
+    r'F:\hmw-workspace\work\era-zones\eras_src\mwr\ui\lui',
+)
 OUT = r'F:\hmw-workspace\reports\ERA\era-lua-check.tsv'
 
 SCRIPTS = [
@@ -65,8 +71,9 @@ def add(check, item, state, note=''):
 
 def stock_text():
     parts = []
-    for path in glob.glob(os.path.join(STOCK, '**', '*.lua'), recursive=True):
-        parts.append(io.open(path, encoding='utf-8', errors='replace').read())
+    for stock in STOCKS:
+        for path in glob.glob(os.path.join(stock, '**', '*.lua'), recursive=True):
+            parts.append(io.open(path, encoding='utf-8', errors='replace').read())
     return '\n'.join(parts)
 
 
