@@ -341,8 +341,12 @@ namespace era_classes
 		// exists even while a private match is running (see the comment at g_ddl_source)
 		int candidates[4] = {g_ddl_source, active, 0, 1};
 
+		// v28 (MAIN, 23:20: "class switch fault on the dedicated server too"): a dedicated server has no
+		// local player data at all, so this is not a fault there - say nothing and answer false.
+		const auto dedi = game::environment::is_dedi();
+
 		std::string reason;
-		for (int attempt = 0; attempt < 4; attempt++)
+		for (int attempt = 0; attempt < (dedi ? 1 : 4); attempt++)
 		{
 			for (const auto source : candidates)
 			{
@@ -376,9 +380,12 @@ namespace era_classes
 			}
 		}
 
-		console::error("[era] classes: no player data buffer after 4 attempts (%s)\n", reason.c_str());
-		append_log(utils::string::va("[era] classes: no player data buffer after 4 attempts (%s)",
-			reason.c_str()));
+		if (!dedi)
+		{
+			console::error("[era] classes: no player data buffer after 4 attempts (%s)\n", reason.c_str());
+			append_log(utils::string::va("[era] classes: no player data buffer after 4 attempts (%s)",
+				reason.c_str()));
+		}
 		return false;
 	}
 
@@ -587,6 +594,12 @@ namespace era_classes
 	// Runs on the main thread and only in the frontend (no server running).
 	void switch_blob(const std::string& next)
 	{
+		// v28: classes are client-side; a dedicated server has no local profile to switch
+		if (game::environment::is_dedi())
+		{
+			return;
+		}
+
 		// v20: the first line BEFORE every check - the last run left no trace at all, so the next one
 		// must show where it stopped even when it stops here
 		log_access("switch-start", era_profile(next), next, 0);
