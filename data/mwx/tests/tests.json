@@ -1,26 +1,4 @@
-﻿[
-    {
-        "name":  "survival",
-        "script":  "survival",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  180,
-        "dvars":  {
-                      "mwx_survival":  "1",
-                      "mwx_survival_backend":  "agents"
-                  }
-    },
-    {
-        "name":  "survival_bots",
-        "script":  "survival",
-        "gametype":  "war",
-        "map":  "mp_crash",
-        "timeout_s":  180,
-        "dvars":  {
-                      "mwx_survival":  "1",
-                      "mwx_survival_backend":  "bots"
-                  }
-    },
+[
     {
         "name":  "infect",
         "script":  "infect",
@@ -357,7 +335,8 @@
                       "mwx_test_team":  "axis",
                       "mwx_test_class":  "class0"
                   }
-    },    {
+    },
+    {
         "name":  "shot_weapon",
         "script":  "shot_weapon",
         "gametype":  "war",
@@ -634,6 +613,71 @@
         "timeout_s":  300,
         "dvars":  {
                       "mwx_test_bots":  4
+                  }
+    },
+    {
+        "name":  "survival",
+        "script":  "survival",
+        "gametype":  "survival",
+        "map":  "mp_crash",
+        "timeout_s":  420,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_survival":  "1",
+                      "mwx_survival_backend":  "bots",
+                      "mwx_test_bots":  0
+                  }
+    },
+    {
+        "name":  "survival_shop",
+        "script":  "survival_shop",
+        "gametype":  "survival",
+        "map":  "mp_crash",
+        "timeout_s":  420,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_survival":  "1",
+                      "mwx_survival_backend":  "bots",
+                      "mwx_test_bots":  0
+                  }
+    },
+    {
+        "name":  "survival_stations_crash",
+        "script":  "survival_shop",
+        "gametype":  "survival",
+        "map":  "mp_crash",
+        "timeout_s":  420,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_survival":  "1",
+                      "mwx_survival_backend":  "bots",
+                      "mwx_test_bots":  0
+                  }
+    },
+    {
+        "name":  "survival_stations_backlot",
+        "script":  "survival_shop",
+        "gametype":  "survival",
+        "map":  "mp_backlot",
+        "timeout_s":  420,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_survival":  "1",
+                      "mwx_survival_backend":  "bots",
+                      "mwx_test_bots":  0
+                  }
+    },
+    {
+        "name":  "survival_stations_vacant",
+        "script":  "survival_shop",
+        "gametype":  "survival",
+        "map":  "mp_vacant",
+        "timeout_s":  420,
+        "listen":  true,
+        "dvars":  {
+                      "mwx_survival":  "1",
+                      "mwx_survival_backend":  "bots",
+                      "mwx_test_bots":  0
                   }
     }
 ]

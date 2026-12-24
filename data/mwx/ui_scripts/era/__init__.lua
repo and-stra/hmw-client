@@ -65,9 +65,14 @@ MWXEra.data = {
             deathstreaks = {},
             modes = {},
             roles = {
-                survival_enemy_easy = "class1",
-                survival_enemy_regular = "class2",
-                survival_enemy_elite = "class3",
+                survival_weapon_easy = "h2_model1887",
+                survival_weapon_regular = "h2_mp5k",
+                survival_weapon_hardened = "h2_ak47",
+                survival_weapon_veteran = "h2_masada",
+                survival_weapon_elite = "h2_tavor",
+                survival_weapon_martyrdom = "h2_aa12",
+                survival_weapon_claymore = "h2_beretta",
+                survival_station = "me_woodcrateclosed",
             },
             feel = {},
             crate = {
@@ -117,9 +122,14 @@ MWXEra.data = {
             deathstreaks = {},
             modes = {},
             roles = {
-                survival_enemy_easy = "class1",
-                survival_enemy_regular = "class2",
-                survival_enemy_elite = "class3",
+                survival_weapon_easy = "h1_winchester1200",
+                survival_weapon_regular = "h1_mp5",
+                survival_weapon_hardened = "h1_ak47",
+                survival_weapon_veteran = "h1_m16",
+                survival_weapon_elite = "h1_m14",
+                survival_weapon_martyrdom = "h1_m1014",
+                survival_weapon_claymore = "h1_beretta",
+                survival_station = "me_woodcrateclosed",
             },
             feel = {},
             crate = {
@@ -169,9 +179,14 @@ MWXEra.data = {
             deathstreaks = {},
             modes = {},
             roles = {
-                survival_enemy_easy = "class1",
-                survival_enemy_regular = "class2",
-                survival_enemy_elite = "class3",
+                survival_weapon_easy = "h2_model1887",
+                survival_weapon_regular = "h2_mp5k",
+                survival_weapon_hardened = "h2_ak47",
+                survival_weapon_veteran = "h2_masada",
+                survival_weapon_elite = "h2_tavor",
+                survival_weapon_martyrdom = "h2_aa12",
+                survival_weapon_claymore = "h2_beretta",
+                survival_station = "me_woodcrateclosed",
             },
             feel = {},
             crate = {
@@ -181,8 +196,8 @@ MWXEra.data = {
         },
     },
     version = 1,
-    owner = "MODES (survival prototype, branch survival-proto)",
-    note = "Era roles of the survival prototype. MAIN joins the roles into data\\mwx\\eras.json per era (the modes part comes from eras\\modes.json). The enemy role is the bot/agent CLASS of a wave, not a gun: the class brings the loadout, so the era's guns come through the era's class table. The shop does not exist yet; its roles (survival_shop_<n>: a weapon ref per wall/box slot) are added with it, and a role without a value in an era hides that shop row in that era.",
+    owner = "MODES (survival, branch survival-proto)",
+    note = "Era roles of the survival mode. MAIN joins them into data\\mwx\\eras.json per era (the modes fragment is eras\\modes.json, this one is the survival part). The enemy weapon roles are refs: survival_data.gsc takes health/cost/speed from MW2CR's survival_waves.csv (reference F:\\refs\\source\\h2-survival-mod) and the weapon from here, so an MWR match fights MWR-armed enemies and an MW2 match MW2-armed ones. Era hmw/mw2 = the CSV's h2_* guns.",
 }
 
 function MWXEra.Name()

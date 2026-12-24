@@ -1225,6 +1225,19 @@ namespace gamemodes
 				"Waves of enemies, money per kill, a break between waves. Prototype: mwx_survival 1.");
 			localized_strings::override("MWX_GAMETYPE_SURVIVAL_CAPS", "SURVIVAL");
 			localized_strings::override("SURVIVAL", "SURVIVAL");
+			// survival: stations, shop, last stand
+			localized_strings::override("MWX_SURV_STATION_WEAPONS", "Weapons");
+			localized_strings::override("MWX_SURV_STATION_EQUIPMENT", "Equipment");
+			localized_strings::override("MWX_SURV_STATION_SUPPORT", "Support");
+			localized_strings::override("MWX_SURV_STATION_LOCKED", "This station opens in a later wave.");
+			localized_strings::override("MWX_SURV_SHOP_OPEN", "Choose what to buy.");
+			localized_strings::override("MWX_SURV_SHOP_EMPTY", "Nothing for sale here yet.");
+			localized_strings::override("MWX_SURV_SHOP_NOMONEY", "Not enough money.");
+			localized_strings::override("MWX_SURV_SHOP_BOUGHT", "Bought.");
+			localized_strings::override("MWX_SURV_ARMOR", "Armour: 250 health.");
+			localized_strings::override("MWX_SURV_REVIVED", "You revived your partner.");
+			localized_strings::override("MWX_SURV_REVIVED_SELF", "Your partner revived you.");
+			localized_strings::override("MWX_SURV_WAVE", "Survive the wave.");
 			localized_strings::override("GUNFIGHT", "GUNFIGHT");
 			localized_strings::override("GRIDIRON", "GRIDIRON");
 			localized_strings::override("HUNTED", "HUNTED");

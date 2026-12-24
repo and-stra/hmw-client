@@ -1,4 +1,4 @@
-﻿// MWX: the enemy interface of the survival mode (24 Dec 2026).
+// MWX: the enemy interface of the survival mode (24 Dec 2026).
 //
 // The mode never spawns an enemy itself: it calls these functions, and the backend decides whether the
 // enemy is an H1 agent (preferred) or a bot (fallback). Backend: dvar `mwx_survival_backend`
@@ -21,10 +21,11 @@ mwx_surv_enemies()
 		level.mwx_surv = spawnstruct();
 		level.mwx_surv.enemies = [];
 		level.mwx_surv.kills = 0;
+		// bots are the backend that works today; the agent probe decides when agents can be default
 		level.mwx_surv.backend = getdvar( "mwx_survival_backend" );
 		if ( level.mwx_surv.backend == "" )
 		{
-			level.mwx_surv.backend = "agents";
+			level.mwx_surv.backend = "bots";
 		}
 		if ( level.mwx_surv.backend == "agents" )
 		{
@@ -45,11 +46,15 @@ mwx_surv_spawn( type, origin, angles )
 	state = mwx_surv_enemies();
 	enemy = undefined;
 
+	// a placeholder type is spawned as the type that works (survival_data.gsc names both)
+	resolved = scripts\survival_data::mwx_surv_spawn_type( type );
+	spawn_as = resolved[0];
+
 	// agents only when the client set agent slots AND the agent callbacks are installed: after the
 	// map load _agents::main() returns at once, so agent_funcs is missing and the call cannot work
 	if ( state.backend == "agents" && getmaxagents() > 0 && isdefined( level.agent_funcs ) )
 	{
-		enemy = maps\mp\agents\_agents::add_humanoid_agent( "player", "axis", type, origin, angles );
+		enemy = maps\mp\agents\_agents::add_humanoid_agent( "player", "axis", spawn_as, origin, angles );
 	}
 
 	if ( !isdefined( enemy ) )
@@ -79,9 +84,53 @@ mwx_surv_spawn( type, origin, angles )
 	{
 		state.enemies[state.enemies.size] = enemy;
 		enemy.mwx_surv_type = type;
+		enemy.mwx_surv_spawn_as = spawn_as;
+		enemy.mwx_surv_placeholder = resolved[1];
+
+		// the type's own data: weapon, health and speed (survival_data.gsc)
+		enemy thread mwx_surv_apply_type( enemy, spawn_as );
+
 		enemy thread mwx_surv_watch( enemy );
 	}
 	return enemy;
+}
+
+// the weapon, health and speed of a type, applied once the enemy is alive
+mwx_surv_apply_type( enemy, type )
+{
+	types = scripts\survival_data::mwx_surv_types();
+
+	if ( !isdefined( types[type] ) )
+		return;
+
+	data = types[type];
+	enemy endon( "death" );
+
+	// the enemy spawns with the class loadout; the type overrides the primary weapon
+	ref = scripts\mp\mwx_era::role( data[0] );
+	if ( isdefined( ref ) && ref != "none" )
+	{
+		weapon = scripts\mp\mwx_era_gunsets::mwx_era_weaponname( ref );
+
+		if ( !( enemy hasweapon( weapon ) ) )
+		{
+			while ( !enemy loadweapons( weapon ) )
+				waitframe();
+
+			enemy giveweapon( weapon );
+		}
+
+		enemy switchtoweapon( weapon );
+	}
+
+	if ( isdefined( data[1] ) && data[1] > 0 )
+	{
+		enemy.maxhealth = data[1];
+		enemy.health = data[1];
+	}
+
+	if ( isdefined( data[2] ) && data[2] > 0 )
+		enemy setmovespeedscale( data[2] );
 }
 
 // the names of the bots on the server right now (a human can never be in it)
@@ -179,7 +228,8 @@ mwx_surv_despawn( enemy )
 	}
 }
 
-// the death watcher: one thread per enemy, so the mode counts a kill exactly once
+// the death watcher: one thread per enemy, so the mode counts a kill exactly once. It also runs the
+// type's death effect (martyrdom: a grenade goes off where he fell).
 mwx_surv_watch( enemy )
 {
 	level endon( "game_ended" );
@@ -187,10 +237,32 @@ mwx_surv_watch( enemy )
 	{
 		wait 0.25;
 	}
+
 	state = mwx_surv_enemies();
 	state.kills++;
+
+	types = scripts\survival_data::mwx_surv_types();
+	type = enemy.mwx_surv_spawn_as;
+
+	if ( isdefined( type ) && isdefined( types[type] ) && issubstr( types[type][4], "martyrdom" ) )
+		enemy thread mwx_surv_martyrdom( enemy );
+
 	if ( isdefined( level.mwx_surv_on_kill ) )
 	{
 		[[ level.mwx_surv_on_kill ]]( enemy );
 	}
+}
+
+// martyrdom: a live grenade on the spot, 1 s after the death (the reference's "grenade on death";
+// a scripted explosion, not a physical grenade entity - noted in READY-SURVIVAL-2)
+mwx_surv_martyrdom( enemy )
+{
+	origin = enemy.origin;
+	attacker = undefined;
+
+	if ( isdefined( enemy.mwx_surv_last_attacker ) )
+		attacker = enemy.mwx_surv_last_attacker;
+
+	wait 1.0;
+	radiusdamage( origin, 200, 120, 20, attacker, "MOD_EXPLOSIVE", "h1_fraggrenade_mp" );
 }

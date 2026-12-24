@@ -1,81 +1,124 @@
-// MWX test: the survival prototype's offline-checkable parts (24 Dec 2026).
-//
-// Runs on mp_crash, war, with mwx_survival 1. It does not play the mode: it checks that the mode's
-// building blocks work, so a red line names the broken piece before the user sits down.
-//
-//   [survival] backend=â€¦            the enemy interface reports its backend
-//   [survival] agents=N bots=M      what the backend can spawn (getmaxagents / bot team limit)
-//   [survival] spawn ok/fail        one enemy of each backend spawns and is alive
-//   [survival] wave table 5         the five waves of the prototype are defined
-//   [survival] kill counted         the death watcher counts one kill
-//   [survival] november fault       wave 1 -> wave 2 transition: the counter moves after the last enemy dies
-//
-// The November fault (the mode stopped after wave 1) was a wave manager that waited for a clear it never
-// saw; this test drives the same transition with two waves of one enemy.
+// MWX test: survival - the tables, the enemy types, the money and the three November faults.
+// Runs on mp_crash with mwx_survival 1 (tests.json). It does not play 15 waves: it checks the
+// building blocks and drives the wave 1 -> 2 transition itself.
 
+#include mwx\tests\_test;
 #include maps\mp\gametypes\survival;
-#include scripts\survival_enemy;
+#include scripts\survival_data;
+
+mwx_surv_test_humans()
+{
+    humans = [];
+
+    foreach (player in level.players)
+    {
+        if (isdefined(player) && !isbot(player))
+            humans[humans.size] = player;
+    }
+
+    return humans;
+}
 
 main()
 {
-	level thread mwx_survival_probe();
-}
+    test_step("the tables");
 
-mwx_survival_probe()
-{
-	level endon( "game_ended" );
-	wait 1.0;
+    waves = scripts\survival_data::mwx_surv_waves();
+    test_assert(waves.size == 15, "waves 1-15 of the CSV", "15", waves.size);
 
-	state = mwx_surv_enemies();
-	iprintlnbold( "[survival] backend=" + state.backend );
-	iprintlnbold( "[survival] agents=" + getmaxagents() + " bots=" + botgetteamlimit( "axis" ) );
+    // the CSV's wave 1 (easy 7), wave 5 (regular 12), wave 15 (hardened 9 + chemical 3 + chopper 2)
+    test_assert(waves[0][0][0][0] == "easy" && waves[0][0][0][1] == 7, "wave 1 = easy 7",
+        "easy 7", waves[0][0][0][0] + " " + waves[0][0][0][1]);
+    test_assert(waves[4][0][0][0] == "regular" && waves[4][0][0][1] == 12, "wave 5 = regular 12",
+        "regular 12", waves[4][0][0][0] + " " + waves[4][0][0][1]);
+    test_assert(waves[14][0].size == 3, "wave 15 has three groups", "3", waves[14][0].size);
 
-	// one enemy through the interface
-	origin = mwx_surv_origin();
-	// ERA-CONTRACT E5b: the enemy class is the era role survival_enemy_easy (era hmw = class1)
-	enemy = mwx_surv_spawn( mwx_surv_enemy_class( "survival_enemy_easy", "class1" ), origin, ( 0, 0, 0 ) );
-	wait 1.0;
-	iprintlnbold( "[survival] spawn " + ( isdefined( enemy ) && mwx_surv_alive( enemy ) ? "ok" : "fail" ) );
+    // the station unlocks: wave 1 weapons, 2 equipment, 3 support
+    test_assert(waves[0][1] == 1 && waves[1][1] == 2 && waves[2][1] == 3, "station unlocks at 1/2/3",
+        "1 2 3", waves[0][1] + " " + waves[1][1] + " " + waves[2][1]);
 
-	// the death watcher counts one kill
-	if ( isdefined( enemy ) )
-	{
-		kills = state.kills;
-		// dodamage(damage, point, attacker, inflictor, mod, weapon): the old call passed a player as the point
-		enemy dodamage( 1000, enemy.origin, level.players[0], level.players[0], "MOD_RIFLE_BULLET" );
-		wait 1.0;
-		iprintlnbold( "[survival] kill counted " + ( state.kills > kills ? "ok" : "fail" ) );
-	}
+    types = scripts\survival_data::mwx_surv_types();
+    test_assert(isdefined(types["easy"]) && isdefined(types["hardened"]), "enemy types", "easy+hardened",
+        isdefined(types["easy"]));
+    test_assert(types["easy"][1] == 50 && types["hardened"][1] == 158, "health from the CSV", "50/158",
+        types["easy"][1] + "/" + types["hardened"][1]);
 
-	// the wave table
-	iprintlnbold( "[survival] wave table " + mwx_surv_waves().size );
+    // placeholders resolve to a type that works and say so
+    resolved = scripts\survival_data::mwx_surv_spawn_type("dog_reg");
+    test_assert(resolved[0] == "easy" && resolved[1] == 1, "a dog is a named placeholder",
+        "easy+placeholder", resolved[0] + "+" + resolved[1]);
 
-	// the November fault: two waves, one enemy each, the counter must move
-	wave = 0;
-	for ( i = 0; i < 2; i++ )
-	{
-		wave++;
-		e = mwx_surv_spawn( mwx_surv_enemy_class( "survival_enemy_easy", "class1" ), mwx_surv_origin(), ( 0, 0, 0 ) );
-		wait 0.5;
-		if ( isdefined( e ) )
-		{
-			e dodamage( 1000, e.origin, level.players[0], level.players[0], "MOD_RIFLE_BULLET" );
-		}
-		while ( mwx_surv_count_alive() > 0 )
-		{
-			wait 0.25;
-		}
-	}
-	iprintlnbold( "[survival] november fault: wave counter reached " + wave + " of 2 "
-		+ ( wave == 2 ? "ok" : "fail" ) );
-}
+    // ---- November fault 1: the agent slots ------------------------------------------------
+    test_step("November fault 1: agent slots");
 
-mwx_surv_origin()
-{
-	spawns = getentarray( "mp_tdm_spawn", "classname" );
-	if ( isdefined( spawns ) && spawns.size > 0 )
-	{
-		return spawns[0].origin + ( 0, 0, 16 );
-	}
-	return ( 0, 0, 64 );
+    maxagents = getdvar("scr_survival_maxagents");
+    test_assert(maxagents == "24", "scr_survival_maxagents is set before the map load", "24", maxagents);
+
+    // ---- November fault 3: a spawn never hands back the human -------------------------------
+    test_step("November fault 3: the human is not an enemy");
+
+    humans = mwx_surv_test_humans();
+    test_assert(humans.size > 0, "a human player", ">0", humans.size);
+
+    enemy = scripts\survival_enemy::mwx_surv_spawn("easy", mwx_surv_spawn_origin(), (0, 0, 0));
+    test_assert(isdefined(enemy), "an enemy spawned", "entity", isdefined(enemy) ? "ok" : "none");
+
+    if (isdefined(enemy))
+    {
+        test_assert(enemy != humans[0], "the spawned enemy is not the human", "bot/agent", enemy.name);
+        test_assert(!isdefined(enemy.mwx_surv_seen), "no player was tagged as seen", "0",
+            isdefined(enemy.mwx_surv_seen));
+
+        // the type's own weapon and health (survival_data.gsc)
+        weapon = scripts\mp\mwx_era::role("survival_weapon_easy");
+        test_assert(!isdefined(weapon) || weapon == "none" || enemy hasweapon(scripts\mp\mwx_era_gunsets::mwx_era_weaponname(weapon)),
+            "the enemy carries the era weapon", weapon, enemy getcurrentweapon());
+    }
+
+    // ---- November fault 2: the wave 1 -> 2 transition -------------------------------------
+    test_step("November fault 2: wave 1 -> 2");
+
+    // two waves of one enemy each, driven the way the mode does it
+    reached = 0;
+
+    for (i = 0; i < 2; i++)
+    {
+        e = scripts\survival_enemy::mwx_surv_spawn("easy", mwx_surv_spawn_origin(), (0, 0, 0));
+
+        if (!isdefined(e))
+            break;
+
+        wait 0.5;
+        e dodamage(1000, e.origin, humans[0], humans[0], "MOD_RIFLE_BULLET");
+
+        waited = 0;
+        while (scripts\survival_enemy::mwx_surv_count_alive() > 0 && waited < 10)
+        {
+            wait 0.25;
+            waited = waited + 0.25;
+        }
+
+        if (scripts\survival_enemy::mwx_surv_count_alive() == 0)
+            reached++;
+    }
+
+    test_assert(reached == 2, "the wave clear is seen twice (the November stall)", "2", reached);
+
+    // ---- money ------------------------------------------------------------------------------
+    test_step("money");
+
+    player = humans[0];
+    start = mwx_surv_money(player);
+    mwx_surv_addmoney(player, 500);
+    test_assert(mwx_surv_money(player) == start + 500, "money goes up", start + 500, mwx_surv_money(player));
+    test_assert(mwx_surv_spend(player, 250), "money can be spent", "1", "1");
+    test_assert(mwx_surv_money(player) == start + 250, "the price is taken", start + 250, mwx_surv_money(player));
+    test_assert(!mwx_surv_spend(player, 999999), "cannot overspend", "0", "0");
+
+    // ---- the HUD dvar -----------------------------------------------------------------------
+    mwx_surv_hud();
+    hud = getdvar("mwx_surv_hud");
+    test_assert(isdefined(hud) && hud != "", "the HUD dvar is written", "text", hud);
+
+    test_done(1);
 }

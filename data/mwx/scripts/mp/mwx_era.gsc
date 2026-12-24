@@ -85,9 +85,14 @@ mwx_era_role_hmw(r)
 {
     switch (r)
     {
-        case "survival_enemy_easy": return "class1";
-        case "survival_enemy_regular": return "class2";
-        case "survival_enemy_elite": return "class3";
+        case "survival_weapon_easy": return "h2_model1887";
+        case "survival_weapon_regular": return "h2_mp5k";
+        case "survival_weapon_hardened": return "h2_ak47";
+        case "survival_weapon_veteran": return "h2_masada";
+        case "survival_weapon_elite": return "h2_tavor";
+        case "survival_weapon_martyrdom": return "h2_aa12";
+        case "survival_weapon_claymore": return "h2_beretta";
+        case "survival_station": return "me_woodcrateclosed";
         default: return undefined;
     }
     return undefined;
@@ -97,9 +102,14 @@ mwx_era_role_mwr(r)
 {
     switch (r)
     {
-        case "survival_enemy_easy": return "class1";
-        case "survival_enemy_regular": return "class2";
-        case "survival_enemy_elite": return "class3";
+        case "survival_weapon_easy": return "h1_winchester1200";
+        case "survival_weapon_regular": return "h1_mp5";
+        case "survival_weapon_hardened": return "h1_ak47";
+        case "survival_weapon_veteran": return "h1_m16";
+        case "survival_weapon_elite": return "h1_m14";
+        case "survival_weapon_martyrdom": return "h1_m1014";
+        case "survival_weapon_claymore": return "h1_beretta";
+        case "survival_station": return "me_woodcrateclosed";
         default: return undefined;
     }
     return undefined;
@@ -109,9 +119,14 @@ mwx_era_role_mw2(r)
 {
     switch (r)
     {
-        case "survival_enemy_easy": return "class1";
-        case "survival_enemy_regular": return "class2";
-        case "survival_enemy_elite": return "class3";
+        case "survival_weapon_easy": return "h2_model1887";
+        case "survival_weapon_regular": return "h2_mp5k";
+        case "survival_weapon_hardened": return "h2_ak47";
+        case "survival_weapon_veteran": return "h2_masada";
+        case "survival_weapon_elite": return "h2_tavor";
+        case "survival_weapon_martyrdom": return "h2_aa12";
+        case "survival_weapon_claymore": return "h2_beretta";
+        case "survival_station": return "me_woodcrateclosed";
         default: return undefined;
     }
     return undefined;
