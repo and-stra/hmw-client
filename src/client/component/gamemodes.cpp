@@ -1497,10 +1497,14 @@ namespace gamemodes
 			dvars::callback::on_new_value("mwx_selected_gametype", on_selected_gametype);
 			// ERA-CONTRACT E5b (MODES): the era's hidden modes leave the whitelist/table
 			dvars::callback::on_new_value("mwx_hidden_modes", on_hidden_modes);
-			// ERA-CONTRACT E5b (MODES): a real era switch recomputes the hidden list
+			// ERA-CONTRACT E5b (MODES): a real era switch recomputes the hidden list. era::set is
+			// callable from any thread, so the dvar write goes to the main pipeline.
 			era::on_change([](const std::string&)
 			{
-				refresh_hidden_modes();
+				scheduler::once([]()
+				{
+					refresh_hidden_modes();
+				}, scheduler::pipeline::main);
 			});
 			scheduler::once([]()
 			{
