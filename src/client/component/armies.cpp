@@ -2,6 +2,10 @@
 #include "loader/component_loader.hpp"
 
 #include "game/game.hpp"
+#include "load_timing.hpp"
+
+#include <utils/string.hpp>
+
 #include "game/dvars.hpp"
 
 #include "arena.hpp"
@@ -737,6 +741,10 @@ namespace armies
 			cache.map = map;
 			cache.result = nullptr;
 			cache.done = false;
+
+			const auto* ui_map_dvar = game::Dvar_FindVar("ui_mapname");
+			load_timing::log_line(utils::string::va("[armies] costume table asked for map \"%s\" (ui_mapname \"%s\")",
+				map.data(), ui_map_dvar && ui_map_dvar->current.string ? ui_map_dvar->current.string : ""));
 		}
 
 		if (cache.done)
@@ -747,6 +755,17 @@ namespace armies
 		cache.result = build_stringtable(original);
 		cache.done = true;
 		return cache.result ? cache.result : original;
+	}
+
+	const game::StringTable* original_stringtable(const game::StringTable* table)
+	{
+		if (!table || !table->name || !equals_ignore_case(table->name, costume_table))
+		{
+			return table;
+		}
+
+		std::lock_guard<std::mutex> lock(cache_mutex);
+		return cache.original ? cache.original : table;
 	}
 
 	const char* environment_for_map(const char* mapname)
