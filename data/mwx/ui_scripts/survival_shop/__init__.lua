@@ -11,8 +11,11 @@
 -- the player who used the station, so in splitscreen each half gets its own. Everything is inside
 -- pcall: if the menu cannot be built the mode keeps running and closes the shop itself.
 if Engine == nil or Engine.InFrontend == nil then return end
-if Engine.InFrontend() then return end
 if LUI == nil or LUI.MenuBuilder == nil then return end
+
+-- ui_scripts load ONCE, in the frontend: the game HUD module does not exist yet and a match is not
+-- running. The client calls MWXSurvivalShop_Install() while the survival mode runs
+-- (ui_scripting::eval from gamemodes.cpp); it is idempotent.
 
 local open_menu = nil
 
@@ -86,7 +89,7 @@ LUI.MenuBuilder.registerType("mwx_survival_shop", function(root)
 end)
 
 -- the mode's dvar opens the popup; the HUD side already ticks, so this is a small watcher of its own
-local function watch()
+MWXSurvivalShop_Install = function()
     local was_open = false
 
     local function tick()
@@ -133,5 +136,3 @@ local function watch()
         end)
     end
 end
-
-pcall(watch)

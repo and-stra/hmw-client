@@ -11,6 +11,7 @@
 #include "stock_weapons.hpp"
 #include "mods.hpp"
 #include "component/gsc/script_loading.hpp"
+#include "component/ui_scripting.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -93,14 +94,10 @@ namespace gamemodes
 					g.class_choice ? nullptr : "0"});
 			}
 
-			// survival prototype: without the dvar its script is a plain Team Deathmatch, so it is not
-			// offered at all (no menu row, no table entry, no whitelist line)
-			const auto* survival = game::Dvar_FindVar("mwx_survival");
-			const bool survival_on = survival && survival->current.string && std::strcmp(survival->current.string, "1") == 0;
-			if (!survival_on)
-			{
-				std::erase_if(result, [](const extra_gametype& g) { return std::strcmp(g.ref, "survival") == 0; });
-			}
+			// the survival gametype stays registered even with mwx_survival 0: the menu never lists it
+			// (it is not in the party list) and its script is a plain Team Deathmatch then. Gating it
+			// here meant a command line that set mwx_survival before the table was built lost the ref
+			// (MAIN first run: "started as war").
 
 			return result;
 		}
@@ -1152,6 +1149,13 @@ namespace gamemodes
 			cbuf_add_text_hook.invoke<void>(local_client_num, controller, text);
 		}
 
+		// is a gametype script of ours in the loaded zones?
+		bool mode_script_exists(const char* ref)
+		{
+			const std::string script = std::string("maps/mp/gametypes/") + ref;
+			return game::DB_XAssetExists(game::ASSET_TYPE_SCRIPTFILE, script.data()) != 0;
+		}
+
 		void on_g_gametype(game::dvar_value* value)
 		{			if (!value || !value->string)
 			{
@@ -1168,6 +1172,19 @@ namespace gamemodes
 			if (is_hidden(value->string))
 			{
 				console::warn("[gamemodes] '%s' is hidden in this era, starting war instead\n", value->string);
+				game::Dvar_SetFromStringByNameFromSource("g_gametype", "war", game::DVAR_SOURCE_INTERNAL);
+				return;
+			}
+
+			// a gametype of ours whose script is not in the loaded zones never comes up: the level is
+			// never created and the server keeps running frames for the connected client (survival
+			// crash 0x1404203C2: g_clients[].field_48A0 NULL). That is what a client and a data\mwx
+			// from different builds looks like. Refuse the start and say why instead of crashing.
+			if (std::strcmp(value->string, "survival") == 0 && !mode_script_exists(value->string))
+			{
+				console::error("[gamemodes] survival has no script in the loaded zones "
+					"(maps/mp/gametypes/survival.gsc): mwx.exe and data\\mwx are from different builds. "
+					"Starting war instead.\n");
 				game::Dvar_SetFromStringByNameFromSource("g_gametype", "war", game::DVAR_SOURCE_INTERNAL);
 				return;
 			}
@@ -1310,8 +1327,11 @@ namespace gamemodes
 		void spawn_survival_bot()
 		{
 			if (!game::SV_Loaded() || game::VirtualLobby_Loaded())
-			if (party::get_client_count() >= *game::svs_numclients)
 			{
+				return;
+			}
+
+			if (!game::svs_numclients || party::get_client_count() >= *game::svs_numclients)			{
 				return;
 			}
 
@@ -1342,6 +1362,49 @@ namespace gamemodes
 					}, scheduler::pipeline::server, 2s);
 				}, scheduler::pipeline::server, 2s);
 			}
+		}
+
+		// the survival HUD/shop Lua install themselves when the client asks: ui_scripts load once in the
+		// frontend, where the game HUD module does not exist yet (MAIN's first run: "never installs")
+		void install_survival_lua()
+		{
+			if (game::VirtualLobby_Loaded() || !game::SV_Loaded())
+			{
+				return;
+			}
+
+			static std::atomic_bool requested{false};
+			if (requested)
+			{
+				return;
+			}
+
+			requested = true;
+
+			scheduler::once([]()
+			{
+				if (ui_scripting::lui_running())
+				{
+					std::string error;
+					ui_scripting::eval(
+						"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
+						"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
+					console::info("[survival] HUD/shop Lua install requested%s%s\\n",
+						error.empty() ? "" : ": ", error.c_str());
+				}
+
+				// the HUD module only exists once the match is up: keep trying while we are in a game
+				scheduler::once([]()
+				{
+					std::string error;
+					if (ui_scripting::lui_running())
+					{
+						ui_scripting::eval(
+							"if MWXSurvivalHud_Install then MWXSurvivalHud_Install() end; "
+							"if MWXSurvivalShop_Install then MWXSurvivalShop_Install() end", nullptr, &error);
+					}
+				}, scheduler::pipeline::main, 3s);
+			}, scheduler::pipeline::main, 2s);
 		}
 
 		void on_surv_bots(game::dvar_value* value)
@@ -1690,6 +1753,10 @@ namespace gamemodes
 				// Lua can be checked in one minute (mwx_surv_hud_demo 1 opens, 0 closes).
 				command::add("mwx_surv_hud_demo", [](const command::params& params)
 				{
+					// the HUD/shop Lua installs on demand: ui_scripts load once in the frontend, where
+					// the game HUD module does not exist yet (MAIN's first run: it never installed)
+					install_survival_lua();
+
 					const auto on = params.size() < 2 || std::strcmp(params.get(1), "0") != 0;
 
 					auto set = [](const char* name, const char* value)

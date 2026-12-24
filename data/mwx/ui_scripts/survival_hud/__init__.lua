@@ -6,7 +6,10 @@
 -- does the same for its killstreak widgets); this module does exactly that and nothing else. Every
 -- step is inside pcall: a HUD that cannot be built must leave the stock HUD alone, never break it.
 if Engine == nil or Engine.InFrontend == nil then return end
-if Engine.InFrontend() then return end
+
+-- ui_scripts load ONCE, in the frontend: the HUD module of the game (LUI.mp_hud.MPHud) does not exist
+-- yet, so nothing is required at load. The client calls MWXSurvivalHud_Install() when the survival mode
+-- is running (ui_scripting::eval from gamemodes.cpp), and that installs the widget wrapper.
 
 local function build_text(left, top, width, alignment)
     return LUI.UIText.new({
@@ -111,11 +114,7 @@ local function build_hud()
     return root
 end
 
-local installed = false
-local function install()
-    if installed then return end
-    installed = true
-
+MWXSurvivalHud_Install = function()
     local ok, MPHud = pcall(function()
         return luiglobals.require("LUI.mp_hud.MPHud")
     end)
@@ -139,5 +138,3 @@ local function install()
         end)
     end
 end
-
-pcall(install)

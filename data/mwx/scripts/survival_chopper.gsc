@@ -8,9 +8,32 @@
 
 #include scripts\survival_data;
 
+// the nearest LIVING human player (local, so this file calls nothing outside itself)
+mwx_surv_chopper_nearest_player(origin)
+{
+    best = undefined;
+    best_distance = 999999;
+
+    foreach (player in level.players)
+    {
+        if (!isdefined(player) || isbot(player) || !isalive(player))
+            continue;
+
+        d = distance(origin, player.origin);
+
+        if (d < best_distance)
+        {
+            best_distance = d;
+            best = player;
+        }
+    }
+
+    return best;
+}
+
 mwx_surv_chopper_spawn(origin)
 {
-    state = scripts\survival_enemy::mwx_surv_enemies();
+    state = level.mwx_surv;
 
     height = getdvarfloat("scr_survival_chopper_height", 420);
     if (height <= 0)
@@ -74,7 +97,7 @@ mwx_surv_chopper_think(heli)
         if (cooldown <= 0)
         {
             cooldown = 3;
-            target = maps\mp\gametypes\survival::mwx_surv_nearest_player(heli.origin);
+            target = mwx_surv_chopper_nearest_player(heli.origin);
 
             if (isdefined(target) && isalive(target))
             {
@@ -128,14 +151,17 @@ mwx_surv_chopper_down(heli)
 
     radiusdamage(origin, 300, 120, 30, undefined, "MOD_EXPLOSIVE", "helicopter_mp");
 
-    state = scripts\survival_enemy::mwx_surv_enemies();
+    state = level.mwx_surv;
     state.kills++;
 
     attacker = heli.mwx_surv_last_attacker;
 
     if (isdefined(attacker) && isplayer(attacker) && !isbot(attacker))
     {
-        maps\mp\gametypes\survival::mwx_surv_addmoney(attacker, 250);
+        id = attacker getentitynumber();
+        if (!isdefined(level.mwx_surv.money[id]))
+            level.mwx_surv.money[id] = 500;
+        level.mwx_surv.money[id] = level.mwx_surv.money[id] + 250;
         attacker maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_CHOPPER_DOWN");
     }
 
