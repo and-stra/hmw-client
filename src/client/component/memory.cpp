@@ -25,12 +25,13 @@ namespace memory
 		constexpr auto mem_low_size = 0x80000000ui64 * 2; // default: 0x80000000
 		constexpr auto mem_high_size = 0x80000000ui64 * 2; // default: 0x80000000
 
-		// ERA-SPLIT (24 Dec 2026): the stock 1 MB carries the scripts of all zones; stock + HMW use
-		// nearly all of it and the era copies (mwx_ui C, 632 KB of scriptfiles) do not fit - the
-		// engine shows the invisible "out of memory (7)" box at the zone load (REPLY-SCRIPTMEM).
-		// Address space only (MEM_RESERVE), so 8x costs nothing; the patch at 0x5A5582 takes the sum.
-		constexpr auto script_mem_low_size = 0x100000ui64 * 8; // default: 0x100000
-		constexpr auto script_mem_high_size = 0x100000ui64 * 8 + custom_script_mem_size; // default: 0x100000
+		// ERA-SPLIT (24 Dec 2026): STOCK SIZES - do not resize. Growing the low pool (8 MB, then 4 MB)
+		// moved our own script chunk (taken from the top of the high pool) and the GSC VM then fetched
+		// code from memory that is not loaded: era mwr PLAY ONLINE jumped wild (0x3C5B378 at 8 MB,
+		// 0xB40B378 at 4 MB, REPLY-CRASH-10). The era copies no longer need the space (ZONES' C3 has
+		// SCRIPT 0), so both values stay at the engine's own.
+		constexpr auto script_mem_low_size = 0x100000ui64; // default: 0x100000
+		constexpr auto script_mem_high_size = 0x100000ui64 + custom_script_mem_size; // default: 0x100000
 
 		constexpr auto phys_mem_low_size = 0x700000000ui64; // default: 0x700000000
 		constexpr auto phys_mem_high_size = 0x300000000i64; // default: 0x300000000
