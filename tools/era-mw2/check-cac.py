@@ -71,6 +71,8 @@ def perk_refs():
 
 def main():
     data = json.load(io.open(ERA, encoding='utf-8'))
+    if 'mw2' in data and isinstance(data['mw2'], dict):
+        data = data['mw2']   # the fragment wraps its era name
     uni = universe()
     era_guns = []
     for group in ('primary', 'secondary'):

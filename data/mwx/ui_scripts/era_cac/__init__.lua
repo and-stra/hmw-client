@@ -343,6 +343,17 @@ function MWX.Apply(force)
     if Cac == nil or type(Cac.Weapons) ~= "table" then
         return "no cac"
     end
+    -- Integration (era-int, 24 Dec): MWR's shared helper ui_scripts\mwx_era_lists filters the same
+    -- rows (cac_weapons/cac_no_elements call MWXEraLists.Keep). Two filters with a saved copy each
+    -- would restore a filtered list on the way back to era hmw, so when the helper exists it owns the
+    -- filter and this one stays out of the way.
+    if type(MWXEraLists) == "table" and type(MWXEraLists.Allowed) == "function" then
+        local ok, allowed = pcall(MWXEraLists.Allowed)
+        if ok and allowed ~= nil then
+            if MWX.filtered ~= nil then restore() end
+            return "shared era list helper owns the filter"
+        end
+    end
     if not force and cac_open() then
         -- N36: never change a list the player is looking at; the next lobby open does it
         return "cac open, deferred"
