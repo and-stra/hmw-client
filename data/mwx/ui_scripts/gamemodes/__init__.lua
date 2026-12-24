@@ -34,19 +34,29 @@ local function build_list()
     return list
 end
 
--- ERA-CONTRACT E5b (MODES): a mode the current era hides is not offered. The era switch writes
--- the refs into mwx_hidden_modes (C++ also drops them from the gametype table and whitelist, so the
--- map vote, the rotation and a server config cannot start them); empty = era hmw, nothing hidden.
--- The engine call stays inside this function: at load the LUI bindings can still be incomplete (M2).
+-- ERA-CONTRACT E5b (MODES): a mode the current era hides is not offered. Two sources, both are
+-- read: the client's mwx_hidden_modes (what the gametype table and whitelist were built from) and
+-- the generated MWXEra table itself (eras.<era>.modes), so the menu is right even if the dvar lags
+-- behind a switch. Empty = era hmw, nothing hidden. The engine call stays inside this function: at
+-- load the LUI bindings can still be incomplete (M2).
 local function hidden_modes()
     local hidden = {}
     local ok, list = pcall(function() return Engine.GetDvarString("mwx_hidden_modes") end)
-    if not ok or type(list) ~= "string" then
-        return hidden
+    if ok and type(list) == "string" then
+        for ref in string.gmatch(list, "%S+") do
+            hidden[ref] = true
+        end
     end
 
-    for ref in string.gmatch(list, "%S+") do
-        hidden[ref] = true
+    local ok2, modes = pcall(function()
+        return MWXEra and MWXEra.Data and MWXEra.Data().eras[MWXEra.Name()].modes
+    end)
+    if ok2 and type(modes) == "table" then
+        for ref, state in pairs(modes) do
+            if state == "hidden" then
+                hidden[ref] = true
+            end
+        end
     end
 
     return hidden
