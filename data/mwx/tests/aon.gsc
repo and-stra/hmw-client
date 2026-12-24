@@ -65,17 +65,23 @@ main()
         if (!isdefined(first))
             first = player;
 
-        if (!(player hasweapon("h2_usp_mp")))
+        // ERA-CONTRACT E5b: the test names the roles, the era answers the guns
+        pistol = test_role_weapon(player, "aon_weapon");
+        if (pistol == "none")
             badloadout++;
-        if (player getweaponammoclip("h2_usp_mp") != 0)
-            badloadout++;
-        if (player getweaponammostock("h2_usp_mp") != 0)
-            badloadout++;
-        if (!(player hasweapon("iw9_throwknife_mp")))
+        else
+        {
+            if (player getweaponammoclip(pistol) != 0)
+                badloadout++;
+            if (player getweaponammostock(pistol) != 0)
+                badloadout++;
+        }
+
+        if (test_role_weapon(player, "aon_lethal") == "none")
             badloadout++;
     }
 
-    test_assert(badloadout == 0, "empty USP and a throwing knife", "0", badloadout);
+    test_assert(badloadout == 0, "empty pistol (role aon_weapon) and a throwing knife (role aon_lethal)", "0", badloadout);
     test_assert(badperks == 0, "scavenger, fast reload, longer sprint", "0", badperks);
     test_assert(level.teambased == 0, "free for all", "0", level.teambased);
 
@@ -100,7 +106,7 @@ main()
     winner.aon_kills = 19;
     deaths_before = winner.deaths;
 
-    test_kill(victim, winner, "iw9_throwknife_mp");
+    test_kill(victim, winner, test_role("aon_lethal"));
 
     waited = 0;
     while (waited < 20 && !level.gameended)
