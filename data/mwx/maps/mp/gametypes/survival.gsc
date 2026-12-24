@@ -661,8 +661,9 @@ mwx_surv_stations_init()
         }
 
         model = scripts\mp\mwx_era::role("survival_station");
+        // the stock generic military case (the same model the MWR Dropzone crate uses)
         if (!isdefined(model) || model == "none")
-            model = "me_woodcrateclosed";
+            model = "com_plasticcase_green_big";
 
         crate = spawn("script_model", origin);
         crate setmodel(model);
@@ -1055,6 +1056,10 @@ mwx_surv_end(result)
     level.mwx_surv.summary = toupper(result) + " - WAVE " + level.mwx_surv.wave + ", "
         + level.mwx_surv.kills + " KILLS";
     mwx_surv_hud();
+
+    // teardown: no shop and no stale HUD in the next match
+    setdvar("mwx_shop_open", "0");
+    setdvar("mwx_shop_buy", "");
 
     wait 5.0;
 
