@@ -53,6 +53,8 @@ main()
     level.classicgamemode = 1;
     level.getspawnpoint = maps\mp\gametypes\war::getspawnpoint;
     level.onnormaldeath = ::mwx_surv_normaldeath;
+    // real last stand: the killing blow turns into a downed state (startlaststand) while a partner is up
+    level.modifyplayerdamage = ::mwx_surv_modifydamage;
     level.onstartgametype = maps\mp\gametypes\war::onstartgametype;
     game["dialog"]["gametype"] = "team_deathmtch";
 
@@ -78,6 +80,8 @@ main()
     level.mwx_surv.shopbuy = "";
     level.mwx_surv.downmarker = [];
     level.mwx_surv.downuntil = [];
+    level.mwx_surv.inlaststand = [];
+    level.mwx_surv.inlaststandpoint = [];
     level.mwx_surv.revived_ok = [];
     level.mwx_surv.wavecount = 0;
     level.mwx_surv.spawned = 0;
@@ -107,6 +111,28 @@ main()
 }
 
 // the parts a test needs without the wave loop
+// agents first, bots as the fallback - chosen by itself at mode start
+mwx_surv_choose_backend()
+{
+    wanted = level.mwx_surv.backend;
+
+    if (wanted == "bots")
+    {
+        level.mwx_surv.backend = "bots";
+        print("[survival] backend: bots (forced by mwx_survival_backend)");
+        return;
+    }
+
+    if (scripts\survival_agents::mwx_surv_agents_init())
+    {
+        level.mwx_surv.backend = "agents";
+        return;
+    }
+
+    level.mwx_surv.backend = "bots";
+    print("[survival] backend: bots (the agent path is not available)");
+}
+
 mwx_surv_test_setup()
 {
     level endon("game_ended");
@@ -114,6 +140,7 @@ mwx_surv_test_setup()
     while (mwx_surv_humans().size == 0)
         wait 0.5;
 
+    mwx_surv_choose_backend();
     mwx_surv_stations_init();
     mwx_surv_shop_watch();
     mwx_surv_hud();
@@ -196,6 +223,98 @@ mwx_surv_normaldeath(victim, attacker, inflictor)
 
 // --- last stand + revive ------------------------------------------------------------------------
 
+// A human whose killing blow lands while a partner is up goes down instead of dying (the engine's
+// own last stand: prone, pistol, bleed-out). `startlaststand()` is the builtin H1 itself uses
+// (_damage.gsc callback_playergrenadesuicide in horde); one save per life. A second lethal hit, or
+// no partner, or a suicide kills as usual - and the revive window below still covers a death.
+mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
+{
+    if (!isdefined(victim) || !isplayer(victim) || isbot(victim))
+        return damage;
+
+    if (!isdefined(level.mwx_surv))
+        return damage;
+
+    if (damage < victim.health)
+        return damage;
+
+    // a suicide or a world kill is no last stand
+    if (!isdefined(attacker) || attacker == victim)
+        return damage;
+
+    if (!mwx_surv_partner_up(victim))
+        return damage;
+
+    id = victim getentitynumber();
+
+    if (isdefined(level.mwx_surv.inlaststand[id]) && level.mwx_surv.inlaststand[id])
+        return damage;
+
+    level.mwx_surv.inlaststand[id] = 1;
+    victim startlaststand();
+
+    // the partner revives at the body (the engine draws the bleed-out bar itself)
+    level.mwx_surv.inlaststandpoint[id] = mwx_surv_revive_point(victim, victim.origin);
+
+    print("[survival] " + victim.name + " is in last stand (partner up)");
+    return 0;
+}
+
+// a marker + a use box at a downed player, so a partner can revive him (last stand or the window)
+mwx_surv_revive_point(player, origin)
+{
+    tagmodel = scripts\mp\mwx_era::role("mugger_tag");
+    if (!isdefined(tagmodel) || tagmodel == "none")
+        tagmodel = "com_cardboardbox06";
+
+    marker = spawn("script_model", origin);
+    marker setmodel(tagmodel);
+    marker.angles = (0, 0, 0);
+
+    trigger = spawn("trigger_use", origin);
+    trigger setmodel("tag_origin");
+    trigger.angles = (0, 0, 0);
+    trigger thread mwx_surv_revive_watch(player, trigger);
+
+    marker.mwx_surv_trigger = trigger;
+    return marker;
+}
+
+mwx_surv_revive_watch(player, trigger)
+{
+    level endon("game_ended");
+    trigger endon("delete");
+
+    for (;;)
+    {
+        trigger waittill("trigger", user);
+
+        if (!isdefined(user) || isbot(user) || user == player)
+            continue;
+
+        if (mwx_surv_tryrevive(user, player))
+        {
+            trigger delete();
+            return;
+        }
+    }
+}
+
+// any other human alive?
+mwx_surv_partner_up(player)
+{
+    foreach (other in mwx_surv_humans())
+    {
+        if (!isdefined(other) || other == player)
+            continue;
+
+        if (isalive(other))
+            return 1;
+    }
+
+    return 0;
+}
+
 // A dead player gets a revive window: the partner can revive him at his body (use). Both down at
 // the same time = defeat. The window ends in a normal respawn (the engine's own respawn brings him
 // back; the mode only decides when the match is lost).
@@ -211,15 +330,8 @@ mwx_surv_down(player)
     level.mwx_surv.downuntil[id] = gettime() + level.mwx_surv.revive_time * 1000;
     level.mwx_surv.revived[id] = 0;
 
-    // the body marker: the era's tag model, so a partner sees where to go
-    tagmodel = scripts\mp\mwx_era::role("mugger_tag");
-    if (!isdefined(tagmodel) || tagmodel == "none")
-        tagmodel = "com_cardboardbox06";
-
-    marker = spawn("script_model", player.origin);
-    marker setmodel(tagmodel);
-    marker.angles = (0, 0, 0);
-    level.mwx_surv.downmarker[id] = marker;
+    // the body: a marker and a use box, so a partner sees and can reach him
+    level.mwx_surv.downmarker[id] = mwx_surv_revive_point(player, player.origin);
 
     mwx_surv_hud();
 
@@ -252,6 +364,20 @@ mwx_surv_tryrevive(player, downed)
         return 0;
 
     id = downed getentitynumber();
+
+    // a player who is DOWN in the engine's last stand (alive, prone, bleeding out)
+    if (isalive(downed) && isdefined(downed.inlaststand) && downed.inlaststand)
+    {
+        // the stock revive path: clears the perk, sets the stance, notifies "revive"
+        downed maps\mp\gametypes\_playerlogic::laststandrespawnplayer();
+        level.mwx_surv.inlaststand[id] = 0;
+
+        player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED");
+        downed maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_REVIVED_SELF");
+        mwx_surv_addmoney(player, 100);
+        print("[survival] " + player.name + " revived " + downed.name + " from last stand");
+        return 1;
+    }
 
     if (!isdefined(level.mwx_surv.down[id]) || !level.mwx_surv.down[id])
         return 0;
@@ -299,6 +425,7 @@ mwx_surv_main()
     while (mwx_surv_humans().size == 0)
         wait 0.5;
 
+    mwx_surv_choose_backend();
     mwx_surv_stations_init();
     mwx_surv_shop_watch();
     level thread mwx_surv_hud_loop();

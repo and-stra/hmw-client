@@ -1,18 +1,18 @@
 // MWX: the enemy interface of the survival mode (24 Dec 2026).
 //
 // The mode never spawns an enemy itself: it calls these functions, and the backend decides whether the
-// enemy is an H1 agent (preferred) or a bot (fallback). Backend: dvar `mwx_survival_backend`
-// ("agents" | "bots"), read once at the first spawn.
-//
-// Agents (H1's own framework, see reports\AGENTS-STUDY.md):
-//   maps\mp\agents\_agents::main()        installs level.agent_funcs["player"] and adds the slots
-//   add_humanoid_agent("player", team, class, origin, angles)
-//   the class's think is maps\mp\bots\_bots_gametype_war::bot_war_think
-//   the slots come from the string dvar scr_<g_gametype>_maxagents, set before the map load
-// Bots (fallback): the client's own bot, spawned with `executecommand("spawnBot")`, goal through the
-//   bots' script goal API (botsetscriptenemy / botsetscriptgoal).
+// enemy is an H1 agent (first choice) or a bot (fallback), chosen by itself at mode start:
+//   mwx_survival_backend ""/"auto" -> try agents, fall back to bots (the default)
+//                        "agents"  -> agents only, bots if the agent path fails
+//                        "bots"    -> bots only
+// The agent side is survival_agents.gsc (H1's framework, entered the way the round-2 probe found).
+// Bots: the client's own bot, spawned with `executecommand("spawnBot")`, goal through the bots'
+// script goal API (botsetscriptenemy / botsetscriptgoal).
 //
 // Every enemy is kept in level.mwx_surv.enemies with its kind, so the mode can count and clean up.
+
+// the agent backend (slots, our own agent type, the body check)
+#include scripts\survival_agents;
 
 mwx_surv_enemies()
 {
@@ -21,16 +21,7 @@ mwx_surv_enemies()
 		level.mwx_surv = spawnstruct();
 		level.mwx_surv.enemies = [];
 		level.mwx_surv.kills = 0;
-		// bots are the backend that works today; the agent probe decides when agents can be default
 		level.mwx_surv.backend = getdvar( "mwx_survival_backend" );
-		if ( level.mwx_surv.backend == "" )
-		{
-			level.mwx_surv.backend = "bots";
-		}
-		if ( level.mwx_surv.backend == "agents" )
-		{
-			maps\mp\agents\_agents::main();
-		}
 	}
 	return level.mwx_surv;
 }
@@ -51,10 +42,21 @@ mwx_surv_spawn( type, origin, angles )
 	spawn_as = resolved[0];
 
 	// agents only when the client set agent slots AND the agent callbacks are installed: after the
-	// map load _agents::main() returns at once, so agent_funcs is missing and the call cannot work
-	if ( state.backend == "agents" && getmaxagents() > 0 && isdefined( level.agent_funcs ) )
+	// agents first: our own type, with the slots added by hand at mode start (survival_agents.gsc)
+	if ( state.backend == "agents" && mwx_surv_agents_ready() )
 	{
-		enemy = maps\mp\agents\_agents::add_humanoid_agent( "player", "axis", spawn_as, origin, angles );
+		// the 6th argument is the bot difficulty (spawn_agent_player: agent_override_difficulty);
+		// the difficulty is where a type's accuracy comes from
+		types = scripts\survival_data::mwx_surv_types();
+		difficulty = undefined;
+		if ( isdefined( types[spawn_as] ) )
+			difficulty = types[spawn_as][5];
+
+		enemy = maps\mp\agents\_agents::add_humanoid_agent( "survival", "axis", spawn_as, origin, angles, difficulty );
+
+		// no body after 5 s = the agent path is dead for this match; the bots take over
+		if ( !mwx_surv_agent_body_check( enemy ) )
+			enemy = undefined;
 	}
 
 	if ( !isdefined( enemy ) )
@@ -131,6 +133,10 @@ mwx_surv_apply_type( enemy, type )
 
 	if ( isdefined( data[2] ) && data[2] > 0 )
 		enemy setmovespeedscale( data[2] );
+
+	// the type's difficulty (accuracy) also applies to the bot backend
+	if ( isdefined( data[5] ) && isbot( enemy ) )
+		maps\mp\bots\_bots_util::bot_set_difficulty( data[5] );
 }
 
 // the names of the bots on the server right now (a human can never be in it)

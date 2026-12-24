@@ -63,23 +63,24 @@ mwx_surv_types()
 {
     types = [];
 
-    types["easy"] = ["survival_weapon_easy", 50, 1.3, 100, ""];
-    types["regular"] = ["survival_weapon_regular", 86, 1.1, 125, ""];
-    types["hardened"] = ["survival_weapon_hardened", 158, 1.2, 150, ""];
-    types["veteran"] = ["survival_weapon_veteran", 194, 1.5, 200, ""];
-    types["elite"] = ["survival_weapon_elite", 266, 1.8, 275, ""];
-    types["martyrdom"] = ["survival_weapon_martyrdom", 86, 1.25, 150, "martyrdom"];
-    types["claymore"] = ["survival_weapon_claymore", 158, 1.3, 150, "claymore"];
+    // [weapon role, health, speed scale, cost, flags, bot difficulty (the accuracy the bots get)]
+    types["easy"] = ["survival_weapon_easy", 50, 1.3, 100, "", "easy"];
+    types["regular"] = ["survival_weapon_regular", 86, 1.1, 125, "", "normal"];
+    types["hardened"] = ["survival_weapon_hardened", 158, 1.2, 150, "", "hard"];
+    types["veteran"] = ["survival_weapon_veteran", 194, 1.5, 200, "", "hard"];
+    types["elite"] = ["survival_weapon_elite", 266, 1.8, 275, "", "hard"];
+    types["martyrdom"] = ["survival_weapon_martyrdom", 86, 1.25, 150, "martyrdom", "normal"];
+    types["claymore"] = ["survival_weapon_claymore", 158, 1.3, 150, "claymore", "hard"];
 
     // placeholders: no dog model, no gas mask, no shield and no chopper actor in the MP zones
     // (blueprint (b)). They are spawned as the closest type that works and named as placeholders.
-    types["dog_reg"] = ["survival_weapon_easy", 100, 1.4, 100, "placeholder:easy"];
-    types["dog_splode"] = ["survival_weapon_martyrdom", 100, 1.4, 150, "placeholder:martyrdom"];
-    types["chemical"] = ["survival_weapon_hardened", 135, 1.3, 150, "placeholder:hardened"];
-    types["jug_regular"] = ["survival_weapon_hardened", 1000, 1.3, 500, "placeholder:hardened"];
-    types["jug_riotshield"] = ["survival_weapon_hardened", 1000, 1.3, 750, "placeholder:hardened"];
-    types["jug_explosive"] = ["survival_weapon_hardened", 1000, 1.3, 1000, "placeholder:hardened"];
-    types["chopper"] = ["survival_weapon_regular", 1500, 1.0, 600, "placeholder:regular"];
+    types["dog_reg"] = ["survival_weapon_easy", 100, 1.4, 100, "placeholder:easy", "easy"];
+    types["dog_splode"] = ["survival_weapon_martyrdom", 100, 1.4, 150, "placeholder:martyrdom", "easy"];
+    types["chemical"] = ["survival_weapon_hardened", 135, 1.3, 150, "placeholder:hardened", "hard"];
+    types["jug_regular"] = ["survival_weapon_hardened", 1000, 1.3, 500, "placeholder:hardened", "hard"];
+    types["jug_riotshield"] = ["survival_weapon_hardened", 1000, 1.3, 750, "placeholder:hardened", "hard"];
+    types["jug_explosive"] = ["survival_weapon_hardened", 1000, 1.3, 1000, "placeholder:hardened", "hard"];
+    types["chopper"] = ["survival_weapon_regular", 1500, 1.0, 600, "placeholder:regular", "normal"];
 
     return types;
 }
