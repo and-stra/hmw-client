@@ -1526,6 +1526,12 @@ namespace fastfiles
 			// presets on top of H1's. The pool is tiny (64) and grows without the material pool's
 			// startup crash (that one is engine data; this is a leaf type).
 			reallocate_asset_pool<game::ASSET_TYPE_REVERB_PRESET, 512>();
+
+			// ERA-SPLIT (24 Dec 2026): the era mwr copies bring MWR's own menu Lua into mwx_ui and
+			// the stock luafile pool (384) is the next full one - Sys_Error "Exceeded limit of 384
+			// 'luafile' assets" on the first start with mwx_ui of ZONES READY-ERA-ZONES-9. A leaf
+			// type like reverbpreset; no engine data behind it.
+			reallocate_asset_pool<game::ASSET_TYPE_LUA_FILE, 1024>();
 			reallocate_attachment_and_weapon();
 			reallocate_sound_pool();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_XANIM, 2>();
