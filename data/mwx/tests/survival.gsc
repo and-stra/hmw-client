@@ -3,7 +3,7 @@
 // building blocks and drives the wave 1 -> 2 transition itself.
 
 #include mwx\tests\_test;
-#include maps\mp\gametypes\survival;
+#include maps\mp\gametypes\_mwx_modes;
 #include scripts\survival_data;
 
 mwx_surv_test_humans()
@@ -60,7 +60,7 @@ main()
     humans = mwx_surv_test_humans();
     test_assert(humans.size > 0, "a human player", ">0", humans.size);
 
-    enemy = scripts\survival_enemy::mwx_surv_spawn("easy", mwx_surv_spawn_origin(), (0, 0, 0));
+    enemy = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0));
     test_assert(isdefined(enemy), "an enemy spawned", "entity", isdefined(enemy) ? "ok" : "none");
 
     if (isdefined(enemy))
@@ -83,7 +83,7 @@ main()
 
     for (i = 0; i < 2; i++)
     {
-        e = scripts\survival_enemy::mwx_surv_spawn("easy", mwx_surv_spawn_origin(), (0, 0, 0));
+        e = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0));
 
         if (!isdefined(e))
             break;
@@ -108,15 +108,15 @@ main()
     test_step("money");
 
     player = humans[0];
-    start = mwx_surv_money(player);
-    mwx_surv_addmoney(player, 500);
-    test_assert(mwx_surv_money(player) == start + 500, "money goes up", start + 500, mwx_surv_money(player));
-    test_assert(mwx_surv_spend(player, 250), "money can be spent", "1", "1");
-    test_assert(mwx_surv_money(player) == start + 250, "the price is taken", start + 250, mwx_surv_money(player));
-    test_assert(!mwx_surv_spend(player, 999999), "cannot overspend", "0", "0");
+    start = maps\mp\gametypes\survival::mwx_surv_money(player);
+    maps\mp\gametypes\survival::mwx_surv_addmoney(player, 500);
+    test_assert(maps\mp\gametypes\survival::mwx_surv_money(player) == start + 500, "money goes up", start + 500, maps\mp\gametypes\survival::mwx_surv_money(player));
+    test_assert(maps\mp\gametypes\survival::mwx_surv_spend(player, 250), "money can be spent", "1", "1");
+    test_assert(maps\mp\gametypes\survival::mwx_surv_money(player) == start + 250, "the price is taken", start + 250, maps\mp\gametypes\survival::mwx_surv_money(player));
+    test_assert(!maps\mp\gametypes\survival::mwx_surv_spend(player, 999999), "cannot overspend", "0", "0");
 
     // ---- the HUD dvar -----------------------------------------------------------------------
-    mwx_surv_hud();
+    maps\mp\gametypes\survival::mwx_surv_hud();
     hud = getdvar("mwx_surv_hud");
     test_assert(isdefined(hud) && hud != "", "the HUD dvar is written", "text", hud);
 

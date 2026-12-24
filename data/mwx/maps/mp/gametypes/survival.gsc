@@ -95,7 +95,28 @@ main()
     if (level.mwx_surv.revive_time <= 0)
         level.mwx_surv.revive_time = 25;
 
+    if (getdvar("scr_survival_test") == "1")
+    {
+        // a test drives the mode itself (stations, shop, spawns); the wave loop stays off
+        level.mwx_surv.state = "test";
+        level thread mwx_surv_test_setup();
+        return;
+    }
+
     level thread mwx_surv_main();
+}
+
+// the parts a test needs without the wave loop
+mwx_surv_test_setup()
+{
+    level endon("game_ended");
+
+    while (mwx_surv_humans().size == 0)
+        wait 0.5;
+
+    mwx_surv_stations_init();
+    mwx_surv_shop_watch();
+    mwx_surv_hud();
 }
 
 initializematchrules()

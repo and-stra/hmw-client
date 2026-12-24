@@ -1397,6 +1397,8 @@ namespace gamemodes
 					"Survival shop: the buyer's money");
 				dvars::register_string("mwx_shop_buy", "", game::DVAR_FLAG_NONE,
 					"Survival shop: the ref the player picked");
+				dvars::register_bool("scr_survival_test", false, game::DVAR_FLAG_NONE,
+					"Survival: 1 = a test drives the mode (no wave loop)");
 
 				// QUEUE-19 N34: the pre-match mode description fills its "&&1" from the score-limit
 				// dvar, but the map scripts register it only on a map load - before the first map

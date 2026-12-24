@@ -625,7 +625,8 @@
         "dvars":  {
                       "mwx_survival":  "1",
                       "mwx_survival_backend":  "bots",
-                      "mwx_test_bots":  0
+                      "mwx_test_bots":  0,
+                      "scr_survival_test":  "1"
                   }
     },
     {
@@ -638,7 +639,8 @@
         "dvars":  {
                       "mwx_survival":  "1",
                       "mwx_survival_backend":  "bots",
-                      "mwx_test_bots":  0
+                      "mwx_test_bots":  0,
+                      "scr_survival_test":  "1"
                   }
     },
     {
@@ -651,7 +653,8 @@
         "dvars":  {
                       "mwx_survival":  "1",
                       "mwx_survival_backend":  "bots",
-                      "mwx_test_bots":  0
+                      "mwx_test_bots":  0,
+                      "scr_survival_test":  "1"
                   }
     },
     {
@@ -664,7 +667,8 @@
         "dvars":  {
                       "mwx_survival":  "1",
                       "mwx_survival_backend":  "bots",
-                      "mwx_test_bots":  0
+                      "mwx_test_bots":  0,
+                      "scr_survival_test":  "1"
                   }
     },
     {
@@ -677,7 +681,8 @@
         "dvars":  {
                       "mwx_survival":  "1",
                       "mwx_survival_backend":  "bots",
-                      "mwx_test_bots":  0
+                      "mwx_test_bots":  0,
+                      "scr_survival_test":  "1"
                   }
     }
 ]

@@ -2,7 +2,7 @@
 // and without money, and the shop dvar the Lua popup reads. Runs with mwx_survival 1.
 
 #include mwx\tests\_test;
-#include maps\mp\gametypes\survival;
+#include maps\mp\gametypes\_mwx_modes;
 #include scripts\survival_data;
 
 mwx_surv_shop_human()
@@ -70,12 +70,12 @@ main()
     }
     test_assert(locked, "all stations start closed", "1", locked);
 
-    mwx_surv_unlock_station(1);
+    maps\mp\gametypes\survival::mwx_surv_unlock_station(1);
     test_assert(level.mwx_surv.stations[0]["open"], "weapons opens at wave 1", "1", level.mwx_surv.stations[0]["open"]);
     test_assert(!level.mwx_surv.stations[1]["open"], "equipment stays closed", "0", level.mwx_surv.stations[1]["open"]);
 
-    mwx_surv_unlock_station(2);
-    mwx_surv_unlock_station(3);
+    maps\mp\gametypes\survival::mwx_surv_unlock_station(2);
+    maps\mp\gametypes\survival::mwx_surv_unlock_station(3);
     test_assert(level.mwx_surv.stations[2]["open"], "support opens at wave 3", "1", level.mwx_surv.stations[2]["open"]);
 
     test_step("a purchase");
@@ -90,11 +90,11 @@ main()
     }
 
     // 5000 money, open the weapons station, buy the first item through the dvar the Lua sets
-    mwx_surv_addmoney(player, 5000);
-    before = mwx_surv_money(player);
+    maps\mp\gametypes\survival::mwx_surv_addmoney(player, 5000);
+    before = maps\mp\gametypes\survival::mwx_surv_money(player);
 
-    station = mwx_surv_station("weapons");
-    mwx_surv_shop_open(station, player);
+    station = maps\mp\gametypes\survival::mwx_surv_station("weapons");
+    maps\mp\gametypes\survival::mwx_surv_shop_open(station, player);
 
     items = getdvar("mwx_shop_items");
     test_assert(items != "", "the shop list is written for the Lua", "text", items);
@@ -102,7 +102,7 @@ main()
     era_guns = scripts\mp\mwx_era_gunsets::mwx_era_guns("primary");
 
     if (era_guns.size == 0)
-        era_guns = mwx_surv_default_guns();
+        era_guns = maps\mp\gametypes\survival::mwx_surv_default_guns();
 
     ref = era_guns[0];
     test_assert(getdvar("mwx_shop_open") == "1", "the shop is open", "1", getdvar("mwx_shop_open"));
@@ -118,7 +118,7 @@ main()
     }
 
     test_assert(getdvar("mwx_shop_buy") == "", "the shop answered the buy", "", getdvar("mwx_shop_buy"));
-    test_assert(mwx_surv_money(player) < before, "the price was taken", "<" + before, mwx_surv_money(player));
+    test_assert(maps\mp\gametypes\survival::mwx_surv_money(player) < before, "the price was taken", "<" + before, maps\mp\gametypes\survival::mwx_surv_money(player));
     test_assert(getdvar("mwx_shop_open") == "0", "the shop closed after the buy", "0", getdvar("mwx_shop_open"));
 
     test_step("no money, no buy");
@@ -127,7 +127,7 @@ main()
     level.mwx_surv.money[id] = 0;
     weapon_before = player getcurrentweapon();
 
-    mwx_surv_shop_open(station, player);
+    maps\mp\gametypes\survival::mwx_surv_shop_open(station, player);
     setdvar("mwx_shop_buy", ref);
 
     waited = 0;
@@ -137,7 +137,7 @@ main()
         waited = waited + 0.25;
     }
 
-    test_assert(mwx_surv_money(player) == 0, "money stays 0", "0", mwx_surv_money(player));
+    test_assert(maps\mp\gametypes\survival::mwx_surv_money(player) == 0, "money stays 0", "0", maps\mp\gametypes\survival::mwx_surv_money(player));
 
     test_done(1);
 }
