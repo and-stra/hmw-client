@@ -27,12 +27,12 @@ main()
     if (isdefined(alive))
     {
         current = alive getcurrentweapon();
-        // the class loadout builds the engine name (h2_m9_mp), the crate path gives the base name
-        if (issubstr(current, "h2_m9"))
+        // ERA-CONTRACT E5b: the start pistol is the era's role hunted_pistol (era hmw = h2_m9)
+        if (issubstr(current, test_role("hunted_pistol")))
             pistol = 1;
         stock = alive getweaponammostock(current);
     }
-    test_assert(pistol, "the player carries the start pistol", "h2_m9", current);
+    test_assert(pistol, "the player carries the start pistol (role hunted_pistol)", test_role("hunted_pistol"), current);
     test_assert(stock == 0, "the pistol has no reserve ammo", "0", stock);
 
     test_step("a crate gives a weapon with one magazine");
@@ -68,7 +68,7 @@ main()
         if (isdefined(alive.hu_primary))
             weapon = alive.hu_primary;
         test_log("crate weapon: " + weapon);
-        test_assert(weapon != "none" && weapon != "h2_m9", "the crate weapon is not the pistol", "a crate weapon", weapon);
+        test_assert(weapon != "none" && !issubstr(weapon, test_role("hunted_pistol")), "the crate weapon is not the pistol", "a crate weapon", weapon);
 
         stock = -1;
         if (weapon != "none")
@@ -95,7 +95,7 @@ main()
     if (isdefined(killer) && isdefined(victim))
     {
         before = game["teamScores"][killer.team];
-        test_kill(victim, killer, "h2_m9");
+        test_kill(victim, killer, test_role("hunted_pistol"));
         wait 1.5;
         delta = game["teamScores"][killer.team] - before;
         test_assert(delta == 1, "the kill scored one for the killer's team", "1", delta);

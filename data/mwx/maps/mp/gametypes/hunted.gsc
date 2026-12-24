@@ -31,10 +31,9 @@
 #define HU_CRATEUSES 6
 #define HU_PICKUPRADIUS 110
 #define HU_FIRSTDROP 5
-#define HU_CRATEMODEL "com_plasticcase_friendly"
-#define HU_PISTOL "h2_m9"
-#define HU_KNIFE "iw9_throwknife_mp"
-#define HU_MELEE "h1_meleeshovel"
+// ERA-CONTRACT E5b: pistol, throwing knife, melee weapon and crate are ROLES of the era
+// (mwx_era::role); the crate weapon pool is the era's gun list (mwx_era::list "hunted").
+// Era hmw answers today's values, so nothing changes there.
 
 main()
 {
@@ -89,7 +88,15 @@ main()
 
     level.hu_cratemodel = getdvar("scr_hunted_cratemodel");
     if (!isdefined(level.hu_cratemodel) || level.hu_cratemodel == "")
-        level.hu_cratemodel = HU_CRATEMODEL;
+        level.hu_cratemodel = scripts\mp\mwx_era::role("hunted_crate");
+
+    // ERA-CONTRACT E5b: no crate in this era = the mode is hidden in it (the menu/vote/rotation
+    // skip it); started anyway, the drop is skipped and one line says why
+    if (!isdefined(level.hu_cratemodel) || level.hu_cratemodel == "none")
+    {
+        print("[hunted] era " + scripts\mp\mwx_era::name() + ": no crate (role hunted_crate), the mode is hidden in this era");
+        level.hu_cratemodel = "none";
+    }
 
     level.teambased = 1;
     level.classicgamemode = 1;
@@ -200,13 +207,27 @@ getspawnpoint()
 husetloadout()
 {
     level.hu_loadout = maps\mp\gametypes\_class::getemptyloadout();
-    level.hu_loadout["loadoutPrimary"] = HU_PISTOL;
+    level.hu_loadout["loadoutPrimary"] = huera("hunted_pistol");
     level.hu_loadout["loadoutSecondary"] = "none";
     level.hu_loadout["loadoutEquipment"] = "specialty_null";
     level.hu_loadout["loadoutOffhand"] = "none";
     // the melee slot needs a melee weapon (an iw9 throwing knife there has no melee anims); the
     // throwing knife is given as an extra weapon on spawn instead
-    level.hu_loadout["loadoutMelee"] = HU_MELEE;
+    level.hu_loadout["loadoutMelee"] = huera("hunted_melee");
+}
+
+// ERA-CONTRACT E5b: the era's answer for a role, "none" (item left out) when it has none
+huera(role)
+{
+    value = scripts\mp\mwx_era::role(role);
+
+    if (!isdefined(value))
+    {
+        print("[hunted] era " + scripts\mp\mwx_era::name() + ": no " + role + ", the item is left out");
+        return "none";
+    }
+
+    return value;
 }
 
 huclass()
@@ -218,10 +239,20 @@ huclass()
     self.lastclass = self.pers["lastClass"];
 }
 
-// the crate weapon pool: the same h2_* weapons the CAC and HMW's gun game ship
+// the crate weapon pool: the era's gun list (mwx_era::list "hunted"); era hmw has no list, so the
+// mode keeps the h2_* pool it always had (the same weapons the CAC and HMW's gun game ship)
 husetweapons()
 {
     level.hu_weapons = [];
+
+    list = scripts\mp\mwx_era::list("hunted");
+    if (isdefined(list))
+    {
+        foreach (weapon in list)
+            huweapon(weapon);
+        return;
+    }
+
     huweapon("h2_masada_mp");
     huweapon("h2_ak74u_mp");
     huweapon("h2_m16_mp");
@@ -277,12 +308,13 @@ huspawnfinished()
     self.hu_primary = weapon;
     self.hu_hasprimary = 0;
 
-    // BO3 Hunted's kit: pistol, the combat knife (melee slot) and a throwing knife
-    if (!self hasweapon(HU_KNIFE))
+    // BO3 Hunted's kit: pistol, the combat knife (melee slot) and a throwing knife (era role)
+    level.hu_knife = huera("hunted_knife");
+    if (level.hu_knife != "none" && !self hasweapon(level.hu_knife))
     {
-        while (!self loadweapons(HU_KNIFE))
+        while (!self loadweapons(level.hu_knife))
             waitframe();
-        self giveweapon(HU_KNIFE);
+        self giveweapon(level.hu_knife);
     }
 
     // bots only throw offhands (the knife) when encouraged (same as All or Nothing)
