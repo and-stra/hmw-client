@@ -32,6 +32,7 @@ SCRIPTS = [
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'splitscreen', '__init__.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'lobby_card', '__init__.lua'),
     os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'server_list', 'serverlist.lua'),
+    os.path.join(REPO, 'data', 'mwx', 'ui_scripts', 'mods', '__init__.lua'),
 ]
 
 CHECKED_NAMESPACES = ('LUI', 'CoD', 'Lobby', 'Colors', 'MatchRules', 'MPConfig',
@@ -101,11 +102,14 @@ def main():
             add('script-exists', name, 'FAIL', 'missing')
             continue
         text = io.open(path, encoding='utf-8', errors='replace').read()
+        # comments name functions that do not exist on purpose ("HMW has no LUI.addmenubutton"): strip
+        code = re.sub(r'--\[\[.*?\]\]', '', text, flags=re.S)
+        code = re.sub(r'--[^\n]*', '', code)
 
         # 1 names
         used = set()
         for namespace in CHECKED_NAMESPACES:
-            for match in re.finditer(r'\b' + namespace + r'\.([A-Za-z_][A-Za-z0-9_]*)', text):
+            for match in re.finditer(r'\b' + namespace + r'\.([A-Za-z_][A-Za-z0-9_]*)', code):
                 used.add(namespace + '.' + match.group(1))
         missing = sorted(u for u in used if u not in stock
                          and u not in NATIVE_NAMES
