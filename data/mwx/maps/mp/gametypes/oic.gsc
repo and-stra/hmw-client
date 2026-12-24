@@ -159,8 +159,10 @@ oicclass()
 }
 
 // P16: every hit kills. maps\mp\gametypes\_damage.gsc calls this after the perks and returns the
-// result as the damage; `victim.maxhealth + 1` kills through any armour perk and any hit location
-// (BO2 oic.gsc onplayerdamage does the same with self.maxhealth + 1).
+// result as the damage. BACKLOG-24DEC "oic with real hits": `victim.maxhealth + 1` left a victim
+// alive when his health was above maxhealth (armour perk, last stand, a damage-mod gametype), and an
+// undefined maxhealth made the whole damage call fail - a fixed large value on top of the victim's
+// own health kills through all of that.
 oicmodifyplayerdamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
 {
     if (!isdefined(victim) || !isplayer(victim))
@@ -170,7 +172,15 @@ oicmodifyplayerdamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
     if (!isdefined(attacker) || !isplayer(attacker) || attacker == victim)
         return damage;
 
-    return victim.maxhealth + 1;
+    health = victim.maxhealth;
+
+    if (!isdefined(health) || health <= 0)
+        health = victim.health;
+
+    if (!isdefined(health) || health <= 0)
+        health = 100;
+
+    return health + 1000;
 }
 
 onspawnplayer()
