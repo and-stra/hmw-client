@@ -698,6 +698,7 @@ local function on_open(menu)
 	MWX.block = nil
 	pcall(MWX.InstallAccentMaterial)
 	build(menu)
+	pcall(function() add_private_match(menu) end)
 	MWX.Show(MWX.Current())
 	MWX.WrapKeys()
 
@@ -765,6 +766,34 @@ local function title_only(menu)
 		local title = menu:getFirstDescendById("generic_title")
 		if title ~= nil then
 			title:setText(data.title)
+		end
+	end)
+end
+
+-- v27 (MAIN, 23:15: the stock PRIVATE MATCH button throws "function expected instead of nil" in era
+-- mwr because the lobby builder is nil): a plain PRIVATE MATCH entry of our own that opens the setup
+-- menu directly (mode / rules / map select). It only appears in era mwr, is added once per menu and
+-- says in the log whether the setup builder exists at all.
+local function add_private_match(menu)
+	if menu == nil or type(menu.AddButton) ~= "function" then return end
+	if MWX.Current() ~= "mwr" or MWX.private_added then return end
+
+	local types = LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
+	local has_setup = type(types) == "table" and type(types["gamesetup_menu_main"]) == "function"
+
+	pcall(function()
+		local button = menu:AddButton("PRIVATE MATCH", function()
+			if has_setup then
+				LUI.FlowManager.RequestAddMenu(nil, "gamesetup_menu_main", false, 0, false)
+				print("[mwx era] private match: our button opened gamesetup_menu_main")
+			else
+				print("[mwx era] private match: gamesetup_menu_main has no builder either")
+			end
+		end, nil, true, nil, { desc_text = "Era mwr private match (mode, rules, map select)" })
+		if button ~= nil then
+			button.id = "mwx_era_private_match"
+			MWX.private_added = true
+			print(("[mwx era] private match: button added (setup builder %s)"):format(tostring(has_setup)))
 		end
 	end)
 end
