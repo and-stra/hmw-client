@@ -4,6 +4,7 @@
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
+#include "arena.hpp"
 #include "console.hpp"
 #include "armies.hpp"
 #include "armies_port_data.hpp"
@@ -12,6 +13,7 @@
 #include <utils/hook.hpp>
 #include <utils/memory.hpp>
 
+#include <algorithm>
 #include <cstring>
 #include <cctype>
 #include <vector>
@@ -306,23 +308,49 @@ namespace armies
 				}
 			}
 
-			// v15 (user: "the right army on EVERY map"): a Modern Warfare 2 / 3 port map answers the
-			// costume table with its arena's faction ref (custom_teams mwx_costume_environment), so
-			// both sides of the map get their own army - the environment alone cannot tell two armies
-			// of the same side apart (Aground allies `ic`, Moab allies `delta`, both desert).
-			for (const auto& army : port_armies)
+			// v18 (user: factions belong to the map): only the TWO armies of the map that is loading
+			// go into the table - the engine registers at most 256 shirt and 32 gloves models per
+			// table (MODES: "too many gloves models registered: limit 32" / "too many shirt models:
+			// limit 256" with the v15 block that added all 13 armies at once). Stock rows stay, so
+			// the lobby/CAC preview keeps the stock models; a map with no port army adds nothing.
 			{
-				for (const auto* side : {"ally", "!ally"})
+				const auto* map_dvar = game::Dvar_FindVar("mapname");
+				const std::string map = (map_dvar && map_dvar->current.string) ? map_dvar->current.string : "";
+
+				const auto add_army = [&](const std::string& ref, const char* side)
 				{
-					for (size_t c = 0; c < 5; ++c)
+					if (ref.empty())
 					{
-						rows.push_back({army.body[c], "shirt", "", army.army, side, port_classes[c],
-							"!female", true});
-						rows.push_back({army.head[c], "head", "", army.army, side, port_classes[c],
-							"", false});
+						return 0;
 					}
 
-					rows.push_back({"tag_origin", "gloves", army.hands, army.army, side, "", "", false});
+					for (const auto& army : port_armies)
+					{
+						if (ref != army.army)
+						{
+							continue;
+						}
+
+						for (size_t c = 0; c < 5; ++c)
+						{
+							rows.push_back({army.body[c], "shirt", "", army.army, side, port_classes[c],
+								"!female", true});
+							rows.push_back({army.head[c], "head", "", army.army, side, port_classes[c],
+								"", false});
+						}
+
+						rows.push_back({"tag_origin", "gloves", army.hands, army.army, side, "", "", false});
+						return 1;
+					}
+
+					return 0;
+				};
+
+				const auto allies = add_army(arena::faction_for_map(map, true), "ally");
+				const auto axis = add_army(arena::faction_for_map(map, false), "!ally");
+				if (allies || axis)
+				{
+					console::info("armies: %s adds %d + %d port army(ies)\n", map.data(), allies, axis);
 				}
 			}
 
@@ -354,6 +382,7 @@ namespace armies
 		{
 			game::StringTable* original = nullptr;
 			game::StringTable* result = nullptr;
+			std::string map;   // v18: the port armies depend on the map that loads
 			bool done = false;
 		} cache;
 
@@ -560,18 +589,61 @@ namespace armies
 				return nullptr;
 			}
 
-			const auto new_rows = old_rows + static_cast<int>(appended.size());
+			// v18: a table that comes back already carrying OUR rows (the engine can hand the patched
+			// table back on a reload) must not grow again - the engine registers at most 256 shirt and
+			// 32 gloves models, and a second copy of our rows breaks that (MODES: "too many gloves
+			// models registered: limit 32" / "too many shirt models: limit 256"). Drop every row whose
+			// group1 is a key our own code writes, then append the fresh set.
+			const auto is_our_environment = [](const char* environment)
+			{
+				if (!environment || !*environment)
+				{
+					return false;
+				}
+
+				for (const auto& army : port_armies)
+				{
+					if (equals_ignore_case(environment, army.army))
+					{
+						return true;
+					}
+				}
+
+				return equals_ignore_case(environment, "waw_pacific")
+					|| equals_ignore_case(environment, "waw_europe")
+					|| equals_ignore_case(environment, aw_environment)
+					|| starts_with_ignore_case(environment, "mw2_");
+			};
+
+			std::vector<int> kept;
+			kept.reserve(static_cast<size_t>(old_rows));
+			for (auto r = 0; r < old_rows; ++r)
+			{
+				if (!is_our_environment(cell_text(r, col_group1)))
+				{
+					kept.push_back(r);
+				}
+			}
+
+			const auto base_rows = static_cast<int>(kept.size());
+			const auto new_rows = base_rows + static_cast<int>(appended.size());
 
 			auto* result = allocator.allocate<game::StringTable>();
 			*result = *original;
 			result->rowCount = new_rows;
 			result->values = allocator.allocate_array<game::StringTableCell>(static_cast<size_t>(cols) * new_rows);
-			std::memcpy(result->values, original->values, sizeof(game::StringTableCell) * cols * old_rows);
+			for (size_t n = 0; n < kept.size(); ++n)
+			{
+				std::memcpy(result->values + n * static_cast<size_t>(cols),
+					original->values + static_cast<size_t>(kept[n]) * static_cast<size_t>(cols),
+					sizeof(game::StringTableCell) * static_cast<size_t>(cols));
+			}
 
-			// the retag: group1 of an MW2 army row becomes mw2_<env>
+			// the retag: group1 of an MW2 army row becomes mw2_<env> (at its new row position)
 			for (const auto r : retagged)
 			{
-				auto& cell = result->values[static_cast<size_t>(r) * cols + col_group1];
+				const auto position = static_cast<size_t>(std::find(kept.begin(), kept.end(), r) - kept.begin());
+				auto& cell = result->values[position * cols + col_group1];
 				const auto text = std::string("mw2_") + cell_text(r, col_group1);
 				cell.string = allocator.duplicate_string(text.data());
 				cell.hash = static_cast<int>(hash(cell.string));
@@ -580,7 +652,7 @@ namespace armies
 			for (size_t n = 0; n < appended.size(); ++n)
 			{
 				const auto& entry = appended[n];
-				const auto base = static_cast<size_t>(old_rows + static_cast<int>(n)) * static_cast<size_t>(cols);
+				const auto base = static_cast<size_t>(base_rows + static_cast<int>(n)) * static_cast<size_t>(cols);
 
 				const auto put = [&](int column, const char* text)
 				{
@@ -616,7 +688,7 @@ namespace armies
 			}
 
 			console::info("armies: %zu row(s) added, %zu MW2 row(s) moved to mw2_<env> (%d cloned), %i -> %i rows\n",
-				appended.size() - static_cast<size_t>(cloned), retagged.size(), cloned, old_rows, new_rows);
+				appended.size() - static_cast<size_t>(cloned), retagged.size(), cloned, base_rows, new_rows);
 
 			return result;
 		}
@@ -654,10 +726,14 @@ namespace armies
 			return original;
 		}
 
+		const auto* map_dvar = game::Dvar_FindVar("mapname");
+		const std::string map = (map_dvar && map_dvar->current.string) ? map_dvar->current.string : "";
+
 		std::lock_guard<std::mutex> lock(cache_mutex);
-		if (cache.original != original)
+		if (cache.original != original || cache.map != map)
 		{
 			cache.original = original;
+			cache.map = map;
 			cache.result = nullptr;
 			cache.done = false;
 		}
