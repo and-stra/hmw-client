@@ -1328,6 +1328,11 @@ namespace fastfiles
 
 		void reallocate_asset_pools()
 		{
+			// CLEAN-DAY (24 Dec 2026): the Ghosts port (mp_strikezone) stops the game with
+			// "Exceeded limit of 64 'reverbpreset' assets" - a ported map carries its own reverb
+			// presets on top of H1's. The pool is tiny (64) and grows without the material pool's
+			// startup crash (that one is engine data; this is a leaf type).
+			reallocate_asset_pool<game::ASSET_TYPE_REVERB_PRESET, 512>();
 			reallocate_attachment_and_weapon();
 			reallocate_sound_pool();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_XANIM, 2>();
