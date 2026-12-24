@@ -1508,11 +1508,26 @@ namespace gamemodes
 			});
 			scheduler::once([]()
 			{
+				// the hidden list has to exist before the gametype is looked at below (a command
+				// line or a server config may name a mode the era hides)
+				dvars::register_string("mwx_hidden_modes", "", game::DVAR_FLAG_NONE,
+					"Gametype refs the current era hides, space separated (empty = era hmw, nothing hidden)");
+				refresh_hidden_modes();
+
 				// the command line (+set g_gametype ...) is applied before the callback exists
 				const auto* gametype = game::Dvar_FindVar("g_gametype");
 				if (gametype && gametype->current.string)
 				{
-					apply_gametype(gametype->current.string);
+					if (is_hidden(gametype->current.string))
+					{
+						console::warn("[gamemodes] '%s' is hidden in era '%s', starting war instead\n",
+							gametype->current.string, era::current().data());
+						game::Dvar_SetFromStringByNameFromSource("g_gametype", "war", game::DVAR_SOURCE_INTERNAL);
+					}
+					else
+					{
+						apply_gametype(gametype->current.string);
+					}
 				}
 			}, scheduler::pipeline::main);
 
@@ -1536,8 +1551,6 @@ namespace gamemodes
 					"Current MWX party game mode (empty for normal modes)");
 				dvars::register_string("mwx_selected_gametype", "", game::DVAR_FLAG_NONE,
 					"Gametype picked in the private match game setup (applied when xpartygo starts)");
-				dvars::register_string("mwx_hidden_modes", "", game::DVAR_FLAG_NONE,
-					"Gametype refs the current era hides, space separated (empty = era hmw, nothing hidden)");
 				dvars::register_bool("mwx_gsc_print", false, game::DVAR_FLAG_NONE, "Print GSC print()/println() output to the console (release builds)");
 				dvars::register_bool("mwx_debug_gamemodes", false, game::DVAR_FLAG_NONE,
 					"Log gamemode dvar writes and the loading screen menu");
