@@ -142,6 +142,42 @@ namespace era_classes
 		append_log(line);
 	}
 
+	void backup_common_data(const std::string& path, const size_t new_size)
+	{
+		static bool backed_up = false;
+
+		size_t old_size = 0;
+		const auto had_file = file_size(path, &old_size);
+
+		if (had_file && !backed_up)
+		{
+			std::string data;
+			if (utils::io::read_file(path, &data) && !data.empty())
+			{
+				for (int i = 1; i <= 3; i++)
+				{
+					const auto backup = utils::string::va("%s.bak%d", path.c_str(), i);
+					if (!utils::io::file_exists(backup))
+					{
+						utils::io::write_file(backup, data, false);
+						append_log(utils::string::va("[era] classes: commondata backed up to %s (%zu B)",
+							backup, data.size()));
+						break;
+					}
+				}
+
+				backed_up = true;
+			}
+		}
+
+		if (had_file && old_size != new_size)
+		{
+			append_log(utils::string::va(
+				"[era] classes: commondata write %zu B -> %zu B (the engine's own save, never split per era)",
+				old_size, new_size));
+		}
+	}
+
 	std::string profile_dir()
 	{
 		const std::string players2 = "players2";
@@ -404,18 +440,83 @@ namespace era_classes
 		return true;
 	}
 
+	// v20 (REPLY-SIDE-CLASSES6 point 1): the era's file must exist BEFORE anybody reads it. The engine
+	// re-reads h2mdta when the CAC opens (proven: "read-miss players2/user/era_mwr/h2mdta" in MAIN's log),
+	// and a miss leaves the memory as it was - so the era would never load. The file is therefore seeded
+	// from era hmw's FILE (never from memory: the memory may still hold another era's classes), byte for
+	// byte - the format is the same, and rank, unlocks and prestige stay. The classes in it are then
+	// replaced by ui_scripts\era_class_fix / era_presets, which run only when the memory is the era's.
+	bool seed_era_file(const std::string& era)
+	{
+		if (era == era::hmw)
+		{
+			return false;
+		}
+
+		const auto path = era_profile(era);
+		const auto hmw_path = era_profile(era::hmw);
+		if (path.empty() || hmw_path.empty())
+		{
+			return false;
+		}
+
+		if (utils::io::file_exists(path))
+		{
+			return true;
+		}
+
+		std::string file;
+		if (!utils::io::file_exists(hmw_path) || !utils::io::read_file(hmw_path, &file) || file.empty())
+		{
+			console::warn("[era] classes: no hmw file to seed \"%s\" from (%s)\n", era.c_str(),
+				hmw_path.c_str());
+			append_log(utils::string::va("[era] classes: seed \"%s\" impossible, no hmw file", era.c_str()));
+			return false;
+		}
+
+		const auto dir = path.substr(0, path.find_last_of('/'));
+		if (!dir.empty() && !utils::io::directory_exists(dir))
+		{
+			utils::io::create_directory(dir);
+		}
+
+		if (!utils::io::write_file(path, file, false))
+		{
+			console::warn("[era] classes: cannot seed %s\n", path.c_str());
+			append_log(utils::string::va("[era] classes: seed of \"%s\" failed", era.c_str()));
+			return false;
+		}
+
+		console::info("[era] classes: seeded \"%s\" from era hmw's file (%s, %zu B)\n", era.c_str(),
+			path.c_str(), file.size());
+		log_access("seed", path, era, file.size());
+		return true;
+	}
+
 	// the switch itself: flush the memory into loaded_era's file, load the new era's blob into memory.
 	// Runs on the main thread and only in the frontend (no server running).
 	void switch_blob(const std::string& next)
 	{
+		// v20: the first line BEFORE every check - the last run left no trace at all, so the next one
+		// must show where it stopped even when it stops here
+		log_access("switch-start", era_profile(next), next, 0);
+		console::info("[era] classes: switch to \"%s\" (memory \"%s\")\n", next.c_str(),
+			g_loaded_era.c_str());
+
 		if (next == g_loaded_era)
 		{
+			log_access("switch-same", era_profile(next), next, 0);
 			return;
 		}
+
+		// the era's file first: the engine's own read (CAC / menu restart) then finds it
+		seed_era_file(next);
 
 		std::string blob;
 		if (!read_ddl(blob))
 		{
+			// the engine's read will pick the seeded file up on its own
+			log_access("switch-no-buffer", era_profile(next), next, 0);
 			return;
 		}
 
@@ -556,9 +657,19 @@ namespace era_classes
 			g_loaded_era = era::current();
 			publish_state();
 
+			// v20: a game started with +set mwx_era mwr must find its file on the first read, not on a
+			// switch (the read happens long before the menu)
+			scheduler::once([]()
+			{
+				seed_era_file(era::current());
+			}, scheduler::pipeline::main);
+
 			era::on_change([](const std::string& next)
 			{
 				apply(g_last_era, next);
+
+				// v20: the file exists from this moment on, whatever the main thread does later
+				seed_era_file(next);
 
 				// v18 point 2: the classes change at the switch. Flush + load run on the main thread
 				// and only in the frontend (a running server keeps its classes until the match ends).

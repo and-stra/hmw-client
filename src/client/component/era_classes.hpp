@@ -47,4 +47,9 @@ namespace era_classes
 
 	// A log line for the file (file, era, size, read/write) - the proof for MAIN's test.
 	void log_access(const char* what, const std::string& path, const std::string& era, size_t size);
+
+	// v20 point 3: the commondata blob (h2mcdta) is never split by us, but it shrank in MAIN's session
+	// (228 -> 112 B). Keep the last good copy (h2mcdta.bak1..3) and log every size change, so nothing
+	// is lost and the next shrink can be read from the two files.
+	void backup_common_data(const std::string& path, size_t new_size);
 }
