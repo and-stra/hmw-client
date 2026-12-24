@@ -97,15 +97,15 @@ for ($i = 0; $i -lt $streaks.Count; $i++) {
         Start-Sleep -Seconds 5
     }
     $me = Me
-    $on = Gsc ("p = level.players[0]; mwx_result(p hasperk(`"$($st.ref)`"));")
+    $on = Gsc ("p = level.players[0]; mwx_result(p maps\mp\_utility::_hasperk(`"$($st.ref)`"));")
     $row = [ordered]@{ streak = $st.ref; shown = $st.shown; class = $me.class; perk = $on; effect = ""; shot = "" }
     switch ($st.effect) {
         "painkiller" {
-            $h0 = Gsc 'p = level.players[0]; mwx_result(p.health);'
-            Gsc 'p = level.players[0]; p.health = p.health - 30; mwx_result("dmg");' | Out-Null
-            Start-Sleep -Milliseconds 300
-            $h1 = Gsc 'p = level.players[0]; mwx_result(p.health);'
-            $row.effect = "health $h0 -> $h1 after 30 damage (Painkiller keeps more)"
+            # setcombathigh sets self.damageblockedtotal for the 10 s the overlay runs (the marker
+            # the script itself uses); the overlay is in the picture
+            $marker = Gsc 'p = level.players[0]; mwx_result(tostring(isdefined(p.damageblockedtotal)));'
+            $row.effect = "damageblockedtotal defined: $marker (the script sets it only while Combat High runs)"
+            $row.shot = Shot "$($st.ref)-spawn.png"
         }
         "martyrdom" {
             Gsc 'p = level.players[0]; p maps\mp\_utility::_suicide(); mwx_result("ok");' | Out-Null

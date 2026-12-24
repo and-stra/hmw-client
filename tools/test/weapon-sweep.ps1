@@ -37,7 +37,7 @@ param(
     [string]$Screenshots = "",
     [string]$Exe = "",
     [int]$Skip = 0,
-    [int]$Limit = 0,
+    [int]$Limit = 0
 )
 $ErrorActionPreference = "Stop"
 if (-not $GameDir) { throw "no game folder: pass -GameDir or set HMW_GAME_DIR (bin\env.ps1)" }
