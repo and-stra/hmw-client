@@ -339,7 +339,9 @@ namespace arena
 		// `[mwx-faction] mp_crash: allies=rangers axis=opfor` while the stock arena says
 		// marines/opfor. That is the HUD's "RANGER" on a stock map (the faction row decides the
 		// team name, the emblem and the announcer). The stock value wins here for the three keys
-		// the arena owns.
+		// the arena owns. v17: the axis refs are `opfor_mwr`/`russian_mwr`, MWR-only copies of the
+		// stock rows, because `opfor`/`russian` are also the MW2/MW3 ports' faction refs and those
+		// keep HMW's MW2 art - a stock map now shows MWR's own art on both sides.
 		struct stock_arena_def
 		{
 			const char* map;
@@ -350,30 +352,30 @@ namespace arena
 
 		constexpr stock_arena_def stock_arenas[] =
 		{
-			{"mp_convoy", "marines", "opfor", "desert"},
-			{"mp_backlot", "marines", "opfor", "desert"},
-			{"mp_bloc", "sas", "russian", "woodland"},
-			{"mp_bog", "marines", "opfor", "desert"},
-			{"mp_broadcast", "marines", "opfor", "desert"},
-			{"mp_carentan", "sas", "russian", "urban"},
-			{"mp_countdown", "sas", "russian", "woodland"},
-			{"mp_crash", "marines", "opfor", "desert"},
-			{"mp_creek", "sas", "russian", "woodland"},
-			{"mp_crossfire", "marines", "opfor", "desert"},
-			{"mp_citystreets", "marines", "opfor", "desert"},
-			{"mp_farm", "sas", "russian", "woodland"},
-			{"mp_killhouse", "sas", "russian", "urban"},
-			{"mp_overgrown", "sas", "russian", "woodland"},
-			{"mp_pipeline", "sas", "russian", "woodland"},
-			{"mp_shipment", "sas", "russian", "urban"},
-			{"mp_showdown", "marines", "opfor", "desert"},
-			{"mp_strike", "marines", "opfor", "desert"},
-			{"mp_vacant", "sas", "russian", "urban"},
-			{"mp_cargoship", "sas", "russian", "urban"},
-			{"mp_crash_snow", "marines", "opfor", "desert"},
-			{"mp_farm_spring", "sas", "russian", "woodland"},
-			{"mp_bog_summer", "marines", "opfor", "desert"},
-			{"mp_vlobby_room", "sas", "russian", "urban"},
+			{"mp_convoy", "marines", "opfor_mwr", "desert"},
+			{"mp_backlot", "marines", "opfor_mwr", "desert"},
+			{"mp_bloc", "sas", "russian_mwr", "woodland"},
+			{"mp_bog", "marines", "opfor_mwr", "desert"},
+			{"mp_broadcast", "marines", "opfor_mwr", "desert"},
+			{"mp_carentan", "sas", "russian_mwr", "urban"},
+			{"mp_countdown", "sas", "russian_mwr", "woodland"},
+			{"mp_crash", "marines", "opfor_mwr", "desert"},
+			{"mp_creek", "sas", "russian_mwr", "woodland"},
+			{"mp_crossfire", "marines", "opfor_mwr", "desert"},
+			{"mp_citystreets", "marines", "opfor_mwr", "desert"},
+			{"mp_farm", "sas", "russian_mwr", "woodland"},
+			{"mp_killhouse", "sas", "russian_mwr", "urban"},
+			{"mp_overgrown", "sas", "russian_mwr", "woodland"},
+			{"mp_pipeline", "sas", "russian_mwr", "woodland"},
+			{"mp_shipment", "sas", "russian_mwr", "urban"},
+			{"mp_showdown", "marines", "opfor_mwr", "desert"},
+			{"mp_strike", "marines", "opfor_mwr", "desert"},
+			{"mp_vacant", "sas", "russian_mwr", "urban"},
+			{"mp_cargoship", "sas", "russian_mwr", "urban"},
+			{"mp_crash_snow", "marines", "opfor_mwr", "desert"},
+			{"mp_farm_spring", "sas", "russian_mwr", "woodland"},
+			{"mp_bog_summer", "marines", "opfor_mwr", "desert"},
+			{"mp_vlobby_room", "sas", "russian_mwr", "urban"},
 		};
 
 		const char* stock_arena_value(const char* key, const char* mapname)
