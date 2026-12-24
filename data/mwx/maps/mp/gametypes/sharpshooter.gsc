@@ -298,11 +298,11 @@ setguns()
     // ERA-CONTRACT E5b: an era with its own guns rotates through them (primary + secondary); era
     // hmw has none and keeps today's 18 h2_* weapons. mwx_era_guns returns engine weapon names
     // (ref + _mp), the form the rotation hands to loadweapons().
-    eraguns = scripts\mp\mwx_era_lists::mwx_era_guns("primary");
+    eraguns = scripts\mp\mwx_era_gunsets::mwx_era_guns("primary");
 
     if (isdefined(eraguns) && eraguns.size > 0)
     {
-        foreach (weapon in scripts\mp\mwx_era_lists::mwx_era_guns("secondary"))
+        foreach (weapon in scripts\mp\mwx_era_gunsets::mwx_era_guns("secondary"))
             eraguns[eraguns.size] = weapon;
 
         foreach (weapon in eraguns)

@@ -32,8 +32,8 @@ mwx_era_setguns()
     // gun table.
     if (era != "mw2")
     {
-        eraguns = scripts\mp\mwx_era_lists::mwx_era_guns("primary");
-        foreach (weapon in scripts\mp\mwx_era_lists::mwx_era_guns("secondary"))
+        eraguns = scripts\mp\mwx_era_gunsets::mwx_era_guns("primary");
+        foreach (weapon in scripts\mp\mwx_era_gunsets::mwx_era_guns("secondary"))
             eraguns[eraguns.size] = weapon;
 
         if (isdefined(eraguns) && eraguns.size > 0)

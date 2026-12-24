@@ -10,7 +10,10 @@
 
 mwx_era_gun_classes()
 {
-    return ["assault", "smg", "lmg", "sniper", "shotgun", "marksman", "launcher", "special", "pistol"];
+    // every class name any era table uses: MAIN's gen-era.py emits guns_<slot>_<class> for its own
+    // class list, and a name it does not know answers an empty list (harmless). MWR's table says
+    // "heavy" for its LMGs and "melee" for the secondary melee weapons, so both are asked here.
+    return ["assault", "smg", "lmg", "heavy", "sniper", "shotgun", "marksman", "launcher", "special", "pistol", "melee"];
 }
 
 // every gun of the era for a slot ("primary" | "secondary"), as engine weapon names; empty = the era
