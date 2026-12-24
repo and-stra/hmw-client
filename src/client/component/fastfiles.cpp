@@ -71,6 +71,27 @@ namespace fastfiles
 			return value;
 		}
 
+		// v14 (integration 2): a name the era skips but has no copy for - logged once per name, the
+		// lookup falls back to HMW's own file (see the hook). Without the zone (ZONES ships the
+		// "mwr/..." copies) this is the normal state and tells us the zone is not there yet.
+		void note_era_copy_miss(const std::string& name, const std::string& era_name)
+		{
+			static std::mutex mutex;
+			static std::unordered_set<std::string> seen;
+
+			const auto key = to_lower_copy(name);
+			{
+				const std::lock_guard lock(mutex);
+				if (seen.size() >= 256 || !seen.insert(key).second)
+				{
+					return;
+				}
+			}
+
+			console::debug("era: \"%s\" has no copy in era \"%s\", HMW's own file answers\n", name,
+				era_name.c_str());
+		}
+
 		const char* era_kind_of(const game::XAssetType type)
 		{
 			switch (type)
@@ -297,6 +318,16 @@ namespace fastfiles
 						era::note_filter_hit();
 						console::debug("era: \"%s\" answers with the copy of era \"%s\"\n", name,
 							era::current().c_str());
+					}
+					else
+					{
+						// v14: a name the era skips but has no copy for (no "<era>/<name>" in the zone
+						// yet, or no overridden copy in the DB entry list). The plain lookup below stays,
+						// i.e. HMW's own file answers - the menu still loads. Counted for
+						// mwx_era_status and logged once per name, so a missing era zone shows up
+						// instead of looking fine.
+						era::note_copy_miss();
+						note_era_copy_miss(name, era::current().c_str());
 					}
 				}
 			}

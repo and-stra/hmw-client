@@ -69,6 +69,7 @@ namespace era
 		std::vector<pending_line> g_pending;
 
 		std::atomic<int> g_filter_hits{0};
+		std::atomic<int> g_copy_misses{0};
 
 		void log_line(const int type, std::string text)
 		{
@@ -467,8 +468,9 @@ namespace era
 					command::add("mwx_era_status", []()
 					{
 						const auto line = utils::string::va(
-							"[era] era \"%s\", table \"%s\" (%s), filter hits %i\n", current().c_str(),
-							path().c_str(), loaded() ? "loaded" : "missing", filter_hits());
+							"[era] era \"%s\", table \"%s\" (%s), filter hits %i, skipped names without a copy %i\n",
+							current().c_str(), path().c_str(), loaded() ? "loaded" : "missing", filter_hits(),
+							copy_misses());
 						console::print(console::con_type_info, "%s", line);
 						// the machine-readable copy the hmw = no difference test reads
 						utils::io::write_file("mwx-logs/era-status.txt", line);
@@ -670,6 +672,16 @@ namespace era
 	int filter_hits()
 	{
 		return g_filter_hits.load();
+	}
+
+	void note_copy_miss()
+	{
+		++g_copy_misses;
+	}
+
+	int copy_misses()
+	{
+		return g_copy_misses.load();
 	}
 }
 

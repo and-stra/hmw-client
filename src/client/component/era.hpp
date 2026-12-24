@@ -67,4 +67,10 @@ namespace era
 	// is the "era hmw = no difference" test (tools\era\check-hmw.ps1, console: mwx_era_status).
 	void note_filter_hit();
 	int filter_hits();
+
+	// How often a name the era skips had NO copy (no "<era>/<name>" in the zone yet, e.g. before ZONES
+	// shipped the mwr zone): the lookup then falls back to HMW's own file, and this counts it so a
+	// missing zone shows up in mwx_era_status instead of silently looking fine (v14, integration 2).
+	void note_copy_miss();
+	int copy_misses();
 }
