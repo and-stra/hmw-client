@@ -252,7 +252,11 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
 
     id = victim getentitynumber();
 
+    // already down (ours or the engine's): the next lethal hit kills
     if (isdefined(level.mwx_surv.inlaststand[id]) && level.mwx_surv.inlaststand[id])
+        return damage;
+
+    if (isdefined(victim.inlaststand) && victim.inlaststand)
         return damage;
 
     level.mwx_surv.inlaststand[id] = 1;
