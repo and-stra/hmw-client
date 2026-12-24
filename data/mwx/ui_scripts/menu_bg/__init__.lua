@@ -23,6 +23,19 @@ if LUI == nil or LUI.onmenuopen == nil then
     return
 end
 
+-- v21: in era mwr the menus are MWR's own (ZONES' A file): they set their own background, so this
+-- HMW fix (HMW's MainMenu points the persistent background at a material that exists in no zone) is
+-- neither needed nor wanted there - the video would overwrite the stock background every 2 s.
+do
+    local ok, name = pcall(function()
+        if type(MWXEra) == "table" and type(MWXEra.Name) == "function" then return MWXEra.Name() end
+        return "hmw"
+    end)
+    if ok and name == "mwr" then
+        return
+    end
+end
+
 local VIDEO = "h1_menu_background_vignette"
 local TICK_MS = 2000
 local timer = nil

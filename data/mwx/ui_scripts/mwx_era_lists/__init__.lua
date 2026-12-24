@@ -59,6 +59,18 @@ local function build()
 	allow(sets.weapons, data.lethal)
 	allow(sets.weapons, data.tactical)
 	allow(sets.camos, data.camos)
+
+	-- the era's perk slots (1..3): a row the era does not list is dropped from the CAC
+	sets.perks = {}
+	if type(data.perks) == "table" then
+		for slot = 1, 3 do
+			local list = data.perks[tostring(slot)] or data.perks[slot]
+			if type(list) == "table" then
+				sets.perks[tostring(slot)] = new_set()
+				allow(sets.perks[tostring(slot)], list)
+			end
+		end
+	end
 	sets.modes = {}
 	if type(data.modes) == "table" then
 		for mode, state in pairs(data.modes) do
@@ -93,11 +105,19 @@ local function set_for(sets, category)
 		return nil
 	end
 	if category == "Primary" or category == "Secondary" or category == "Melee"
-		or category == "Lethal" or category == "Tactical" then
+		or category == "Lethal" or category == "Tactical" or category == "Equipment"
+		or category == "Offhand" or category == "SpecialGrenade" then
 		return sets.weapons
 	end
 	if category == "Primary_Camo" or category == "Secondary_Camo" or category == "Camo" then
 		return sets.camos
+	end
+	-- v25 (MAIN, era mwr CAC showed MW2's Bling/Quickdraw): the perk rows are a native list built
+	-- from mp/perktable.csv, and the CAC asks for it with the SLOT as the storage category
+	-- (cacloadouteditor.lua: storageCategory = "Perk_Slot1".."Perk_Slot3"). The era's perk table is
+	-- the filter for them.
+	if category == "Perk_Slot1" or category == "Perk_Slot2" or category == "Perk_Slot3" then
+		return sets.perks and sets.perks[string.sub(category, -1)] or nil
 	end
 	return nil
 end
@@ -122,6 +142,68 @@ function MWXEraLists.Keep(category, list)
 		end
 	end
 	return kept
+end
+
+-- v24 point 2: the rows of a CAC list in the era's own ORDER (MW2's M4A1, FAMAS, SCAR-H, TAR-21 ...).
+-- The engine's table order is HMW's; the era's gun lists are the original order (reports\ERA\mw2.tsv).
+-- The index is flat over primary then secondary, so a list of one class keeps that class's order.
+local SIDE_ORDER = {
+	primary = { "assault", "smg", "lmg", "sniper", "shotgun", "marksman", "launcher", "special" },
+	secondary = { "shotgun", "machine_pistol", "pistol", "launcher", "special", "melee" },
+}
+
+local function flat_index()
+	local name = era_name()
+	if name == "hmw" then return nil end
+	if MWXEraLists.__order_for == name then return MWXEraLists.__order end
+
+	local ok, data = pcall(MWXEra.Data)
+	if not ok or type(data) ~= "table" or type(data.guns) ~= "table" then
+		return nil
+	end
+
+	local index, position = {}, 0
+	for _, side in ipairs({ "primary", "secondary" }) do
+		local groups = data.guns[side]
+		if type(groups) == "table" then
+			for _, group in ipairs(SIDE_ORDER[side]) do
+				local refs = groups[group]
+				if type(refs) == "table" then
+					for _, ref in ipairs(refs) do
+						position = position + 1
+						if type(ref) == "string" and index[ref] == nil then
+							index[ref] = position
+						end
+					end
+				end
+			end
+		end
+	end
+
+	MWXEraLists.__order_for = name
+	MWXEraLists.__order = next(index) ~= nil and index or nil
+	return MWXEraLists.__order
+end
+
+-- the same list, in the era's order; unchanged when there is no era order for these refs
+function MWXEraLists.Order(category, list)
+	if type(list) ~= "table" or #list < 2 then return list end
+	local index = flat_index()
+	if index == nil then return list end
+
+	local ordered = {}
+	for i = 1, #list do ordered[i] = list[i] end
+	table.sort(ordered, function(a, b)
+		local ra = type(a) == "table" and a[1] or a
+		local rb = type(b) == "table" and b[1] or b
+		local ia = type(ra) == "string" and index[ra] or nil
+		local ib = type(rb) == "string" and index[rb] or nil
+		if ia ~= nil and ib ~= nil then return ia < ib end
+		if ia ~= nil then return true end
+		if ib ~= nil then return false end
+		return tostring(ra) < tostring(rb)
+	end)
+	return ordered
 end
 
 -- "hidden" when the era's mode table says so (MODES' eras\modes.json); every mode is visible in

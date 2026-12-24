@@ -139,6 +139,15 @@ namespace utils::hook
 		template <typename T = void, typename... Args>
 		T invoke(Args ... args)
 		{
+			// v25: an EMPTY detour has no original - calling it jumped to 0 and killed the process
+			// (a component logged from post_load before the hook was created). Say it in the debugger
+			// and return a default value instead.
+			if (this->get_original() == nullptr)
+			{
+				OutputDebugStringA("[mwx] detour::invoke on an empty detour\n");
+				return T{};
+			}
+
 			return static_cast<T(*)(Args ...)>(this->get_original())(args...);
 		}
 

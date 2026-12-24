@@ -25,8 +25,31 @@ namespace memory
 		constexpr auto mem_low_size = 0x80000000ui64 * 2; // default: 0x80000000
 		constexpr auto mem_high_size = 0x80000000ui64 * 2; // default: 0x80000000
 
-		constexpr auto script_mem_low_size = 0x100000ui64; // default: 0x100000
-		constexpr auto script_mem_high_size = 0x100000ui64 + custom_script_mem_size; // default: 0x100000
+		// ERA-SPLIT (24 Dec 2026): the stock 1 MB carries the scripts of all zones; stock + HMW use
+		// nearly all of it and the era copies (mwx_ui C, 632 KB of scriptfiles) do not fit - the
+		// engine shows the invisible "out of memory (7)" box at the zone load (REPLY-SCRIPTMEM).
+		//
+		// v25 (REPLY-CRASH-10, decision): the ORIGINAL sizes. Resizing the script memory moves our own
+		// chunk and breaks the script addresses - a GSC far call carries a 3 byte code offset (max
+		// 0xFFFFFF = 16.78 MB from the start of the script memory) and our chunk is taken from the TOP
+		// of the high pool:
+		//   low 1 MB + high (1 + 16) MB -> our chunk starts at 2 MB  (original: ok)
+		//   low 8 MB + high (8 + 16) MB -> our chunk starts at 16 MB (the "8x": every far call into our
+		//                                 scripts jumped wild once a level ran, 0x3C5B378)
+		// So: 1 MB / 1 MB + custom, exactly as the engine ships it. ZONES' C3 does not need the resize.
+		// The usage is still logged at every level start (memory::log_script_memory) - if the stock 1 MB
+		// runs out again, the line shows it before the invisible "out of memory (7)" box does.
+		constexpr auto script_mem_low_size = 0x100000ui64; // default (unchanged)
+		constexpr auto script_mem_high_size = 0x100000ui64 + custom_script_mem_size; // default + our chunk
+
+		// the highest offset a GSC far call can address (3 bytes)
+		constexpr auto script_mem_far_call_limit = 0x1000000ui64;
+
+		// where our own chunk starts (low + stock high): it must stay well below the far-call limit
+		constexpr auto script_mem_custom_start = script_mem_low_size + 0x100000ui64;
+		static_assert(script_mem_custom_start < script_mem_far_call_limit,
+			"our script chunk must start below the 3 byte far-call limit (16 MB): low 1 MB + stock "
+			"high 1 MB = 2 MB, see REPLY-CRASH-10");
 
 		constexpr auto phys_mem_low_size = 0x700000000ui64; // default: 0x700000000
 		constexpr auto phys_mem_high_size = 0x300000000i64; // default: 0x300000000
@@ -50,11 +73,15 @@ namespace memory
 
 		constexpr auto stream_mem_size = 0x2000000ui64;
 
+		// the reserved block, for the usage line (v25: the script pools live inside it)
+		unsigned char* g_pmem_base = nullptr;
+
 		void pmem_init()
 		{
 			const auto size = pmem_alloc_size;
 			const auto allocated_buffer = VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_READWRITE);
 			auto buffer = reinterpret_cast<unsigned char*>(allocated_buffer);
+			g_pmem_base = buffer;
 			*game::pmem_size = size;
 			*game::pmem_buffer = buffer;
 
@@ -668,6 +695,56 @@ namespace memory
 			}, scheduler::pipeline::main, std::chrono::seconds(5));
 		}
 	};
+	// v25 (REPLY-CRASH-10): a GSC far call carries a 3 byte offset (max 16.78 MB from the start of
+	// the script memory), and our own script chunk is taken from the TOP of the high pool. This line
+	// says where the chunk starts and how far the engine has allocated into it - one line per level
+	// start in mwx-logs\load_times.log, so a level that creeps towards the limit is visible.
+	void log_script_memory(const char* when)
+	{
+		if (!g_pmem_base || !game::g_scriptmem)
+		{
+			return;
+		}
+
+		const auto& low = game::g_scriptmem->prim[game::PHYS_ALLOC_LOW];
+		const auto& high = game::g_scriptmem->prim[game::PHYS_ALLOC_HIGH];
+
+		const auto base = [&](const game::PhysicalMemoryPrim& pool) -> unsigned __int64
+		{
+			return pool.buf ? static_cast<unsigned __int64>(pool.buf - g_pmem_base) : 0;
+		};
+
+		const auto highest = [&](const game::PhysicalMemoryPrim& pool) -> unsigned __int64
+		{
+			unsigned __int64 top = 0;
+			const auto count = std::min<unsigned int>(pool.allocListCount, 32);
+			for (unsigned int i = 0; i < count; i++)
+			{
+				top = std::max<unsigned __int64>(top, pool.allocList[i].pos);
+			}
+			return top;
+		};
+
+		const auto low_start = base(low);
+		const auto high_start = base(high);
+		const auto low_top = low_start + highest(low);
+		const auto high_top = high_start + highest(high);
+		const auto chunk_start = high_start + script_mem_high_size - custom_script_mem_size;
+		const auto limit = script_mem_custom_start + custom_script_mem_size;
+
+		console::info("[script] %s: low %.1f MB (top %.2f MB, %u allocs), high %.1f MB (top %.2f MB, "
+			"%u allocs), our chunk at %.2f MB, highest offset %.2f of %.2f MB\n",
+			when,
+			static_cast<double>(low.pos) / (1024.0 * 1024.0),
+			static_cast<double>(std::max(low_top, highest(low))) / (1024.0 * 1024.0),
+			low.allocListCount,
+			static_cast<double>(high.pos) / (1024.0 * 1024.0),
+			static_cast<double>(std::max(high_top, highest(high))) / (1024.0 * 1024.0),
+			high.allocListCount,
+			static_cast<double>(chunk_start) / (1024.0 * 1024.0),
+			static_cast<double>(std::max(high_top, low_top)) / (1024.0 * 1024.0),
+			static_cast<double>(limit) / (1024.0 * 1024.0));
+	}
 }
 
 REGISTER_COMPONENT(memory::component)

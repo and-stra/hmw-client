@@ -115,6 +115,13 @@ local function install()
                 if ok and type(filtered) == "table" then
                     kept = filtered
                 end
+                -- v24 point 2: the era's own order (MW2's M4A1, FAMAS, SCAR-H ...)
+                if type(MWXEraLists.Order) == "function" then
+                    local ordered_ok, ordered = pcall(MWXEraLists.Order, storageCategory, kept)
+                    if ordered_ok and type(ordered) == "table" then
+                        kept = ordered
+                    end
+                end
             end
             return kept
         end
@@ -130,7 +137,9 @@ local function install()
         return false
     end
     types["CacDetails"] = function(controller, args, ...)
-        filter_tabs(args)
+        -- v27: a throw inside a menu builder closes the menu and drops to the main menu - our extra
+        -- runs in a pcall, the stock builder always runs
+        pcall(filter_tabs, args)
         return base(controller, args, ...)
     end
     types.__mwx_no_elements = true
@@ -140,11 +149,16 @@ end
 if not install() then
     -- HMW's menu script can load after this chunk (or a LUI reload replaces the builder)
     local request = LUI and LUI.FlowManager and LUI.FlowManager.RequestAddMenu
-    if type(request) == "function" and not LUI.FlowManager.__mwx_no_elements then
+    local flagged = false
+    pcall(function() flagged = LUI.FlowManager.__mwx_no_elements ~= nil end)
+    if type(request) == "function" and not flagged then
         LUI.FlowManager.RequestAddMenu = function(self, ...)
             install()
             return request(self, ...)
         end
-        LUI.FlowManager.__mwx_no_elements = true
+        -- v22 point 8: LUI.FlowManager is a MODULE table - a new field raises "LUI Error: Tried to
+        -- create module variable" at load time (ui_script_load.log). rawset writes it without the
+        -- module guard; rawget reads it back.
+        pcall(rawset, LUI.FlowManager, "__mwx_no_elements", true)
     end
 end

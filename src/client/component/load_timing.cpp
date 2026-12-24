@@ -6,6 +6,7 @@
 #include "exception.hpp"
 #include "fastfiles.hpp"
 #include "load_timing.hpp"
+#include "memory.hpp"
 #include "scheduler.hpp"
 #include "test_mode.hpp"
 
@@ -408,6 +409,21 @@ namespace load_timing
 
 	void zone_start(const char* name)
 	{
+		// v25 (NIGHT, MWR's attachment finding): the engine still says "Exceeded limit of 256
+		// 'attachment' assets" although reallocate_attachment_pool set g_poolSize to 512. This line,
+		// once per zone (the first 24), says what the pool size really is when the zone loads - if it
+		// reads 256 again, the engine reset it and the reallocation is too early.
+		{
+			static int logged = 0;
+			if (logged < 24)
+			{
+				++logged;
+				console::info("[pool] %s: attachment size %d, pool %p\n", name ? name : "?",
+					game::g_poolSize[game::ASSET_TYPE_ATTACHMENT],
+					static_cast<void*>(game::g_assetPool[game::ASSET_TYPE_ATTACHMENT]));
+			}
+		}
+
 		const auto now = clock::now();
 		std::lock_guard _(mutex);
 
@@ -477,6 +493,8 @@ namespace load_timing
 		if (open_loads.empty())
 		{
 			load_in_progress = false;
+			// v25: the script pools after the level (the 3 byte far-call limit, REPLY-CRASH-10)
+			memory::log_script_memory("level start");
 		}
 	}
 

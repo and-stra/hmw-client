@@ -408,9 +408,46 @@ local function build(menu, controller)
     bind:registerEventHandler("button_shoulderl", function() MWX.SwitchTab(-1) end)
     template:addElement(bind)
 
-    -- the stock details window (ids mapsetup_details_window / mapname / mapdesc / mapimage)
+    -- the stock details window (ids mapsetup_details_window / mapname / mapdesc / mapimage).
+    -- v24 point 1 (reading test): LUI.MapSetup is HMW's map_selection Lua, which era mwr does not load,
+    -- so AddDetailsWindow is nil there and the map select had no name/desc/image at all. Build the
+    -- same three elements ourselves when the stock helper is missing - ShowDetails already looks them
+    -- up by id, so nothing else changes.
+    local details_added = false
     if type(LUI.MapSetup) == "table" and type(LUI.MapSetup.AddDetailsWindow) == "function" then
-        pcall(function() LUI.MapSetup.AddDetailsWindow(template) end)
+        details_added = pcall(function() LUI.MapSetup.AddDetailsWindow(template) end)
+    end
+    if not details_added then
+        pcall(function()
+            local panel = LUI.UIElement.new({
+                rightAnchor = true, topAnchor = true, right = -40, top = 40, width = 520, height = 320
+            })
+            panel.id = "mapsetup_details_window"
+
+            local name = LUI.UIText.new({
+                leftAnchor = true, topAnchor = true, left = 0, top = 0, width = 520,
+                height = CoD.TextSettings.TitleFontSmallBold.Height,
+                font = CoD.TextSettings.TitleFontSmallBold.Font, alignment = LUI.Alignment.Left
+            })
+            name.id = "mapsetup_mapname"
+            panel:addElement(name)
+
+            local desc = LUI.UIText.new({
+                leftAnchor = true, topAnchor = true, left = 0, top = 34, width = 520, height = 60,
+                font = CoD.TextSettings.BodyFontSmall.Font, alignment = LUI.Alignment.Left
+            })
+            desc.id = "mapsetup_mapdesc"
+            panel:addElement(desc)
+
+            local image = LUI.UIImage.new({
+                leftAnchor = true, topAnchor = true, left = 0, top = 100, width = 512, height = 288,
+                alpha = 0.9
+            })
+            image.id = "mapsetup_mapimage"
+            panel:addElement(image)
+
+            template:addElement(panel)
+        end)
     end
 
     add_rows(template)
@@ -429,7 +466,29 @@ function MWX.Install()
     -- captured one would restore the wrong menu
     if current ~= build then MWX.original_build = current end
     if is_mwr() then
-        if builder["mapsetup_menu_main"] ~= build then builder["mapsetup_menu_main"] = build end
+        -- v27: a builder that throws makes LUI close the menu and drop back to the main menu (that is
+        -- how the private lobby failed tonight). Ours runs in a pcall and falls back to the stock
+        -- builder, so a mistake in the map select costs the tabs, never the menu.
+        if builder["mapsetup_menu_main"] ~= build then
+            local stock = MWX.original_build
+            builder["mapsetup_menu_main"] = function(menu, controller)
+                local ok, result = pcall(build, menu, controller)
+                if ok and result ~= nil then
+                    return result
+                end
+
+                print("[mwx era] map select: our builder failed, the stock one is used")
+                if type(stock) == "function" then
+                    local stock_ok, stock_result = pcall(stock, menu, controller)
+                    if stock_ok then
+                        return stock_result
+                    end
+                end
+
+                -- nothing worked: an empty root, never an error out of a menu builder
+                return LUI.UIElement.new(CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All))
+            end
+        end
         MWX.installed = true
         return true
     end

@@ -53,11 +53,16 @@ def force_rmtree(path):
 
 
 def profile_dir(players2):
+    # v23 point 4: the engine's own folder (players2/user) wins - a second process with its own
+    # players2 root must never be answered with another profile folder of the same install
+    regular = os.path.join(players2, 'user')
+    if os.path.isdir(regular):
+        return regular
     for entry in sorted(os.listdir(players2)):
         candidate = os.path.join(players2, entry)
         if os.path.isdir(candidate) and os.path.isfile(os.path.join(candidate, 'h2mdta')):
             return candidate
-    return os.path.join(players2, 'user')
+    return regular
 
 
 class Engine:
@@ -262,6 +267,16 @@ def main():
         not os.path.isfile(os.path.join(fresh_dir, 'era_mw2', 'h2mdta'))
     add('reread-mw2', 're-read into mw2, no hmw file', 'PASS' if ok else 'FAIL',
         'also refused: without an hmw file there is nothing to seed and the memory era is unknown')
+
+    # --- 7c. two profile folders: the engine's own (players2/user) must win ---------------------
+    two = os.path.join(TMP, 'players2-two')
+    os.makedirs(os.path.join(two, 'user'), exist_ok=True)
+    os.makedirs(os.path.join(two, 'other'), exist_ok=True)
+    for folder in ('user', 'other'):
+        shutil.copyfile(source, os.path.join(two, folder, 'h2mdta'))
+    add('profile-dir', 'players2/user + players2/other',
+        'PASS' if os.path.basename(profile_dir(two)) == 'user' else 'FAIL',
+        'the engine\'s own folder is used, never another one of the same install')
 
     fresh2 = os.path.join(TMP, 'players2-install')
     os.makedirs(fresh2, exist_ok=True)

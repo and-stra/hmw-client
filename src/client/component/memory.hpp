@@ -6,4 +6,8 @@ namespace memory
 
 	// free commit plus what a system-managed page file can still grow by, in GB
 	double commit_headroom_gb();
+
+	// v25: one line about the script pools (sizes, allocation tops, where our chunk starts) - the
+	// 3 byte GSC far-call offset is the limit, see REPLY-CRASH-10
+	void log_script_memory(const char* when);
 }

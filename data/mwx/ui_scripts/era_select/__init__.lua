@@ -175,13 +175,68 @@ local function apply_colors(data)
 
 	-- C (REPLY-ERA-SHOTS-2 7): the title line is an element of its own, tint it directly - the colour
 	-- table alone does not reach it because the widget copied its colour when it was built
+	--
+	-- v23 point 2: and it carries the era's own name ("MODERN WARFARE 2"); the stock text is kept once
+	-- and restored for era mwr, which shows MWR's own menu title.
 	if MWX.menu ~= nil then
 		pcall(function()
 			local title = MWX.menu:getFirstDescendById("generic_title")
-			if title ~= nil then title:setColor(accent) end
+			if title ~= nil then
+				if MWX.title_stock == nil then
+					local ok, text = pcall(function() return title:getText() end)
+					if ok and type(text) == "string" and text ~= "" then MWX.title_stock = text end
+				end
+				title:setColor(accent)
+				local era_name = MWX.Data(MWX.shown or MWX.Current())
+				local wanted = era_name and era_name.title
+				if type(wanted) == "string" and wanted ~= "" then
+					pcall(function() title:setText(wanted) end)
+				elseif MWX.title_stock ~= nil then
+					pcall(function() title:setText(MWX.title_stock) end)
+				end
+			end
 		end)
 	end
 	return accent, dim
+end
+
+-- --- the era's accent on the selected button (v23 point 2) ---------------------------------
+--
+-- MWR's menus draw the focused button with the stroke material
+-- `h1_ui_btn_focused_stroke_square` (RegisterMaterial in the stock lists/cards, HMW's menutemplate
+-- does the same), so the accent is not a colour but a PICTURE: ZONES ships mwx_btn_accent_mwr /
+-- mwx_btn_accent_mw2 / mwx_btn_accent_neutral. Wrapping RegisterMaterial swaps the picture for every
+-- menu that draws a focus stroke, in the era's colour. Era hmw keeps the stock material.
+local ACCENT_MATERIALS = {
+	mwr = "mwx_btn_accent_mwr",
+	mw2 = "mwx_btn_accent_mw2",
+	hmw = "mwx_btn_accent_neutral",
+}
+
+local ACCENT_STOCK = {
+	["h1_ui_btn_focused_stroke_square"] = true,
+	["h1_ui_btn_focused"] = true,
+	["btn_focused_rect_innerglow"] = true,
+}
+
+function MWX.InstallAccentMaterial()
+	if type(RegisterMaterial) ~= "function" then return false end
+	if MWX.accent_wrapped then return true end
+
+	local original = RegisterMaterial
+	MWX.accent_original = original
+	RegisterMaterial = function(name)
+		local current = "hmw"
+		pcall(function() current = MWX.Current() end)
+		local accent = ACCENT_MATERIALS[current]
+		if accent ~= nil and ACCENT_STOCK[name] then
+			local ok, mat = pcall(original, accent)
+			if ok and mat ~= nil then return mat end
+		end
+		return original(name)
+	end
+	MWX.accent_wrapped = true
+	return true
 end
 
 -- --- small helpers ----------------------------------------------------------
@@ -259,6 +314,29 @@ end
 
 function MWX.NormaliseMainMenu(menu)
 	if menu == nil or menu.list == nil then return end
+
+	-- v22 point 3: MWR's own main menu has no QUIT entry (it is under B Back / Options). Add one as
+	-- the last entry, as in era hmw; the order becomes Play Online, Options, Mods, Splitscreen,
+	-- LAN Game, Quit.
+	if not MWX.quit_added then
+		local present = false
+		pcall(function()
+			local child = menu.list:getFirstChild()
+			while child ~= nil do
+				if in_list(label_of(child), QUIT_LABELS) then present = true end
+				child = child:getNextSibling()
+			end
+		end)
+		if not present and type(menu.AddButton) == "function" then
+			local ok, button = pcall(function()
+				return menu:AddButton("QUIT", function()
+					pcall(function() Engine.Exec("quit") end)
+				end)
+			end)
+			MWX.quit_added = ok and button ~= nil
+		end
+	end
+
 	local children = {}
 	local child = menu.list:getFirstChild()
 	while child ~= nil do
@@ -308,25 +386,18 @@ local function build(menu)
 		MWX.block = block
 
 		local hintFont = CoD.TextSettings.BodyFontSmall
-		local left = LUI.UIText.new({
-			leftAnchor = true, topAnchor = true, left = 0, top = 34, width = 40,
-			height = hintFont.Height, font = hintFont.Font, alignment = LUI.Alignment.Left
-		})
-		left.id = "mwx_era_hint_left"
-		left:setText("LB")
-		block:addElement(left)
-		MWX.hint_left = left
+		-- v22 point 2: the bumpers are drawn by the HELP BAR (LUI.ButtonHelperText draws the pad
+		-- picture from button_shoulderl / button_shoulderr - the same way the CAC pager draws its
+		-- LB/RB); a text element shows "[{+shoulderl}]" literally, so there is none any more.
+		MWX.hint_left = nil
 
-		local logo = LUI.UIImage.new({
-			leftAnchor = true, topAnchor = true, left = 48, top = 0, width = 420, height = 84,
-			alpha = 0
-		})
-		logo.id = "mwx_era_logo"
-		block:addElement(logo)
-		MWX.logo = logo
+		-- v22 point 1: NO logo picture any more. Three attempts, three white boxes: the era's own
+		-- picture is never drawn by us. In era mwr the stock logo in the middle says it all; hmw / mw2
+		-- show the name as text above the line.
+		MWX.logo = nil
 
 		local name = LUI.UIText.new({
-			leftAnchor = true, topAnchor = true, left = 48, top = 18, width = 420,
+			leftAnchor = true, topAnchor = true, left = 48, top = 24, width = 420,
 			height = CoD.TextSettings.TitleFontSmallBold.Height,
 			font = CoD.TextSettings.TitleFontSmallBold.Font, alignment = LUI.Alignment.Left, alpha = 0
 		})
@@ -334,20 +405,13 @@ local function build(menu)
 		block:addElement(name)
 		MWX.name = name
 
-		local right = LUI.UIText.new({
-			rightAnchor = true, topAnchor = true, right = 0, top = 34, width = 40,
-			height = hintFont.Height, font = hintFont.Font, alignment = LUI.Alignment.Right
-		})
-		right.id = "mwx_era_hint_right"
-		right:setText("RB")
-		block:addElement(right)
-		MWX.hint_right = right
+		MWX.hint_right = nil
 
 		-- the three eras as small names, the current one lit, and each one CLICKABLE (v17 point 4):
 		-- a LUI.UIButton per name (the stock clickable element: it handles the mouse itself), the text
 		-- inside it is what the colours touch.
 		local names = LUI.UIHorizontalList.new({
-			leftAnchor = true, topAnchor = true, left = 48, top = 96, height = hintFont.Height,
+			leftAnchor = true, topAnchor = true, left = 48, top = 60, height = hintFont.Height,
 			spacing = 18
 		})
 		names.id = "mwx_era_names"
@@ -399,6 +463,43 @@ local function refresh_hints()
 	end
 end
 
+-- v22 point 5: this build has no depot, so the depot credit widget ("NEXT DEPOT CREDIT" and its
+-- three images) is a row of checkerboards. Hide the elements by id, in every menu, in every era
+-- (there is no depot anywhere here). Social does nothing in a LAN build either.
+local HIDDEN_IDS = { "depot", "credit", "social", "parts" }
+
+local function id_is_hidden(id)
+	if type(id) ~= "string" or id == "" then return false end
+	local lower = string.lower(id)
+	for _, marker in ipairs(HIDDEN_IDS) do
+		if string.find(lower, marker, 1, true) ~= nil then return true end
+	end
+	return false
+end
+
+function MWX.HideDepot(root, depth)
+	if root == nil or type(root.getFirstChild) ~= "function" then return 0 end
+	depth = depth or 0
+	if depth > 6 then return 0 end
+
+	local hidden = 0
+	local ok, child = pcall(function() return root:getFirstChild() end)
+	while ok and child ~= nil do
+		local child_ok, id = pcall(function() return child.id end)
+		if child_ok and id_is_hidden(id) then
+			pcall(function() child:setAlpha(0) end)
+			pcall(function() child:close() end)
+			hidden = hidden + 1
+		else
+			hidden = hidden + MWX.HideDepot(child, depth + 1)
+		end
+		local next_ok, next_child = pcall(function() return child:getNextSibling() end)
+		if not next_ok then break end
+		child = next_child
+	end
+	return hidden
+end
+
 function MWX.Hover(era, on)
 	if MWX.dots == nil or MWX.dots[era] == nil then return end
 	if on then
@@ -423,27 +524,12 @@ function MWX.Show(era)
 		return
 	end
 
-	local mat = usable_image(data.logo)
-	if mat ~= nil then
-		pcall(function()
-			local size = data.logo_size
-			if type(size) ~= "table" then
-				local fallback = MWX.fallback[era]
-				size = fallback and fallback.logo_size
-			end
-			if type(size) == "table" then
-				MWX.logo:setWidth(size[1])
-				MWX.logo:setHeight(size[2])
-			end
-			MWX.logo:setImage(mat)
-		end)
-		set_alpha(MWX.logo, 1)
+	-- v22 point 1: never a picture, never a white box. era mwr: the stock logo in the middle of the
+	-- menu says it; hmw / mw2: the name as one line of text above the era names.
+	if era == "mwr" then
 		set_alpha(MWX.name, 0)
 	else
-		-- A: no usable picture -> the era's name as text, never a white box
-		set_alpha(MWX.logo, 0)
 		pcall(function()
-			-- one line, the short name, smaller: never a wrapped name over the help bar
 			MWX.name:setText(string.upper(data.short or era))
 			MWX.name:setFont(CoD.TextSettings.TitleFontSmallBold.Font)
 			if accent ~= nil then MWX.name:setColor(accent) end
@@ -610,17 +696,52 @@ local function on_open(menu)
 	if menu == nil or type(menu.addElement) ~= "function" then return end
 	MWX.menu = menu
 	MWX.block = nil
+	pcall(MWX.InstallAccentMaterial)
 	build(menu)
+	pcall(function() add_private_match(menu) end)
 	MWX.Show(MWX.Current())
 	MWX.WrapKeys()
 
+	-- the bumpers in the help bar (point 2): the bar draws the pad picture itself
 	pcall(function()
-		menu:registerEventHandler("button_shoulderr", function(element, event)
-			return MWX.Step(1, event and event.controller or 0)
-		end)
-		menu:registerEventHandler("button_shoulderl", function(element, event)
-			return MWX.Step(-1, event and event.controller or 0)
-		end)
+		if type(LUI.ButtonHelperText) == "table"
+			and type(LUI.ButtonHelperText.AddHelperTextObject) == "function" then
+			local help = menu.help or menu
+			LUI.ButtonHelperText.AddHelperTextObject(help, {
+				name = "add_button_helper_text",
+				button_ref = "button_shoulderl",
+				helper_text = "ERA",
+				side = "left",
+				clickable = false
+			})
+			LUI.ButtonHelperText.AddHelperTextObject(help, {
+				name = "add_button_helper_text",
+				button_ref = "button_shoulderr",
+				helper_text = "ERA",
+				side = "left",
+				clickable = false
+			})
+		end
+	end)
+
+	-- point 5: no depot in this build - hide the depot credit widget (and Social when it does
+	-- nothing) in era mwr, in every menu that shows it
+	pcall(function() MWX.HideDepot(menu) end)
+
+	pcall(function()
+		-- v23 point 4: player 2's bumpers must do nothing in the host's menu - the era is one setting
+		-- for the whole process, and only the primary controller (0) switches it
+		local function era_key(delta)
+			return function(element, event)
+				local controller = event and event.controller or 0
+				if controller ~= 0 then
+					return false
+				end
+				return MWX.Step(delta, controller)
+			end
+		end
+		menu:registerEventHandler("button_shoulderr", era_key(1))
+		menu:registerEventHandler("button_shoulderl", era_key(-1))
 	end)
 
 	-- B: after every script that adds a button has run, put the back/quit button last
@@ -635,6 +756,51 @@ local function on_open(menu)
 	end)
 end
 
+-- v22 point 4: the era's name on the other frontend menus that carry a title line (lobby, map
+-- select); the same element id as the main menu
+local function title_only(menu)
+	if menu == nil then return end
+	pcall(function()
+		local data = MWX.Data(MWX.Current())
+		if data == nil or type(data.title) ~= "string" or data.title == "" then return end
+		local title = menu:getFirstDescendById("generic_title")
+		if title ~= nil then
+			title:setText(data.title)
+		end
+	end)
+end
+
+-- v27 (MAIN, 23:15: the stock PRIVATE MATCH button throws "function expected instead of nil" in era
+-- mwr because the lobby builder is nil): a plain PRIVATE MATCH entry of our own that opens the setup
+-- menu directly (mode / rules / map select). It only appears in era mwr, is added once per menu and
+-- says in the log whether the setup builder exists at all.
+local function add_private_match(menu)
+	if menu == nil or type(menu.AddButton) ~= "function" then return end
+	if MWX.Current() ~= "mwr" or MWX.private_added then return end
+
+	local types = LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
+	local has_setup = type(types) == "table" and type(types["gamesetup_menu_main"]) == "function"
+
+	pcall(function()
+		local button = menu:AddButton("PRIVATE MATCH", function()
+			if has_setup then
+				LUI.FlowManager.RequestAddMenu(nil, "gamesetup_menu_main", false, 0, false)
+				print("[mwx era] private match: our button opened gamesetup_menu_main")
+			else
+				print("[mwx era] private match: gamesetup_menu_main has no builder either")
+			end
+		end, nil, true, nil, { desc_text = "Era mwr private match (mode, rules, map select)" })
+		if button ~= nil then
+			button.id = "mwx_era_private_match"
+			MWX.private_added = true
+			print(("[mwx era] private match: button added (setup builder %s)"):format(tostring(has_setup)))
+		end
+	end)
+end
+
+LUI.onmenuopen("menu_xboxlive", function() title_only(nil) end)
+LUI.onmenuopen("menu_xboxlive_privatelobby", title_only)
+LUI.onmenuopen("mapsetup_menu_main", title_only)
 LUI.onmenuopen("mp_main_menu", on_open)
 LUI.onmenuopen("menu_xboxlive", function()
 	MWX.block = nil

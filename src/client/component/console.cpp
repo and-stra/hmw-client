@@ -56,6 +56,20 @@ namespace console
 		template <typename... Args>
 		int invoke_printf(const char* fmt, Args&&... args)
 		{
+			// v25 (REPLY-CRASH-9 / 10b): a component's post_load or constructor can log BEFORE this
+			// component's post_unpack created the printf detour. invoke() on an empty detour calls
+			// through a null pointer (jump to 0) - that was the start crash of 10b / 10c. Without the
+			// hook the line goes to the debugger and is kept for the console (remember_line).
+			if (printf_hook.get_original() == nullptr)
+			{
+				// no formatting here (a variadic template cannot use va_start): the format string
+				// itself is the useful part in the debugger output
+				OutputDebugStringA("[mwx] (before the console) ");
+				OutputDebugStringA(fmt);
+				OutputDebugStringA("\n");
+				return 0;
+			}
+
 			return printf_hook.invoke<int>(fmt, std::forward<Args>(args)...);
 		}
 
@@ -159,6 +173,14 @@ namespace console
 		{
 			remember_line(message);
 			call_sinks(type, message);
+
+			// v25: before post_unpack the console is not there - nothing below may run
+			if (printf_hook.get_original() == nullptr)
+			{
+				OutputDebugStringA("[mwx] ");
+				OutputDebugStringA(message.data());
+				return 0;
+			}
 
 			if (rcon::message_redirect(message))
 			{

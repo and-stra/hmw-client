@@ -283,14 +283,30 @@ local function wrap_lobby()
     if type(build) ~= "function" then return false end
     card_wrapped = true
     builder["menu_xboxlive_privatelobby"] = function(menu, event)
-        local result = build(menu, event)
+        -- MAIN's log (21:32 / 21:53): the STOCK private-lobby builder throws inside lui_common:103 and
+        -- the error surfaced at our line 286, so LUI dropped the menu. Keep the stock call in a pcall:
+        -- a broken stock builder then yields an empty lobby instead of the main menu.
+        local ok, result = pcall(build, menu, event)
+        if not ok then
+            print("[mwx] private lobby: the stock builder failed: " .. tostring(result))
+            return LUI.UIElement.new(CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All))
+        end
 
-        -- the card is filled by a feeder after the build; check it on a slow timer
-        result:registerEventHandler("mwx_lobby_card", function(element, _)
-            sync_card_dvars()
-            clean_card(element)
+        -- v22 point 8: PRIVATE MATCH opened the private lobby and landed back on the main menu - a
+        -- wrapper that threw here (nil result, a handler on a menu that is not built) makes LUI close
+        -- the menu. Our extras never run without a pcall, and the stock result is always returned.
+        pcall(function()
+            if result == nil then
+                return
+            end
+
+            -- the card is filled by a feeder after the build; check it on a slow timer
+            result:registerEventHandler("mwx_lobby_card", function(element, _)
+                pcall(sync_card_dvars)
+                pcall(clean_card, element)
+            end)
+            result:addElement(LUI.UITimer.new(500, "mwx_lobby_card", nil, true))
         end)
-        result:addElement(LUI.UITimer.new(500, "mwx_lobby_card", nil, true))
 
         return result
     end

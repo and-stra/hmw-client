@@ -16,6 +16,7 @@
 #include "filesystem.hpp"
 #include "motd.hpp"
 #include "fastfiles.hpp"
+#include "era.hpp"
 #include "scripting.hpp"
 #include "party.hpp"
 #include "mods.hpp"
@@ -657,6 +658,18 @@ namespace ui_scripting
 			};
 
 			// check zones for LUI rawfiles to load
+			//
+			// v21 (REPLY-SIDE-LUA-ENUM): the enumeration sees EVERY rawfile of every zone, so it went
+			// past the era filter: in era mwr HMW's own ui_scripts (create_a_class, main_menu, hud,
+			// patches ...) ran on top of the stock menus, and the 97 empty `mwr/ui_scripts/...` stubs
+			// were started as scripts of their own. Both holes are closed here:
+			//   1. a name under an era prefix (mwr/, mw2/) is a copy, never a script of its own;
+			//   2. a name the era answers with its own copy is loaded FROM THE COPY (and a name that
+			//      is in the era's lua_skip without a copy is skipped, with one log line).
+			// Era hmw answers nothing, so its behaviour is byte-equal to before.
+			std::size_t skipped_era_copies = 0;
+			std::size_t skipped_without_copy = 0;
+
 			fastfiles::enum_assets(game::ASSET_TYPE_RAWFILE, [&](game::XAssetHeader header)
 			{
 				const auto* rawfile = header.rawfile;
@@ -670,11 +683,51 @@ namespace ui_scripting
 
 					if (rawfile_name.ends_with(".lua"))
 					{
-						const auto base_name = rawfile_name.substr(0, rawfile_name.size() - 4);
+						// 1. the era's own copies are not scripts
+						for (const auto* era_name : era::all)
+						{
+							if (std::string(era_name) == era::hmw)
+							{
+								continue;
+							}
+
+							if (rawfile_name.starts_with(std::string(era_name) + "/"))
+							{
+								++skipped_era_copies;
+								return;
+							}
+						}
+
+						// 2. the era's copy of this script, when it has one
+						const auto copy = era::lookup_name("rawfile", rawfile_name);
+						if (!copy.empty())
+						{
+							const auto found = game::DB_FindXAssetHeader(game::ASSET_TYPE_RAWFILE,
+								copy.c_str(), false);
+							if (found.rawfile && !game::DB_IsXAssetDefault(game::ASSET_TYPE_RAWFILE,
+								copy.c_str()))
+							{
+								era::note_filter_hit();
+								insert_alphabetically(loaded_scripts_queue, copy, found);
+								return;
+							}
+
+							// in the era's lua_skip with no copy shipped: the stock menu stays
+							++skipped_without_copy;
+							era::note_copy_miss();
+							return;
+						}
+
 						insert_alphabetically(loaded_scripts_queue, rawfile_name, header);
 					}
 				}
 			}, false);
+
+			if (skipped_era_copies > 0 || skipped_without_copy > 0)
+			{
+				console::info("[era] ui scripts: %zu era copy name(s) not started, %zu script(s) "
+					"skipped (the era has no copy)\n", skipped_era_copies, skipped_without_copy);
+			}
 
 			for (const auto& entry : loaded_scripts_queue)
 			{
@@ -760,7 +813,15 @@ namespace ui_scripting
 
 			const auto folder = globals.in_require_script.substr(0, globals.in_require_script.find_last_of("/\\"));
 			const std::string name_ = name;
-			const std::string target_script = folder + "/" + name_ + ".lua";
+			std::string target_script = folder + "/" + name_ + ".lua";
+
+			// v21: a script required by zone name goes through the era filter too (era hmw answers
+			// nothing, so nothing changes there)
+			const auto era_copy = era::lookup_name("rawfile", target_script);
+			if (!era_copy.empty())
+			{
+				target_script = era_copy;
+			}
 
 			if (utils::io::file_exists(target_script))
 			{

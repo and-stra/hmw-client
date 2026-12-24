@@ -65,6 +65,7 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [tooling/mcp.md](tooling/mcp.md) | the debug MCP server and the RPC bridge |
 | [tooling/lint.md](tooling/lint.md) | the reference lint: strings, assets, transients, MAP SELECT |
 | [tooling/static-checks.md](tooling/static-checks.md) | map-doctor: per-map material/techset/ents/table checks + screenshot fallback scan |
+| [tooling/crash-read.md](tooling/crash-read.md) | a crash read in one minute: cdbX64 + the symbol folder of the commit |
 | [tooling/hooks.md](tooling/hooks.md) | hooked addresses and collisions, flags, `-mwx-test` tools, Lua wrappers |
 
 ## History (kept, not maintained)

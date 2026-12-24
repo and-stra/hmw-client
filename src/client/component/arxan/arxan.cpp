@@ -1144,7 +1144,9 @@ namespace arxan
 
 				if (!reserved)
 				{
-					console::warn("arxan: no trampoline memory near the game module\n");
+					// v25: this runs in post_load, before the console component's printf detour exists -
+					// the debugger gets the line (a console:: call here is the 10b / 10c start crash)
+					OutputDebugStringA("arxan: no trampoline memory near the game module\n");
 				}
 			}
 #endif

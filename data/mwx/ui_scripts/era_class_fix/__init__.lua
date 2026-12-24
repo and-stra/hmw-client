@@ -221,14 +221,23 @@ function MWX.ApplyWithRetry(attempt)
 	if type(result) == "string" and string.find(result, "not applied", 1, true) and attempt <= 6 then
 		local token = (MWX.retry_token or 0) + 1
 		MWX.retry_token = token
+		-- v23 point 3: close the previous retry timer before the next one is added - two timers with
+		-- the same id made LUI throw "Element has duplicate id mwx_era_class_fix_retry_timer" (and the era change
+		-- callback failed). The id carries the token as well.
+		if MWX.retry_timer ~= nil then
+			pcall(function() MWX.retry_timer:close() end)
+			MWX.retry_timer = nil
+		end
 		local timer = LUI.UITimer.new(500, "mwx_era_class_fix_retry", nil, true)
-		timer.id = "mwx_era_class_fix_retry_timer"
+		timer.id = "mwx_era_class_fix_retry_timer_" .. token
+		MWX.retry_timer = timer
 		local root = Engine.GetLuiRoot()
 		if root ~= nil then
 			root:addElement(timer)
 			root:registerEventHandler("mwx_era_class_fix_retry", function()
 				if MWX.retry_token ~= token then return true end
 				pcall(function() timer:close() end)
+				if MWX.retry_timer == timer then MWX.retry_timer = nil end
 				MWX.ApplyWithRetry(attempt + 1)
 				return true
 			end)
