@@ -87,6 +87,50 @@ namespace gamemodes
 			return result;
 		}
 
+		// ERA-CONTRACT E5b (MODES): the modes an era hides. `mwx_hidden_modes` is a space-separated
+		// list of gametype refs; the era switch sets it (empty = era hmw, nothing hidden). A hidden
+		// ref is left out of the gametype whitelist and the gametype table, so the menu, the map
+		// vote, the rotation and a server config cannot offer or start it. Changing the dvar drops
+		// the cached copies, so the next lookup rebuilds them.
+		bool is_hidden(const char* ref)
+		{
+			if (!ref || !*ref)
+			{
+				return false;
+			}
+
+			const auto* dvar = game::Dvar_FindVar("mwx_hidden_modes");
+			if (!dvar || !dvar->current.string)
+			{
+				return false;
+			}
+
+			const std::string list = dvar->current.string;
+			std::string::size_type pos = 0;
+			while (pos < list.size())
+			{
+				while (pos < list.size() && std::isspace(static_cast<unsigned char>(list[pos])))
+				{
+					++pos;
+				}
+
+				auto end = pos;
+				while (end < list.size() && !std::isspace(static_cast<unsigned char>(list[end])))
+				{
+					++end;
+				}
+
+				if (end > pos && list.compare(pos, end - pos, ref) == 0)
+				{
+					return true;
+				}
+
+				pos = end;
+			}
+
+			return false;
+		}
+
 		struct objective_string
 		{
 			const char* ref;
@@ -285,12 +329,18 @@ namespace gamemodes
 
 			for (const auto& m : modes)
 			{
-				append(m.ref);
+				if (!is_hidden(m.ref))
+				{
+					append(m.ref);
+				}
 			}
 
 			for (const auto& g : all_extra_gametypes())
 			{
-				append(g.ref);
+				if (!is_hidden(g.ref))
+				{
+					append(g.ref);
+				}
 			}
 
 			auto* result = allocator.allocate<game::RawFile>();
@@ -362,7 +412,7 @@ namespace gamemodes
 
 			for (const auto& m : modes)
 			{
-				if (row_of(m.ref) < 0)
+				if (!is_hidden(m.ref) && row_of(m.ref) < 0)
 				{
 					rows.push_back({m.ref, war_row, m.name, m.desc, nullptr});
 				}
@@ -370,6 +420,11 @@ namespace gamemodes
 
 			for (const auto& g : all_extra_gametypes())
 			{
+				if (is_hidden(g.ref))
+				{
+					continue;
+				}
+
 				if (row_of(g.ref) < 0)
 				{
 					const auto template_row = row_of(g.template_ref);
@@ -1070,8 +1125,7 @@ namespace gamemodes
 		}
 
 		void on_g_gametype(game::dvar_value* value)
-		{
-			if (!value || !value->string)
+		{			if (!value || !value->string)
 			{
 				return;
 			}
@@ -1082,6 +1136,19 @@ namespace gamemodes
 			}
 
 			apply_gametype(value->string);
+		}
+
+		// ERA-CONTRACT E5b (MODES): a hidden mode leaves the whitelist and the table, so the next
+		// lookup rebuilds them without it
+		void on_hidden_modes(game::dvar_value* value)
+		{
+			if (debug_enabled())
+			{
+				console::info("[gamemodes] hidden modes <- '%s'\n",
+					value && value->string ? value->string : "");
+			}
+
+			invalidate();
 		}
 	}
 
@@ -1299,6 +1366,8 @@ namespace gamemodes
 			// page follows ui_gametype, so it showed the previous mode's recipe until the match
 			// started. Push the pick into ui_gametype as soon as it is made, like xpartygo does.
 			dvars::callback::on_new_value("mwx_selected_gametype", on_selected_gametype);
+			// ERA-CONTRACT E5b (MODES): the era's hidden modes leave the whitelist/table
+			dvars::callback::on_new_value("mwx_hidden_modes", on_hidden_modes);
 			scheduler::once([]()
 			{
 				// the command line (+set g_gametype ...) is applied before the callback exists
@@ -1329,6 +1398,8 @@ namespace gamemodes
 					"Current MWX party game mode (empty for normal modes)");
 				dvars::register_string("mwx_selected_gametype", "", game::DVAR_FLAG_NONE,
 					"Gametype picked in the private match game setup (applied when xpartygo starts)");
+				dvars::register_string("mwx_hidden_modes", "", game::DVAR_FLAG_NONE,
+					"Gametype refs the current era hides, space separated (empty = era hmw, nothing hidden)");
 				dvars::register_bool("mwx_gsc_print", false, game::DVAR_FLAG_NONE, "Print GSC print()/println() output to the console (release builds)");
 				dvars::register_bool("mwx_debug_gamemodes", false, game::DVAR_FLAG_NONE,
 					"Log gamemode dvar writes and the loading screen menu");
