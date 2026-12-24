@@ -1361,6 +1361,9 @@ namespace gamemodes
 			localized_strings::override("MWX_SURV_ARMOR", "Armour: 250 health.");
 			localized_strings::override("MWX_SURV_REVIVED", "You revived your partner.");
 			localized_strings::override("MWX_SURV_REVIVED_SELF", "Your partner revived you.");
+			localized_strings::override("MWX_SURV_USE", "Use the station");
+			localized_strings::override("MWX_SURV_REVIVE", "Revive your partner");
+			localized_strings::override("MWX_SURV_CHOPPER_DOWN", "Chopper destroyed: $250");
 			localized_strings::override("MWX_SURV_WAVE", "Survive the wave.");
 			localized_strings::override("GUNFIGHT", "GUNFIGHT");
 			localized_strings::override("GRIDIRON", "GRIDIRON");
@@ -1498,11 +1501,11 @@ namespace gamemodes
 					"Log gamemode dvar writes and the loading screen menu");
 
 				// survival prototype: the switch that offers the gametype and starts the mode, and
-				// the enemy backend ("bots" works today, "agents" needs agent slots from the client)
+				// the enemy backend ("auto" = agents first with the bots as the fallback)
 				dvars::register_string("mwx_survival", "0", game::DVAR_FLAG_NONE,
 					"Survival prototype: 1 offers and starts the survival gametype");
-				dvars::register_string("mwx_survival_backend", "bots", game::DVAR_FLAG_NONE,
-					"Survival enemy backend: bots | agents");
+				dvars::register_string("mwx_survival_backend", "auto", game::DVAR_FLAG_NONE,
+					"Survival enemy backend: auto (agents, bots as fallback) | agents | bots");
 				// the HUD and the shop talk to the Lua through these (string dvars: register in the
 				// main pipeline, never in post_unpack - AGENTS.md)
 				dvars::register_string("mwx_surv_hud", "", game::DVAR_FLAG_NONE,
@@ -1513,6 +1516,8 @@ namespace gamemodes
 					"Survival money of split-screen player 2");
 				dvars::register_string("mwx_shop_open", "", game::DVAR_FLAG_NONE,
 					"Survival shop: 1 while the popup is open");
+				dvars::register_string("mwx_shop_open_client", "", game::DVAR_FLAG_NONE,
+					"Survival shop: 1 on the client whose player opened the popup (two clients)");
 				dvars::register_string("mwx_shop_title", "", game::DVAR_FLAG_NONE,
 					"Survival shop: station name key");
 				dvars::register_string("mwx_shop_items", "", game::DVAR_FLAG_NONE,
@@ -1521,6 +1526,25 @@ namespace gamemodes
 					"Survival shop: the buyer's money");
 				dvars::register_string("mwx_shop_buy", "", game::DVAR_FLAG_NONE,
 					"Survival shop: the ref the player picked");
+				// DECISION-FACTIONS: the enemy army is the MAP's, so the army layer (the map -> two
+				// armies table) names the hostile army's bodies/heads here; empty = the mode falls
+				// back to the era role and says so once
+				dvars::register_string("mwx_army_enemy_body", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy body (variant 1), empty = era role");
+				dvars::register_string("mwx_army_enemy_head", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy head (variant 1)");
+				dvars::register_string("mwx_army_enemy_body_2", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy body (variant 2)");
+				dvars::register_string("mwx_army_enemy_head_2", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy head (variant 2)");
+				dvars::register_string("mwx_army_enemy_body_3", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy body (variant 3)");
+				dvars::register_string("mwx_army_enemy_head_3", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy head (variant 3)");
+				dvars::register_string("mwx_army_enemy_body_4", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy body (variant 4)");
+				dvars::register_string("mwx_army_enemy_head_4", "", game::DVAR_FLAG_NONE,
+					"Survival: the map army's enemy head (variant 4)");
 				dvars::register_bool("scr_survival_test", false, game::DVAR_FLAG_NONE,
 					"Survival: 1 = a test drives the mode (no wave loop)");
 				dvars::register_string("mwx_shop_player", "0", game::DVAR_FLAG_NONE,

@@ -95,8 +95,11 @@ MWXSurvivalShop_Install = function()
     local function tick()
         pcall(function()
             local open = Engine.GetDvarString("mwx_shop_open")
+            -- two clients: the server marks the shopper's client (split screen is one client, and
+            -- mwx_shop_player then picks the half); without the mark every screen went modal
+            local mine = Engine.GetDvarString("mwx_shop_open_client")
 
-            if open == "1" and not was_open then
+            if open == "1" and (mine == nil or mine == "" or mine == "1") and not was_open then
                 was_open = true
                 -- the split-screen half that used the station owns the popup (controller index)
                 local controller = tonumber(Engine.GetDvarString("mwx_shop_player") or "0") or 0

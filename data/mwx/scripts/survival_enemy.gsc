@@ -33,8 +33,9 @@ mwx_surv_backend()
 	return mwx_surv_enemies().backend;
 }
 
-// spawn one enemy of a type at an origin; returns the entity or undefined
-mwx_surv_spawn( type, origin, angles )
+// spawn one enemy of a type at an origin; returns the entity or undefined. `team` is the map's
+// hostile army (the gametype's mwx_surv_enemy_team()): factions belong to the map, never the era
+mwx_surv_spawn( type, origin, angles, team )
 {
 	state = mwx_surv_enemies();
 	enemy = undefined;
@@ -51,14 +52,16 @@ mwx_surv_spawn( type, origin, angles )
 	// agents first: our own type, with the slots added by hand at mode start (survival_agents.gsc)
 	if ( state.backend == "agents" && mwx_surv_agents_ready() )
 	{
-		// the 6th argument is the bot difficulty (spawn_agent_player: agent_override_difficulty);
-		// the difficulty is where a type's accuracy comes from
+		// the 9th argument is the bot difficulty (spawn_agent_player: agent_override_difficulty);
+		// the difficulty is where a type's accuracy comes from. The 3rd is the class override: it
+		// must stay undefined - a type name there becomes an invalid class loadout
 		types = scripts\survival_data::mwx_surv_types();
 		difficulty = undefined;
 		if ( isdefined( types[spawn_as] ) )
 			difficulty = types[spawn_as][5];
 
-		enemy = maps\mp\agents\_agents::add_humanoid_agent( "survival", "axis", spawn_as, origin, angles, difficulty );
+		enemy = maps\mp\agents\_agents::add_humanoid_agent( "survival", team, undefined, origin,
+			angles, undefined, undefined, undefined, difficulty );
 
 		// no body after 5 s = the agent path is dead for this match; the bots take over
 		if ( !mwx_surv_agent_body_check( enemy ) )
@@ -86,7 +89,7 @@ mwx_surv_spawn( type, origin, angles )
 		{
 			enemy setorigin( origin );
 			enemy.angles = angles;
-			enemy.pers["team"] = "axis";
+			enemy.pers["team"] = team;
 		}
 	}
 
