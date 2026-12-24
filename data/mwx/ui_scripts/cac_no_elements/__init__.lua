@@ -140,11 +140,16 @@ end
 if not install() then
     -- HMW's menu script can load after this chunk (or a LUI reload replaces the builder)
     local request = LUI and LUI.FlowManager and LUI.FlowManager.RequestAddMenu
-    if type(request) == "function" and not LUI.FlowManager.__mwx_no_elements then
+    local flagged = false
+    pcall(function() flagged = LUI.FlowManager.__mwx_no_elements ~= nil end)
+    if type(request) == "function" and not flagged then
         LUI.FlowManager.RequestAddMenu = function(self, ...)
             install()
             return request(self, ...)
         end
-        LUI.FlowManager.__mwx_no_elements = true
+        -- v22 point 8: LUI.FlowManager is a MODULE table - a new field raises "LUI Error: Tried to
+        -- create module variable" at load time (ui_script_load.log). rawset writes it without the
+        -- module guard; rawget reads it back.
+        pcall(rawset, LUI.FlowManager, "__mwx_no_elements", true)
     end
 end

@@ -318,43 +318,58 @@ local function wrap_menus()
     if not install() then return false end
     wrapped = true
 
+    -- v22 point 8: era mwr loads MWR's OWN menus, and a wrapper that captured a nil builder (the
+    -- stock type registered after this chunk) threw at every menu open - LUI then dropped back to the
+    -- main menu (that is what "PRIVATE MATCH returns to the main menu" looked like). The base is read
+    -- at CALL time, and our own extras never run without a pcall.
     build_lobby = builder["menu_xboxlive"]
     if type(build_lobby) == "function" then
         builder["menu_xboxlive"] = function(menu, args)
-            add_guard()
-            if role() == 2 then
-                trim_options()
-                return guest_lobby(menu, args)
+            local base = build_lobby or builder["menu_xboxlive"]
+            if type(base) ~= "function" or base == builder["menu_xboxlive"] then
+                return
             end
-            return build_lobby(menu, args)
+            pcall(add_guard)
+            if role() == 2 then
+                local ok, result = pcall(function()
+                    trim_options()
+                    return guest_lobby(menu, args)
+                end)
+                if ok then return result end
+            end
+            return base(menu, args)
         end
     end
 
     local build_main_menu = builder["mp_main_menu"]
-    builder["mp_main_menu"] = function(menu, event)
-        local result = build_main_menu(menu, event)
+    if type(build_main_menu) == "function" then
+        builder["mp_main_menu"] = function(menu, event)
+            local result = build_main_menu(menu, event)
 
-        add_guard()
+            pcall(function()
+                add_guard()
 
-        if role() == 2 then
+                if role() == 2 then
+                    return
+                end
+
+                if role() == 1 then
+                    result:AddButton("@MWX_SS_LEAVE", function()
+                        Engine.Exec("mwx_splitscreen stop")
+                    end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
+                else
+                    result:AddButton("@MWX_SS_MENU", function()
+                        local layout = dvar("mwx_ss_layout")
+                        if layout ~= "side" then layout = "top" end
+                        Engine.Exec("mwx_splitscreen start " .. layout)
+                    end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_MENU_DESC") })
+                end
+
+                pcall(move_before_last, result.list)
+            end)
+
             return result
         end
-
-        if role() == 1 then
-            result:AddButton("@MWX_SS_LEAVE", function()
-                Engine.Exec("mwx_splitscreen stop")
-            end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_LEAVE_DESC") })
-        else
-            result:AddButton("@MWX_SS_MENU", function()
-                local layout = dvar("mwx_ss_layout")
-                if layout ~= "side" then layout = "top" end
-                Engine.Exec("mwx_splitscreen start " .. layout)
-            end, nil, true, nil, { desc_text = Engine.Localize("@MWX_SS_MENU_DESC") })
-        end
-
-        pcall(move_before_last, result.list)
-
-        return result
     end
     return true
 end

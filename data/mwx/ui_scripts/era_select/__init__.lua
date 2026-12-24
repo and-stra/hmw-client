@@ -259,6 +259,29 @@ end
 
 function MWX.NormaliseMainMenu(menu)
 	if menu == nil or menu.list == nil then return end
+
+	-- v22 point 3: MWR's own main menu has no QUIT entry (it is under B Back / Options). Add one as
+	-- the last entry, as in era hmw; the order becomes Play Online, Options, Mods, Splitscreen,
+	-- LAN Game, Quit.
+	if not MWX.quit_added then
+		local present = false
+		pcall(function()
+			local child = menu.list:getFirstChild()
+			while child ~= nil do
+				if in_list(label_of(child), QUIT_LABELS) then present = true end
+				child = child:getNextSibling()
+			end
+		end)
+		if not present and type(menu.AddButton) == "function" then
+			local ok, button = pcall(function()
+				return menu:AddButton("QUIT", function()
+					pcall(function() Engine.Exec("quit") end)
+				end)
+			end)
+			MWX.quit_added = ok and button ~= nil
+		end
+	end
+
 	local children = {}
 	local child = menu.list:getFirstChild()
 	while child ~= nil do
@@ -308,25 +331,18 @@ local function build(menu)
 		MWX.block = block
 
 		local hintFont = CoD.TextSettings.BodyFontSmall
-		local left = LUI.UIText.new({
-			leftAnchor = true, topAnchor = true, left = 0, top = 34, width = 40,
-			height = hintFont.Height, font = hintFont.Font, alignment = LUI.Alignment.Left
-		})
-		left.id = "mwx_era_hint_left"
-		left:setText("LB")
-		block:addElement(left)
-		MWX.hint_left = left
+		-- v22 point 2: the bumpers are drawn by the HELP BAR (LUI.ButtonHelperText draws the pad
+		-- picture from button_shoulderl / button_shoulderr - the same way the CAC pager draws its
+		-- LB/RB); a text element shows "[{+shoulderl}]" literally, so there is none any more.
+		MWX.hint_left = nil
 
-		local logo = LUI.UIImage.new({
-			leftAnchor = true, topAnchor = true, left = 48, top = 0, width = 420, height = 84,
-			alpha = 0
-		})
-		logo.id = "mwx_era_logo"
-		block:addElement(logo)
-		MWX.logo = logo
+		-- v22 point 1: NO logo picture any more. Three attempts, three white boxes: the era's own
+		-- picture is never drawn by us. In era mwr the stock logo in the middle says it all; hmw / mw2
+		-- show the name as text above the line.
+		MWX.logo = nil
 
 		local name = LUI.UIText.new({
-			leftAnchor = true, topAnchor = true, left = 48, top = 18, width = 420,
+			leftAnchor = true, topAnchor = true, left = 48, top = 24, width = 420,
 			height = CoD.TextSettings.TitleFontSmallBold.Height,
 			font = CoD.TextSettings.TitleFontSmallBold.Font, alignment = LUI.Alignment.Left, alpha = 0
 		})
@@ -334,20 +350,13 @@ local function build(menu)
 		block:addElement(name)
 		MWX.name = name
 
-		local right = LUI.UIText.new({
-			rightAnchor = true, topAnchor = true, right = 0, top = 34, width = 40,
-			height = hintFont.Height, font = hintFont.Font, alignment = LUI.Alignment.Right
-		})
-		right.id = "mwx_era_hint_right"
-		right:setText("RB")
-		block:addElement(right)
-		MWX.hint_right = right
+		MWX.hint_right = nil
 
 		-- the three eras as small names, the current one lit, and each one CLICKABLE (v17 point 4):
 		-- a LUI.UIButton per name (the stock clickable element: it handles the mouse itself), the text
 		-- inside it is what the colours touch.
 		local names = LUI.UIHorizontalList.new({
-			leftAnchor = true, topAnchor = true, left = 48, top = 96, height = hintFont.Height,
+			leftAnchor = true, topAnchor = true, left = 48, top = 60, height = hintFont.Height,
 			spacing = 18
 		})
 		names.id = "mwx_era_names"
@@ -399,6 +408,43 @@ local function refresh_hints()
 	end
 end
 
+-- v22 point 5: this build has no depot, so the depot credit widget ("NEXT DEPOT CREDIT" and its
+-- three images) is a row of checkerboards. Hide the elements by id, in every menu, in every era
+-- (there is no depot anywhere here). Social does nothing in a LAN build either.
+local HIDDEN_IDS = { "depot", "credit", "social", "parts" }
+
+local function id_is_hidden(id)
+	if type(id) ~= "string" or id == "" then return false end
+	local lower = string.lower(id)
+	for _, marker in ipairs(HIDDEN_IDS) do
+		if string.find(lower, marker, 1, true) ~= nil then return true end
+	end
+	return false
+end
+
+function MWX.HideDepot(root, depth)
+	if root == nil or type(root.getFirstChild) ~= "function" then return 0 end
+	depth = depth or 0
+	if depth > 6 then return 0 end
+
+	local hidden = 0
+	local ok, child = pcall(function() return root:getFirstChild() end)
+	while ok and child ~= nil do
+		local child_ok, id = pcall(function() return child.id end)
+		if child_ok and id_is_hidden(id) then
+			pcall(function() child:setAlpha(0) end)
+			pcall(function() child:close() end)
+			hidden = hidden + 1
+		else
+			hidden = hidden + MWX.HideDepot(child, depth + 1)
+		end
+		local next_ok, next_child = pcall(function() return child:getNextSibling() end)
+		if not next_ok then break end
+		child = next_child
+	end
+	return hidden
+end
+
 function MWX.Hover(era, on)
 	if MWX.dots == nil or MWX.dots[era] == nil then return end
 	if on then
@@ -423,27 +469,12 @@ function MWX.Show(era)
 		return
 	end
 
-	local mat = usable_image(data.logo)
-	if mat ~= nil then
-		pcall(function()
-			local size = data.logo_size
-			if type(size) ~= "table" then
-				local fallback = MWX.fallback[era]
-				size = fallback and fallback.logo_size
-			end
-			if type(size) == "table" then
-				MWX.logo:setWidth(size[1])
-				MWX.logo:setHeight(size[2])
-			end
-			MWX.logo:setImage(mat)
-		end)
-		set_alpha(MWX.logo, 1)
+	-- v22 point 1: never a picture, never a white box. era mwr: the stock logo in the middle of the
+	-- menu says it; hmw / mw2: the name as one line of text above the era names.
+	if era == "mwr" then
 		set_alpha(MWX.name, 0)
 	else
-		-- A: no usable picture -> the era's name as text, never a white box
-		set_alpha(MWX.logo, 0)
 		pcall(function()
-			-- one line, the short name, smaller: never a wrapped name over the help bar
 			MWX.name:setText(string.upper(data.short or era))
 			MWX.name:setFont(CoD.TextSettings.TitleFontSmallBold.Font)
 			if accent ~= nil then MWX.name:setColor(accent) end
@@ -613,6 +644,32 @@ local function on_open(menu)
 	build(menu)
 	MWX.Show(MWX.Current())
 	MWX.WrapKeys()
+
+	-- the bumpers in the help bar (point 2): the bar draws the pad picture itself
+	pcall(function()
+		if type(LUI.ButtonHelperText) == "table"
+			and type(LUI.ButtonHelperText.AddHelperTextObject) == "function" then
+			local help = menu.help or menu
+			LUI.ButtonHelperText.AddHelperTextObject(help, {
+				name = "add_button_helper_text",
+				button_ref = "button_shoulderl",
+				helper_text = "ERA",
+				side = "left",
+				clickable = false
+			})
+			LUI.ButtonHelperText.AddHelperTextObject(help, {
+				name = "add_button_helper_text",
+				button_ref = "button_shoulderr",
+				helper_text = "ERA",
+				side = "left",
+				clickable = false
+			})
+		end
+	end)
+
+	-- point 5: no depot in this build - hide the depot credit widget (and Social when it does
+	-- nothing) in era mwr, in every menu that shows it
+	pcall(function() MWX.HideDepot(menu) end)
 
 	pcall(function()
 		menu:registerEventHandler("button_shoulderr", function(element, event)

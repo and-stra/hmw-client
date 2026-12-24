@@ -74,11 +74,16 @@ end
 if not install() then
     -- the menu script can load after this chunk (or a LUI reload can replace the builder)
     local request = LUI and LUI.FlowManager and LUI.FlowManager.RequestAddMenu
-    if type(request) == 'function' and not LUI.FlowManager.__mwx_launcher_options then
+    local flagged = false
+    pcall(function() flagged = LUI.FlowManager.__mwx_launcher_options ~= nil end)
+    if type(request) == "function" and not flagged then
         LUI.FlowManager.RequestAddMenu = function(self, ...)
             install()
             return request(self, ...)
         end
-        LUI.FlowManager.__mwx_launcher_options = true
+        -- v22 point 8: LUI.FlowManager is a MODULE table - a new field raises "LUI Error: Tried to
+        -- create module variable" at load time (ui_script_load.log). rawset writes it without the
+        -- module guard; rawget reads it back.
+        pcall(rawset, LUI.FlowManager, "__mwx_launcher_options", true)
     end
 end

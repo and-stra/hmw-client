@@ -265,7 +265,13 @@ end
 -- "Error processing event" and LUI dropped back to the multiplayer main menu.
 -- Treat an unknown (or failed) restriction query as "not restricted".
 local function install_restricted_guard()
-    if LUI == nil or LUI.CacDataProvider == nil or LUI.CacDataProvider.__mwx_guard then
+    if LUI == nil or LUI.CacDataProvider == nil then
+        return
+    end
+    -- v22 point 8: a new field on a MODULE table raises "Tried to create module variable"
+    local guarded = false
+    pcall(function() guarded = rawget(LUI.CacDataProvider, "__mwx_guard") ~= nil end)
+    if guarded then
         return
     end
     local original = LUI.CacDataProvider.GetRestricted
@@ -279,7 +285,7 @@ local function install_restricted_guard()
         end
         return restricted
     end
-    LUI.CacDataProvider.__mwx_guard = true
+    pcall(rawset, LUI.CacDataProvider, "__mwx_guard", true)
 end
 
 -- WEAPONS-1 (N17): the loot weapons (MWR DLC: PROKOLOT, BR9, XM-LAR, ...) carry depot loot data,
