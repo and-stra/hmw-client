@@ -93,6 +93,8 @@ mwx_era_role_hmw(r)
         case "survival_weapon_martyrdom": return "h2_aa12";
         case "survival_weapon_claymore": return "h2_beretta";
         case "survival_station": return "com_plasticcase_green_big";
+        case "survival_enemy_body": return "body_h2_opforce_assault";
+        case "survival_enemy_head": return "head_h2_opforce_assault";
         default: return undefined;
     }
     return undefined;
@@ -109,6 +111,8 @@ mwx_era_role_mwr(r)
         case "survival_weapon_elite": return "h1_m14";
         case "survival_weapon_martyrdom": return "h1_m1014";
         case "survival_weapon_claymore": return "h1_beretta";
+        case "survival_enemy_body": return "body_arab_desert_assault_mp";
+        case "survival_enemy_head": return "head_arab_desert_assault_mp";
         case "survival_station": return "com_plasticcase_green_big";
         default: return undefined;
     }
@@ -127,6 +131,8 @@ mwx_era_role_mw2(r)
         case "survival_weapon_martyrdom": return "h2_aa12";
         case "survival_weapon_claymore": return "h2_beretta";
         case "survival_station": return "com_plasticcase_green_big";
+        case "survival_enemy_body": return "body_h2_opforce_assault";
+        case "survival_enemy_head": return "head_h2_opforce_assault";
         default: return undefined;
     }
     return undefined;

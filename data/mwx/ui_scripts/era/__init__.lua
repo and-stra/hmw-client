@@ -73,6 +73,8 @@ MWXEra.data = {
                 survival_weapon_martyrdom = "h2_aa12",
                 survival_weapon_claymore = "h2_beretta",
                 survival_station = "com_plasticcase_green_big",
+                survival_enemy_body = "body_h2_opforce_assault",
+                survival_enemy_head = "head_h2_opforce_assault",
             },
             feel = {},
             crate = {
@@ -129,6 +131,8 @@ MWXEra.data = {
                 survival_weapon_elite = "h1_m14",
                 survival_weapon_martyrdom = "h1_m1014",
                 survival_weapon_claymore = "h1_beretta",
+                survival_enemy_body = "body_arab_desert_assault_mp",
+                survival_enemy_head = "head_arab_desert_assault_mp",
                 survival_station = "com_plasticcase_green_big",
             },
             feel = {},
@@ -187,6 +191,8 @@ MWXEra.data = {
                 survival_weapon_martyrdom = "h2_aa12",
                 survival_weapon_claymore = "h2_beretta",
                 survival_station = "com_plasticcase_green_big",
+                survival_enemy_body = "body_h2_opforce_assault",
+                survival_enemy_head = "head_h2_opforce_assault",
             },
             feel = {},
             crate = {

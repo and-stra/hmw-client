@@ -52,9 +52,6 @@ main()
     level.teambased = 1;
     level.classicgamemode = 1;
     level.getspawnpoint = maps\mp\gametypes\war::getspawnpoint;
-    level.onnormaldeath = ::mwx_surv_normaldeath;
-    // real last stand: the killing blow turns into a downed state (startlaststand) while a partner is up
-    level.modifyplayerdamage = ::mwx_surv_modifydamage;
     level.onstartgametype = maps\mp\gametypes\war::onstartgametype;
     game["dialog"]["gametype"] = "team_deathmtch";
 
@@ -65,9 +62,15 @@ main()
 
     if (getdvar("mwx_survival") != "1")
     {
+        // no difference for a normal match: war keeps its own death handling
         print("[survival] mwx_survival is not 1 - running as Team Deathmatch");
         return;
     }
+
+    // the mode's own hooks, only while it runs: money per kill, and the killing blow of a human with
+    // a living partner becomes the engine's downed state (startlaststand)
+    level.onnormaldeath = ::mwx_surv_normaldeath;
+    level.modifyplayerdamage = ::mwx_surv_modifydamage;
 
     level.mwx_surv = spawnstruct();
     level.mwx_surv.enemies = [];
@@ -560,9 +563,12 @@ mwx_surv_police()
             e.mwx_surv_last_origin = e.origin;
         }
 
+        // the think's goal: the nearest LIVING player, renewed every second (two players split the
+        // enemies between them by distance)
+        mwx_surv_set_goal(e, mwx_surv_nearest_player(e.origin));
+
         if (e.mwx_surv_stuck == 5)
         {
-            mwx_surv_set_goal(e, mwx_surv_nearest_player(e.origin));
             print("[survival] enemy stuck 5 s, new goal");
         }
 

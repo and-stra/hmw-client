@@ -73,18 +73,58 @@ mwx_surv_agents_init()
     return 1;
 }
 
-// our spawn: the stock player spawn does the engine work, then the type's data is applied
+// our spawn: the stock player spawn does the engine work. The spawn POINT is H1's (MAIN's probe: an
+// origin passed as (0,0,0) dropped the agent out of the map), so the agent spawns where H1 wants and
+// is moved to the mode's point afterwards.
 mwx_surv_agent_spawn(origin, angles)
 {
     // self = the agent
-    maps\mp\agents\_agents::spawn_agent_player(origin, angles, undefined, undefined, undefined, undefined);
+    target = undefined;
+
+    if (isdefined(origin) && (abs(origin[0]) > 1 || abs(origin[1]) > 1))
+        target = origin;
+
+    maps\mp\agents\_agents::spawn_agent_player(undefined, undefined, undefined, undefined, undefined, undefined);
 
     wait 0.1;
 
-    if (!isdefined(level.mwx_surv_on_agent_spawned))
-        return;
+    if (isdefined(target))
+    {
+        self setorigin(target);
+        if (isdefined(angles))
+            self.angles = angles;
+    }
 
-    [[level.mwx_surv_on_agent_spawned]](self);
+    // MAIN's probe: model= is empty after giveandapplyloadout, so the body and the head are set here
+    mwx_surv_agent_body(self);
+
+    if (isdefined(level.mwx_surv_on_agent_spawned))
+        [[level.mwx_surv_on_agent_spawned]](self);
+}
+
+// the enemy army of the era: body + head (roles survival_enemy_body / survival_enemy_head)
+mwx_surv_agent_body(agent)
+{
+    body = scripts\mp\mwx_era::role("survival_enemy_body");
+    head = scripts\mp\mwx_era::role("survival_enemy_head");
+
+    if (!isdefined(body) || body == "none")
+    {
+        print("[survival] agents: no survival_enemy_body role for this era, the body stays empty");
+        return;
+    }
+
+    // a re-used slot keeps its old attachments
+    agent detachall();
+    agent setmodel(body);
+
+    if (isdefined(head) && head != "none")
+    {
+        agent attach(head, "", 1);
+        agent.headmodel = head;
+    }
+
+    print("[survival] agents: body " + body);
 }
 
 // our on_killed: money to the killer, one count, no respawn (the stock player type respawns when
