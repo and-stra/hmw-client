@@ -17,22 +17,30 @@ replacefunc(scripts\mp\gun::isdedicatedmeleeweapon_stub, ::mwx_era_isdedicatedme
 
 mwx_era_setguns()
 {
+    era = scripts\mp\mwx_era::name();
+
     // MWR has Gun Game itself (its own table row "gun"), so era mwr plays MWR's own ladder -
     // H1's maps\mp\gametypes\gun.gsc::setguns, copied below, not a list built from the gun table.
-    if (scripts\mp\mwx_era::name() == "mwr")
+    if (era == "mwr")
     {
         mwx_era_gunladder_mwr();
         return;
     }
 
-    eraguns = scripts\mp\mwx_era_lists::mwx_era_guns("primary");
-    foreach (weapon in scripts\mp\mwx_era_lists::mwx_era_guns("secondary"))
-        eraguns[eraguns.size] = weapon;
-
-    if (isdefined(eraguns) && eraguns.size > 0)
+    // era mw2 = today's HMW layer, and HMW's ladder IS MW2's ladder (its 27 h2_* guns with their
+    // kits): it stays exactly as today. Only an era without a ladder of its own builds one from its
+    // gun table.
+    if (era != "mw2")
     {
-        mwx_era_gunladder(eraguns);
-        return;
+        eraguns = scripts\mp\mwx_era_lists::mwx_era_guns("primary");
+        foreach (weapon in scripts\mp\mwx_era_lists::mwx_era_guns("secondary"))
+            eraguns[eraguns.size] = weapon;
+
+        if (isdefined(eraguns) && eraguns.size > 0)
+        {
+            mwx_era_gunladder(eraguns);
+            return;
+        }
     }
 
     mwx_era_gunladder_hmw();
