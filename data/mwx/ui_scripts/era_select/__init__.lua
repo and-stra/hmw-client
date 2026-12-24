@@ -27,6 +27,11 @@ end
 LUI.MWXEraSelect = LUI.MWXEraSelect or {}
 local MWX = LUI.MWXEraSelect
 
+-- the help-bar label of the bumper prompt (stock help bar, see add_era_help below)
+pcall(function()
+	game:addlocalizedstring("MWX_ERA_HELP", "ERA")
+end)
+
 MWX.order = { "mwr", "mw2" }
 MWX.menu = nil
 MWX.logo = nil
@@ -158,6 +163,33 @@ local function set_alpha(element, value)
 	if element == nil then return end
 	local ok = pcall(function() element:setAlpha(value) end)
 	if not ok then pcall(function() element.alpha = value end) end
+end
+
+-- The stock help bar is the place for a prompt that costs no layout (MenuTemplate.AddHelp, the same
+-- calls the stock menus use, ui\lui\menus... : mpmapsetupmenu.dec.lua:229-247): LB/RB (and Q/E) change
+-- the era. Added once per menu build; the stock bar rebuilds with the menu.
+local function add_era_help(menu)
+	if type(menu.AddHelp) ~= "function" then return end
+	pcall(function()
+		menu:AddHelp({
+			name = "add_button_helper_text",
+			button_ref = "button_shoulderr",
+			helper_text = Engine.Localize("@MWX_ERA_HELP"),
+			side = "right",
+			clickable = true,
+			priority = -1000,
+		}, function() MWX.Step(1, 0) end)
+	end)
+	pcall(function()
+		menu:AddHelp({
+			name = "add_button_helper_text",
+			button_ref = "button_shoulderl",
+			helper_text = Engine.Localize("@MWX_ERA_HELP"),
+			side = "left",
+			clickable = true,
+			priority = -1000,
+		}, function() MWX.Step(-1, 0) end)
+	end)
 end
 
 -- Two elements, bottom-left, no panel: the era logo and (only without a logo) the era name.
@@ -394,6 +426,7 @@ local function on_open(menu)
 	build(menu)
 	MWX.Show(MWX.Current())
 	MWX.WrapKeys()
+	add_era_help(menu)
 
 	pcall(function()
 		menu:registerEventHandler("button_shoulderr", function(element, event)
