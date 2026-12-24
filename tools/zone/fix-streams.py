@@ -46,17 +46,19 @@ def main(argv):
     ap.add_argument("--ff", required=True)
     ap.add_argument("--out", default="")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--lengths-only", action="store_true",
+                    help="keep every entry, only recompute baseFileLen/totalFileLen")
     args = ap.parse_args(argv)
 
     data = open(args.ff, "rb").read()
     pak = os.path.splitext(args.ff)[0] + ".pak"
     pak_size = os.path.getsize(pak) if os.path.exists(pak) else 0
     entries = entries_of(data)
-    kept = [e for e in entries if valid(e, pak_size)]
+    kept = entries if args.lengths_only else [e for e in entries if valid(e, pak_size)]
     dropped = len(entries) - len(kept)
     print("%-40s entries %4d -> %4d (dropped %d), pak %d"
           % (os.path.basename(args.ff), len(entries), len(kept), dropped, pak_size))
-    if not dropped:
+    if not dropped and not args.lengths_only:
         print("   nothing to do")
         return 0
     if args.dry_run:
@@ -69,7 +71,15 @@ def main(argv):
     head = bytearray(data[:HEADER])
     struct.pack_into("<I", head, 0x18, len(kept))
     out = bytes(head) + b"".join(kept)
-    out += struct.pack("<QQ", base_len - removed_bytes, total_len - removed_bytes)
+    new_base = base_len - removed_bytes
+    # totalFileLen = base + the stream data the table promises. With no .pak and only unused slots
+    # there is nothing to promise, so it equals the file length (the shape of the A zone, which the
+    # game loads); the raw tool value keeps the size of the entries it wrote before the fix.
+    new_total = new_base
+    for e in kept:
+        if e != b"\x00" * 24:
+            new_total = max(new_total, struct.unpack_from("<Q", e, 16)[0])
+    out += struct.pack("<QQ", new_base, new_total)
     out += blob
     target = args.out or args.ff
     if not args.out:
