@@ -39,13 +39,25 @@ local function update()
     if state == "wait" then
         lines[#lines + 1] = "SURVIVAL"
     elseif state == "break" then
-        lines[#lines + 1] = "WAVE " .. tostring(wave) .. " / " .. tostring(total) .. "  NEXT IN " .. tostring(timer)
+        -- total 0 = endless (wave 16+), no "x / 15" any more
+        local waveText = "WAVE " .. tostring(wave)
+
+        if tostring(total) ~= "0" then
+            waveText = waveText .. " / " .. tostring(total)
+        end
+
+        lines[#lines + 1] = waveText .. "  NEXT IN " .. tostring(timer)
     elseif state == "cleared" then
         lines[#lines + 1] = summary ~= "" and summary or "WAVE CLEARED"
     elseif state == "end" then
         lines[#lines + 1] = summary ~= "" and summary or "SURVIVAL OVER"
     else
-        lines[#lines + 1] = "WAVE " .. tostring(wave) .. " / " .. tostring(total)
+        -- total 0 = endless (wave 16+), no "x / 15" any more
+        if tostring(total) == "0" then
+            lines[#lines + 1] = "WAVE " .. tostring(wave)
+        else
+            lines[#lines + 1] = "WAVE " .. tostring(wave) .. " / " .. tostring(total)
+        end
         lines[#lines + 1] = "ENEMIES " .. tostring(enemies)
     end
 

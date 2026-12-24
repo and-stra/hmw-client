@@ -53,6 +53,41 @@ mwx_surv_waves()
     return waves;
 }
 
+// the wave a number asks for: 1-15 are the CSV's rows; 16+ loop the last row with one more enemy per
+// group every other wave (MW3's endless survival: after the authored waves the fight goes on and the
+// enemies get tougher, see mwx_surv_health_scale)
+mwx_surv_wave(wave)
+{
+    waves = mwx_surv_waves();
+
+    if (wave <= waves.size)
+        return waves[wave - 1];
+
+    // endless: wave 15's groups, +1 enemy per group every 2 waves past 15
+    last = waves[waves.size - 1];
+    groups = [];
+    extra = (wave - waves.size) / 2;
+
+    foreach (group in last[0])
+    {
+        entry = [];
+        entry[0] = group[0];
+        entry[1] = group[1] + extra;
+        groups[groups.size] = entry;
+    }
+
+    return [ groups, 0 ];
+}
+
+// MW3's survival: every wave after the authored ones is tougher (health x1.15 per wave past 15)
+mwx_surv_health_scale(wave)
+{
+    if (wave <= 15)
+        return 1.0;
+
+    return 1.0 + 0.15 * (wave - 15);
+}
+
 // --- enemy types -------------------------------------------------------------------------------
 // type -> [weapon role, health, speed scale, cost, flags]
 // health, cost and speed are the CSV's (a0=index row 100+: b1 ref, h7 health, j9 cost, l11 speed).

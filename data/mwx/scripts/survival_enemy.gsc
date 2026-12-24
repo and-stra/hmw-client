@@ -35,7 +35,7 @@ mwx_surv_backend()
 
 // spawn one enemy of a type at an origin; returns the entity or undefined. `team` is the map's
 // hostile army (the gametype's mwx_surv_enemy_team()): factions belong to the map, never the era
-mwx_surv_spawn( type, origin, angles, team )
+mwx_surv_spawn( type, origin, angles, team, health_scale )
 {
 	state = mwx_surv_enemies();
 	enemy = undefined;
@@ -104,8 +104,9 @@ mwx_surv_spawn( type, origin, angles, team )
 		enemy.mwx_surv_spawn_as = spawn_as;
 		enemy.mwx_surv_placeholder = resolved[1];
 
-		// the type's own data: weapon, health and speed (survival_data.gsc)
-		enemy thread mwx_surv_apply_type( enemy, spawn_as );
+		// the type's own data: weapon, health and speed (survival_data.gsc); the endless waves past
+		// 15 pass a health scale
+		enemy thread mwx_surv_apply_type( enemy, spawn_as, health_scale );
 
 		enemy thread mwx_surv_watch( enemy );
 	}
@@ -113,7 +114,7 @@ mwx_surv_spawn( type, origin, angles, team )
 }
 
 // the weapon, health and speed of a type, applied once the enemy is alive
-mwx_surv_apply_type( enemy, type )
+mwx_surv_apply_type( enemy, type, health_scale )
 {
 	types = scripts\survival_data::mwx_surv_types();
 
@@ -142,8 +143,14 @@ mwx_surv_apply_type( enemy, type )
 
 	if ( isdefined( data[1] ) && data[1] > 0 )
 	{
-		enemy.maxhealth = data[1];
-		enemy.health = data[1];
+		health = data[1];
+
+		// wave 16+ : x1.15 per wave past 15 (MW3's endless survival)
+		if ( isdefined( health_scale ) && health_scale > 0 )
+			health = int( health * health_scale );
+
+		enemy.maxhealth = health;
+		enemy.health = health;
 	}
 
 	if ( isdefined( data[2] ) && data[2] > 0 )

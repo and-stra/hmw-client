@@ -251,6 +251,7 @@ mwx_surv_pay_kill(attacker, enemy)
         enemy.mwx_surv_paid = 1;
 
     mwx_surv_addmoney(attacker, 60);
+    attacker playlocalsound("scavenger_pack_pickup");
 }
 
 // the agent type's on_killed (survival_agents.gsc) calls this: an agent is not a player, so the
@@ -304,6 +305,7 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
     // the partner revives at the body (the engine draws the bleed-out bar itself)
     level.mwx_surv.inlaststandpoint[id] = mwx_surv_revive_point(victim, victim.origin);
 
+    victim playlocalsound("mp_hit_kill");
     print("[survival] " + victim.name + " is in last stand (partner up)");
     return 0;
 }
@@ -514,6 +516,7 @@ mwx_surv_tryrevive(player, downed)
 
     // the money reward for the reviver
     mwx_surv_addmoney(player, 100);
+    player playlocalsound("h1_mp_flag_grab");
     print("[survival] " + player.name + " revived " + downed.name);
     return 1;
 }
@@ -574,17 +577,33 @@ mwx_surv_main()
     waves = scripts\survival_data::mwx_surv_waves();
     level.mwx_surv.wavecount = waves.size;
 
-    for (wave = 1; wave <= waves.size; wave++)
+    // endless (MW3): the authored waves 1-15, then mwx_surv_wave() loops the last row with one more
+    // enemy per group every other wave and mwx_surv_health_scale() makes them tougher
+    start_wave = getdvarint("mwx_surv_startwave", 1);
+
+    if (start_wave < 1)
+        start_wave = 1;
+
+    for (wave = start_wave; ; wave++)
     {
+        current = scripts\survival_data::mwx_surv_wave(wave);
+        health_scale = scripts\survival_data::mwx_surv_health_scale(wave);
+
         level.mwx_surv.wave = wave;
         level.mwx_surv.state = "wave";
         level.mwx_surv.timer = 0;
         level.mwx_surv.summary = "";
         level.mwx_surv.placeholder = [];
+
+        // past the authored waves the HUD has no total to show ("WAVE 16", not "WAVE 16 / 15")
+        if (wave > waves.size)
+            level.mwx_surv.wavecount = 0;
+
         mwx_surv_hud();
+        mwx_surv_sound("ui_mp_timer_countdown");
 
         // a wave's unlock opens its station
-        unlock = waves[wave - 1][1];
+        unlock = current[1];
         if (unlock > 0)
             mwx_surv_unlock_station(unlock);
 
@@ -595,7 +614,7 @@ mwx_surv_main()
         spawned = 0;
         enemy_team = mwx_surv_enemy_team();
 
-        foreach (group in waves[wave - 1][0])
+        foreach (group in current[0])
         {
             type = group[0];
             count = group[1] + extra;
@@ -603,7 +622,7 @@ mwx_surv_main()
             for (i = 0; i < count; i++)
             {
                 origin = mwx_surv_spawn_origin();
-                e = mwx_surv_spawn(type, origin, (0, randomint(360), 0), enemy_team);
+                e = mwx_surv_spawn(type, origin, (0, randomint(360), 0), enemy_team, health_scale);
 
                 if (isdefined(e))
                 {
@@ -638,18 +657,22 @@ mwx_surv_main()
         level.mwx_surv.summary = mwx_surv_summary(wave, spawned);
         level.mwx_surv.state = "cleared";
         mwx_surv_hud();
+        mwx_surv_sound("mp_challenge_complete");
         wait 4.0;
 
-        if (wave < waves.size)
-        {
-            level.mwx_surv.state = "break";
-            level.mwx_surv.summary = "";
-            mwx_surv_hud();
-            wait 30.0;
-        }
+        level.mwx_surv.state = "break";
+        level.mwx_surv.summary = "";
+        mwx_surv_hud();
+        wait 30.0;
     }
+}
 
-    mwx_surv_end("victory");
+// one of H1's own sound aliases for every human (the aliases H1's scripts play, so they are in the
+// zones a match already loads; the mode never names an asset of its own)
+mwx_surv_sound(alias)
+{
+    foreach (player in mwx_surv_active_humans())
+        player playlocalsound(alias);
 }
 
 mwx_surv_summary(wave, spawned)
@@ -1013,6 +1036,7 @@ mwx_surv_shop_open(station, player)
     setdvar("mwx_shop_player", half);
 
     setdvar("mwx_shop_open", 1);
+    player playlocalsound("ui_pulse_text_type");
 
     // two clients: only the client of the player who used the station opens the popup (a global
     // dvar opened it on both screens and the other player was stuck in a menu he did not ask for);
@@ -1148,6 +1172,7 @@ mwx_surv_buy(player, ref)
 
     if (!mwx_surv_spend(player, price))
     {
+        player playlocalsound("mp_hit_armor");
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_NOMONEY");
         return;
     }
@@ -1186,6 +1211,7 @@ mwx_surv_buy(player, ref)
         player setweaponammostock(weapon, weaponclipsize(weapon) * 3);
     }
 
+    player playlocalsound("grenade_pickup");
     player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_BOUGHT");
     setdvar("mwx_shop_money", mwx_surv_money(player));
     mwx_surv_hud();
@@ -1264,6 +1290,11 @@ mwx_surv_end(result)
     level.mwx_surv.summary = text + " - WAVE " + level.mwx_surv.wave + ", "
         + level.mwx_surv.kills + " KILLS";
     mwx_surv_hud();
+
+    if (result == "victory")
+        mwx_surv_sound("mp_level_up");
+    else
+        mwx_surv_sound("mp_war_objective_lost");
 
     // teardown: no shop and no stale HUD in the next match
     setdvar("mwx_shop_open", "0");
