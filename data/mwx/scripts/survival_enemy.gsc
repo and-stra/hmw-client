@@ -45,7 +45,9 @@ mwx_surv_spawn( type, origin, angles )
 	state = mwx_surv_enemies();
 	enemy = undefined;
 
-	if ( state.backend == "agents" && getmaxagents() > 0 )
+	// agents only when the client set agent slots AND the agent callbacks are installed: after the
+	// map load _agents::main() returns at once, so agent_funcs is missing and the call cannot work
+	if ( state.backend == "agents" && getmaxagents() > 0 && isdefined( level.agent_funcs ) )
 	{
 		enemy = maps\mp\agents\_agents::add_humanoid_agent( "player", "axis", type, origin, angles );
 	}
@@ -53,8 +55,18 @@ mwx_surv_spawn( type, origin, angles )
 	if ( !isdefined( enemy ) )
 	{
 		// the bot fallback (also the case when the agent slots are 0)
+		before = mwx_surv_bot_names();
 		executecommand( "spawnBot" );
-		enemy = mwx_surv_last_bot();
+
+		// executecommand is asynchronous: the bot appears a moment later. Waiting for a NEW bot by
+		// name is what keeps the human player out of the enemy list (the old newest-untagged-player
+		// search returned the human on the first spawn).
+		for ( waited = 0; waited < 50 && !isdefined( enemy ); waited++ )
+		{
+			wait 0.1;
+			enemy = mwx_surv_new_bot( before );
+		}
+
 		if ( isdefined( enemy ) )
 		{
 			enemy setorigin( origin );
@@ -72,25 +84,41 @@ mwx_surv_spawn( type, origin, angles )
 	return enemy;
 }
 
-// the newest bot: the one without a survival tag yet
-mwx_surv_last_bot()
+// the names of the bots on the server right now (a human can never be in it)
+mwx_surv_bot_names()
 {
-	players = getentarray( "player", "classname" );
-	newest = undefined;
-	if ( !isdefined( players ) )
+	names = [];
+	foreach ( p in level.players )
 	{
-		return undefined;
+		if ( isdefined( p ) && isbot( p ) )
+			names[names.size] = p.name;
 	}
-	foreach ( p in players )
-	{
-		if ( !isdefined( p.mwx_surv_type ) && !isdefined( p.mwx_surv_seen ) )
-		{
-			p.mwx_surv_seen = 1;
-			newest = p;
-		}
-	}
-	return newest;
+	return names;
 }
+
+// the first bot that was not there before the spawnBot command
+mwx_surv_new_bot( before )
+{
+	foreach ( p in level.players )
+	{
+		if ( !isdefined( p ) || !isbot( p ) || isdefined( p.mwx_surv_type ) )
+			continue;
+
+		known = 0;
+		foreach ( name in before )
+		{
+			if ( name == p.name )
+				known = 1;
+		}
+
+		if ( !known )
+			return p;
+	}
+	return undefined;
+}
+
+// removed: mwx_surv_last_bot() tagged any untagged player, which is the HUMAN on the first spawn.
+// mwx_surv_new_bot() (above) only ever returns a bot that appeared after the spawnBot command.
 
 // the enemy hunts a player; agents take a goal entity, bots a script enemy
 mwx_surv_set_goal( enemy, player )

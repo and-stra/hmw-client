@@ -41,7 +41,8 @@ mwx_survival_probe()
 	if ( isdefined( enemy ) )
 	{
 		kills = state.kills;
-		enemy dodamage( 1000, level.players[0] );
+		// dodamage(damage, point, attacker, inflictor, mod, weapon): the old call passed a player as the point
+		enemy dodamage( 1000, enemy.origin, level.players[0], level.players[0], "MOD_RIFLE_BULLET" );
 		wait 1.0;
 		iprintlnbold( "[survival] kill counted " + ( state.kills > kills ? "ok" : "fail" ) );
 	}
@@ -58,7 +59,7 @@ mwx_survival_probe()
 		wait 0.5;
 		if ( isdefined( e ) )
 		{
-			e dodamage( 1000, level.players[0] );
+			e dodamage( 1000, e.origin, level.players[0], level.players[0], "MOD_RIFLE_BULLET" );
 		}
 		while ( mwx_surv_count_alive() > 0 )
 		{

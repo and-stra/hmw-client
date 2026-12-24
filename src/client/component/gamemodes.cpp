@@ -73,6 +73,8 @@ namespace gamemodes
 			{"gunfight", "war", "MWX_GAMETYPE_GUNFIGHT", "MWX_GAMETYPE_GUNFIGHT_DESC", "0"},
 			{"gridiron", "ctf", "MWX_GAMETYPE_GRIDIRON", "MWX_GAMETYPE_GRIDIRON_DESC"},
 			{"hunted", "war", "MWX_GAMETYPE_HUNTED", "MWX_GAMETYPE_HUNTED_DESC", "0"},
+			// survival prototype: only offered with mwx_survival 1 (see all_extra_gametypes)
+			{"survival", "war", "MWX_GAMETYPE_SURVIVAL", "MWX_GAMETYPE_SURVIVAL_DESC", "0"},
 		};
 
 		// built-in extra gametypes + the ones the loaded mod declares in its mod.json
@@ -84,6 +86,16 @@ namespace gamemodes
 				result.push_back({g.ref.data(), g.template_ref.data(), g.name_key.data(), g.desc_key.data(),
 					g.class_choice ? nullptr : "0"});
 			}
+
+			// survival prototype: without the dvar its script is a plain Team Deathmatch, so it is not
+			// offered at all (no menu row, no table entry, no whitelist line)
+			const auto* survival = game::Dvar_FindVar("mwx_survival");
+			const bool survival_on = survival && survival->current.string && std::strcmp(survival->current.string, "1") == 0;
+			if (!survival_on)
+			{
+				std::erase_if(result, [](const extra_gametype& g) { return std::strcmp(g.ref, "survival") == 0; });
+			}
+
 			return result;
 		}
 
@@ -181,6 +193,7 @@ namespace gamemodes
 			{"gridiron", "Carry the ball into the enemy goal for 7 points, or throw it in for 3.",
 				"Carry the ball into the enemy goal for 7 points, or throw it in for 3. First team to &&1 points wins.",
 				"Take the ball to the enemy goal."},
+			{"survival", "Survive the waves. Money per kill, a break between waves.", "Survive the waves.", "Survive the waves."},
 			{"hunted", "Eliminate enemy players. Weapons come from timed drops and carry one magazine.",
 				"Eliminate enemy players. First team to &&1 kills wins.",
 				"Eliminate enemy players and take the weapons from the drops."},
@@ -1198,6 +1211,11 @@ namespace gamemodes
 			localized_strings::override("MWX_GAMETYPE_GUNFIGHT_CAPS", "GUNFIGHT");
 			localized_strings::override("MWX_GAMETYPE_GRIDIRON_CAPS", "GRIDIRON");
 			localized_strings::override("MWX_GAMETYPE_HUNTED_CAPS", "HUNTED");
+			localized_strings::override("MWX_GAMETYPE_SURVIVAL", "Survival");
+			localized_strings::override("MWX_GAMETYPE_SURVIVAL_DESC",
+				"Waves of enemies, money per kill, a break between waves. Prototype: mwx_survival 1.");
+			localized_strings::override("MWX_GAMETYPE_SURVIVAL_CAPS", "SURVIVAL");
+			localized_strings::override("SURVIVAL", "SURVIVAL");
 			localized_strings::override("GUNFIGHT", "GUNFIGHT");
 			localized_strings::override("GRIDIRON", "GRIDIRON");
 			localized_strings::override("HUNTED", "HUNTED");
@@ -1332,6 +1350,13 @@ namespace gamemodes
 				dvars::register_bool("mwx_gsc_print", false, game::DVAR_FLAG_NONE, "Print GSC print()/println() output to the console (release builds)");
 				dvars::register_bool("mwx_debug_gamemodes", false, game::DVAR_FLAG_NONE,
 					"Log gamemode dvar writes and the loading screen menu");
+
+				// survival prototype: the switch that offers the gametype and starts the mode, and
+				// the enemy backend ("bots" works today, "agents" needs agent slots from the client)
+				dvars::register_string("mwx_survival", "0", game::DVAR_FLAG_NONE,
+					"Survival prototype: 1 offers and starts the survival gametype");
+				dvars::register_string("mwx_survival_backend", "bots", game::DVAR_FLAG_NONE,
+					"Survival enemy backend: bots | agents");
 
 				// QUEUE-19 N34: the pre-match mode description fills its "&&1" from the score-limit
 				// dvar, but the map scripts register it only on a map load - before the first map
