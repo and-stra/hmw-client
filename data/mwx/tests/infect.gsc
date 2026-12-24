@@ -192,10 +192,15 @@ main()
     // the checks below poll for the infected's loadout
     test_step("check the survivor loadout");
 
-    test_assert(survivor hasweapon("h2_spas12_mp"), "survivor primary", "h2_spas12_mp", "checked");
-    test_assert(survivor hasweapon("h2_usp_mp"), "survivor secondary", "h2_usp_mp", "checked");
-    test_assert(survivor hasweapon("h1_fraggrenade_mp"), "survivor lethal", "h1_fraggrenade_mp", "checked");
-    test_assert(survivor hasweapon("h1_flashgrenade_mp"), "survivor tactical", "h1_flashgrenade_mp", "checked");
+    // ERA-CONTRACT E5b: the items are the era's roles, never fixed names (era hmw = today's guns)
+    test_assert(survivor hasweapon(test_role_weapon(survivor, "infect_primary")), "survivor primary (role infect_primary)",
+        test_role("infect_primary"), "checked");
+    test_assert(survivor hasweapon(test_role_weapon(survivor, "infect_secondary")), "survivor secondary (role infect_secondary)",
+        test_role("infect_secondary"), "checked");
+    test_assert(survivor hasweapon(test_role_weapon(survivor, "infect_lethal")), "survivor lethal (role infect_lethal)",
+        test_role("infect_lethal"), "checked");
+    test_assert(survivor hasweapon(test_role_weapon(survivor, "infect_tactical")), "survivor tactical (role infect_tactical)",
+        test_role("infect_tactical"), "checked");
     test_assert(test_has_perk(survivor, "specialty_scavenger"), "survivor has scavenger", "1",
         test_has_perk(survivor, "specialty_scavenger"));
 
@@ -207,17 +212,17 @@ main()
     while (waited < 15)
     {
         speed = mwx_movespeedscale(firstinfected);
-        if (speed >= 1.1 && firstinfected hasweapon("h2_hatchet_mp") && firstinfected hasweapon("flare_mp"))
+        if (speed >= 1.1 && firstinfected hasweapon(test_role_weapon(firstinfected, "infect_melee")) && firstinfected hasweapon("flare_mp"))
             break;
         wait 0.25;
         waited = waited + 0.25;
     }
 
     test_assert(firstinfected.team == "axis", "first infected team", "axis", firstinfected.team);
-    test_assert(firstinfected hasweapon("h2_hatchet_mp"), "first infected has the hatchet",
-        "h2_hatchet_mp", "checked");
-    test_assert(firstinfected hasweapon("iw9_throwknife_mp"), "first infected has the throwing knife",
-        "iw9_throwknife_mp", "checked");
+    test_assert(firstinfected hasweapon(test_role_weapon(firstinfected, "infect_melee")), "first infected has the melee weapon (role infect_melee)",
+        test_role("infect_melee"), "checked");
+    test_assert(firstinfected hasweapon(test_role_weapon(firstinfected, "infect_knife")), "first infected has the throwing knife (role infect_knife)",
+        test_role("infect_knife"), "checked");
     test_assert(firstinfected hasweapon("flare_mp"), "first infected has the tactical insertion",
         "flare_mp", "checked");
     test_assert(speed >= 1.1, "first infected move speed scale", ">=1.1", speed);
@@ -227,7 +232,7 @@ main()
     axisbefore = level.mwx_axis;
     // dodamage(damage, point, attacker, inflictor, mod, weapon): the attacker is the third
     // argument; the kill counts for the gametype (and drops a scavenger bag like a real kill).
-    survivor dodamage(1000, survivor.origin, firstinfected, firstinfected, "MOD_MELEE", "h2_hatchet_mp");
+    survivor dodamage(1000, survivor.origin, firstinfected, firstinfected, "MOD_MELEE", test_role_weapon(firstinfected, "infect_melee"));
 
     waited = 0;
     while (waited < 10 && survivor.team != "axis")
@@ -249,7 +254,7 @@ main()
 
     // the gametype applies the infected loadout a moment after the team change
     waited = 0;
-    while (waited < 15 && !(survivor hasweapon("h2_hatchet_mp")))
+    while (waited < 15 && !(survivor hasweapon(test_role_weapon(survivor, "infect_melee"))))
     {
         wait 0.25;
         waited = waited + 0.25;
@@ -258,7 +263,7 @@ main()
     // the loadout can be re-applied once more right after the team change (a leftover pistol was
     // seen when the check ran in between)
     waited = 0;
-    while (waited < 10 && survivor hasweapon("h2_usp_mp"))
+    while (waited < 10 && survivor hasweapon(test_role_weapon(survivor, "infect_secondary")))
     {
         wait 0.25;
         waited = waited + 0.25;
@@ -267,15 +272,16 @@ main()
     scanplayers();
     // a bot can infect a second survivor while this check runs, so the count only has to grow
     test_assert(level.mwx_axis >= axisbefore + 1, "infected team count", ">=" + (axisbefore + 1), level.mwx_axis);
-    test_assert(survivor hasweapon("h2_hatchet_mp"), "new infected has the hatchet", "h2_hatchet_mp", "checked");
-    test_assert(survivor hasweapon("iw9_throwknife_mp"), "new infected has the throwing knife",
-        "iw9_throwknife_mp", "checked");
+    test_assert(survivor hasweapon(test_role_weapon(survivor, "infect_melee")), "new infected has the melee weapon (role infect_melee)",
+        test_role("infect_melee"), "checked");
+    test_assert(survivor hasweapon(test_role_weapon(survivor, "infect_knife")), "new infected has the throwing knife (role infect_knife)",
+        test_role("infect_knife"), "checked");
     log_state("after infected loadout");
 
     keepspistol = 0;
-    if (survivor hasweapon("h2_usp_mp"))
+    if (survivor hasweapon(test_role_weapon(survivor, "infect_secondary")))
         keepspistol = 1;
-    test_assert(!keepspistol, "new infected has no usp", "0", keepspistol);
+    test_assert(!keepspistol, "new infected has no secondary", "0", keepspistol);
 
     // ---------------------------------------------------------------- late joiner
     test_step("late joiner");
@@ -309,14 +315,16 @@ main()
     {
         // the loadout is applied a moment after the spawn
         waited = 0;
-        while (waited < 15 && !(latejoiner hasweapon("h2_spas12_mp")))
+        while (waited < 15 && !(latejoiner hasweapon(test_role_weapon(latejoiner, "infect_primary"))))
         {
             wait 0.25;
             waited = waited + 0.25;
         }
 
-        test_assert(latejoiner hasweapon("h2_spas12_mp"), "late joiner primary", "h2_spas12_mp", "checked");
-        test_assert(latejoiner hasweapon("h2_usp_mp"), "late joiner secondary", "h2_usp_mp", "checked");
+        test_assert(latejoiner hasweapon(test_role_weapon(latejoiner, "infect_primary")), "late joiner primary (role infect_primary)",
+            test_role("infect_primary"), "checked");
+        test_assert(latejoiner hasweapon(test_role_weapon(latejoiner, "infect_secondary")), "late joiner secondary (role infect_secondary)",
+            test_role("infect_secondary"), "checked");
         test_assert(test_has_perk(latejoiner, "specialty_scavenger"), "late joiner has scavenger", "1",
             test_has_perk(latejoiner, "specialty_scavenger"));
     }
@@ -346,11 +354,11 @@ main()
     }
 
     // make room in the stock so a pickup has a visible effect
-    killer setweaponammostock("h2_spas12_mp", 0);
+    killer setweaponammostock(test_role_weapon(killer, "infect_primary"), 0);
     wait 0.1;
 
     deathorigin = victim.origin;
-    victim dodamage(1000, victim.origin, killer, killer, "MOD_RIFLE_BULLET", "h2_spas12_mp");
+    victim dodamage(1000, victim.origin, killer, killer, "MOD_RIFLE_BULLET", test_role_weapon(killer, "infect_primary"));
 
     // HMW drops the bag and a trigger 80/160 units around it
     waited = 0;
@@ -366,7 +374,7 @@ main()
 
     if (isdefined(trigger))
     {
-        ammo_before = killer getweaponammostock("h2_spas12_mp");
+        ammo_before = killer getweaponammostock(test_role_weapon(killer, "infect_primary"));
 
         // the engine fires this notify when a player touches the bag; standing in it does the same
         killer setorigin(trigger.origin);
@@ -375,18 +383,18 @@ main()
         {
             wait 0.25;
             waited = waited + 0.25;
-            if (killer getweaponammostock("h2_spas12_mp") > ammo_before)
+            if (killer getweaponammostock(test_role_weapon(killer, "infect_primary")) > ammo_before)
                 break;
         }
 
-        if (killer getweaponammostock("h2_spas12_mp") <= ammo_before)
+        if (killer getweaponammostock(test_role_weapon(killer, "infect_primary")) <= ammo_before)
         {
             // fallback: the pickup path itself (trigger -> handlescavengerbagpickup)
             trigger notify("trigger", killer);
             wait 0.5;
         }
 
-        ammo_after = killer getweaponammostock("h2_spas12_mp");
+        ammo_after = killer getweaponammostock(test_role_weapon(killer, "infect_primary"));
         test_assert(ammo_after > ammo_before, "scavenger bag refills ammo", ">" + ammo_before, ammo_after);
     }
 
@@ -418,7 +426,7 @@ main()
         if (isdefined(player.team) && player.team == "allies")
         {
             player dodamage(1000, player.origin, level.mwx_firstinfected, level.mwx_firstinfected,
-                "MOD_MELEE", "h2_hatchet_mp");
+                "MOD_MELEE", test_role_weapon(victim, "infect_melee"));
         }
     }
 

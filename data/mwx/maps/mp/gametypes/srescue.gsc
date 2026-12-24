@@ -119,7 +119,11 @@ onstartgametype()
     allowed[0] = level.gametype;
     maps\mp\gametypes\_gameobjects::main(allowed);
 
-    precachemodel("com_cardboardbox06");
+    // ERA-CONTRACT E5b: the tag model is a role of the era (era hmw = com_cardboardbox06)
+    level.sr_tagmodel = scripts\mp\mwx_era::role("srescue_tag");
+    if (!isdefined(level.sr_tagmodel))
+        level.sr_tagmodel = "com_cardboardbox06";
+    precachemodel(level.sr_tagmodel);
 
     level.sr_tags = [];
     level thread srroundwatch();
@@ -204,7 +208,7 @@ srdroptag(attacker)
     pos = self.origin + (0, 0, 16);
 
     tag = spawn("script_model", pos);
-    tag setmodel("com_cardboardbox06");
+    tag setmodel(level.sr_tagmodel);
     tag.angles = (0, 0, 0);
     tag.owner = self;
 

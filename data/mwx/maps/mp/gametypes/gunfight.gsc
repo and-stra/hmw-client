@@ -104,6 +104,7 @@ main()
     level.blockweapondrops = 1;
     level.quickmessagetoall = 1;
     level.usestartspawns = 1; // H1's name (gun.gsc: level.usestartspawns); the round has no respawns
+    seteraroles();
     level.bypassclasschoicefunc = ::gfclass;
     level.onstartgametype = ::onstartgametype;
     level.onspawnplayer = ::onspawnplayer;
@@ -192,7 +193,7 @@ onstartgametype()
         iPrintLnBold(&"MWX_GUNFIGHT_BIGMAP");
 
     level.gf_flagorigin = gfchooseflagorigin();
-    precachemodel("h1_flag_mp_domination_default");
+    precachemodel(level.gf_flagmodel);
 
     level thread gfhud();
     level thread gfloadoutreveal();
@@ -226,11 +227,34 @@ getspawnpoint()
 
 // --- loadout ---------------------------------------------------------------------------------
 
-// the shared loadout pool: MW2-era weapons that HMW's own gun game already ships (h2_*), one
-// primary + one secondary per loadout. The CAC weapon pool is the same engine table.
+// the shared loadout pool. Era hmw has no list and keeps today's pool: MW2-era weapons that HMW's
+// own gun game already ships (h2_*), one primary + one secondary per loadout. An era with guns
+// (ERA-CONTRACT: mwx_era_guns "primary" / "secondary") builds its loadouts from that era's own
+// guns, refs as labels.
 gfsetloadouts()
 {
     level.gf_loadouts = [];
+
+    primaries = scripts\mp\mwx_era_gunsets::mwx_era_guns("primary");
+    secondaries = scripts\mp\mwx_era_gunsets::mwx_era_guns("secondary");
+
+    if (isdefined(primaries) && primaries.size > 0)
+    {
+        count = primaries.size;
+        if (isdefined(secondaries) && secondaries.size > 0 && secondaries.size < count)
+            count = secondaries.size;
+
+        for (i = 0; i < count; i++)
+        {
+            secondary = "none";
+            if (isdefined(secondaries) && secondaries.size > 0)
+                secondary = secondaries[i % secondaries.size];
+
+            gfloadout(primaries[i], primaries[i], secondary, secondary);
+        }
+
+        return;
+    }
 
     gfloadout("h2_masada_mp", "M4A1", "h2_m9_mp", "M9");
     gfloadout("h2_ak74u_mp", "AK-74u", "h2_colt45_mp", "M1911");
@@ -258,6 +282,29 @@ gfloadout(primary, primaryname, secondary, secondaryname)
     entry["secondary"] = secondary;
     entry["secondaryname"] = secondaryname;
     level.gf_loadouts[level.gf_loadouts.size] = entry;
+}
+
+// ERA-CONTRACT E5b: the mode's melee weapon, class ref and flag model are roles of the era
+seteraroles()
+{
+    level.gf_melee = gunfightera("gunfight_melee", "h1_meleeshovel_mp");
+    level.gf_classref = gunfightera("gunfight_class", "h1_ak47");
+    level.gf_flagmodel = gunfightera("gunfight_flag", "h1_flag_mp_domination_default");
+}
+
+// the era's answer; `fallback` only for the mode's own defaults when the era has no value (the mode
+// is then hidden and never started, the fallback keeps a forced start playable)
+gunfightera(role, fallback)
+{
+    value = scripts\mp\mwx_era::role(role);
+
+    if (!isdefined(value))
+    {
+        print("[gunfight] era " + scripts\mp\mwx_era::name() + ": no " + role + ", using " + fallback);
+        return fallback;
+    }
+
+    return value;
 }
 
 // one loadout per N rounds, shared by all four players (game[] survives the between-round restart)
@@ -324,14 +371,17 @@ gfgiveloadout()
     self takeallweapons();
     self giveweapon(primary);
     self giveweapon(secondary);
-    self giveweapon("h1_meleeshovel_mp"); // MW2019 Gunfight has a melee attack; the empty class loadout has none
+    // MW2019 Gunfight has a melee attack; the empty class loadout has none. An era that answers
+    // "none" for the melee weapon plays without one.
+    if (level.gf_melee != "none")
+        self giveweapon(level.gf_melee);
     self switchtoweapon(primary);
     self setspawnweapon(primary);
     self givestartammo(primary);
     self givestartammo(secondary);
 
     self.pers["gamemodeLoadout"] = maps\mp\gametypes\_class::getemptyloadout();
-    self.pers["gamemodeLoadout"]["loadoutPrimary"] = "h1_ak47"; // class ref only, the engine weapon is set above
+    self.pers["gamemodeLoadout"]["loadoutPrimary"] = level.gf_classref; // class ref only, the engine weapon is set above
     self.gf_primary = primary;
 }
 
@@ -526,7 +576,8 @@ gfspawnflag()
         return;
 
     level.gf_flag = spawn("script_model", level.gf_flagorigin);
-    level.gf_flag setmodel("h1_flag_mp_domination_default");
+    if (level.gf_flagmodel != "none")
+        level.gf_flag setmodel(level.gf_flagmodel);
     level.gf_flag.angles = (0, 0, 0);
 
     level.gf_flag_progress = 0;

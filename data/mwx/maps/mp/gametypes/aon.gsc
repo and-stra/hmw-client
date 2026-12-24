@@ -7,9 +7,10 @@
 #include maps\mp\gametypes\_hud_util;
 #include maps\mp\gametypes\_class;
 
-// HMW weapons (same names as in the Infected port)
-#define AON_WEAPON "h2_usp"
-#define AON_LETHAL "iw9_throwknife_mp"
+// ERA-CONTRACT E5b: the pistol and the throwing knife are ROLES of the era (scripts\mp\mwx_era::role), not
+// this mode's own names. Era hmw answers today's values (h2_usp / iw9_throwknife_mp). An era that
+// has no answer for a role hides the mode; if it is started anyway, the missing item is left out
+// and logged - never a gun of another era.
 #define AON_SCORELIMIT 20
 #define AON_TIMELIMIT 10
 
@@ -47,6 +48,7 @@ main()
     setdynamicdvar("scr_game_onlyheadshots", 0);
     setdynamicdvar("scr_game_hardpoints", 0); // no killstreaks
 
+    seteraroles();
     setspecialloadouts();
 
     // the 20th kill is ended in onnormaldeath so the "never died" bonus can be given first
@@ -291,12 +293,33 @@ onplayerscore(event, player, victim)
 setspecialloadouts()
 {
     level.aon_loadout = maps\mp\gametypes\_class::getemptyloadout();
-    level.aon_loadout["loadoutPrimary"] = AON_WEAPON;
+    level.aon_loadout["loadoutPrimary"] = level.aon_weapon;
     level.aon_loadout["loadoutSecondary"] = "none";
-    level.aon_loadout["loadoutEquipment"] = AON_LETHAL;
+    level.aon_loadout["loadoutEquipment"] = level.aon_lethal;
     level.aon_loadout["loadoutOffhand"] = "none";
     level.aon_loadout["loadoutMelee"] = "none";
     // HMW perk slots are MW2's: scavenger, sleight of hand and marathon are all perk-1 perks, so
     // _perks::validateperk turns slots 1/2 into specialty_null. The perks are given on spawn instead.
     level.aon_loadout["loadoutPerks"][0] = "specialty_scavenger";
+}
+
+// ERA-CONTRACT E5b: the era answers what the pistol and the throwing knife are. A missing answer
+// means the mode is hidden in this era (the menu/vote/rotation skip it); if it is started anyway,
+// the item is left out and one line says why - never a fallback gun of another era.
+seteraroles()
+{
+    level.aon_weapon = scripts\mp\mwx_era::role("aon_weapon");
+    level.aon_lethal = scripts\mp\mwx_era::role("aon_lethal");
+
+    if (!isdefined(level.aon_weapon))
+    {
+        print("[aon] era " + scripts\mp\mwx_era::name() + ": no pistol (role aon_weapon), the mode is hidden in this era");
+        level.aon_weapon = "none";
+    }
+
+    if (!isdefined(level.aon_lethal))
+    {
+        print("[aon] era " + scripts\mp\mwx_era::name() + ": no throwing knife (role aon_lethal), the mode is hidden in this era");
+        level.aon_lethal = "none";
+    }
 }

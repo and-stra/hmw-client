@@ -10,14 +10,10 @@
 #define FIRST_INFECTED_TIMER 15
 #define INFECTED_MOVE_SCALAR 1.2
 
-// HMW weapons (MW3-style Infected); names from the HMW statstable (refs + _mp where the game adds it)
-#define SURVIVOR_PRIMARY "h2_spas12"
-#define SURVIVOR_SECONDARY "h2_usp"
-#define SURVIVOR_LETHAL "h1_fraggrenade_mp"
-#define SURVIVOR_TACTICAL "h1_flashgrenade_mp"
-#define INFECTED_INITIAL_PRIMARY "h2_usp"
-#define INFECTED_MELEE "h2_hatchet"
-#define INFECTED_LETHAL "iw9_throwknife_mp"
+// ERA-CONTRACT E5b: the loadouts are ROLES of the era (mwx_era::role), not this mode's own names.
+// Era hmw answers today's values (h2_spas12 / h2_usp / h1_fraggrenade_mp / h1_flashgrenade_mp /
+// h2_hatchet / iw9_throwknife_mp). An era without an answer (e.g. no throwing knife in MWR) gets
+// "none": that item is left out, the mode stays playable, one line says why.
 
 main()
 {
@@ -760,22 +756,65 @@ updateteamscores()
 setspecialloadouts()
 {
     // fixed classic loadouts (no match rules classes)
+    seteraroles();
+
     level.infect_loadouts["allies"] = maps\mp\gametypes\_class::getemptyloadout();
-    level.infect_loadouts["allies"]["loadoutPrimary"] = SURVIVOR_PRIMARY;
-    level.infect_loadouts["allies"]["loadoutSecondary"] = SURVIVOR_SECONDARY;
-    level.infect_loadouts["allies"]["loadoutEquipment"] = SURVIVOR_LETHAL;
-    level.infect_loadouts["allies"]["loadoutOffhand"] = SURVIVOR_TACTICAL;
+    level.infect_loadouts["allies"]["loadoutPrimary"] = level.infect_role["primary"];
+    level.infect_loadouts["allies"]["loadoutSecondary"] = level.infect_role["secondary"];
+    level.infect_loadouts["allies"]["loadoutEquipment"] = level.infect_role["lethal"];
+    level.infect_loadouts["allies"]["loadoutOffhand"] = level.infect_role["tactical"];
 
     level.infect_loadouts["axis_initial"] = maps\mp\gametypes\_class::getemptyloadout();
-    level.infect_loadouts["axis_initial"]["loadoutPrimary"] = INFECTED_INITIAL_PRIMARY;
-    level.infect_loadouts["axis_initial"]["loadoutEquipment"] = INFECTED_LETHAL;
-    // HMW melee weapons (hatchet, karambit, ...) are real weapons in the secondary slot; gamemode
-    // loadouts skip HMW's class validation, so they can also be the only weapon
-    level.infect_loadouts["axis_initial"]["loadoutSecondary"] = INFECTED_MELEE;
+    level.infect_loadouts["axis_initial"]["loadoutPrimary"] = level.infect_role["first_primary"];
+    level.infect_loadouts["axis_initial"]["loadoutEquipment"] = level.infect_role["knife"];
 
     level.infect_loadouts["axis"] = maps\mp\gametypes\_class::getemptyloadout();
-    level.infect_loadouts["axis"]["loadoutPrimary"] = INFECTED_MELEE;
-    level.infect_loadouts["axis"]["loadoutEquipment"] = INFECTED_LETHAL;
+    level.infect_loadouts["axis"]["loadoutEquipment"] = level.infect_role["knife"];
+
+    // HMW melee weapons (hatchet, karambit, ...) are real weapons in the secondary slot, so they can
+    // be the infected's only weapon. MWR's melee weapons (h1_melee*) are MELEE-SLOT weapons, not
+    // primaries: they go into loadoutMelee and the infected has no gun (that is MWR's Infected).
+    melee = level.infect_role["melee"];
+
+    if (issubstr(melee, "h1_melee"))
+    {
+        level.infect_loadouts["axis"]["loadoutPrimary"] = "none";
+        level.infect_loadouts["axis"]["loadoutMelee"] = melee;
+        level.infect_loadouts["axis_initial"]["loadoutSecondary"] = "none";
+        level.infect_loadouts["axis_initial"]["loadoutMelee"] = melee;
+    }
+    else
+    {
+        level.infect_loadouts["axis_initial"]["loadoutSecondary"] = melee;
+        level.infect_loadouts["axis"]["loadoutPrimary"] = melee;
+    }
+}
+
+// ERA-CONTRACT E5b: every fixed item of the mode is a role of the era
+seteraroles()
+{
+    level.infect_role = [];
+    level.infect_role["primary"] = infectera("infect_primary");
+    level.infect_role["secondary"] = infectera("infect_secondary");
+    level.infect_role["lethal"] = infectera("infect_lethal");
+    level.infect_role["tactical"] = infectera("infect_tactical");
+    level.infect_role["first_primary"] = infectera("infect_first_primary");
+    level.infect_role["melee"] = infectera("infect_melee");
+    level.infect_role["knife"] = infectera("infect_knife");
+}
+
+// the era's answer, "none" (item left out) when the era has none - never a gun of another era
+infectera(role)
+{
+    value = scripts\mp\mwx_era::role(role);
+
+    if (!isdefined(value))
+    {
+        print("[infect] era " + scripts\mp\mwx_era::name() + ": no " + role + ", the item is left out");
+        return "none";
+    }
+
+    return value;
 }
 
 monitorsurvivaltime()

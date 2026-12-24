@@ -167,6 +167,10 @@ main()
     }
 
     test_assert(badloadout == 0, "revolver with one round, no stock", "0", badloadout);
+    // ERA-CONTRACT E5b: the mode's weapon is the era's role, never a fixed name
+    test_assert(isdefined(first) && test_role_weapon(first, "oic_weapon") != "none",
+        "the revolver is the era's role oic_weapon", test_role("oic_weapon"),
+        isdefined(first) ? test_role_weapon(first, "oic_weapon") : "no player");
     test_assert(getdvarint("scr_oic_numlives") == 3, "three lives", "3", getdvarint("scr_oic_numlives"));
 
     if (!isdefined(first))

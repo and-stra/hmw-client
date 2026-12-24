@@ -34,6 +34,38 @@ local function build_list()
     return list
 end
 
+-- ERA-CONTRACT E5b (MODES): a mode the current era hides is not offered. Two sources, both are
+-- read: the client's mwx_hidden_modes (what the gametype table and whitelist were built from) and
+-- the generated MWXEra table itself (eras.<era>.modes), so the menu is right even if the dvar lags
+-- behind a switch. Empty = era hmw, nothing hidden. The engine call stays inside this function: at
+-- load the LUI bindings can still be incomplete (M2).
+local function hidden_modes()
+    local hidden = {}
+    local ok, list = pcall(function() return Engine.GetDvarString("mwx_hidden_modes") end)
+    if ok and type(list) == "string" then
+        for ref in string.gmatch(list, "%S+") do
+            hidden[ref] = true
+        end
+    end
+
+    local ok2, modes = pcall(function()
+        return MWXEra and MWXEra.Data and MWXEra.Data().eras[MWXEra.Name()].modes
+    end)
+    if ok2 and type(modes) == "table" then
+        for ref, state in pairs(modes) do
+            if state == "hidden" then
+                hidden[ref] = true
+            end
+        end
+    end
+
+    return hidden
+end
+
+local function visible(ref, hidden)
+    return not hidden[ref]
+end
+
 -- 7 Dec: private match rules for our modes. The stock "Game" options page only knows the stock
 -- gametypes (GameOptionsFeeder in mpgamesetupoptionsmenu: a time limit for war/dm/dom/..., a score
 -- limit per gametype) and MatchRules keeps "war" for our refs, so every party mode showed Team
@@ -347,8 +379,15 @@ setmetatable(party, {
 
         if key == "List" then
             local list = build_list()
-            rawset(table, key, list)
-            return list
+            local hidden = hidden_modes()
+            local shown = {}
+            for _, ref in ipairs(list) do
+                if visible(ref, hidden) then
+                    shown[#shown + 1] = ref
+                end
+            end
+            rawset(table, key, shown)
+            return shown
         end
     end
 })
@@ -358,7 +397,27 @@ Cac.GameModes.Data.Party = party
 -- Standard list: HMW's own script (liam_tests) sets it with "gtnw", which has no script in any zone.
 -- dz = HMW's Drop Zone (dz.gsc in hmw_files.ff).
 if Cac.GameModes.Data.Standard then
-    Cac.GameModes.Data.Standard.List = { "dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz" }
+    -- ERA-CONTRACT E5b (MODES): the same hidden filter as the party list, lazily: the engine call
+    -- (mwx_hidden_modes) must not run at load (M2, see the top of this file)
+    local standard = Cac.GameModes.Data.Standard
+    local base_standard = { "dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz" }
+    rawset(standard, "List", nil)
+    setmetatable(standard, {
+        __index = function(t, key)
+            if key == "List" then
+                local hidden = hidden_modes()
+                local shown = {}
+                for _, ref in ipairs(base_standard) do
+                    if visible(ref, hidden) then
+                        shown[#shown + 1] = ref
+                    end
+                end
+                rawset(t, key, shown)
+                return shown
+            end
+            return nil
+        end
+    })
 end
 
 if type(mwx_trace) == "function" then mwx_trace("gamemodes: done") end

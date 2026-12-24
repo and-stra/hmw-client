@@ -13,6 +13,7 @@
 #include "game/dvars.hpp"
 
 #include "gamemodes.hpp"
+#include "era.hpp"
 
 #include <utils/memory.hpp>
 #include <utils/compression.hpp>
@@ -85,6 +86,50 @@ namespace gamemodes
 					g.class_choice ? nullptr : "0"});
 			}
 			return result;
+		}
+
+		// ERA-CONTRACT E5b (MODES): the modes an era hides. `mwx_hidden_modes` is a space-separated
+		// list of gametype refs; the era switch sets it (empty = era hmw, nothing hidden). A hidden
+		// ref is left out of the gametype whitelist and the gametype table, so the menu, the map
+		// vote, the rotation and a server config cannot offer or start it. Changing the dvar drops
+		// the cached copies, so the next lookup rebuilds them.
+		bool is_hidden(const char* ref)
+		{
+			if (!ref || !*ref)
+			{
+				return false;
+			}
+
+			const auto* dvar = game::Dvar_FindVar("mwx_hidden_modes");
+			if (!dvar || !dvar->current.string)
+			{
+				return false;
+			}
+
+			const std::string list = dvar->current.string;
+			std::string::size_type pos = 0;
+			while (pos < list.size())
+			{
+				while (pos < list.size() && std::isspace(static_cast<unsigned char>(list[pos])))
+				{
+					++pos;
+				}
+
+				auto end = pos;
+				while (end < list.size() && !std::isspace(static_cast<unsigned char>(list[end])))
+				{
+					++end;
+				}
+
+				if (end > pos && list.compare(pos, end - pos, ref) == 0)
+				{
+					return true;
+				}
+
+				pos = end;
+			}
+
+			return false;
 		}
 
 		struct objective_string
@@ -285,12 +330,18 @@ namespace gamemodes
 
 			for (const auto& m : modes)
 			{
-				append(m.ref);
+				if (!is_hidden(m.ref))
+				{
+					append(m.ref);
+				}
 			}
 
 			for (const auto& g : all_extra_gametypes())
 			{
-				append(g.ref);
+				if (!is_hidden(g.ref))
+				{
+					append(g.ref);
+				}
 			}
 
 			auto* result = allocator.allocate<game::RawFile>();
@@ -362,7 +413,7 @@ namespace gamemodes
 
 			for (const auto& m : modes)
 			{
-				if (row_of(m.ref) < 0)
+				if (!is_hidden(m.ref) && row_of(m.ref) < 0)
 				{
 					rows.push_back({m.ref, war_row, m.name, m.desc, nullptr});
 				}
@@ -370,6 +421,11 @@ namespace gamemodes
 
 			for (const auto& g : all_extra_gametypes())
 			{
+				if (is_hidden(g.ref))
+				{
+					continue;
+				}
+
 				if (row_of(g.ref) < 0)
 				{
 					const auto template_row = row_of(g.template_ref);
@@ -1070,8 +1126,7 @@ namespace gamemodes
 		}
 
 		void on_g_gametype(game::dvar_value* value)
-		{
-			if (!value || !value->string)
+		{			if (!value || !value->string)
 			{
 				return;
 			}
@@ -1081,7 +1136,148 @@ namespace gamemodes
 				console::info("[gamemodes] g_gametype <- %s\n", value->string);
 			}
 
+			// ERA-CONTRACT E5b (MODES): a hidden mode cannot be started, not even by a dvar or a
+			// server config - the match falls back to Team Deathmatch and says why
+			if (is_hidden(value->string))
+			{
+				console::warn("[gamemodes] '%s' is hidden in this era, starting war instead\n", value->string);
+				game::Dvar_SetFromStringByNameFromSource("g_gametype", "war", game::DVAR_SOURCE_INTERNAL);
+				return;
+			}
+
 			apply_gametype(value->string);
+		}
+
+		// ERA-CONTRACT E5b (MODES): a hidden mode leaves the whitelist and the table, so the next
+		// lookup rebuilds them without it
+		void on_hidden_modes(game::dvar_value* value)
+		{
+			if (debug_enabled())
+			{
+				console::info("[gamemodes] hidden modes <- '%s'\n",
+					value && value->string ? value->string : "");
+			}
+
+			invalidate();
+		}
+
+		// ERA-CONTRACT E5b (MODES): which modes the current era hides, read from the era table
+		// itself (data\mwx\eras.json + the modes fragment: eras.<era>.modes.<ref> = "hidden").
+		// era hmw has no states at all -> nothing hidden.
+		std::atomic_bool setting_hidden{false};
+
+		// a mode that builds its weapon set from the era's own guns (ERA-SPLIT E5b: Gun Game ladder,
+		// Sharpshooter rotation, Gunfight loadouts, Hunted crate pool)
+		bool needs_era_guns(const std::string& mode)
+		{
+			// Gun Game is not one of them: it has a ladder per era (HMW's, MWR's own)
+			return mode == "sharpshooter" || mode == "gunfight" || mode == "hunted";
+		}
+
+		bool era_has_guns(const nlohmann::json& data)
+		{
+			if (!data.contains("guns") || !data["guns"].is_object())
+			{
+				return false;
+			}
+
+			for (auto slot = data["guns"].begin(); slot != data["guns"].end(); ++slot)
+			{
+				if (!slot.value().is_object())
+				{
+					continue;
+				}
+
+				for (auto klass = slot.value().begin(); klass != slot.value().end(); ++klass)
+				{
+					if (klass.value().is_array() && !klass.value().empty())
+					{
+						return true;
+					}
+				}
+			}
+
+			return false;
+		}
+
+		std::string hidden_modes_from_era()
+		{
+			std::string list;
+
+			if (!era::loaded())
+			{
+				return list;
+			}
+
+			const auto& data = era::data();
+			if (!data.contains("modes") || !data["modes"].is_object())
+			{
+				return list;
+			}
+
+			for (auto it = data["modes"].begin(); it != data["modes"].end(); ++it)
+			{
+				if (!it.value().is_string() || it.value().get<std::string>() != "hidden")
+				{
+					continue;
+				}
+
+				if (!list.empty())
+				{
+					list.push_back(' ');
+				}
+
+				list += it.key();
+			}
+
+			// an era whose gun table is not filled yet (mwr.json is MWR's) must not offer a mode that
+			// builds its weapon set from those guns: it would fall back to another era's guns. The
+			// mode comes back by itself when the era data has guns.
+			if (era::current() != era::hmw && !era_has_guns(data))
+			{
+				for (auto it = data["modes"].begin(); it != data["modes"].end(); ++it)
+				{
+					if (!needs_era_guns(it.key()))
+					{
+						continue;
+					}
+
+					if (list.find(it.key()) != std::string::npos)
+					{
+						continue;
+					}
+
+					if (!list.empty())
+					{
+						list.push_back(' ');
+					}
+
+					list += it.key();
+
+					console::info("[gamemodes] %s: no guns in era %s yet - the mode is hidden\n",
+						it.key().data(), era::current().data());
+				}
+			}
+
+			return list;
+		}
+
+		void refresh_hidden_modes()
+		{
+			if (setting_hidden)
+			{
+				return;
+			}
+
+			setting_hidden = true;
+			const auto list = hidden_modes_from_era();
+			game::Dvar_SetFromStringByNameFromSource("mwx_hidden_modes", list.data(), game::DVAR_SOURCE_INTERNAL);
+			setting_hidden = false;
+
+			if (debug_enabled())
+			{
+				console::info("[gamemodes] era '%s' hides '%s'\n", era::current().data(), list.data());
+			}
 		}
 	}
 
@@ -1299,13 +1495,39 @@ namespace gamemodes
 			// page follows ui_gametype, so it showed the previous mode's recipe until the match
 			// started. Push the pick into ui_gametype as soon as it is made, like xpartygo does.
 			dvars::callback::on_new_value("mwx_selected_gametype", on_selected_gametype);
+			// ERA-CONTRACT E5b (MODES): the era's hidden modes leave the whitelist/table
+			dvars::callback::on_new_value("mwx_hidden_modes", on_hidden_modes);
+			// ERA-CONTRACT E5b (MODES): a real era switch recomputes the hidden list. era::set is
+			// callable from any thread, so the dvar write goes to the main pipeline.
+			era::on_change([](const std::string&)
+			{
+				scheduler::once([]()
+				{
+					refresh_hidden_modes();
+				}, scheduler::pipeline::main);
+			});
 			scheduler::once([]()
 			{
+				// the hidden list has to exist before the gametype is looked at below (a command
+				// line or a server config may name a mode the era hides)
+				dvars::register_string("mwx_hidden_modes", "", game::DVAR_FLAG_NONE,
+					"Gametype refs the current era hides, space separated (empty = era hmw, nothing hidden)");
+				refresh_hidden_modes();
+
 				// the command line (+set g_gametype ...) is applied before the callback exists
 				const auto* gametype = game::Dvar_FindVar("g_gametype");
 				if (gametype && gametype->current.string)
 				{
-					apply_gametype(gametype->current.string);
+					if (is_hidden(gametype->current.string))
+					{
+						console::warn("[gamemodes] '%s' is hidden in era '%s', starting war instead\n",
+							gametype->current.string, era::current().data());
+						game::Dvar_SetFromStringByNameFromSource("g_gametype", "war", game::DVAR_SOURCE_INTERNAL);
+					}
+					else
+					{
+						apply_gametype(gametype->current.string);
+					}
 				}
 			}, scheduler::pipeline::main);
 
@@ -1352,6 +1574,10 @@ namespace gamemodes
 							name.data(), entry.limit);
 					}
 				}
+
+				// ERA-CONTRACT E5b (MODES): the era is loaded and applied before this component
+				// registered its callback, so take the current state once
+				refresh_hidden_modes();
 			}, scheduler::pipeline::main);
 		}
 	};

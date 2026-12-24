@@ -75,6 +75,34 @@ test_has_perk(player, perk)
     return 0;
 }
 
+// ---- era roles (ERA-CONTRACT E5b) -------------------------------------------------------------
+// A test names the ROLE a mode uses, never the gun of one era: era hmw answers today's gun, era mwr
+// and era mw2 their own. "none" = this era has no such item and the mode works without it.
+
+test_role(role)
+{
+    ref = scripts\mp\mwx_era::role(role);
+    if (!isdefined(ref))
+        return "none";
+    return ref;
+}
+
+// the full engine name of the weapon the player carries for `role` ("none" when it has none)
+test_role_weapon(player, role)
+{
+    ref = test_role(role);
+    if (ref == "none")
+        return "none";
+
+    foreach (weapon in player getweaponslistall())
+    {
+        if (issubstr(weapon, ref))
+            return weapon;
+    }
+
+    return "none";
+}
+
 test_player_names()
 {
     names = [];

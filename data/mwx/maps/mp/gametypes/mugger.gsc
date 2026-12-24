@@ -102,7 +102,11 @@ onstartgametype()
     allowed[0] = "dm";
     maps\mp\gametypes\_gameobjects::main(allowed);
 
-    precachemodel("com_cardboardbox06");
+    // ERA-CONTRACT E5b: the tag model is a role of the era (era hmw = com_cardboardbox06)
+    level.mg_tagmodel = scripts\mp\mwx_era::role("mugger_tag");
+    if (!isdefined(level.mg_tagmodel))
+        level.mg_tagmodel = "com_cardboardbox06";
+    precachemodel(level.mg_tagmodel);
     level.quickmessagetoall = 1;
     level.mugger_tags = [];
 }
@@ -183,7 +187,7 @@ mgdroptag()
     pos = self.origin + (0, 0, 16);
 
     tag = spawn("script_model", pos);
-    tag setmodel("com_cardboardbox06");
+    tag setmodel(level.mg_tagmodel);
     tag.angles = (0, 0, 0);
 
     data = spawnstruct();

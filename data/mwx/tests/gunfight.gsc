@@ -20,6 +20,19 @@ main()
         loadout = game["gf_loadout"]["primary"];
     test_assert(loadout != "none", "a loadout was picked", "a weapon", loadout);
 
+    // ERA-CONTRACT E5b: an era with its own gun list builds the pool from that era's guns
+    era_primaries = scripts\mp\mwx_era::list("gunfight_primary");
+    if (isdefined(era_primaries) && era_primaries.size > 0)
+    {
+        inlist = 0;
+        foreach (ref in era_primaries)
+        {
+            if (issubstr(loadout, ref))
+                inlist = 1;
+        }
+        test_assert(inlist, "the loadout is one of the era guns (list gunfight_primary)", "era ref", loadout);
+    }
+
     // the weapon is streamed in after the spawn (loadweapons), so give it a moment
     wait 5;
     shared = 1;

@@ -37,10 +37,10 @@
 #define GR_THROWUP 220
 #define GR_PASSANGLE 0.94
 #define GR_PASSDIST 1400
-#define GR_BALLMODEL "prop_drone_sphere"
-#define GR_GOALMODEL "me/vfx_effects_uplink_goal"
-#define GR_GOALMODELFRIENDLY "me/vfx_effects_uplink_goal_friendly"
-#define GR_BALLWEAPON "gamemode_ball"
+// ERA-CONTRACT E5b: the ball model, the goal models and the ball weapon are ROLES of the era
+// (mwx_era::role gridiron_ball / gridiron_goal / gridiron_goal_friendly / gridiron_ballweapon).
+// Era hmw answers today's values (prop_drone_sphere, me/vfx_effects_uplink_goal(_friendly),
+// gamemode_ball). The stock substitute below is a stock MWR prop, used when the era has no value.
 
 // AW Uplink presentation (dumped into the mwx_modes zone part by work\p3\dump-aw-ball.py)
 #define GR_FX_TRAIL "vfx/trail/vfx_uplink_ball_trl"
@@ -136,16 +136,16 @@ main()
         level.gr_carrierarmor = 0;
 
     if (!isdefined(level.gr_ballmodel) || level.gr_ballmodel == "")
-        level.gr_ballmodel = level.gr_awassets ? GR_BALLMODEL : GR_BALLMODEL_STOCK;
+        level.gr_ballmodel = level.gr_awassets ? grera("gridiron_ball", GR_BALLMODEL_STOCK) : GR_BALLMODEL_STOCK;
 
     if (!isdefined(level.gr_goalmodel) || level.gr_goalmodel == "")
-        level.gr_goalmodel = level.gr_awassets ? GR_GOALMODEL : GR_GOALMODEL_STOCK;
+        level.gr_goalmodel = level.gr_awassets ? grera("gridiron_goal", GR_GOALMODEL_STOCK) : GR_GOALMODEL_STOCK;
 
     if (!isdefined(level.gr_goalfriendly) || level.gr_goalfriendly == "")
-        level.gr_goalfriendly = level.gr_awassets ? GR_GOALMODELFRIENDLY : GR_GOALMODEL_STOCK;
+        level.gr_goalfriendly = level.gr_awassets ? grera("gridiron_goal_friendly", GR_GOALMODEL_STOCK) : GR_GOALMODEL_STOCK;
 
     if (!isdefined(level.gr_ballweapon) || level.gr_ballweapon == "")
-        level.gr_ballweapon = level.gr_awassets ? GR_BALLWEAPON : GR_BALLWEAPON_STOCK;
+        level.gr_ballweapon = level.gr_awassets ? grera("gridiron_ballweapon", GR_BALLWEAPON_STOCK) : GR_BALLWEAPON_STOCK;
 
     // NIGHT3-MODES (23 Dec): one line the run can read instead of a gsc_eval (that path compiles an
     // _eval_N script per process and answered on 1 of 4 runs), so "did the AW set resolve" is in
@@ -323,6 +323,18 @@ grspawnfinished()
 // it is nearer to, and the widest pair that splits the two sides is used. If no pair splits them,
 // the goals fall back to the two spawn sides (reported per map in reports\PARALLEL-3-mapdata.md).
 // The volume is a ground-level cylinder, so it is reachable on foot (no Uplink hoop height).
+
+// ERA-CONTRACT E5b: the era's answer for a role, `fallback` when it has none (the mode is then
+// hidden in that era; the stock prop keeps a forced start working, never another era's gun)
+grera(role, fallback)
+{
+    value = scripts\mp\mwx_era::role(role);
+
+    if (!isdefined(value))
+        return fallback;
+
+    return value;
+}
 
 grsetgoals()
 {
