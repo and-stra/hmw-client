@@ -33,6 +33,11 @@ namespace era_classes
 
 		std::string g_last_era = era::hmw;
 
+		// v28 (MAIN, 23:25): the DDL buffer is not there at switch time in the main menu, but the engine
+		// reads the profile as soon as the CAC opens - so a switch that could not read the buffer is
+		// retried a few times instead of being dropped.
+		int g_switch_retries = 0;
+
 		// v19: the era a switch was deferred to (a match was running), retried when it ends
 		std::string pending_switch;
 		std::string g_loaded_era;   // "" = unknown: no successful read yet (3c point 2)
@@ -43,21 +48,26 @@ namespace era_classes
 
 		void publish_state()
 		{
-			if (!g_state_dvar)
+			// v28 (MAIN, 23:25: MWXEraPresets still read 'memory holds hmw' while the C++ memory was
+			// 'mwr'): set_loaded_era() runs on the STORAGE thread, and a string dvar touched from there
+			// does not reach the Lua side. Both the registration and every set go through the main
+			// pipeline now, and the value is read at execution time, not when the task is posted.
+			scheduler::once([]()
 			{
-				// string dvars cannot be registered in post_unpack (AGENTS.md): main pipeline, once
-				scheduler::once([]()
+				const auto value = g_loaded_era;
+
+				if (!g_state_dvar)
 				{
 					g_state_dvar = game::Dvar_RegisterString(
 						game::generateHashValue("mwx_era_classes_loaded"), "mwx_era_classes_loaded",
-						g_loaded_era.c_str(), game::DVAR_FLAG_NONE);
-					console::info("[era] classes: state dvar registered (\"%s\")\n", g_loaded_era.c_str());
-				}, scheduler::pipeline::main);
-				return;
-			}
+						value.c_str(), game::DVAR_FLAG_NONE);
+					console::info("[era] classes: state dvar registered (\"%s\")\n", value.c_str());
+					return;
+				}
 
-			game::Dvar_SetFromStringByNameFromSource("mwx_era_classes_loaded", g_loaded_era.c_str(),
-				game::DVAR_SOURCE_INTERNAL);
+				game::Dvar_SetFromStringByNameFromSource("mwx_era_classes_loaded", value.c_str(),
+					game::DVAR_SOURCE_INTERNAL);
+			}, scheduler::pipeline::main);
 		}
 		std::atomic<int> g_access{static_cast<int>(access::read)};
 
@@ -601,8 +611,25 @@ namespace era_classes
 			const auto path = era_profile(next);
 			file_size(path, &size);
 			log_access("switch-no-buffer", path, next, size);
+
+			// v28: the buffer appears when the engine reads the profile (e.g. the CAC opening), so try
+			// again a few times instead of leaving the memory and the era apart for the session.
+			if (g_switch_retries < 8)
+			{
+				++g_switch_retries;
+				scheduler::once([next]()
+				{
+					switch_blob(next);
+				}, scheduler::pipeline::main, 750ms);
+
+				console::info("[era] classes: switch to \"%s\" deferred, retry %d\n", next.c_str(),
+					g_switch_retries);
+				append_log(utils::string::va("[era] classes: switch deferred, retry %d", g_switch_retries));
+			}
 			return;
 		}
+
+		g_switch_retries = 0;
 
 		// 1. keep what is in memory with the era it belongs to
 		if (!g_loaded_era.empty() && !save_era_blob(g_loaded_era, blob))
@@ -772,6 +799,7 @@ namespace era_classes
 
 			era::on_change([](const std::string& next)
 			{
+				g_switch_retries = 0;
 				apply(g_last_era, next);
 
 				// v20: the file exists from this moment on, whatever the main thread does later
