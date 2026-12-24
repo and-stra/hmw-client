@@ -40,6 +40,10 @@ mwx_surv_spawn( type, origin, angles, team )
 	state = mwx_surv_enemies();
 	enemy = undefined;
 
+	// a caller without the team (a test) gets the map's hostile side
+	if ( !isdefined( team ) || team == "" )
+		team = "axis";
+
 	// a placeholder type is spawned as the type that works (survival_data.gsc names both)
 	resolved = scripts\survival_data::mwx_surv_spawn_type( type );
 	spawn_as = resolved[0];
