@@ -23,7 +23,7 @@ namespace era_classes
 		constexpr const char* mpdata = "h2mdta";
 
 		std::string g_last_era = era::hmw;
-		std::string g_loaded_era = era::hmw;
+		std::string g_loaded_era;   // "" = unknown: no successful read yet (3c point 2)
 		std::atomic<int> g_access{static_cast<int>(access::read)};
 
 		bool file_size(const std::string& path, size_t* size)
@@ -72,6 +72,39 @@ namespace era_classes
 	void set_loaded_era(const std::string& era)
 	{
 		g_loaded_era = era;
+	}
+
+	// 3c point 3: once per session, before the first write of the live (era hmw) file, keep a copy -
+	// three generations, so a bad save never leaves the user without his classes.
+	void backup_live_file(const std::string& live)
+	{
+		static std::atomic_bool done{false};
+		bool expected = false;
+		if (!done.compare_exchange_strong(expected, true))
+		{
+			return;
+		}
+
+		if (!utils::io::file_exists(live))
+		{
+			return;
+		}
+
+		for (auto generation = 3; generation >= 1; --generation)
+		{
+			const auto from = generation == 1 ? live : live + utils::string::va(".bak%i", generation - 1);
+			const auto to = live + utils::string::va(".bak%i", generation);
+			if (utils::io::file_exists(from))
+			{
+				if (utils::io::file_exists(to))
+				{
+					utils::io::remove_file(to);
+				}
+				utils::io::move_file(from, to);
+			}
+		}
+
+		console::info("[era] classes: kept a backup %s.bak1\n", live.c_str());
 	}
 
 	void log_access(const char* what, const std::string& path, const std::string& era, const size_t size)
@@ -137,7 +170,30 @@ namespace era_classes
 
 		if (current_access() == access::write)
 		{
-			return era_profile(g_loaded_era);
+			// 3c point 2: a write may only go to the file whose blob was READ last. Before any read the
+			// era is unknown - then nothing is written into an existing profile; the one exception is a
+			// fresh install (era hmw, no live file yet) which must be able to create its first profile.
+			if (g_loaded_era.empty())
+			{
+				const auto live = dir + "/" + mpdata;
+				if (era::current() == era::hmw && !utils::io::file_exists(live))
+				{
+					console::info("[era] classes: first profile of a fresh install -> %s\n", live.c_str());
+					return live;
+				}
+
+				console::warn("[era] classes: write refused - no successful read of a profile yet "
+					"(memory era unknown)\n");
+				append_log("[era] classes: write refused, memory era unknown");
+				return {};
+			}
+
+			const auto path = era_profile(g_loaded_era);
+			if (g_loaded_era == era::hmw)
+			{
+				backup_live_file(path);
+			}
+			return path;
 		}
 
 		const auto era = era::current();

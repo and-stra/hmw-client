@@ -170,7 +170,15 @@ namespace demonware
 
 		era_classes::set_access(era_classes::access::write);
 		const auto path = get_user_file_path(filename);
-		utils::io::write_file(path, data);
+		if (path.empty())
+		{
+			// 3c point 2: the memory era is unknown, so nothing is written (see era_classes)
+			console::warn("[era] classes: %s not written, memory era unknown\n", filename.c_str());
+		}
+		else
+		{
+			utils::io::write_file(path, data);
+		}
 		era_classes::set_access(era_classes::access::read);
 		if (filename == "h2mdta")
 		{
@@ -268,7 +276,14 @@ namespace demonware
 
 			era_classes::set_access(era_classes::access::write);
 			const auto path = get_user_file_path(filename);
-			utils::io::write_file(path, data);
+			if (!path.empty())
+			{
+				utils::io::write_file(path, data);
+			}
+			else
+			{
+				console::warn("[era] classes: %s not written, memory era unknown\n", filename.c_str());
+			}
 			era_classes::set_access(era_classes::access::read);
 			if (filename == "h2mdta")
 			{
@@ -355,6 +370,14 @@ namespace demonware
 			else
 			{
 				entry->errorcode = game::BD_NO_FILE;
+				if (name == "h2mdta")
+				{
+					// 3c point 1: no file for this era -> the engine makes the era's DEFAULT classes in
+					// memory, so a later save belongs to this era (never to the live hmw file)
+					era_classes::set_loaded_era(era::current());
+					era_classes::log_access("read-miss", era_classes::era_profile(era::current()),
+						era::current(), 0);
+				}
 #ifdef DW_DEBUG
 				printf("[DW]: [bdStorage]: missing user file: %s\n", name.data());
 #endif
@@ -392,7 +415,14 @@ namespace demonware
 
 			era_classes::set_access(era_classes::access::write);
 			const auto path = get_user_file_path(filename);
-			utils::io::write_file(path, data);
+			if (!path.empty())
+			{
+				utils::io::write_file(path, data);
+			}
+			else
+			{
+				console::warn("[era] classes: %s not written, memory era unknown\n", filename.c_str());
+			}
 			era_classes::set_access(era_classes::access::read);
 			if (filename == "h2mdta")
 			{

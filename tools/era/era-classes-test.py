@@ -66,7 +66,7 @@ class Engine:
     def __init__(self, profile, start_era):
         self.profile = profile
         self.era = start_era
-        self.loaded = 'hmw'          # era_classes: "hmw" until the first successful read
+        self.loaded = None           # era_classes: unknown until a read ANSWERED (hit or miss)
         self.log = []
 
     def path(self, era, name):
@@ -74,10 +74,13 @@ class Engine:
             return os.path.join(self.profile, 'era_%s' % era, name)
         return os.path.join(self.profile, name)
 
-    def read(self, name='h2mdta', succeed=True):
-        """the engine reads the profile of the current era; a success moves loaded_era"""
+    def read(self, name='h2mdta'):
+        """the engine reads the profile of the current era. A hit loads that era's classes, a MISS
+        makes the engine build the era's DEFAULT classes - either way the memory is that era's (3c
+        point 1), so loaded_era follows the ANSWER, not only a successful read."""
         path = self.path(self.era, name)
-        if not succeed or not os.path.isfile(path):
+        if not os.path.isfile(path):
+            self.loaded = self.era
             self.log.append(('read-miss', self.era, path))
             return None
         self.loaded = self.era
@@ -85,8 +88,18 @@ class Engine:
         return open(path, 'rb').read()
 
     def write(self, data, name='h2mdta'):
-        """a save: it goes to the file of the era whose blob is in memory"""
-        path = self.path(self.loaded, name)
+        """a save: it goes to the file of the era whose blob is in memory; refused while unknown,
+        except the first profile of a fresh install (era hmw, no live file)"""
+        if self.loaded is None:
+            live = self.path('hmw', name)
+            if self.era == 'hmw' and not os.path.isfile(live):
+                self.log.append(('first-profile', self.era, live))
+                path = live
+            else:
+                self.log.append(('write-refused', self.era, ''))
+                return None
+        else:
+            path = self.path(self.loaded, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'wb') as handle:
             handle.write(data)
@@ -144,9 +157,9 @@ def main():
         else 'the save landed in the wrong file')
 
     # --- 2. read mwr (that is how its classes get in), change, save -------------
-    engine.read(succeed=False)                     # no era_mwr file yet -> read fails, loaded stays hmw
-    add('read-miss-keeps', 'read era_mwr (no file)', 'PASS' if engine.loaded == 'hmw' else 'FAIL',
-        'a failed read does not move loaded_era')
+    engine.read()                                  # no era_mwr file yet -> a MISS: the engine builds
+    add('read-miss-moves', 'read era_mwr (no file)', 'PASS' if engine.loaded == 'mwr' else 'FAIL',
+        'a miss makes the era\'s defaults in memory, so loaded_era = mwr (3c point 1)')
     os.makedirs(os.path.dirname(era_mwr_file), exist_ok=True)
     with open(era_mwr_file, 'wb') as handle:       # the engine wrote a fresh era profile on first use
         handle.write(b'mwr presets' * 32)
@@ -200,6 +213,39 @@ def main():
     p2_ok = sha(os.path.join(p2, 'h2mdta')) == p2_start and sha(p2_era) != hashlib.sha256(b'player 2 mwr presets' * 16).hexdigest()
     add('player-2', 'p2-players2/user', 'PASS' if p2_ok else 'FAIL',
         'player 2\'s live file stays hmw\'s, her era file takes the save' if p2_ok else 'player 2 differs')
+
+    # --- 7b. 3c: start in mwr without a file, write before the first read, fresh install ----
+    fresh_dir = os.path.join(TMP, 'players2-fresh')
+    os.makedirs(fresh_dir, exist_ok=True)
+    engine4 = Engine(fresh_dir, 'mwr')
+    engine4.read()                                 # miss -> mwr defaults in memory
+    engine4.write(b'mwr defaults of a first entry' * 8)
+    era_mwr_new = os.path.join(fresh_dir, 'era_mwr', 'h2mdta')
+    ok = os.path.isfile(era_mwr_new) and not os.path.isfile(os.path.join(fresh_dir, 'h2mdta'))
+    add('first-entry-mwr', 'start in mwr, no file', 'PASS' if ok else 'FAIL',
+        'the defaults are saved into era_mwr, the live path stays empty' if ok else 'wrong file')
+
+    engine5 = Engine(work, 'mw2')
+    engine5.write(b'write before any read' * 4)     # loaded unknown -> refused
+    add('write-before-read', 'no read yet', 'PASS' if engine5.log[-1][0] == 'write-refused' else 'FAIL',
+        'a write before the first read answer is refused')
+
+    engine6 = Engine(fresh_dir, 'mw2')
+    engine6.read()                                  # miss -> mw2 defaults
+    engine6.write(b'mw2 defaults of a first entry' * 8)
+    ok = os.path.isfile(os.path.join(fresh_dir, 'era_mw2', 'h2mdta')) and \
+        not os.path.isfile(os.path.join(fresh_dir, 'h2mdta'))
+    add('reread-mw2', 're-read into mw2, no file', 'PASS' if ok else 'FAIL',
+        'the mw2 defaults go into era_mw2')
+
+    fresh2 = os.path.join(TMP, 'players2-install')
+    os.makedirs(fresh2, exist_ok=True)
+    engine7 = Engine(fresh2, 'hmw')
+    engine7.write(b'very first profile of a fresh install' * 4)
+    ok = any(entry[0] == 'first-profile' for entry in engine7.log) and \
+        os.path.isfile(os.path.join(fresh2, 'h2mdta'))
+    add('fresh-install', 'hmw, no file at all', 'PASS' if ok else 'FAIL',
+        'hmw may create its first profile')
 
     # --- 8. the live file at the end equals the source -------------------------
     add('final-live', 'h2mdta', 'PASS' if sha(os.path.join(work, 'h2mdta')) == source_sha else 'FAIL',
