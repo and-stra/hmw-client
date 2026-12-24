@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 """mk-streamed-image - turn a resident `.h1Image` (zonetool image input) into the
 streamed form x64-zt expects: `streamed_images/<name>.h1Image` + `_streamN.pixels`.
 
@@ -32,6 +32,7 @@ level count / byte size up to and including it.
 """
 import argparse
 import os
+import re
 import struct
 import sys
 
@@ -215,6 +216,7 @@ def main(argv):
                     help="largest stream block in bytes (stock max, 4 MB); bigger images stay resident")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--only", default="", help="regex: convert only images whose name matches")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
@@ -226,6 +228,9 @@ def main(argv):
         return 1
 
     names = sorted(f[:-8] for f in os.listdir(images) if f.endswith(".h1Image"))
+    if args.only:
+        pattern = re.compile(args.only)
+        names = [n for n in names if pattern.search(n)]
     if args.limit:
         names = names[:args.limit]
 
@@ -269,3 +274,4 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
