@@ -25,6 +25,13 @@ if type(Cac.GetCustomClassCount) == "function" and not Cac.__mwx_slot_count then
 	local original = Cac.GetCustomClassCount
 	Cac.GetCustomClassCount = function(...)
 		local ok, count = pcall(original, ...)
+		-- the player data has TEN classes only in "customClasses"; "privateMatchCustomClasses" holds five
+		-- (read of slot 5 = "function expected instead of nil"), and a private lobby uses that list: ten
+		-- there broke the loot check and the class button of MWR's own lobby, which closed it (25 Dec).
+		local location = ...
+		if location == "privateMatchCustomClasses" then
+			return (ok and type(count) == "number" and count > 0) and math.min(count, 5) or 5
+		end
 		if not ok or type(count) ~= "number" or count < 10 then
 			return 10
 		end
