@@ -242,6 +242,27 @@ namespace armies
 			return *a == '\0' && *b == '\0';
 		}
 
+		bool starts_with_ignore_case(const char* text, const char* prefix)
+		{
+			if (!text || !prefix)
+			{
+				return false;
+			}
+
+			while (*prefix)
+			{
+				if (!*text || std::tolower(static_cast<unsigned char>(*text))
+					!= std::tolower(static_cast<unsigned char>(*prefix)))
+				{
+					return false;
+				}
+				++text;
+				++prefix;
+			}
+
+			return true;
+		}
+
 		// one row to append; empty text = leave the cell empty
 		struct new_row
 		{
@@ -353,23 +374,168 @@ namespace armies
 				return false;
 			};
 
-			const auto rows = build_rows();
+			// v14 (user decision, 24 Dec): factions belong to the MAP, never to the era. HMW's table
+			// carries MW2 army rows (Rangers, TF141, SEALs, OpFor-MW2, Spetsnaz-MW2, Militia) under
+			// the stock MWR environments, so a stock MWR map (Crash, Backlot, ...) picked a MW2 body
+			// instead of its own army. Those rows move to `mw2_<env>`, the key our script answers for
+			// the maps HMW ships as Modern Warfare 2 ports (custom_teams playercostume_stub): a MW2
+			// map keeps its MW2 army, a stock MWR map gets MWR's own four armies.
+			const auto is_mw2_army_model = [](const char* model)
+			{
+				if (!model || !*model)
+				{
+					return false;
+				}
 
-			std::vector<const new_row*> missing;
+				static constexpr const char* prefixes[] =
+				{
+					"body_h2_", "head_h2_", "viewhands_h2_", "globalviewhands_", "viewhands_tf141",
+					"viewhands_rangers", "viewhands_udt",
+				};
+
+				for (const auto* prefix : prefixes)
+				{
+					if (starts_with_ignore_case(model, prefix))
+					{
+						return true;
+					}
+				}
+
+				return false;
+			};
+
+			const auto cell_text = [&](const int row, const int column) -> const char*
+			{
+				const auto* text = original->values[static_cast<size_t>(row) * cols + column].string;
+				return text ? text : "";
+			};
+
+			const auto is_stock_environment = [](const char* environment)
+			{
+				return equals_ignore_case(environment, "desert") || equals_ignore_case(environment, "urban")
+					|| equals_ignore_case(environment, "woodland") || equals_ignore_case(environment, "snow");
+			};
+
+			constexpr const char* stock_environments[] = {"desert", "urban", "woodland", "snow"};
+			constexpr const char* costume_classes[] = {"assault", "smg", "lmg", "shotgun", "sniper"};
+
+			// every row that is an MW2 army row in a stock environment moves to mw2_<env>
+			std::vector<int> retagged;
+			for (auto r = 0; r < old_rows; ++r)
+			{
+				if (is_stock_environment(cell_text(r, col_group1)) && is_mw2_army_model(cell_text(r, col_model)))
+				{
+					retagged.push_back(r);
+				}
+			}
+
+			// the classes each mw2_<env>/<side> already covers (shirt and head separately)
+			const auto covered = [&](const std::string& environment, const char* side, const char* weapon_class,
+				const char* category)
+			{
+				for (const auto r : retagged)
+				{
+					if (environment == std::string("mw2_") + cell_text(r, col_group1)
+						&& equals_ignore_case(cell_text(r, col_group2), side)
+						&& equals_ignore_case(cell_text(r, col_group3), weapon_class)
+						&& equals_ignore_case(cell_text(r, col_category), category))
+					{
+						return true;
+					}
+				}
+				return false;
+			};
+
+			// the stock MWR row of that (environment, side, class) - the body the map would show
+			// without the MW2 rows; it is copied under mw2_<env> so a sniper/shotgun keeps a body
+			const auto stock_row = [&](const char* environment, const char* side, const char* weapon_class,
+				const char* category) -> int
+			{
+				for (auto r = 0; r < old_rows; ++r)
+				{
+					if (!is_mw2_army_model(cell_text(r, col_model))
+						&& equals_ignore_case(cell_text(r, col_group1), environment)
+						&& equals_ignore_case(cell_text(r, col_group2), side)
+						&& equals_ignore_case(cell_text(r, col_group3), weapon_class)
+						&& equals_ignore_case(cell_text(r, col_category), category)
+						&& !*cell_text(r, col_group4)) // the plain row, not a female/named variant
+					{
+						return r;
+					}
+				}
+				return -1;
+			};
+
+			// one appended row: either a new_row of ours, or a copy of a stock row under mw2_<env>
+			struct appended_row
+			{
+				const new_row* fresh = nullptr;
+				int source = -1;
+				std::string environment;
+			};
+
+			std::vector<appended_row> appended;
+
+			const auto rows = build_rows();
 			for (const auto& row : rows)
 			{
 				if (!has_row(row))
 				{
-					missing.push_back(&row);
+					appended.push_back({&row, -1, {}});
 				}
 			}
 
-			if (missing.empty())
+			const auto row_present = [&](const char* model, const char* category, const std::string& environment,
+				const char* side, const char* weapon_class)
+			{
+				for (auto r = 0; r < old_rows; ++r)
+				{
+					if (equals_ignore_case(cell_text(r, col_model), model)
+						&& equals_ignore_case(cell_text(r, col_category), category)
+						&& environment == cell_text(r, col_group1)
+						&& equals_ignore_case(cell_text(r, col_group2), side)
+						&& equals_ignore_case(cell_text(r, col_group3), weapon_class))
+					{
+						return true;
+					}
+				}
+				return false;
+			};
+
+			auto cloned = 0;
+			for (const auto* environment : stock_environments)
+			{
+				for (const auto* side : {"ally", "!ally"})
+				{
+					const auto key = std::string("mw2_") + environment;
+					for (const auto* weapon_class : costume_classes)
+					{
+						for (const auto* category : {"shirt", "head"})
+						{
+							if (covered(key, side, weapon_class, category))
+							{
+								continue;
+							}
+
+							const auto source = stock_row(environment, side, weapon_class, category);
+							if (source < 0 || row_present(cell_text(source, col_model), category, key, side, weapon_class))
+							{
+								continue;
+							}
+
+							appended.push_back({nullptr, source, key});
+							++cloned;
+						}
+					}
+				}
+			}
+
+			if (appended.empty() && retagged.empty())
 			{
 				return nullptr;
 			}
 
-			const auto new_rows = old_rows + static_cast<int>(missing.size());
+			const auto new_rows = old_rows + static_cast<int>(appended.size());
 
 			auto* result = allocator.allocate<game::StringTable>();
 			*result = *original;
@@ -377,9 +543,18 @@ namespace armies
 			result->values = allocator.allocate_array<game::StringTableCell>(static_cast<size_t>(cols) * new_rows);
 			std::memcpy(result->values, original->values, sizeof(game::StringTableCell) * cols * old_rows);
 
-			for (size_t n = 0; n < missing.size(); ++n)
+			// the retag: group1 of an MW2 army row becomes mw2_<env>
+			for (const auto r : retagged)
 			{
-				const auto& row = *missing[n];
+				auto& cell = result->values[static_cast<size_t>(r) * cols + col_group1];
+				const auto text = std::string("mw2_") + cell_text(r, col_group1);
+				cell.string = allocator.duplicate_string(text.data());
+				cell.hash = static_cast<int>(hash(cell.string));
+			}
+
+			for (size_t n = 0; n < appended.size(); ++n)
+			{
+				const auto& entry = appended[n];
 				const auto base = static_cast<size_t>(old_rows + static_cast<int>(n)) * static_cast<size_t>(cols);
 
 				const auto put = [&](int column, const char* text)
@@ -391,9 +566,16 @@ namespace armies
 
 				for (auto c = 0; c < cols; ++c)
 				{
-					put(c, "");
+					put(c, entry.source >= 0 ? cell_text(entry.source, c) : "");
 				}
 
+				if (entry.source >= 0)
+				{
+					put(col_group1, entry.environment.data());
+					continue;
+				}
+
+				const auto& row = *entry.fresh;
 				put(col_model, row.model.data());
 				put(col_category, row.category.data());
 				put(col_id_index, "1");
@@ -408,8 +590,8 @@ namespace armies
 				put(col_production, "Gold");
 			}
 
-			console::info("armies: added %zu costume row(s) to %s (%i -> %i rows)\n",
-				missing.size(), costume_table, old_rows, new_rows);
+			console::info("armies: %zu row(s) added, %zu MW2 row(s) moved to mw2_<env> (%d cloned), %i -> %i rows\n",
+				appended.size() - static_cast<size_t>(cloned), retagged.size(), cloned, old_rows, new_rows);
 
 			return result;
 		}
@@ -425,7 +607,9 @@ namespace armies
 		{
 			utils::hook::invoke<void>(0x63300_b);
 
-			for (const auto* group : {"waw_pacific", "waw_europe", aw_environment})
+			// v14: the costume key of a Modern Warfare 2 map (custom_teams playercostume_stub)
+			for (const auto* group : {"waw_pacific", "waw_europe", aw_environment,
+				"mw2_desert", "mw2_urban", "mw2_woodland", "mw2_snow"})
 			{
 				utils::hook::invoke<int>(0x63230_b, group);
 			}
