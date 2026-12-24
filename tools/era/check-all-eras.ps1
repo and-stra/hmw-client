@@ -54,6 +54,7 @@ try {
     Run-Step 'era Lua (check-era-lua.py)' @($python, 'tools\era-mw2\check-era-lua.py')
     Run-Step 'era mw2 CAC (check-cac.py)' @($python, 'tools\era-mw2\check-cac.py')
     Run-Step 'era assets (check-era-assets.py)' @($python, 'tools\era-mw2\check-era-assets.py')
+    Run-Step 'GSC compiles (check-gsc-compile.ps1)' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\era\check-gsc-compile.ps1') -Skip:$Quick
 
     if (-not $Quick) {
         Write-Host '[run ] GSC cross-file calls + reference lint (gsc-check)' -ForegroundColor Cyan
