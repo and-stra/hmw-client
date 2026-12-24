@@ -6,6 +6,7 @@
 #include "exception.hpp"
 #include "fastfiles.hpp"
 #include "load_timing.hpp"
+#include "memory.hpp"
 #include "scheduler.hpp"
 #include "test_mode.hpp"
 
@@ -477,6 +478,8 @@ namespace load_timing
 		if (open_loads.empty())
 		{
 			load_in_progress = false;
+			// v25: the script pools after the level (the 3 byte far-call limit, REPLY-CRASH-10)
+			memory::log_script_memory("level start");
 		}
 	}
 

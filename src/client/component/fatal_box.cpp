@@ -132,16 +132,19 @@ namespace fatal_box
 			// NO console:: call here (v25): the console component creates its printf detour in its
 			// own post_unpack, and a line from here went through an empty detour -> jump to 0, the
 			// start crash of 10b / 10c. The state is reported in post_unpack.
-			box_a_ok = exported("MessageBoxA") != nullptr;
+			// the same shape as MAIN's 88d959ae: resolve once, keep the flags, log in post_unpack
+			const auto box_a = exported("MessageBoxA");
+			box_a_ok = box_a != nullptr;
 			if (box_a_ok)
 			{
-				box_a_hook.create(exported("MessageBoxA"), box_a_stub);
+				box_a_hook.create(box_a, box_a_stub);
 			}
 
-			box_w_ok = exported("MessageBoxW") != nullptr;
+			const auto box_w = exported("MessageBoxW");
+			box_w_ok = box_w != nullptr;
 			if (box_w_ok)
 			{
-				box_w_hook.create(exported("MessageBoxW"), box_w_stub);
+				box_w_hook.create(box_w, box_w_stub);
 			}
 		}
 
