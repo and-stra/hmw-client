@@ -26,6 +26,9 @@ namespace era_classes
 		constexpr const char* mpdata = "h2mdta";
 
 		std::string g_last_era = era::hmw;
+
+		// v19: the era a switch was deferred to (a match was running), retried when it ends
+		std::string pending_switch;
 		std::string g_loaded_era;   // "" = unknown: no successful read yet (3c point 2)
 
 		// v18 point 1: the state is exported to Lua (the era UI must not touch the classes when the
@@ -425,9 +428,31 @@ namespace era_classes
 			return false;
 		}
 
-		if (utils::io::file_exists(path))
+		// v19: the old code removed the live file and then renamed the tmp over it - a crash (or an
+		// Alt+F4) between the two left that era with NO profile, and the next entry seeded it from
+		// hmw's blob + the presets, i.e. the user's classes of that era were gone. Now the previous
+		// file is rotated into three generations first and the rename only ever replaces a file that
+		// is already backed up, so every moment has a readable copy.
+		for (auto generation = 3; generation >= 1; --generation)
 		{
-			utils::io::remove_file(path);
+			const auto from = generation == 1
+				? path
+				: utils::string::va("%s.bak%i", path.c_str(), generation - 1);
+			const auto to = utils::string::va("%s.bak%i", path.c_str(), generation);
+			if (!utils::io::file_exists(from))
+			{
+				continue;
+			}
+
+			if (generation == 3 && utils::io::file_exists(to))
+			{
+				utils::io::remove_file(to);
+			}
+
+			if (!utils::io::move_file(from, to))
+			{
+				console::warn("[era] classes: cannot rotate %s -> %s\n", from, to);
+			}
 		}
 
 		if (!utils::io::move_file(tmp, path))
@@ -695,17 +720,36 @@ namespace era_classes
 
 				// v18 point 2: the classes change at the switch. Flush + load run on the main thread
 				// and only in the frontend (a running server keeps its classes until the match ends).
+				// v19: a switch that has to wait is REMEMBERED and retried when the match ends - the
+				// old code just returned, so the session kept the old era's classes in memory while
+				// era::current() was the new one, and mpdata_path() refused every write for the rest
+				// of the session (the class edits and the presets were never saved).
 				scheduler::once([next]()
 				{
 					if (game::SV_Loaded() && !game::VirtualLobby_Loaded())
 					{
 						console::info("[era] classes: in a match, the classes switch after it\n");
+						pending_switch = next;
 						return;
 					}
 
 					switch_blob(next);
 				}, scheduler::pipeline::main);
 			});
+
+			// v19: the retry for a switch that was deferred in a match
+			scheduler::loop([]()
+			{
+				if (pending_switch.empty() || (game::SV_Loaded() && !game::VirtualLobby_Loaded()))
+				{
+					return;
+				}
+
+				const auto next = pending_switch;
+				pending_switch.clear();
+				console::info("[era] classes: the deferred switch to \"%s\" runs now\n", next.c_str());
+				switch_blob(next);
+			}, scheduler::pipeline::main, 2s);
 
 			command::add("mwx_era_classes", []()
 			{
