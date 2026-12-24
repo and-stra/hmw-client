@@ -268,7 +268,41 @@ local function add_rows(menu)
     local rows = MWX.Rows(MWX.tab)
     MWX.visible = rows
 
-    pcall(function() menu:AddHeader(tab_line()) end)
+    -- v17 point 4/K: the tabs are CLICKABLE (a row of stock LUI.UIButtons inside the list, where the
+    -- header text used to be) - a click switches the tab, LB/RB and Q/E still work.
+    pcall(function()
+        local strip = LUI.UIHorizontalList.new({
+            leftAnchor = true, topAnchor = true, height = CoD.TextSettings.BodyFontSmall.Height + 4,
+            spacing = 26
+        })
+        strip.id = "mwx_era_tab_strip"
+        for _, tab in ipairs(TABS) do
+            local holder = LUI.UIButton.new({
+                leftAnchor = true, topAnchor = true, width = 96,
+                height = CoD.TextSettings.BodyFontSmall.Height
+            })
+            holder.id = "mwx_era_map_tab_" .. tab.id
+            holder:registerEventHandler("button_action", function()
+                MWX.SetTab(tab.id)
+            end)
+            local label = LUI.UIText.new({
+                leftAnchor = true, topAnchor = true, width = 96,
+                height = CoD.TextSettings.BodyFontSmall.Height,
+                font = CoD.TextSettings.BodyFontSmall.Font, alignment = LUI.Alignment.Left
+            })
+            if tab.id == MWX.tab then
+                label:setText("[ " .. tab.label .. " ]")
+                label:setColor(Colors.mw1_green)
+            else
+                label:setText(tab.label)
+                label:setColor(Colors.white)
+                label:setAlpha(0.6)
+            end
+            holder:addElement(label)
+            strip:addElement(holder)
+        end
+        menu.list:addElement(strip)
+    end)
 
     local rotation_allowed = menu.properties ~= nil and menu.properties.rotationAllowed
     local custom = false
@@ -327,6 +361,14 @@ function MWX.Rebuild()
     end
     add_rows(menu)
     pcall(function() menu:processEvent({ name = "gain_focus" }) end)
+end
+
+function MWX.SetTab(id)
+    if not is_mwr() or id == nil then return false end
+    if MWX.tab == id then return false end
+    MWX.tab = id
+    MWX.Rebuild()
+    return true
 end
 
 function MWX.SwitchTab(delta)
