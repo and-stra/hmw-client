@@ -664,6 +664,28 @@ namespace era_classes
 				seed_era_file(era::current());
 			}, scheduler::pipeline::main);
 
+			// v20 safety net: whatever the era change callback did, the current era's file exists from
+			// the frontend on - a read can then never miss, and a miss is what made MAIN's session
+			// keep hmw's classes in era mwr.
+			scheduler::loop([]()
+			{
+				if (!game::VirtualLobby_Loaded())
+				{
+					return;
+				}
+
+				const auto current = era::current();
+				if (current == era::hmw)
+				{
+					return;
+				}
+
+				if (!utils::io::file_exists(era_profile(current)))
+				{
+					seed_era_file(current);
+				}
+			}, scheduler::pipeline::main, 1s);
+
 			era::on_change([](const std::string& next)
 			{
 				apply(g_last_era, next);
