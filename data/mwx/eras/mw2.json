@@ -1,24 +1,24 @@
 {
   "_generated": "tools\\era-mw2\\gen-mw2-json.py (SIDE, era-mw2) - do not edit by hand",
-  "_note": "MW2 colours are our own approximation of the 2009 look (MW2 is not installed here); the logo is our own text plate (assets\\ui\\era). perk_pro is not in MAIN's frame schema yet: base perk -> pro ref, the era mw2 script carries the same table.",
+  "_note": "MW2 colours = HMW's own accent (the era mw2 menu look is today's HMW look, v11; same values as frame hmw in eras.json) - MW2 (2009) was dark with orange-gold accents, not green. The logo is our own text plate (assets\\ui\\era): no MW2 wordmark exists in HMW's or our zones (checked the asset listings; only mw2_main_background, in common_ignore). perk_pro is not in MAIN's frame schema yet: base perk -> pro ref, the era mw2 script carries the same table. camos / perks / equipment rows are table-level (mp/camotable.csv, mp/perktable.csv, mp/customweapons.csv): the era lists below are what MAIN's lookup filter must answer with; the Lua side filters the CAC weapon rows only.",
   "name": "Modern Warfare 2",
   "short": "MW2",
   "logo": "mwx_era_logo_mw2",
   "colors": {
     "accent": [
+      0.95,
       0.55,
-      0.66,
-      0.24
+      0.1
     ],
     "accent_dim": [
-      0.32,
-      0.39,
-      0.14
+      0.38,
+      0.22,
+      0.04
     ],
     "background": [
-      0.05,
       0.06,
-      0.05
+      0.06,
+      0.07
     ]
   },
   "lua_skip": [],
@@ -91,251 +91,274 @@
   },
   "attachments": {
     "h2_m4": [
-      "acogh2",
-      "reflex",
-      "holo",
       "gl",
+      "reflex",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "heartbeat"
     ],
     "h2_famas": [
-      "acogh2",
       "reflex",
-      "holo",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "heartbeat"
     ],
     "h2_scar": [
-      "acogh2",
-      "reflex",
-      "holo",
       "gl",
-      "sho",
+      "reflex",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "sho",
+      "heartbeat"
     ],
     "h2_tavor": [
-      "acogh2",
-      "holo",
+      "mars",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "heartbeat"
     ],
     "h2_fal": [
-      "acogh2",
       "reflex",
-      "holo",
-      "sho",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "sho",
+      "heartbeat"
     ],
     "h2_m16": [
-      "acogh2",
-      "reflex",
-      "holo",
       "gl",
+      "reflex",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "heartbeat"
     ],
     "h2_masada": [
-      "acogh2",
-      "reflex",
-      "holo",
       "gl",
+      "reflex",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "heartbeat"
     ],
     "h2_fn2000": [
-      "acogh2",
       "reflex",
-      "holo",
+      "f2000scope",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "heartbeat"
     ],
     "h2_ak47": [
-      "acogh2",
-      "reflex",
-      "holo",
       "glak47",
-      "sho",
+      "reflex",
       "silencerar",
+      "acogh2",
       "fmj",
-      "heartbeat",
+      "holo",
       "thermal",
-      "xmag"
+      "xmag",
+      "sho",
+      "heartbeat"
     ],
     "h2_mp5k": [
-      "acogh2",
+      "fastfire",
       "reflex",
-      "holo",
       "silencersmg",
+      "acogh2",
       "fmj",
+      "akimbo",
+      "holo",
       "thermal",
       "xmag"
     ],
     "h2_ump45": [
-      "acogh2",
+      "fastfire",
       "reflex",
-      "holo",
       "silencersmg",
+      "acogh2",
       "fmj",
+      "akimbo",
+      "holo",
       "thermal",
       "xmag"
     ],
     "h2_kriss": [
-      "acogh2",
+      "fastfire",
       "reflex",
-      "holo",
       "silencersmg",
+      "acogh2",
       "fmj",
+      "akimbo",
+      "holo",
       "thermal",
       "xmag"
     ],
     "h2_p90": [
-      "acogh2",
+      "fastfire",
       "reflex",
-      "holo",
       "silencersmg",
+      "acogh2",
       "fmj",
+      "akimbo",
+      "holo",
       "thermal",
       "xmag"
     ],
     "h2_uzi": [
-      "acogh2",
+      "fastfire",
       "reflex",
-      "holo",
       "silencersmg",
+      "acogh2",
       "fmj",
+      "akimbo",
+      "holo",
       "thermal",
       "xmag"
     ],
     "h2_ak74u": [
-      "acogh2",
+      "fastfire",
       "reflex",
-      "holo",
       "silencersmg",
+      "acogh2",
       "fmj",
+      "akimbo",
+      "holo",
       "thermal",
       "xmag"
     ],
     "h2_sa80": [
-      "acogh2",
+      "foregrip",
       "reflex",
-      "holo",
       "silencerlmg",
+      "acogh2",
       "fmj",
+      "holo",
       "thermal",
-      "xmag",
-      "foregrip"
+      "xmag"
     ],
     "h2_rpd": [
-      "acogh2",
+      "foregrip",
       "reflex",
-      "holo",
       "silencerlmg",
+      "acogh2",
       "fmj",
+      "holo",
       "thermal",
-      "xmag",
-      "foregrip"
+      "xmag"
     ],
     "h2_mg4": [
-      "acogh2",
+      "foregrip",
       "reflex",
-      "holo",
       "silencerlmg",
+      "acogh2",
       "fmj",
+      "holo",
       "thermal",
-      "xmag",
-      "foregrip"
+      "xmag"
     ],
     "h2_aug": [
-      "acogh2",
+      "foregrip",
       "reflex",
-      "holo",
       "silencerlmg",
+      "acogh2",
+      "augscope",
       "fmj",
+      "holo",
       "thermal",
-      "xmag",
-      "foregrip"
+      "xmag"
     ],
     "h2_cheytac": [
+      "silencersniper",
       "acogh2",
-      "thermal",
       "fmj",
+      "thermal",
       "xmag",
       "heartbeat"
     ],
     "h2_barrett": [
+      "silencersniper",
       "acogh2",
-      "thermal",
       "fmj",
+      "thermal",
       "xmag",
       "heartbeat"
     ],
     "h2_wa2000": [
+      "silencersniper",
       "acogh2",
-      "thermal",
       "fmj",
+      "thermal",
       "xmag",
       "heartbeat"
     ],
     "h2_m21": [
+      "silencersniper",
       "acogh2",
-      "thermal",
       "fmj",
+      "thermal",
       "xmag",
       "heartbeat"
     ],
     "h2_spas12": [
+      "foregrip",
       "reflex",
-      "holo",
+      "silencershotgun",
       "fmj",
-      "xmag",
-      "foregrip"
+      "holo",
+      "xmag"
     ],
     "h2_aa12": [
+      "foregrip",
       "reflex",
-      "holo",
+      "silencershotgun",
       "fmj",
-      "xmag",
-      "foregrip"
+      "holo",
+      "xmag"
     ],
     "h2_striker": [
+      "foregrip",
       "reflex",
-      "holo",
+      "silencershotgun",
       "fmj",
-      "xmag",
-      "foregrip"
+      "holo",
+      "xmag"
     ],
     "h2_m1014": [
+      "foregrip",
       "reflex",
-      "holo",
+      "silencershotgun",
       "fmj",
-      "xmag",
-      "foregrip"
+      "holo",
+      "xmag"
     ],
     "h2_model1887": [
       "fmj",
@@ -347,73 +370,73 @@
     ],
     "h2_pp2000": [
       "reflex",
-      "holo",
       "fmj",
       "silencerpistol",
-      "xmag",
       "akimbo",
+      "holo",
+      "xmag",
       "tacknifepp2000"
     ],
     "h2_glock": [
       "reflex",
-      "holo",
       "fmj",
       "silencerpistol",
-      "xmag",
       "akimbo",
+      "holo",
+      "xmag",
       "tacknifeglock"
     ],
     "h2_beretta393": [
       "reflex",
-      "holo",
       "fmj",
       "silencerpistol",
-      "xmag",
       "akimbo",
+      "holo",
+      "xmag",
       "tacknifeberetta393"
     ],
     "h2_tmp": [
       "reflex",
-      "holo",
       "fmj",
       "silencerpistol",
-      "xmag",
       "akimbo",
+      "holo",
+      "xmag",
       "tacknifetmp"
     ],
     "h2_usp": [
       "fmj",
       "silencerpistol",
-      "xmag",
       "akimbo",
-      "tacknifeusp"
+      "tacknifeusp",
+      "xmag"
     ],
     "h2_m9": [
       "fmj",
       "silencerpistol",
-      "xmag",
       "akimbo",
-      "tacknifem9"
+      "tacknifem9",
+      "xmag"
     ],
     "h2_coltanaconda": [
       "fmj",
-      "xmag",
+      "tacknifecolt44",
       "akimbo",
-      "tacknifecolt44"
+      "xmag"
     ],
     "h2_deserteagle": [
       "fmj",
       "silencerpistol",
-      "xmag",
+      "tacknifedeagle",
       "akimbo",
-      "tacknifedeagle"
+      "xmag"
     ],
     "h2_colt45": [
       "fmj",
       "silencerpistol",
-      "xmag",
       "akimbo",
-      "tacknifecolt45"
+      "tacknifecolt45",
+      "xmag"
     ]
   },
   "camos": [
@@ -558,23 +581,23 @@
     }
   ],
   "feel": {
-    "hit_marker": "own marker, white cross + a short click; no splash text",
-    "announcer": "MW2 announcer (US Ranger / Spetsnaz), killstreak callouts per side",
+    "hit_marker": "own marker, white cross + a short click, no splash text",
+    "announcer": "MW2 announcer, per-side streak callouts",
     "music_spawn": "MW2 spawn sting per faction",
     "music_win": "MW2 win/lose sting",
-    "music_levelup": "MW2 \"rank up\" splash + jingle",
-    "kill_texts": "MW2 kill feed + MW2 medal names (Comeback, Buzzkill ...)",
-    "medal_texts": "MW2 medals with their own names and order",
-    "hud_ammo": "MW2 ammo counter (clip / reserve), no weapon name line",
-    "hud_minimap": "MW2 square-ish minimap, same UAV rules",
-    "hud_streak_row": "MW2's 15 streaks, three slots + earned items",
-    "move_sprint": "4 s base sprint, Marathon Pro unlimited",
-    "move_jump": "MW2 jump; no dive in MP",
+    "music_levelup": "MW2 rank-up splash + jingle",
+    "kill_texts": "MW2 kill feed and medal names",
+    "medal_texts": "MW2 medals, own names and order",
+    "hud_ammo": "MW2 ammo counter, clip / reserve, no name line",
+    "hud_minimap": "MW2 minimap shape, same UAV rules",
+    "hud_streak_row": "MW2's 15 streaks, 3 slots + earned items",
+    "move_sprint": "4 s base, Marathon Pro unlimited",
+    "move_jump": "MW2 jump, no dive",
     "move_lunge": "MW2 Commando Pro lunge is longer",
     "health_max": "100",
-    "health_regen": "MW2 regen delay ~3 s, same 100 HP",
+    "health_regen": "MW2 regen delay ~3 s at 100 HP",
     "era_name_loading": "\"Modern Warfare 2\" on the loading screen and in the lobby",
-    "era_name_lobby": "MW2 lobby header + era in the party card"
+    "era_name_lobby": "MW2 lobby header and era in the party card"
   },
   "crate": {
     "model": "com_plasticcase",

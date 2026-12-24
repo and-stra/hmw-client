@@ -110,26 +110,28 @@ OUT_OF_LIST = [
 ]
 
 # ---------------------------------------------------------------- attachments
-# MW2 gives every gun of a class the same set, except where the row says otherwise. The refs are
-# HMW's kit names so that both sides compare 1:1.
-MW2_ATTACH = {
-    'assault': ['acog', 'rds', 'holo', 'gl', 'shg', 'sil', 'fmj', 'hbs', 'thermal', 'xmag'],
-    'smg': ['acog', 'rds', 'holo', 'sil', 'fmj', 'hbs', 'thermal', 'xmag'],
-    'lmg': ['acog', 'rds', 'holo', 'sil', 'fmj', 'hbs', 'thermal', 'xmag', 'grip'],
-    'sniper': ['acog', 'thermal', 'fmj', 'xmag', 'hbs'],
-    'shotgun': ['rds', 'holo', 'fmj', 'xmag', 'akimbo', 'grip'],
-    'machine_pistol': ['rds', 'holo', 'fmj', 'sil', 'xmag', 'akimbo', 'tacknife'],
-    'pistol': ['fmj', 'sil', 'xmag', 'akimbo', 'tacknife'],
-    'launcher': [],
-    'riotshield': [],
+# v11 (Claude, 24 Dec 16:20): the attachment lists of the original game are NOT in this archive
+# (MW2's mp/statstable.csv + attachment columns were never dumped; IW4-GSC only reads them). The
+# first version of this table was written from memory and was wrong (it took akimbo + rapid fire off
+# the SMGs, gave shotguns akimbo, took the snipers' and shotguns' silencer). So:
+#   * HMW's own kit list IS the original's list (HMW is MW2 gameplay on H1 and its CAC ships the
+#     MW2 attachment sets), and
+#   * only differences that are proven are marked, and they are the ones Claude named: the
+#     under-barrel shotgun and the grenade launcher on the rifles that do not offer them.
+PROVEN_EXTRA = {
+    # gun ref -> kits MW2 had and HMW's CAC does not offer (per Claude, 24 Dec)
+    'h2_m4': ['shg'],
+    'h2_famas': ['gl', 'shg'],
+    'h2_tavor': ['gl', 'shg'],
+    'h2_fal': ['gl'],
+    'h2_m16': ['shg'],
+    'h2_masada': ['shg'],
+    'h2_fn2000': ['gl', 'shg'],
 }
 
-# Per-gun exceptions to the class set (MW2's own list: the two sightless shotguns take FMJ and
-# Akimbo only).
-ATTACH_OVERRIDE = {
-    ('shotgun', 'Model 1887'): ['fmj', 'akimbo'],
-    ('shotgun', 'Ranger'): ['fmj', 'akimbo'],
-}
+# Kits HMW offers that the original did not have. None is proven: SMGs' akimbo + rapid fire, the
+# snipers' and shotguns' silencers are all MW2's own, and the .44 Magnum had no silencer.
+PROVEN_ABSENT = {}
 
 # HMW kit ref -> the MW2 role it fills. Anything not listed here is an HMW-only kit.
 KIT_ROLE = {
@@ -181,37 +183,37 @@ def read_kits():
 PERKS = [
     # slot, MW2 name, MW2 pro effect, MW2 ref, HMW ref, HMW pro ref, state, source
     (1, 'Marathon', 'unlimited sprint', 'specialty_longersprint', 'specialty_longersprint',
-     'specialty_fastmantle', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_fastmantle', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (1, 'Sleight of Hand', 'faster ADS', 'specialty_fastreload', 'specialty_fastreload',
-     'specialty_quickswap', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_quickswap', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (1, 'Scavenger', 'extra magazines', 'specialty_scavenger', 'specialty_scavenger',
-     'specialty_extraammo', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_extraammo', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (1, 'Bling', 'two attachments', 'specialty_bling', 'specialty_bling',
-     'specialty_secondarybling', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_secondarybling', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (1, 'One Man Army', 'fast class change', 'specialty_onemanarmy', 'specialty_onemanarmy',
-     'specialty_omaquickchange', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_omaquickchange', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (2, 'Stopping Power', 'extra bullet damage vs killstreaks', 'specialty_bulletdamage', None,
      None, 'missing', 'IW4-GSC perks/_perks.gsc:258 (damage path); ref exists in the MWR table '
      '(hmw-reference s3.3) but HMW has no row and validateperk does not list it'),
     (2, 'Lightweight', 'faster ADS after a sprint', 'specialty_lightweight', 'specialty_lightweight',
-     'specialty_stalker', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_stalker', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (2, 'Hardline', 'killstreaks one kill earlier', 'specialty_hardline', 'specialty_hardline',
      'specialty_rollover', 'ok', 'IW4-GSC perks/_perks.gsc:66; hmw-reference s3.2'),
     (2, 'Cold-Blooded', 'invisible to air support', 'specialty_radarimmune', 'specialty_radarimmune',
-     'specialty_spygame', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_spygame', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (2, 'Danger Close', 'extra explosive damage', 'specialty_dangerclose', None, None, 'missing',
      'IW4-GSC perks/_perks.gsc:84,278 (killstreak weapons); HMW has no row (its table has '
      'specialty_explosivedamage, an MWR perk, in another slot)'),
     (3, 'Commando', 'no fall damage', 'specialty_extendedmelee', 'specialty_extendedmelee',
      'specialty_falldamage', 'ok', 'IW4-GSC perks/_perks.gsc:47; hmw-reference s3.2'),
     (3, 'Steady Aim', 'faster recovery after a sprint', 'specialty_bulletaccuracy',
-     'specialty_bulletaccuracy', 'specialty_holdbreath', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_bulletaccuracy', 'specialty_holdbreath', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (3, 'Scrambler', 'delayed enemy radar', 'specialty_autospot', 'specialty_autospot',
-     'specialty_fastsprintrecovery', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_fastsprintrecovery', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
     (3, 'Ninja', 'silent movement, louder enemies', 'specialty_quieter', 'specialty_quieter',
      'specialty_delaymine', 'ok', 'IW4-GSC perks/_perks.gsc:52; hmw-reference s3.2'),
     (3, 'SitRep', 'enemy equipment visible', 'specialty_detectexplosive', 'specialty_detectexplosive',
-     'specialty_selectivehearing', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s3.2'),
+     'specialty_selectivehearing', 'ok', 'ref: IW4-GSC perks/_perks.gsc; HMW ref+pro: hmw-reference s3.2; slot+pro effect: MW2 list (unverified here)'),
 ]
 
 HMW_ONLY_PERKS = [
@@ -237,21 +239,21 @@ EQUIPMENT = [
 # MW2 kill counts: the game list (mp/killstreakTable.csv is not in the archive). HMW's counts are in
 # its own mp/killstreaktable.csv, which is not dumped either -> "unverified" where a count matters.
 KILLSTREAKS = [
-    ('UAV', 3, 'radar_mp', 'ok', 'IW4-GSC killstreaks/_uav.gsc:31; HMW h2_killstreaks/_uav.gsc:44'),
-    ('Care Package', 4, 'airdrop_marker_mp', 'ok', 'IW4-GSC killstreaks/_airdrop.gsc; HMW _airdrop.gsc:199'),
-    ('Counter-UAV', 4, 'counter_radar_mp', 'ok', 'IW4-GSC killstreaks/_uav.gsc; HMW _uav.gsc:46'),
-    ('Sentry Gun', 5, 'sentry_mp', 'ok', 'IW4-GSC killstreaks/_autosentry.gsc; HMW _autosentry.gsc:38 (level.sentryType)'),
-    ('Predator Missile', 5, 'predator_mp', 'ok', 'IW4-GSC killstreaks/_remotemissile.gsc; HMW _remotemissile.gsc:77'),
-    ('Precision Airstrike', 6, 'airstrike_mp', 'ok', 'IW4-GSC killstreaks/_airstrike.gsc; HMW _airstrike.gsc:157'),
-    ('Harrier Strike', 7, 'harrier_airstrike_mp', 'ok', 'IW4-GSC killstreaks/_harrier.gsc; HMW _airstrike.gsc:159'),
-    ('Attack Helicopter', 7, 'helicopter_mp', 'ok', 'IW4-GSC killstreaks/_helicopter.gsc; HMW _helicopter.gsc:133'),
-    ('Emergency Airdrop', 8, 'airdrop_mega_marker_mp', 'ok', 'IW4-GSC killstreaks/_airdrop.gsc; HMW _airdrop.gsc:201'),
-    ('Pave Low', 9, 'pavelow_mp', 'ok', 'IW4-GSC killstreaks/_helicopter.gsc; HMW _helicopter.gsc:135'),
-    ('Stealth Bomber', 9, 'stealth_airstrike_mp', 'ok', 'IW4-GSC killstreaks/_airstrike.gsc; HMW _airstrike.gsc:160'),
-    ('Chopper Gunner', 11, 'chopper_gunner_mp', 'ok', 'IW4-GSC killstreaks/_helicopter.gsc; HMW _helicopter.gsc:136'),
-    ('AC-130', 11, 'ac130_mp', 'ok', 'IW4-GSC killstreaks/_ac130.gsc; HMW _ac130.gsc:26'),
-    ('EMP', 15, 'emp_mp', 'ok', 'IW4-GSC killstreaks/_emp.gsc; HMW _emp.gsc:34'),
-    ('Tactical Nuke', 25, 'nuke_mp', 'ok', 'IW4-GSC killstreaks/_nuke.gsc; HMW _nuke.gsc:31'),
+    ('UAV', 3, 'radar_mp', 'ok', 'IW4-GSC killstreaks/_uav.gsc:31; HMW h2_killstreaks/_uav.gsc:44; HMW default 3 at _hardpoints.gsc:88'),
+    ('Care Package', 4, 'airdrop_marker_mp', 'ok', 'IW4-GSC killstreaks/_airdrop.gsc; HMW _airdrop.gsc:199; HMW default 4 at _hardpoints.gsc:90'),
+    ('Counter-UAV', 4, 'counter_radar_mp', 'ok', 'IW4-GSC killstreaks/_uav.gsc; HMW _uav.gsc:46; HMW default 4 at _hardpoints.gsc:89'),
+    ('Sentry Gun', 5, 'sentry_mp', 'ok', 'IW4-GSC killstreaks/_autosentry.gsc; HMW _autosentry.gsc:38 (level.sentryType); HMW default 5 at _hardpoints.gsc:91'),
+    ('Predator Missile', 5, 'predator_mp', 'ok', 'IW4-GSC killstreaks/_remotemissile.gsc; HMW _remotemissile.gsc:77; HMW default 5 at _hardpoints.gsc:92'),
+    ('Precision Airstrike', 6, 'airstrike_mp', 'ok', 'IW4-GSC killstreaks/_airstrike.gsc; HMW _airstrike.gsc:157; HMW default 6 at _hardpoints.gsc:93'),
+    ('Harrier Strike', 7, 'harrier_airstrike_mp', 'ok', 'IW4-GSC killstreaks/_harrier.gsc; HMW _airstrike.gsc:159; HMW default 7 at _hardpoints.gsc:94'),
+    ('Attack Helicopter', 7, 'helicopter_mp', 'ok', 'IW4-GSC killstreaks/_helicopter.gsc; HMW _helicopter.gsc:133; HMW default 7 at _hardpoints.gsc:95'),
+    ('Emergency Airdrop', 8, 'airdrop_mega_marker_mp', 'ok', 'IW4-GSC killstreaks/_airdrop.gsc; HMW _airdrop.gsc:201; HMW default 8 at _hardpoints.gsc:96'),
+    ('Pave Low', 9, 'pavelow_mp', 'ok', 'IW4-GSC killstreaks/_helicopter.gsc; HMW _helicopter.gsc:135; HMW default 9 at _hardpoints.gsc:98'),
+    ('Stealth Bomber', 9, 'stealth_airstrike_mp', 'ok', 'IW4-GSC killstreaks/_airstrike.gsc; HMW _airstrike.gsc:160; HMW default 9 at _hardpoints.gsc:97'),
+    ('Chopper Gunner', 11, 'chopper_gunner_mp', 'ok', 'IW4-GSC killstreaks/_helicopter.gsc; HMW _helicopter.gsc:136; HMW default 11 at _hardpoints.gsc:99'),
+    ('AC-130', 11, 'ac130_mp', 'ok', 'IW4-GSC killstreaks/_ac130.gsc; HMW _ac130.gsc:26; HMW default 11 at _hardpoints.gsc:100'),
+    ('EMP', 15, 'emp_mp', 'ok', 'IW4-GSC killstreaks/_emp.gsc; HMW _emp.gsc:34; HMW default 15 at _hardpoints.gsc:101'),
+    ('Tactical Nuke', 25, 'nuke_mp', 'ok', 'IW4-GSC killstreaks/_nuke.gsc; HMW _nuke.gsc:31; HMW default 25 at _hardpoints.gsc:102'),
 ]
 
 HMW_ONLY_STREAKS = [
@@ -264,9 +266,9 @@ HMW_ONLY_STREAKS = [
 
 # ---------------------------------------------------------------- death streaks
 DEATHSTREAKS = [
-    ('Painkiller', 3, 'specialty_combathigh', 'differs', 'hmw-reference s1.2',
-     'HMW ships the same effect as "Combat High" (specialty_combathigh, the name its own script uses); '
-     'MW2 ref specialty_painkiller is not in the HMW table'),
+    ('Painkiller', 3, 'specialty_combathigh', 'differs', 'hmw-reference s1.2; deaths: MW2 list (unverified here)',
+     'the era shows MW2\'s name Painkiller (v11: what the user reads in the menu is the MW2 name); '
+     'HMW ships the effect as Combat High (specialty_combathigh) and has no specialty_painkiller row'),
     ('Copycat', 4, 'specialty_copycat', 'ok', 'IW4-GSC perks/_perks.gsc:82; hmw-reference s1.2', ''),
     ('Martyrdom', 4, 'specialty_grenadepulldeath', 'ok', 'IW4-GSC perks/_perks.gsc; hmw-reference s1.2', ''),
     ('Final Stand', 4, 'specialty_finalstand', 'ok', 'IW4-GSC perks/_perks.gsc:55; hmw-reference s1.2', ''),
@@ -324,25 +326,26 @@ def main():
         rows.append(tsv_row('gun', '%s (not MW2)' % name, '-', ref, 'out-of-list', REF_SRC,
                             'home era: ' + era))
 
-    # attachments, one row per gun
+    # attachments, one row per gun: the HMW kit list is the original's, only proven differences show
     for cls, name, ref, note in PRIMARY + SECONDARY:
         if ref is None:
             continue
-        want = ATTACH_OVERRIDE.get((cls, name), MW2_ATTACH.get(cls, []))
         have = kits.get(ref, [])
-        missing = [a for a in want if a not in have]
-        extra = [a for a in have if a not in want]
-        if not want:
-            state = 'ok' if not have else 'differs'
-            detail = 'MW2: none; HMW: ' + (','.join(extra) or 'none')
-        elif not missing and not extra:
-            state, detail = 'ok', 'MW2 set of %d' % len(want)
-        else:
+        if not have:
+            continue
+        missing = [a for a in PROVEN_EXTRA.get(ref, []) if a not in have]
+        extra = [a for a in PROVEN_ABSENT.get(ref, []) if a in have]
+        if missing or extra:
             state = 'differs'
-            detail = 'MW2 %d; HMW %d; missing: %s; extra: %s' % (
-                len(want), len(have), ','.join(missing) or '-', ','.join(extra) or '-')
-        rows.append(tsv_row('attachment', '%s attachments' % name, ','.join(want) or '-', ref,
-                            state, KIT_SRC, detail))
+            detail = 'HMW %d; MW2 also had: %s; MW2 did not have: %s' % (
+                len(have), ','.join(missing) or '-', ','.join(extra) or '-')
+            source = KIT_SRC + ' + MW2 list (proven differences)'
+        else:
+            state = 'ok'
+            detail = 'HMW kit list = the original\'s (%d kits)' % len(have)
+            source = KIT_SRC
+        rows.append(tsv_row('attachment', '%s attachments' % name, ','.join(have) or '-', ref,
+                            state, source, detail))
 
     for slot, name, pro, mref, href, hpro, state, source in PERKS:
         rows.append(tsv_row('perk', '%s (slot %d)' % (name, slot), 'pro: ' + pro, href, state,

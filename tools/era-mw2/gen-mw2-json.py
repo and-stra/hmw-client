@@ -60,25 +60,22 @@ def kits_per_gun():
 
 
 def era_attachments():
+    """gun ref -> the kit refs this era offers.
+
+    v11: HMW's CAC kit list IS the original's attachment list (no MW2 statstable/attachment dump
+    exists here), so the era offers exactly the kits HMW offers for that gun. The only proven
+    differences are the ones the inventory marks (under-barrel shotgun / grenade launcher on some
+    rifles): those are not offered, because the asset does not exist on the gun.
+    """
     raw = kits_per_gun()
     result = {}
     for cls, name, ref, _note in inv.PRIMARY + inv.SECONDARY:
         if ref is None:
             continue
-        want = inv.ATTACH_OVERRIDE.get((cls, name), inv.MW2_ATTACH.get(cls, []))
-        if not want:
-            continue
         have = raw.get(ref, [])
-        keep = []
-        for role in want:
-            if role == 'tacknife':
-                hit = [h for h in have if h.startswith('tacknife')]
-            else:
-                hit = [h for h in have if h in (ROLE_REFS.get(role) or [])]
-            if hit:
-                keep.append(hit[0])
-        if keep:
-            result[ref] = keep
+        if not have:
+            continue
+        result[ref] = list(have)
     return result
 
 
@@ -111,16 +108,22 @@ def main():
 
     data = {
         '_generated': 'tools\\era-mw2\\gen-mw2-json.py (SIDE, era-mw2) - do not edit by hand',
-        '_note': 'MW2 colours are our own approximation of the 2009 look (MW2 is not installed here); '
-                 'the logo is our own text plate (assets\\ui\\era). perk_pro is not in MAIN\'s frame '
-                 'schema yet: base perk -> pro ref, the era mw2 script carries the same table.',
+        '_note': 'MW2 colours = HMW\'s own accent (the era mw2 menu look is today\'s HMW look, v11; '
+                 'same values as frame hmw in eras.json) - MW2 (2009) was dark with orange-gold '
+                 'accents, not green. The logo is our own text plate (assets\\ui\\era): no MW2 '
+                 'wordmark exists in HMW\'s or our zones (checked the asset listings; only '
+                 'mw2_main_background, in common_ignore). perk_pro is not in MAIN\'s frame schema '
+                 'yet: base perk -> pro ref, the era mw2 script carries the same table. camos / '
+                 'perks / equipment rows are table-level (mp/camotable.csv, mp/perktable.csv, '
+                 'mp/customweapons.csv): the era lists below are what MAIN\'s lookup filter must '
+                 'answer with; the Lua side filters the CAC weapon rows only.',
         'name': 'Modern Warfare 2',
         'short': 'MW2',
         'logo': 'mwx_era_logo_mw2',
         'colors': {
-            'accent': [0.55, 0.66, 0.24],
-            'accent_dim': [0.32, 0.39, 0.14],
-            'background': [0.05, 0.06, 0.05]
+            'accent': [0.95, 0.55, 0.10],
+            'accent_dim': [0.38, 0.22, 0.04],
+            'background': [0.06, 0.06, 0.07]
         },
         # MW2 keeps the HMW layer: nothing is skipped per file, the filtering is by the lists below.
         'lua_skip': [],

@@ -1,4 +1,2 @@
-﻿image,mwx_era_logo_mwr
-material,mwx_era_logo_mwr
-image,mwx_era_logo_mw2
+﻿image,mwx_era_logo_mw2
 material,mwx_era_logo_mw2

@@ -1,15 +1,18 @@
-# Era logo plates for the mwx_ui zone (SIDE, era-mw2, 24 Dec 2026).
+# Era logo plate for the mwx_ui zone (SIDE, era-mw2, 24 Dec 2026, v11).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\era-mw2\stage-era-logos.ps1
-#       -> writes assets\ui\era\images\*.png + materials\*.json + rows.txt (repo, no game folder)
+#       -> writes assets\ui\era\images\mwx_era_logo_mw2.png + materials\*.json + rows.txt (repo only)
 #   powershell ... stage-era-logos.ps1 -Stage
 #       -> the same, and copies them into <GAME>\stage\mwx_ui (the part `loadscreens` of mwx_ui)
 #
 # Only a worker with the game folder may use -Stage; SIDE is read-only there (AGENTS.md). ZONES then
 # runs tools\zone\repack.ps1 -Zone mwx_ui to build the zone.
 #
-# The plates are white text on transparent, drawn here with System.Drawing: MW2 is not installed on
-# this PC, so its logo is our own plain title (ERA-SPLIT E3). LUI tints the image with the era accent.
+# v11: MWR uses the real stock logo `h1_logo_mw_medium` (ui_mp.zone, drawn by the stock main menu,
+# ui\lui\mp_menus\s1mpmainmenu.dec.lua:246) - no plate of ours. MW2: no wordmark exists in HMW's or
+# our zones (checked every asset listing; only `mw2_main_background`, and that one sits in
+# common_ignore), so the MW2 plate is our own plain title (ERA-SPLIT E3 allows that). White text on
+# transparent; LUI does not tint it, the era accent tints the menu itself.
 param(
     [string]$GameDir = 'F:\games\Call of Duty Modern Warfare Remastered',
     [switch]$Stage
@@ -79,7 +82,6 @@ function New-Material {
 }
 
 $plates = @(
-    @{ name = 'mwx_era_logo_mwr'; line1 = 'MODERN WARFARE'; line2 = 'REMASTERED' },
     @{ name = 'mwx_era_logo_mw2'; line1 = 'MODERN WARFARE 2'; line2 = 'MULTIPLAYER' }
 )
 $rows = New-Object System.Collections.Generic.List[string]

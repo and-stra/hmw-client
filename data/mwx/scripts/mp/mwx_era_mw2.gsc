@@ -34,6 +34,42 @@ init()
     build_tables();
     set_streak_kills();
     level thread watch_players();
+    thread probe_feel();
+}
+
+// v11 item 4: what of the era's feel is wired and what is only a table row. The values live in
+// data\mwx\eras\mw2.json -> feel and reports\ERA\feel.tsv; this probe prints which hooks this build
+// really has, so MAIN can read it from the console (games_mp.log) instead of guessing:
+//   * announcer/dialog: game["dialog"] keys per streak, side and inbound direction
+//     (HMW _killstreaks::initKillstreakData fills them from its streak table)
+//   * kill texts and medals: rows of mp/splashTable.csv (HMW _hud_message.gsc:501)
+//   * the lua splash switch scr_lua_splashes (HMW _hud_message.gsc:500)
+//   * the hit marker toggle cg_drawDamageFeedbackOption (client dvar, no look)
+// Everything else in the feel table is engine/UI (hit marker look, HUD parts) or localize (era name)
+// and is MAIN's, not a script.
+probe_feel()
+{
+    wait 2;
+    splashes = 0;
+    foreach (ref in ["kill_1", "kill_2", "kill_3", "kill_4", "kill_5", "killstreak", "medal"])
+    {
+        if (tablelookuprownum("mp/splashTable.csv", 0, ref) >= 0)
+            splashes = splashes + 1;
+    }
+
+    dialogs = 0;
+    for (i = 0; i < level.mwx_mw2_streak_ref.size; i++)
+    {
+        ref = level.mwx_mw2_streak_ref[i];
+        if (isdefined(game["dialog"]["allies_friendly_" + ref + "_inbound"]) &&
+            isdefined(game["dialog"]["axis_enemy_" + ref + "_inbound"]))
+            dialogs = dialogs + 1;
+    }
+
+    println("^2[mwx era mw2] feel: splash rows " + splashes + "/7, streak dialogs " +
+        dialogs + "/" + level.mwx_mw2_streak_ref.size + ", scr_lua_splashes " +
+        getdvarint("scr_lua_splashes", -1) + ", hit marker toggle " +
+        getdvarint("cg_drawDamageFeedbackOption", -1) + " (see reports/ERA/feel.tsv)");
 }
 
 // The era's tables, once per match (data\mwx\eras\mw2.json is the source; keep both in step).
