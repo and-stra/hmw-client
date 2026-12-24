@@ -157,7 +157,8 @@ main()
     foreach (mode in mwx_era_all_modes())
     {
         state = scripts\mp\mwx_era::mode_state(mode);
-        if (!isdefined(state))
+        // the generated reader answers "" for a mode the era table does not name
+        if (!isdefined(state) || state == "")
             state = "original";
 
         expected = "original";

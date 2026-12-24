@@ -16,6 +16,7 @@
 #include "arena.hpp"
 #include "attach_kits.hpp"
 #include "attach_probe.hpp"
+#include "era.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
@@ -154,6 +155,38 @@ namespace fastfiles
 			const auto start = game::Sys_Milliseconds();
 			auto result = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, name, allow_create_default);
 			const auto diff = game::Sys_Milliseconds() - start;
+
+			// ERA-SPLIT: nothing is unloaded at a switch - a name both layers have is answered by the
+			// copy of the current era (data\mwx\eras.json: lua_skip / gsc_skip / tables, shipped as
+			// "<era>/<name>" in our zone). No copy: the plain lookup stays, which is today's
+			// behaviour and the only thing era hmw ever does.
+			if (name && *name && std::strncmp(name, "override/", 9) != 0)
+			{
+				const auto* kind = "";
+				switch (type)
+				{
+				case game::ASSET_TYPE_LUA_FILE: kind = "lua"; break;
+				case game::ASSET_TYPE_SCRIPTFILE: kind = "gsc"; break;
+				case game::ASSET_TYPE_RAWFILE: kind = "rawfile"; break;
+				case game::ASSET_TYPE_STRINGTABLE: kind = "table"; break;
+				default: break;
+				}
+
+				if (*kind)
+				{
+					const auto era_name = era::lookup_name(kind, name);
+					if (!era_name.empty() && game::DB_XAssetExists(type, era_name.c_str()))
+					{
+						const auto era_result = db_find_xasset_header_hook.invoke<game::XAssetHeader>(
+							type, era_name.c_str(), 0);
+						if (era_result.data)
+						{
+							result = era_result;
+							console::debug("era: \"%s\" answers with \"%s\"\n", name, era_name.c_str());
+						}
+					}
+				}
+			}
 
 			// PT-FIX-3 item 7 (hard rule): in test mode every lookup that falls back to a default
 			// asset is a missing asset; the log (mwx-logs\missing-assets.log) is the proof for an

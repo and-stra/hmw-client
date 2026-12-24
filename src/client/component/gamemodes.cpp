@@ -13,6 +13,7 @@
 #include "game/dvars.hpp"
 
 #include "gamemodes.hpp"
+#include "era.hpp"
 
 #include <utils/memory.hpp>
 #include <utils/compression.hpp>
@@ -1160,24 +1161,45 @@ namespace gamemodes
 			invalidate();
 		}
 
-		// ERA-CONTRACT E5b (MODES): which modes an era hides, and the switch that carries it into
-		// mwx_hidden_modes. Today's data is the stub's (data\mwx\eras\modes.json); MAIN's era.cpp
-		// owns the real era data and can replace this table with the generated one.
-		// era hmw: nothing hidden.
-		const char* hidden_modes_for_era(const char* era)
-		{
-			if (era && std::strcmp(era, "mwr") == 0)
-			{
-				// MWR has no throwing knife and no crossbow (checked in the stock weapon assets)
-				return "aon hunted sas";
-			}
-
-			return "";
-		}
-
+		// ERA-CONTRACT E5b (MODES): which modes the current era hides, read from the era table
+		// itself (data\mwx\eras.json + the modes fragment: eras.<era>.modes.<ref> = "hidden").
+		// era hmw has no states at all -> nothing hidden.
 		std::atomic_bool setting_hidden{false};
 
-		void apply_era_hidden_modes(const char* era)
+		std::string hidden_modes_from_era()
+		{
+			std::string list;
+
+			if (!era::loaded())
+			{
+				return list;
+			}
+
+			const auto& data = era::data();
+			if (!data.contains("modes") || !data["modes"].is_object())
+			{
+				return list;
+			}
+
+			for (auto it = data["modes"].begin(); it != data["modes"].end(); ++it)
+			{
+				if (!it.value().is_string() || it.value().get<std::string>() != "hidden")
+				{
+					continue;
+				}
+
+				if (!list.empty())
+				{
+					list.push_back(' ');
+				}
+
+				list += it.key();
+			}
+
+			return list;
+		}
+
+		void refresh_hidden_modes()
 		{
 			if (setting_hidden)
 			{
@@ -1185,19 +1207,14 @@ namespace gamemodes
 			}
 
 			setting_hidden = true;
-			const auto* list = hidden_modes_for_era(era);
-			game::Dvar_SetFromStringByNameFromSource("mwx_hidden_modes", list, game::DVAR_SOURCE_INTERNAL);
+			const auto list = hidden_modes_from_era();
+			game::Dvar_SetFromStringByNameFromSource("mwx_hidden_modes", list.data(), game::DVAR_SOURCE_INTERNAL);
 			setting_hidden = false;
 
 			if (debug_enabled())
 			{
-				console::info("[gamemodes] era '%s' hides '%s'\n", era ? era : "", list);
+				console::info("[gamemodes] era '%s' hides '%s'\n", era::current().data(), list.data());
 			}
-		}
-
-		void on_era(game::dvar_value* value)
-		{
-			apply_era_hidden_modes(value && value->string ? value->string : "");
 		}
 	}
 
@@ -1417,8 +1434,11 @@ namespace gamemodes
 			dvars::callback::on_new_value("mwx_selected_gametype", on_selected_gametype);
 			// ERA-CONTRACT E5b (MODES): the era's hidden modes leave the whitelist/table
 			dvars::callback::on_new_value("mwx_hidden_modes", on_hidden_modes);
-			// ERA-CONTRACT E5b (MODES): the era switch carries its hidden modes into the list above
-			dvars::callback::on_new_value("mwx_era", on_era);
+			// ERA-CONTRACT E5b (MODES): a real era switch recomputes the hidden list
+			era::on_change([](const std::string&)
+			{
+				refresh_hidden_modes();
+			});
 			scheduler::once([]()
 			{
 				// the command line (+set g_gametype ...) is applied before the callback exists
@@ -1451,10 +1471,6 @@ namespace gamemodes
 					"Gametype picked in the private match game setup (applied when xpartygo starts)");
 				dvars::register_string("mwx_hidden_modes", "", game::DVAR_FLAG_NONE,
 					"Gametype refs the current era hides, space separated (empty = era hmw, nothing hidden)");
-				// ERA-CONTRACT E5b (MODES): the era switch. STUB registration - MAIN's era.cpp owns
-				// the real dvar, keep exactly one.
-				dvars::register_string("mwx_era", "hmw", game::DVAR_FLAG_NONE,
-					"Era: hmw (default, today) | mwr | mw2");
 				dvars::register_bool("mwx_gsc_print", false, game::DVAR_FLAG_NONE, "Print GSC print()/println() output to the console (release builds)");
 				dvars::register_bool("mwx_debug_gamemodes", false, game::DVAR_FLAG_NONE,
 					"Log gamemode dvar writes and the loading screen menu");
@@ -1479,10 +1495,9 @@ namespace gamemodes
 					}
 				}
 
-				// ERA-CONTRACT E5b (MODES): the command line may already have set the era; apply it
-				// now that both dvars exist
-				const auto* era = game::Dvar_FindVar("mwx_era");
-				apply_era_hidden_modes(era && era->current.string ? era->current.string : "");
+				// ERA-CONTRACT E5b (MODES): the era is loaded and applied before this component
+				// registered its callback, so take the current state once
+				refresh_hidden_modes();
 			}, scheduler::pipeline::main);
 		}
 	};

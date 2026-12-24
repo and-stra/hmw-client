@@ -1,0 +1,556 @@
+#include <std_include.hpp>
+#include "loader/component_loader.hpp"
+
+#include "console.hpp"
+#include "command.hpp"
+#include "dvars.hpp"
+#include "era.hpp"
+#include "scheduler.hpp"
+#include "ui_scripting.hpp"
+
+#include "game/game.hpp"
+#include "game/dvars.hpp"
+
+#include <utils/io.hpp>
+#include <utils/nt.hpp>
+#include <utils/string.hpp>
+#include <utils/concurrency.hpp>
+
+#include <algorithm>
+#include <map>
+#include <memory>
+
+// ERA-SPLIT frame (E1, 24 Dec 2026). Owner: MAIN (F:\hmw-client-era, branch era-split).
+//
+// One table (data\mwx\eras.json joined with data\mwx\eras\*.json), one dvar (mwx_era) and the
+// lookup filter the run-time switch needs: a name that both layers have (stock MWR and HMW's) is
+// answered by the copy of the current era. Nothing is unloaded at a switch.
+namespace era
+{
+	namespace
+	{
+		struct era_state
+		{
+			std::string name;
+			std::string prefix; // "mwr/": the era's own copy in our zone
+			std::unordered_set<std::string> lua;
+			std::unordered_set<std::string> gsc;
+			std::unordered_set<std::string> tables;
+		};
+
+		// The whole joined table and the per-era lists, rebuilt by reload(). The era_state objects
+		// never move once published: old ones are kept in the garbage list so a lookup that races a
+		// reload can never read freed memory.
+		nlohmann::json g_table;
+		std::string g_path;
+		std::atomic<bool> g_loaded{false};
+
+		std::mutex g_mutex;
+		std::vector<std::unique_ptr<era_state>> g_states;
+		std::vector<std::unique_ptr<era_state>> g_garbage;
+		std::atomic<const era_state*> g_current{nullptr};
+
+		utils::concurrency::container<std::map<int, std::function<void(const std::string&)>>> g_callbacks;
+		std::atomic<int> g_next_token{1};
+
+		game::dvar_t* g_dvar = nullptr;
+		std::atomic<bool> g_applying_dvar{false};
+
+		std::string to_lower(std::string value)
+		{
+			std::transform(value.begin(), value.end(), value.begin(),
+				[](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return value;
+		}
+
+		// Objects merge key by key; arrays and scalars replace. A fragment only overrides what it
+		// names, so the other workers never have to repeat the frame's fields.
+		void merge(nlohmann::json& into, const nlohmann::json& from)
+		{
+			if (!into.is_object() || !from.is_object())
+			{
+				into = from;
+				return;
+			}
+
+			for (const auto& [key, value] : from.items())
+			{
+				if (into.contains(key) && into[key].is_object() && value.is_object())
+				{
+					merge(into[key], value);
+				}
+				else
+				{
+					into[key] = value;
+				}
+			}
+		}
+
+		std::string data_folder()
+		{
+			static const std::string folder = (utils::nt::library{}.get_folder() / "mwx").string();
+			return folder;
+		}
+
+		bool read_json(const std::string& path, nlohmann::json& out)
+		{
+			std::string buffer;
+			if (!utils::io::read_file(path, &buffer) || buffer.empty())
+			{
+				return false;
+			}
+
+			auto parsed = nlohmann::json::parse(buffer, nullptr, false);
+			if (parsed.is_discarded() || !parsed.is_object())
+			{
+				console::error("era: %s is not a json object\n", path.c_str());
+				return false;
+			}
+
+			out = std::move(parsed);
+			return true;
+		}
+
+		// A fragment is {"mwr": {...}} or {"eras": {"mwr": {...}}}; anything else merges into the
+		// root (e.g. a fragment that only sets "frame").
+		void merge_fragment(nlohmann::json& table, const nlohmann::json& fragment)
+		{
+			for (const auto& [key, value] : fragment.items())
+			{
+				if (key == "eras" && value.is_object())
+				{
+					merge(table["eras"], value);
+					continue;
+				}
+
+				if (value.is_object() && (key == hmw || key == mwr || key == mw2))
+				{
+					merge(table["eras"][key], value);
+					continue;
+				}
+
+				merge(table[key], value);
+			}
+		}
+
+		void add_names(std::unordered_set<std::string>& set, const nlohmann::json& value)
+		{
+			if (value.is_string())
+			{
+				set.insert(to_lower(value.get<std::string>()));
+			}
+			else if (value.is_array())
+			{
+				for (const auto& entry : value)
+				{
+					if (entry.is_string())
+					{
+						set.insert(to_lower(entry.get<std::string>()));
+					}
+				}
+			}
+		}
+
+		std::unique_ptr<era_state> build_state(const std::string& name, const nlohmann::json& data)
+		{
+			auto state = std::make_unique<era_state>();
+			state->name = name;
+			state->prefix = name + "/";
+
+			if (name == hmw || !data.is_object())
+			{
+				// today's behaviour: nothing skipped, every lookup plain
+				return state;
+			}
+
+			if (data.contains("lua_skip")) add_names(state->lua, data["lua_skip"]);
+			if (data.contains("gsc_skip")) add_names(state->gsc, data["gsc_skip"]);
+
+			if (data.contains("tables"))
+			{
+				const auto& tables = data["tables"];
+				if (tables.is_object())
+				{
+					for (const auto& [table, source] : tables.items())
+					{
+						// a table entry names the copy the era answers with; only a table that
+						// really has its own copy is filtered
+						if (source.is_string() && to_lower(source.get<std::string>()) == "stock")
+						{
+							state->tables.insert(to_lower(table));
+						}
+					}
+				}
+				else
+				{
+					add_names(state->tables, tables);
+				}
+			}
+
+			return state;
+		}
+
+		const era_state* find_state(const std::string& name)
+		{
+			std::lock_guard _0(g_mutex);
+			for (const auto& state : g_states)
+			{
+				if (state->name == name)
+				{
+					return state.get();
+				}
+			}
+			return nullptr;
+		}
+
+		void notify(const std::string& name)
+		{
+			// the Lua side: MWXEra.OnChange subscribers (generated ui_scripts\era). Never while LUI
+			// is (re)loading - Engine.* from a chunk crashed at 0x1400BCB13.
+			if (ui_scripting::lui_running() && !ui_scripting::is_loading())
+			{
+				std::string error;
+				if (!ui_scripting::eval(
+					"if MWXEra_Changed then MWXEra_Changed(\""s + name + "\") end", nullptr, &error))
+				{
+					console::warn("era: the Lua change callback failed: %s\n", error.c_str());
+				}
+			}
+
+			std::vector<std::function<void(const std::string&)>> callbacks;
+			g_callbacks.access([&](std::map<int, std::function<void(const std::string&)>>& map)
+			{
+				for (const auto& [token, callback] : map)
+				{
+					callbacks.push_back(callback);
+				}
+			});
+
+			for (const auto& callback : callbacks)
+			{
+				try
+				{
+					callback(name);
+				}
+				catch (const std::exception& e)
+				{
+					console::error("era: a change callback failed: %s\n", e.what());
+				}
+			}
+		}
+
+		bool load()
+		{
+			const auto base = data_folder() + "/eras.json";
+			nlohmann::json table;
+			table["eras"] = nlohmann::json::object();
+			for (const auto* name : all)
+			{
+				table["eras"][name] = nlohmann::json::object();
+			}
+
+			if (!read_json(base, table))
+			{
+				console::error("era: %s is missing or unreadable; every era stays hmw\n", base.c_str());
+				return false;
+			}
+
+			if (!table.contains("eras") || !table["eras"].is_object())
+			{
+				console::error("era: %s has no \"eras\" object; every era stays hmw\n", base.c_str());
+				return false;
+			}
+
+			// the fragments first, so the frame's own fields are the fallback, then the base wins
+			// where it names a field itself
+			nlohmann::json fragments;
+			fragments["eras"] = nlohmann::json::object();
+
+			const auto fragment_folder = data_folder() + "/eras";
+			std::vector<std::string> files;
+			std::error_code error;
+			for (const auto& entry : std::filesystem::directory_iterator(fragment_folder, error))
+			{
+				if (entry.is_regular_file() && entry.path().extension() == ".json")
+				{
+					files.push_back(entry.path().string());
+				}
+			}
+			std::sort(files.begin(), files.end());
+
+			for (const auto& file : files)
+			{
+				nlohmann::json fragment;
+				if (!read_json(file, fragment))
+				{
+					console::warn("era: fragment %s skipped\n", file.c_str());
+					continue;
+				}
+				merge_fragment(fragments, fragment);
+			}
+
+			for (const auto* name : all)
+			{
+				if (fragments["eras"].contains(name))
+				{
+					merge(table["eras"][name], fragments["eras"][name]);
+				}
+			}
+
+			std::vector<std::unique_ptr<era_state>> states;
+			for (const auto* name : all)
+			{
+				states.push_back(build_state(name, table["eras"][name]));
+			}
+
+			{
+				std::lock_guard _0(g_mutex);
+				g_garbage.insert(g_garbage.end(),
+					std::make_move_iterator(g_states.begin()), std::make_move_iterator(g_states.end()));
+				g_states = std::move(states);
+				g_table = std::move(table);
+				g_path = base;
+			}
+
+			if (!g_current.load())
+			{
+				const auto* state = find_state(hmw);
+				g_current = state;
+			}
+
+			g_loaded = true;
+
+			console::info("era: %s loaded (%i era(s), current \"%s\")\n", base.c_str(), count,
+				current().c_str());
+			for (const auto* name : all)
+			{
+				const auto& data = era::data(name);
+				console::info("era: %s: lua_skip %i, gsc_skip %i, tables %i\n", name,
+					static_cast<int>(data.value("lua_skip", nlohmann::json::array()).size()),
+					static_cast<int>(data.value("gsc_skip", nlohmann::json::array()).size()),
+					static_cast<int>(data.contains("tables") && data["tables"].is_object()
+						? data["tables"].size() : 0));
+			}
+
+			return true;
+		}
+
+		const std::unordered_set<std::string>* list_for(const era_state& state, const std::string& kind)
+		{
+			if (kind == "lua")
+			{
+				return &state.lua;
+			}
+			if (kind == "gsc" || kind == "scriptfile")
+			{
+				return &state.gsc;
+			}
+			if (kind == "table" || kind == "stringtable")
+			{
+				return &state.tables;
+			}
+			return nullptr;
+		}
+
+		void on_dvar_changed(game::dvar_value* value)
+		{
+			if (!value || !value->string || !*value->string || g_applying_dvar)
+			{
+				return;
+			}
+
+			const std::string requested = value->string;
+			if (!valid(requested) || requested == current())
+			{
+				return;
+			}
+
+			set(requested);
+		}
+
+		class component final : public component_interface
+		{
+		public:
+			void post_load() override
+			{
+				if (game::environment::is_dedi())
+				{
+					return;
+				}
+
+				// before the first zone loads: the lookup filter has to know the era
+				load();
+			}
+
+			void post_unpack() override
+			{
+				if (game::environment::is_dedi())
+				{
+					return;
+				}
+
+				// a string dvar cannot be registered in post_unpack (MT_AllocIndex, script string)
+				scheduler::once([]()
+				{
+					g_dvar = dvars::register_string("mwx_era", current().c_str(), game::DVAR_FLAG_NONE,
+						"The era the game runs as: hmw (today's behaviour) | mwr | mw2");
+					dvars::callback::on_new_value("mwx_era", on_dvar_changed);
+
+					// +set mwx_era mwr on the command line is applied before the dvar exists
+					command::read_startup_variable("mwx_era");
+					if (const auto* dvar = game::Dvar_FindVar("mwx_era");
+						dvar && dvar->current.string && *dvar->current.string &&
+						valid(dvar->current.string) && dvar->current.string != current())
+					{
+						set(dvar->current.string);
+					}
+				}, scheduler::pipeline::main);
+			}
+		};
+	}
+
+	bool valid(const std::string& name)
+	{
+		for (const auto* entry : all)
+		{
+			if (name == entry)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	const std::string& current()
+	{
+		const auto* state = g_current.load();
+		static const std::string fallback = hmw;
+		return state ? state->name : fallback;
+	}
+
+	const nlohmann::json& table()
+	{
+		return g_table;
+	}
+
+	const nlohmann::json& data()
+	{
+		return data(current());
+	}
+
+	const nlohmann::json& data(const std::string& name)
+	{
+		static const nlohmann::json empty = nlohmann::json::object();
+		if (!g_table.contains("eras") || !g_table["eras"].is_object() ||
+			!g_table["eras"].contains(name))
+		{
+			return empty;
+		}
+		return g_table["eras"][name];
+	}
+
+	bool set(const std::string& name)
+	{
+		if (!valid(name))
+		{
+			console::warn("era: \"%s\" is not an era (hmw | mwr | mw2)\n", name.c_str());
+			return false;
+		}
+
+		const auto* state = find_state(name);
+		if (!state)
+		{
+			console::error("era: \"%s\" has no data; the era stays \"%s\"\n", name.c_str(),
+				current().c_str());
+			return false;
+		}
+
+		const auto* previous = g_current.exchange(state);
+		if (previous == state)
+		{
+			return true;
+		}
+
+		console::info("era: \"%s\" -> \"%s\"\n", previous ? previous->name.c_str() : hmw,
+			name.c_str());
+
+		if (g_dvar && (!g_dvar->current.string || g_dvar->current.string != name))
+		{
+			g_applying_dvar = true;
+			game::Dvar_SetFromStringByNameFromSource("mwx_era", name.c_str(),
+				game::DVAR_SOURCE_INTERNAL);
+			g_applying_dvar = false;
+		}
+
+		notify(name);
+		return true;
+	}
+
+	int on_change(std::function<void(const std::string&)> callback)
+	{
+		const auto token = g_next_token++;
+		g_callbacks.access([&](std::map<int, std::function<void(const std::string&)>>& map)
+		{
+			map[token] = std::move(callback);
+		});
+		return token;
+	}
+
+	void remove(const int token)
+	{
+		g_callbacks.access([&](std::map<int, std::function<void(const std::string&)>>& map)
+		{
+			map.erase(token);
+		});
+	}
+
+	std::string lookup_name(const std::string& kind, const std::string& name)
+	{
+		const auto* state = g_current.load();
+		if (!state || state->name == hmw || name.empty())
+		{
+			return {};
+		}
+
+		const auto key = to_lower(name);
+
+		const auto* list = list_for(*state, kind);
+		if (list)
+		{
+			return list->contains(key) ? state->prefix + name : std::string{};
+		}
+
+		// a rawfile can be a lua script or a table; the lookup only knows the asset type
+		if (kind == "rawfile")
+		{
+			if (state->lua.contains(key) || state->tables.contains(key))
+			{
+				return state->prefix + name;
+			}
+		}
+
+		return {};
+	}
+
+	bool overrides(const std::string& kind, const std::string& name)
+	{
+		return !lookup_name(kind, name).empty();
+	}
+
+	bool reload()
+	{
+		return load();
+	}
+
+	std::string path()
+	{
+		return g_path;
+	}
+
+	bool loaded()
+	{
+		return g_loaded.load();
+	}
+}
+
+REGISTER_COMPONENT(era::component)

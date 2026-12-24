@@ -5,7 +5,7 @@
 // We do not edit HMW's file. We replace that stub with our copy, so the ladder follows the era:
 //   - era hmw (and any era without its own list): HMW's ladder, byte for byte the same guns,
 //     attachments and the shovel at the end - nothing changes today.
-//   - an era with its own gun list (mwx_era::list "gun_game", fed from that era's guns): one step
+//   - an era with its own guns (mwx_era_guns "primary"/"secondary", from that era's gun table): one step
 //     per gun of that era, no attachments, and the era's melee weapon as the last kill
 //     (role gun_game_last).
 //
@@ -17,7 +17,9 @@ replacefunc(scripts\mp\gun::isdedicatedmeleeweapon_stub, ::mwx_era_isdedicatedme
 
 mwx_era_setguns()
 {
-    eraguns = scripts\mp\mwx_era::list("gun_game");
+    eraguns = scripts\mp\mwx_era_guns("primary");
+    foreach (weapon in scripts\mp\mwx_era_guns("secondary"))
+        eraguns[eraguns.size] = weapon;
 
     if (isdefined(eraguns) && eraguns.size > 0)
     {

@@ -32,7 +32,7 @@
 #define HU_PICKUPRADIUS 110
 #define HU_FIRSTDROP 5
 // ERA-CONTRACT E5b: pistol, throwing knife, melee weapon and crate are ROLES of the era
-// (mwx_era::role); the crate weapon pool is the era's gun list (mwx_era::list "hunted").
+// (mwx_era::role); the crate weapon pool is the era's own guns (mwx_era_guns "primary").
 // Era hmw answers today's values, so nothing changes there.
 
 main()
@@ -239,13 +239,13 @@ huclass()
     self.lastclass = self.pers["lastClass"];
 }
 
-// the crate weapon pool: the era's gun list (mwx_era::list "hunted"); era hmw has no list, so the
+// the crate weapon pool: the era's own guns (mwx_era_guns "primary"); era hmw has no list, so the
 // mode keeps the h2_* pool it always had (the same weapons the CAC and HMW's gun game ship)
 husetweapons()
 {
     level.hu_weapons = [];
 
-    list = scripts\mp\mwx_era::list("hunted");
+    list = scripts\mp\mwx_era_guns("primary");
     if (isdefined(list))
     {
         foreach (weapon in list)

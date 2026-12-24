@@ -228,15 +228,15 @@ getspawnpoint()
 // --- loadout ---------------------------------------------------------------------------------
 
 // the shared loadout pool. Era hmw has no list and keeps today's pool: MW2-era weapons that HMW's
-// own gun game already ships (h2_*), one primary + one secondary per loadout. An era with lists
-// (ERA-CONTRACT: mwx_era::list "gunfight_primary" / "gunfight_secondary") builds its loadouts from
-// that era's own guns, refs as labels.
+// own gun game already ships (h2_*), one primary + one secondary per loadout. An era with guns
+// (ERA-CONTRACT: mwx_era_guns "primary" / "secondary") builds its loadouts from that era's own
+// guns, refs as labels.
 gfsetloadouts()
 {
     level.gf_loadouts = [];
 
-    primaries = scripts\mp\mwx_era::list("gunfight_primary");
-    secondaries = scripts\mp\mwx_era::list("gunfight_secondary");
+    primaries = scripts\mp\mwx_era_guns("primary");
+    secondaries = scripts\mp\mwx_era_guns("secondary");
 
     if (isdefined(primaries) && primaries.size > 0)
     {
