@@ -297,6 +297,119 @@ namespace weapon
 			}
 		}
 
+		// v8 (fix-gun-props): a def's model pointer can be stale after a map change - the model lived in
+		// the map's transient zone (mp_vm_*_tr / mp_wm_*_tr), the zone unloaded and the pool slot was
+		// reused by the next map's asset. The def then draws whatever now sits in that slot (a prop, an
+		// fx model, a camo material) - the user's "guns turn into props" (PLAYTEST-24DEC item 1). The
+		// same class as the garbage DObj on mp_terminal (dobj_guard.cpp: "what overwrites the pointer is
+		// still open").
+		//
+		// The pointer itself cannot be read once it is stale, so the name is recorded while the pointer is
+		// still a model of the pool, and every level setup re-resolves the name into a fresh pointer.
+		namespace
+		{
+			std::unordered_map<std::string, std::string> model_names; // "<def>|vm0" -> model name
+
+			bool model_in_pool(const game::XModel* model)
+			{
+				if (!model)
+				{
+					return false;
+				}
+
+				const auto pool = reinterpret_cast<std::uintptr_t>(game::g_assetPool[game::ASSET_TYPE_XMODEL])
+					+ sizeof(void*);
+				const auto size = static_cast<std::uintptr_t>(game::DB_GetXAssetTypeSize(game::ASSET_TYPE_XMODEL));
+				const auto count = static_cast<std::uintptr_t>(game::g_poolSize[game::ASSET_TYPE_XMODEL]);
+				const auto address = reinterpret_cast<std::uintptr_t>(model);
+				return size != 0 && address >= pool && address < pool + size * count
+					&& (address - pool) % size == 0;
+			}
+
+			// the model for one slot: the recorded name is re-resolved when the pointer is stale, and the
+			// name is recorded whenever the pointer is valid.
+			game::XModel* fresh_model(const std::string& key, game::XModel* model, bool* was_stale)
+			{
+				if (model_in_pool(model))
+				{
+					if (model->name)
+					{
+						model_names[key] = model->name;
+					}
+					return model;
+				}
+
+				if (was_stale)
+				{
+					*was_stale = true;
+				}
+
+				const auto recorded = model_names.find(key);
+				if (recorded == model_names.end())
+				{
+					return model;
+				}
+
+				const auto* fresh = game::DB_FindXAssetHeader(game::ASSET_TYPE_XMODEL,
+					recorded->second.c_str(), 0).model;
+				return fresh ? const_cast<game::XModel*>(fresh) : model;
+			}
+		}
+
+		// MWX v8 probe (dvar mwx_weapon_probe 1): one line per weapon whose model pointer is not a model
+		// of the pool, and one summary line per map. MAIN runs it over 6 lobby map changes: a mismatch on
+		// the first map is the engine's, one that appears after a map change is ours.
+		void probe_weapon_models()
+		{
+			const auto* probe = game::Dvar_FindVar("mwx_weapon_probe");
+			if (!probe || !probe->current.enabled)
+			{
+				return;
+			}
+
+			auto weapons = 0u;
+			auto bad = 0u;
+
+			fastfiles::enum_assets(game::ASSET_TYPE_WEAPON, [&](game::XAssetHeader header)
+			{
+				auto* weapon = header.weapon;
+				if (!weapon)
+				{
+					return;
+				}
+
+				weapons++;
+
+				for (auto i = 0; i < 2; i++)
+				{
+					const auto* vm = weapon->gunModel ? weapon->gunModel[i] : nullptr;
+					const auto* wm = weapon->worldModel ? weapon->worldModel[i] : nullptr;
+
+					if (vm && !model_in_pool(vm))
+					{
+						bad++;
+						weapon_log("[probe] MISMATCH %s vm%i pointer %p is not a model of the pool",
+							weapon->name ? weapon->name : "(unnamed)", i, static_cast<const void*>(vm));
+					}
+					else if (vm && vm->name)
+					{
+						weapon_log("[probe] %s vm%i %s", weapon->name ? weapon->name : "(unnamed)", i, vm->name);
+					}
+
+					if (wm && !model_in_pool(wm))
+					{
+						bad++;
+						weapon_log("[probe] MISMATCH %s wm%i pointer %p is not a model of the pool",
+							weapon->name ? weapon->name : "(unnamed)", i, static_cast<const void*>(wm));
+					}
+				}
+			}, true);
+
+			weapon_log("[probe] map %s: %u weapon def(s), %u bad model pointer(s)",
+				game::Dvar_FindVar("mapname") ? game::Dvar_FindVar("mapname")->current.string : "?",
+				weapons, bad);
+		}
+
 		// Q20 2b (7 Dec): W1-W3 attachment tags. The tags (heartbeat, thermal scope, silencer, the
 		// M40A3's tag_scope) are added to copies of the stock models under an `mwx_` name, because a
 		// model with the stock name is always replaced by the streamed transient zone - a same-name
@@ -367,7 +480,19 @@ namespace weapon
 					const auto is_view_model = models == weapon->gunModel;
 					for (auto i = 0; models && i < 2; i++)
 					{
-						auto* model = models[i];
+						// v8: a stale pointer (its transient zone went away with the last map) is
+						// re-resolved from the recorded name before it is used or swapped
+						auto stale = false;
+						const auto key = std::string(weapon_name) + (is_view_model ? "|vm" : "|wm")
+							+ std::to_string(i);
+						auto* model = fresh_model(key, models[i], &stale);
+						if (stale)
+						{
+							models[i] = model;
+							weapon_log("[weapon] %s %s%i stale pointer re-resolved to %s", weapon_name,
+								is_view_model ? "vm" : "wm", i, model && model->name ? model->name : "(none)");
+						}
+
 						auto* replacement = replacement_for(model);
 						if (replacement != model)
 						{
@@ -401,13 +526,28 @@ namespace weapon
 
 				for (auto* models : {attachment->viewModels, attachment->worldModels})
 				{
+					const auto is_view_model = models == attachment->viewModels;
 					for (auto i = 0; models && i < 2; i++)
 					{
-						auto* replacement = replacement_for(models[i]);
-						if (replacement != models[i])
+						// v8: same stale-pointer re-resolution as the weapon defs above
+						auto stale = false;
+						const auto key = std::string(attachment->name ? attachment->name : "(unnamed)")
+							+ (is_view_model ? "|avm" : "|awm") + std::to_string(i);
+						auto* model = fresh_model(key, models[i], &stale);
+						if (stale)
+						{
+							models[i] = model;
+							weapon_log("[weapon] attachment %s %s%i stale pointer re-resolved to %s",
+								attachment->name ? attachment->name : "(unnamed)",
+								is_view_model ? "vm" : "wm", i, model && model->name ? model->name : "(none)");
+						}
+
+						auto* replacement = replacement_for(model);
+						if (replacement != model)
 						{
 							weapon_log("[weapon] attachment %s: %s -> %s", attachment->name ? attachment->name : "(unnamed)",
-								models[i]->name, replacement->name);
+								model && model->name ? model->name : "(null)",
+								replacement->name ? replacement->name : "(null)");
 							models[i] = replacement;
 							swapped++;
 						}
@@ -600,6 +740,9 @@ namespace weapon
 			use_mwx_models();
 			use_heartbeat_attachment();
 			patch_loaded_weapon_attachments();
+
+			// v8: one line per weapon whose model pointer is not a model of the pool (dvar gated)
+			probe_weapon_models();
 
 			const auto level_count = *game::g_weaponNameCount;
 
@@ -1298,6 +1441,10 @@ namespace weapon
 			xmodel_get_bone_index_hook.create(0x5C82B0_b, xmodel_get_bone_index_stub);
 			// keep the weapon table in step with the server (SS-DROP, see the stub)
 			cg_setup_weapon_hook.create(0x11B9E0_b, cg_setup_weapon_stub);
+
+			// v8: the gun-prop probe (one line per weapon whose model pointer is not a model of the pool)
+			dvars::register_bool("mwx_weapon_probe", false, game::DVAR_FLAG_SAVED,
+				"Log every weapon's model pointers after each level setup, and every pointer that is not a model of the pool (the gun-prop regression).");
 
 			// W0: weapons 200..254 get configstrings too (0x1196..0x11CC, see weapon_configstring)
 			utils::hook::jump(0x41DBC0_b, g_set_weapon_configstrings_stub, true);
