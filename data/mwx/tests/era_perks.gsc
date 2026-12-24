@@ -159,5 +159,11 @@ main()
     test_assert(given == perks.size, "all era perks can be given", perks.size, given);
     test_log("era perks given: " + given + " of " + perks.size);
 
+    test_step("feel of the era: health, speed, jump");
+    test_log("feel " + era + ": maxhealth " + host.maxhealth + ", health " + host.health
+        + ", g_speed " + getdvarint("g_speed") + ", jump_height " + getdvar("jump_height"));
+    test_assert(host.maxhealth == 100, "max health 100 in every era (mp/recipes maxHealth)", 100, host.maxhealth);
+    test_assert(getdvarint("g_speed") > 0, "g_speed is set (engine movement, dvars::g_speed)", "> 0", getdvarint("g_speed"));
+
     test_step("done");
 }
