@@ -67,6 +67,32 @@ mwx_era_list_mwr(what)
 {
     switch (what)
     {
+        case "camos":
+            return ["desert", "woodland", "digital", "bluetiger", "redtiger", "redhex", "odgreen", "fde", "white", "nickel", "neontiger", "gold", "diamond", "darkmatter", "camo016", "camo017", "camo018", "camo019", "camo020", "camo021", "camo022", "camo023", "camo024", "camo025", "camo026", "camo027", "camo028", "camo029", "camo030", "camo031", "camo032", "camo033", "camo034", "camo035", "camo036", "camo037", "camo038", "camo039", "camo040", "camo041", "camo042", "camo043", "camo044", "camo045", "camo046", "camo047", "camo048", "camo049", "camo050", "camo051", "camo052", "camo053", "camo054", "camo055", "camo056", "camo057", "camo058", "camo059", "camo060", "camo061", "camo062", "camo063", "camo064", "camo065", "camo066", "camo067", "camo068", "camo069", "camo070", "camo071", "camo072", "camo073", "camo074", "camo075", "camo076", "camo077", "camo078", "camo079", "camo080", "camo081", "camo082", "camo083", "camo084", "camo085", "camo086", "camo087", "camo088", "camo089", "wcamo_code", "wc_aftermath_01", "wc_aftermath_02", "wc_aftermath_03", "wc_aftermath_04", "wc_aftermath_05", "wc_aftermath_06", "wc_aftermath_07", "wc_aftermath_reward", "wc_battlescarred_01", "wc_czar_01", "wc_diablo_01", "wc_diablo_02", "wc_diablo_03", "wc_diablo_04", "wc_diablo_05", "wc_diablo_06", "wc_diablo_07", "wc_diablo_reward", "wc_funhouse_01", "wc_funhouse_02", "wc_funhouse_03", "wc_funhouse_04", "wc_funhouse_05", "wc_funhouse_06", "wc_funhouse_07", "wc_funhouse_reward", "wc_gladiator_01", "wc_hatchetman_01", "wc_hunter_01", "wc_hunter_02", "wc_hunter_03", "wc_hunter_04", "wc_hunter_05", "wc_hunter_06", "wc_hunter_07", "wc_hunter_reward", "wc_huntsman_01", "wc_kamchatka12_01", "wc_lawman_01", "wc_magnum_01", "wc_xmlar_01", "wc_amoeba_01", "wc_amoeba_02", "wc_amoeba_03", "wc_amoeba_04", "wc_amoeba_05", "wc_amoeba_06", "wc_amoeba_07", "wc_amoeba_reward", "wc_avalanche_01", "wc_boss_01", "wc_chalk_01", "wc_challenger_01", "wc_decay_01", "wc_decay_02", "wc_decay_03", "wc_decay_04", "wc_decay_05", "wc_decay_06", "wc_decay_07", "wc_decay_reward", "wc_dmr25s_01", "wc_etch_01", "wc_etch_02", "wc_etch_03", "wc_etch_04", "wc_etch_05", "wc_etch_06", "wc_etch_07", "wc_etch_reward", "wc_exlibris_01", "wc_exlibris_02", "wc_exlibris_03", "wc_exlibris_04", "wc_exlibris_05", "wc_exlibris_06", "wc_exlibris_07", "wc_exlibris_reward", "wc_frag_01", "wc_graves_01", "wc_killshot_01", "wc_kingpin_01", "wc_mac10_01", "wc_mastercraft_01", "wc_mechanic_01", "wc_minerva_01", "wc_minerva_02", "wc_minerva_03", "wc_minerva_04", "wc_minerva_05", "wc_minerva_06", "wc_minerva_07", "wc_minerva_reward", "wc_noobtuber_01", "wc_pigpen_01", "wc_pkm_01", "wc_reflex_01", "wc_reptile_01", "wc_reptile_02", "wc_reptile_03", "wc_reptile_04", "wc_reptile_05", "wc_reptile_06", "wc_reptile_07", "wc_reptile_reward", "wc_samurai_01", "wc_titanium_01", "wc_ultraviolet_01", "wc_venom_01", "wc_wartorn_01", "wc_leprechaun_01", "wc_stpatty_01", "wc_stpatty_02", "wc_highnoon_01", "wc_phalanx_01", "wc_urbanwarfare_01", "wc_fieldtested_01", "wc_kingfish_01", "wc_tacticalfighter_01", "wc_battletested_01", "wc_diabolical_01", "wc_caveman_01", "wc_sawtooth_01", "wc_bos14_01", "wc_fang45_01", "wc_prokolot_01", "wc_hightech_01", "wc_hightech_02", "wc_hightech_03", "wc_hightech_04", "wc_hightech_05", "wc_hightech_06", "wc_hightech_07", "wc_hightech_reward", "wc_rebel_01", "wc_rebel_02", "wc_rebel_03", "wc_rebel_04", "wc_rebel_05", "wc_rebel_06", "wc_rebel_07", "wc_rebel_reward", "wc_geist_01", "wc_geist_02", "wc_geist_03", "wc_geist_04", "wc_geist_05", "wc_geist_06", "wc_geist_07", "wc_geist_reward", "wc_operator_01", "wc_operator_02", "wc_operator_03", "wc_operator_04", "wc_operator_05", "wc_operator_06", "wc_operator_07", "wc_operator_reward", "wc_summertime_01", "wc_nauticus_01", "wc_celebration_01", "wc_pyrotechnic_01", "wc_stac330_01", "wc_beredmk8_01", "wc_wolfen_01", "wc_warscarred_01", "wc_slate_01", "wc_grisly_01", "wc_blackout_01", "wc_glacier_01", "wc_masterpiece_01", "wc_don_01", "wc_mudder_01", "wc_liquidator_01", "wc_neanderthal_01", "wc_reaper_01", "wc_relic_01", "wc_tribal_01", "wc_bludgeon_01", "wc_foliage_01", "wc_foliage_02", "wc_foliage_03", "wc_foliage_04", "wc_foliage_05", "wc_foliage_06", "wc_foliage_07", "wc_foliage_reward", "wc_flow_01", "wc_flow_02", "wc_flow_03", "wc_flow_04", "wc_flow_05", "wc_flow_06", "wc_flow_07", "wc_flow_reward", "wc_pixel_01", "wc_pixel_02", "wc_pixel_03", "wc_pixel_04", "wc_pixel_05", "wc_pixel_06", "wc_pixel_07", "wc_pixel_reward", "wc_texture_01", "wc_texture_02", "wc_texture_03", "wc_texture_04", "wc_texture_05", "wc_texture_06", "wc_texture_07", "wc_texture_reward", "wc_iris_01", "wc_iris_02", "wc_iris_03", "wc_iris_04", "wc_iris_05", "wc_iris_06", "wc_iris_07", "wc_iris_reward", "wc_burnt_01", "wc_burnt_02", "wc_burnt_03", "wc_burnt_04", "wc_burnt_05", "wc_burnt_06", "wc_burnt_07", "wc_burnt_reward", "wc_summer_01", "wc_summer_02", "wc_summer_03", "wc_summer_04", "wc_ranger_01", "wc_ranger_02", "wc_lynxcq300_01", "wc_pkpsd9_01", "wc_br9_01", "wc_centermass_01", "wc_elder_01", "wc_obsidian_01", "wc_ghillie_01", "wc_urbanoperator_01", "wc_firedrake_01", "wc_specops_01", "wc_enforce_01", "wc_barber_01", "wc_dangerclose_01", "wc_cosmos_01", "wc_cosmos_02", "wc_cosmos_03", "wc_cosmos_04", "wc_cosmos_05", "wc_cosmos_06", "wc_cosmos_07", "wc_cosmos_reward", "wc_sweettooth_01", "wc_sweettooth_02", "wc_sweettooth_03", "wc_sweettooth_04", "wc_sweettooth_05", "wc_sweettooth_06", "wc_sweettooth_07", "wc_sweettooth_reward", "wc_tomahawk_01", "wc_tomahawk_02", "wc_tomahawk_03", "wc_tomahawk_04", "wc_tomahawk_05", "wc_tomahawk_06", "wc_tomahawk_07", "wc_tomahawk_reward", "wc_super_01", "wc_super_02", "wc_super_03", "wc_super_04", "wc_super_05", "wc_super_06", "wc_super_07", "wc_super_reward"];
+        case "lethal":
+            return ["h1_fraggrenade"];
+        case "tactical":
+            return ["h1_flashgrenade", "h1_concussiongrenade", "h1_smokegrenade"];
+        case "perks1":
+            return ["specialty_weapon_c4", "specialty_weapon_claymore", "specialty_weapon_rpg", "specialty_fraggrenade", "specialty_specialgrenade", "specialty_extraammo", "specialty_detectexplosive"];
+        case "perks2":
+            return ["specialty_bulletdamage", "specialty_armorvest", "specialty_fastreload", "specialty_rof", "specialty_twoprimaries", "specialty_gpsjammer", "specialty_explosivedamage"];
+        case "perks3":
+            return ["specialty_longersprint", "specialty_bulletaccuracy", "specialty_pistoldeath", "specialty_grenadepulldeath", "specialty_bulletpenetration", "specialty_holdbreath", "specialty_quieter", "specialty_parabolic"];
+        case "killstreaks":
+            return ["radar_mp", "airstrike_mp", "helicopter_mp"];
+        case "guns_primary_assault":
+            return ["h1_ak47", "h1_aprast", "h1_augast", "h1_g3", "h1_g36c", "h1_m14", "h1_m16", "h1_m4", "h1_mp44", "h1_xmlar"];
+        case "guns_primary_smg":
+            return ["h1_ak74u", "h1_aprsmg", "h1_augsmg", "h1_febsmg", "h1_mp5", "h1_p90", "h1_skorpion", "h1_uzi"];
+        case "guns_primary_sniper":
+            return ["h1_barrett", "h1_dragunov", "h1_febsnp", "h1_junsnp", "h1_m21", "h1_m40a3", "h1_remington700"];
+        case "guns_primary_shotgun":
+            return ["h1_junsho", "h1_kam12", "h1_m1014", "h1_winchester1200"];
+        case "guns_secondary_launcher":
+            return ["h1_rpg"];
+        case "guns_secondary_pistol":
+            return ["h1_aprpst", "h1_augpst", "h1_beretta", "h1_colt45", "h1_deserteagle", "h1_deserteagle55", "h1_janpst", "h1_usp"];
         case "modes":
             return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];
@@ -196,6 +222,18 @@ mwx_era_role_mwr(r)
         case "reinforce_flag": return "h1_flag_mp_domination_default";
         case "gun_game_last": return "h1_meleeshovel";
         case "dropzone_crate": return "me_woodcrateclosed";
+        case "starter_pistol": return "h1_beretta";
+        case "one_shot_gun": return "h1_m40a3";
+        case "slasher_weapon": return "h1_meleeblade";
+        case "infected_weapon": return "h1_meleeblade";
+        case "infected_pistol": return "h1_beretta";
+        case "launcher": return "h1_rpg";
+        case "crate_model": return "me_woodcrateclosed";
+        case "bomb": return "stock";
+        case "flags": return "stock";
+        case "dog_tags": return "stock";
+        case "announcer": return "stock";
+        case "sounds": return "stock";
         default: return undefined;
     }
     return undefined;
@@ -383,6 +421,13 @@ mwx_era_streak_kills_hmw(ref)
 
 mwx_era_streak_kills_mwr(ref)
 {
+    switch (ref)
+    {
+        case "radar_mp": return 3;
+        case "airstrike_mp": return 5;
+        case "helicopter_mp": return 7;
+        default: return 0;
+    }
     return 0;
 }
 
@@ -430,6 +475,94 @@ mwx_era_attachments_hmw(gun)
 
 mwx_era_attachments_mwr(gun)
 {
+    switch (gun)
+    {
+        case "h1_ak47":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "glmwr", "masterkeymwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr"];
+        case "h1_aprast":
+            return ["acogmwr", "reflexmwr", "glmwr", "glpremwr", "silencermwr"];
+        case "h1_augast":
+            return ["acogmwr", "reflexmwr", "glmwr", "glpremwr", "silencermwr"];
+        case "h1_g3":
+            return ["glmwr", "masterkeymwr", "acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr"];
+        case "h1_g36c":
+            return ["glmwr", "masterkeymwr", "acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr"];
+        case "h1_m14":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "glmwr", "masterkeymwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr"];
+        case "h1_m16":
+            return ["acogmwr", "reflexmwr", "glmwr", "glpremwr", "silencermwr", "xmagmwr"];
+        case "h1_m4":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "glmwr", "masterkeymwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr"];
+        case "h1_mp44":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "glmwr", "masterkeymwr", "heartbeatmwr", "glpremwr", "longbarrelmwr", "masterkeypremwr", "silencermwr", "xmagmwr"];
+        case "h1_xmlar":
+            return ["acogmwr", "reflexmwr", "glmwr", "glpremwr", "silencermwr"];
+        case "h1_feblmg":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_junlmg":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_m60e4":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_rpd":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_saw":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_aprpst":
+            return ["silencermwr"];
+        case "h1_augpst":
+            return ["silencermwr"];
+        case "h1_beretta":
+            return ["reflexmwr", "akimbomwr", "longbarrelmwr", "silencermwr", "tacknifemwr", "xmagmwr"];
+        case "h1_colt45":
+            return ["reflexmwr", "akimbomwr", "longbarrelmwr", "silencermwr", "tacknifemwr", "xmagmwr"];
+        case "h1_deserteagle":
+            return ["reflexmwr"];
+        case "h1_deserteagle55":
+            return ["reflexmwr"];
+        case "h1_janpst":
+            return ["silencermwr"];
+        case "h1_usp":
+            return ["reflexmwr", "akimbomwr", "longbarrelmwr", "silencermwr", "tacknifemwr", "xmagmwr"];
+        case "h1_junsho":
+            return ["longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_kam12":
+            return ["longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_m1014":
+            return ["holosightmwr", "reflexmwr", "reflexvarmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_winchester1200":
+            return ["holosightmwr", "reflexmwr", "reflexvarmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_ak74u":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_aprsmg":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_augsmg":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_febsmg":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_mp5":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_p90":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_skorpion":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_uzi":
+            return ["acogmwr", "holosightmwr", "reflexmwr", "reflexvarmwr", "thermalmwr", "gripmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_barrett":
+            return ["acogmwr", "thermalmwr", "varzoommwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_dragunov":
+            return ["acogmwr", "thermalmwr", "varzoommwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_febsnp":
+            return ["acogmwr", "thermalmwr", "varzoommwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_junsnp":
+            return ["acogmwr", "thermalmwr", "varzoommwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_m21":
+            return ["acogmwr", "thermalmwr", "varzoommwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_m40a3":
+            return ["acogmwr", "thermalmwr", "varzoommwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        case "h1_remington700":
+            return ["acogmwr", "thermalmwr", "varzoommwr", "heartbeatmwr", "longbarrelmwr", "silencermwr", "xmagmwr"];
+        default: return [];
+    }
     return [];
 }
 
@@ -547,9 +680,6 @@ mwx_era_color_mwr(which)
 {
     switch (which)
     {
-        case "accent": return [0.82, 0.82, 0.82];
-        case "accent_dim": return [0.3, 0.3, 0.3];
-        case "background": return [0.05, 0.05, 0.05];
         default: return [1, 1, 1];
     }
     return [1, 1, 1];

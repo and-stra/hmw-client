@@ -31,6 +31,15 @@ mwx_mwr_weapons_install()
         return;
     }
 
+    // Era mwr (tasks\ERA-CONTRACT.md): HMW's layer is not loaded, the stock _class validators
+    // already accept every stock h1_* ref, and scripts\mp_patches\custom_weapons does not exist -
+    // replacing it would be an error. Nothing to do.
+    if (scripts\mp\mwx_era::name() == "mwr")
+    {
+        logprint("mwx mwr weapons: era mwr, stock validators left alone");
+        return;
+    }
+
     replacefunc(maps\mp\gametypes\_class::isvalidprimary, ::mwx_isvalidprimary);
     replacefunc(maps\mp\gametypes\_class::isvalidsecondary, ::mwx_isvalidsecondary);
     replacefunc(maps\mp\gametypes\_class::isvalidmeleeweapon, ::mwx_isvalidmeleeweapon);

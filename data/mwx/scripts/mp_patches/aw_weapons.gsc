@@ -21,6 +21,11 @@
 
 init()
 {
+	// Era mwr (tasks\ERA-CONTRACT.md): the crossbow is HMW/AW content and scripts\mp_patches\
+	// custom_weapons is not loaded there; the stock _class validators must stay untouched.
+	if (scripts\mp\mwx_era::name() == "mwr")
+		return;
+
 	replacefunc(maps\mp\gametypes\_class::isvalidprimary, ::aw_isvalidprimary);
 	replacefunc(maps\mp\gametypes\_class::buildweaponname, ::aw_buildweaponname);
 }

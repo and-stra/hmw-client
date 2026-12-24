@@ -107,7 +107,16 @@ local function install()
         and not Cac.__mwx_no_elements then
         local base_list = Cac.GetAllDefinedAndValidWeapons
         Cac.GetAllDefinedAndValidWeapons = function(storageCategory, ...)
-            return drop_none_rows(storageCategory, base_list(storageCategory, ...))
+            local kept = drop_none_rows(storageCategory, base_list(storageCategory, ...))
+            -- era mwr: the stock CAC reads its rows from this native (there is no Cac.Weapons
+            -- table in the stock menus), so the era filter has to sit here too.
+            if type(MWXEraLists) == "table" and type(MWXEraLists.Keep) == "function" then
+                local ok, filtered = pcall(MWXEraLists.Keep, kept)
+                if ok and type(filtered) == "table" then
+                    kept = filtered
+                end
+            end
+            return kept
         end
         Cac.__mwx_no_elements = true
     end
