@@ -45,8 +45,8 @@ MWX.fallback = {
 	mwr = {
 		name = "Modern Warfare Remastered",
 		short = "MWR",
-		logo = "h1_logo_mw_medium",
-		logo_size = { 360, 161 },
+		logo = "mwx_era_logo_mwr",
+		logo_size = { 320, 80 },
 		colors = { accent = { 0.27, 0.65, 0.32 }, accent_dim = { 0.15, 0.36, 0.18 },
 			background = { 0.07, 0.10, 0.11 } }
 	},
@@ -61,7 +61,7 @@ MWX.fallback = {
 	hmw = {
 		name = "Horizon MW",
 		short = "HMW",
-		logo = "h2m_mod_logo",
+		logo = "mwx_era_logo_hmw",
 		logo_size = { 320, 80 },
 		colors = { accent = { 0.95, 0.55, 0.10 }, accent_dim = { 0.38, 0.22, 0.04 },
 			background = { 0.06, 0.06, 0.07 } }
@@ -172,6 +172,15 @@ local function apply_colors(data)
 	local accent = color(data.colors and data.colors.accent)
 	local dim = color(data.colors and data.colors.accent_dim)
 	set_colors(accent, dim)
+
+	-- C (REPLY-ERA-SHOTS-2 7): the title line is an element of its own, tint it directly - the colour
+	-- table alone does not reach it because the widget copied its colour when it was built
+	if MWX.menu ~= nil then
+		pcall(function()
+			local title = MWX.menu:getFirstDescendById("generic_title")
+			if title ~= nil then title:setColor(accent) end
+		end)
+	end
 	return accent, dim
 end
 
@@ -213,8 +222,14 @@ local QUIT_LABELS = { "QUIT", "EXIT", "BACK", "LEAVE", "QUIT GAME", "EXIT GAME" 
 
 local function label_of(element)
 	local ok, text = pcall(function() return element:getText() end)
-	if ok and type(text) == "string" then return string.upper(text) end
-	return ""
+	if not ok or type(text) ~= "string" then return "" end
+	text = string.upper(text)
+	-- a button that was built with its key and not localized yet still tells us what it is
+	if string.sub(text, 1, 1) == "@" then
+		text = string.gsub(text, "^@[A-Z0-9_]*_", "")
+		text = string.gsub(text, "_CAPS$", "")
+	end
+	return text
 end
 
 local function in_list(label, list)
