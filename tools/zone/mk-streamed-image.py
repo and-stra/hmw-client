@@ -60,7 +60,11 @@ DXGI = {
     99: (4, 4, 16),   # BC7_UNORM_SRGB
     10: (1, 1, 8),    # R16G16B16A16_FLOAT
     11: (1, 1, 8),
-    2:  (1, 1, 4),    # R32G32B32A32? (not used in H1 zones)
+    2:  (1, 1, 16),   # R32G32B32A32_FLOAT
+    10: (1, 1, 8),    # R16G16B16A16_FLOAT
+    11: (1, 1, 8),    # R16G16B16A16_UNORM
+    34: (1, 1, 4),    # R16G16_FLOAT (env BRDF LUTs)
+    35: (1, 1, 4),    # R16G16_UNORM
 }
 
 
@@ -128,10 +132,11 @@ def mip_sizes(image):
     fmt = image["format"]
     if fmt not in DXGI:
         raise ValueError("unknown DXGI format %d" % fmt)
+    sides = 6 if image.get("map_type") == 5 else 1     # MAPTYPE_CUBE (5): six faces per mip
     out = []
     w, h = image["width"], image["height"]
     for _ in range(image["level_count"]):
-        out.append(mip_size(fmt, w, h))
+        out.append(mip_size(fmt, w, h) * sides)
         w = max(1, w >> 1)
         h = max(1, h >> 1)
     return out
@@ -277,4 +282,6 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
+
 

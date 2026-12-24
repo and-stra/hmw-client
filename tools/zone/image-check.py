@@ -125,6 +125,8 @@ def check_streamed(img, name, pixels_dir):
         bad.append("R5 top block %dx%d is not the image's %dx%d" % (top_dims + (w, h)))
     if img["data_len2"] != prev_bytes:
         bad.append("R5 dataLen2 %d != last block bytes %d" % (img["data_len2"], prev_bytes))
+    if pixels_dir is None:
+        return bad                            # caller checks the payload sizes itself
     for i, size in block_sizes:
         path = os.path.join(pixels_dir, "%s_stream%d.pixels" % (name, i))
         if not os.path.exists(path):
@@ -186,5 +188,6 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
 
 
