@@ -371,7 +371,10 @@ gfgiveloadout()
     self takeallweapons();
     self giveweapon(primary);
     self giveweapon(secondary);
-    self giveweapon(level.gf_melee); // MW2019 Gunfight has a melee attack; the empty class loadout has none
+    // MW2019 Gunfight has a melee attack; the empty class loadout has none. An era that answers
+    // "none" for the melee weapon plays without one.
+    if (level.gf_melee != "none")
+        self giveweapon(level.gf_melee);
     self switchtoweapon(primary);
     self setspawnweapon(primary);
     self givestartammo(primary);
@@ -573,7 +576,8 @@ gfspawnflag()
         return;
 
     level.gf_flag = spawn("script_model", level.gf_flagorigin);
-    level.gf_flag setmodel(level.gf_flagmodel);
+    if (level.gf_flagmodel != "none")
+        level.gf_flag setmodel(level.gf_flagmodel);
     level.gf_flag.angles = (0, 0, 0);
 
     level.gf_flag_progress = 0;
