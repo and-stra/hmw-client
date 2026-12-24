@@ -1416,7 +1416,9 @@ namespace fastfiles
 
 		void reallocate_attachment_pool()
 		{
-			constexpr auto multiplier = 2;
+			// ERA-SPLIT (25 Dec): stock 128, doubled to 256 - the era mwr copies bring 112 more and
+			// the load stops with "Exceeded limit of 256 'attachment' assets" (ZONES' C/C2).
+			constexpr auto multiplier = 4;
 			constexpr auto pool_size = get_pool_type_size(game::ASSET_TYPE_ATTACHMENT) * multiplier;
 			reallocate_asset_pool<game::ASSET_TYPE_ATTACHMENT, pool_size>();
 
