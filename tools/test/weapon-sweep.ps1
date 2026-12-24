@@ -238,7 +238,7 @@ function Pick-InCac($row, [int]$slot) {
         $texts = @($rendered | ForEach-Object { Norm $_.text })
         $same = 0
         foreach ($x in ($texts | Select-Object -First 4)) { if ($x -ne "" -and $names -contains $x) { $same++ } }
-        if ($same -ge 2) { $onTab = $true; break }
+        if ($same -ge [Math]::Min(2, [Math]::Max(1, $names.Count))) { $onTab = $true; break }
         Rpc "input" @{ action = "press"; command = "+moveright"; ms = 120 } 10 | Out-Null
         Start-Sleep -Milliseconds 800
     }
@@ -313,7 +313,10 @@ while ($i -lt $all.Count) {
         if ($OneSession -and $script:keepClient -and -not $script:keepClient.HasExited) {
             # one frontend session for all batches: back to the class list and go on
             for ($b = 0; $b -lt 3; $b++) { Rpc "ui_back" @{} 15 | Out-Null; Start-Sleep -Milliseconds 800; if ((Menu) -eq "CacMenu") { break } }
-            if ((Menu) -ne "CacMenu") { if (-not (Open-Cac)) { throw "the class menu did not open" } }
+            if ((Menu) -ne "CacMenu") {
+                if ((Menu) -eq "mp_main_menu") { Rpc "ui_click" @{ id = "mp_main_menu_play_online"; wait = $false } 20 | Out-Null; Wait-Menu "menu_xboxlive" 30 | Out-Null }
+                if (-not (Open-Cac)) { throw "the class menu did not open" }
+            }
             Wait-Element "cac_class_button_0" 20 | Out-Null
         } else {
             $p1 = Start-Until @("-mwx-test", "-debugport", "$Port", "+set", "mwx_test_mode", "1") { param($proc) Wait-MainMenu $proc } "cac"
@@ -329,6 +332,7 @@ while ($i -lt $all.Count) {
             if ($res.ok) {
                 "phase A: $($row.Ref) [$($row.Option)/$($row.List) #$($row.Index)] stored in slot $slot"
                 $pending += [pscustomobject]@{ Row = $row; Slot = $slot; Preview = $res.preview }
+                if ($SkipMatch) { Add-Row $row "ok" "not tested" "n/a" $(if ($res.preview) { "ok" } else { "no" }) "cac ok, match skipped" }
             } else {
                 "phase A: $($row.Ref) FAILED - $($res.why)"
                 Add-Row $row "fail" "not tested" "no" "no" ("cac: " + $res.why)
