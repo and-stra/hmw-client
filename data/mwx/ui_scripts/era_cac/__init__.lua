@@ -112,6 +112,12 @@ function MWX.Apply()
 
 	local lethal = rows(data.lethal, nil, equipment_ref)
 	local tactical = rows(data.tactical, nil, equipment_ref)
+	-- the match gives the tactical insertion from the lethal slot (HMW's perk table says so too)
+	for i = #tactical, 1, -1 do
+		if tactical[i][1] == "specialty_tacticalinsertion" then
+			lethal[#lethal + 1] = table.remove(tactical, i)
+		end
+	end
 	put("Lethal", "equipment_lethal", lethal)
 	put("Tactical", "equipment_tactical", tactical)
 	put("Equipment", "equipment_lethal", lethal)
