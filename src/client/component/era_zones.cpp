@@ -114,6 +114,46 @@ namespace era_zones
 			return {};
 		}
 
+		// A name no zone has gets a copy of the type's default asset, and that default may have come from
+		// an era zone: when the zone goes, the copy keeps pointing into it (25 Dec: 42 sounds and 6 collision
+		// maps after one change, crash 0x5AF600 while mp_overgrown loaded). The engine makes a fresh copy for
+		// a name nobody knows, so its content is right now - every older copy gets the same.
+		void refresh_default_copies()
+		{
+			constexpr game::XAssetType types[] =
+			{
+				game::ASSET_TYPE_PHYSPRESET, game::ASSET_TYPE_PHYSCOLLMAP, game::ASSET_TYPE_XANIM,
+				game::ASSET_TYPE_XMODEL_SURFS, game::ASSET_TYPE_XMODEL, game::ASSET_TYPE_MATERIAL,
+				game::ASSET_TYPE_TECHNIQUE_SET, game::ASSET_TYPE_SOUND, game::ASSET_TYPE_FX,
+			};
+
+			auto refreshed = 0;
+			for (const auto type : types)
+			{
+				const auto fresh = game::DB_FindXAssetHeader(type, "mwx_era_default", 1);
+				const auto size = static_cast<std::size_t>(game::DB_GetXAssetTypeSize(type));
+				if (!fresh.data || size <= sizeof(char*))
+				{
+					continue;
+				}
+
+				const auto* source = static_cast<const char*>(fresh.data) + sizeof(char*);
+				fastfiles::enum_asset_entries(type, [&](game::XAssetEntry* entry)
+				{
+					// zone 0 = made by the engine, every type here starts with its name
+					auto* target = static_cast<char*>(entry->asset.header.data) + sizeof(char*);
+					if (entry->zoneIndex == 0 && target != source &&
+						std::memcmp(target, source, size - sizeof(char*)) != 0)
+					{
+						std::memcpy(target, source, size - sizeof(char*));
+						++refreshed;
+					}
+				}, true);
+			}
+
+			load_timing::log_line(utils::string::va("[era zones] %i default copies refreshed", refreshed));
+		}
+
 		// load `zones` as the era's set; free_old = the engine frees the present set first, in one call
 		void load(const std::vector<std::string>& zones, const bool free_old)
 		{
@@ -294,6 +334,7 @@ namespace era_zones
 			}
 
 			busy = false;
+			refresh_default_copies();
 			auto entries = 0, names = 0;
 			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&entries](game::XAssetHeader) { ++entries; }, true);
 			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&names](game::XAssetHeader) { ++names; }, false);
@@ -329,6 +370,27 @@ namespace era_zones
 				utils::hook::nop(0x12BFD9_b, 5); // PMem_EndAlloc
 				utils::hook::nop(0x1324F9_b, 5); // PMem_Free in CL_ShutdownMemory
 			}
+
+			// test: the era's set goes and nothing comes, so a search of the process shows every pointer
+			// that still leads into it (the next era_zones::apply loads a set again)
+			command::add("mwx_era_free", []
+			{
+				if (busy || loaded.empty() || !above_set().empty() || game::VirtualLobby_Loaded())
+				{
+					console::error("[era zones] mwx_era_free: not now\n");
+					return;
+				}
+
+				load_timing::log_line(utils::string::va("[era zones] test free, %zu change(s) taken back",
+					asset_journal::undo()));
+				fastfiles::drop_asset_caches();
+				static game::XZoneInfo info{};
+				info.name = nullptr;
+				info.allocFlags = 0;
+				info.freeFlags = game::DB_ZONE_ERA;
+				game::DB_LoadXAssets(&info, 1, game::DBSyncMode::DB_LOAD_ASYNC_NO_SYNC_THREADS);
+				loaded.clear();
+			});
 
 			command::add("mwx_vlobby_close", []
 			{

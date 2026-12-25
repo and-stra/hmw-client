@@ -12,6 +12,7 @@
 #include "game/game.hpp"
 #include "game/dvars.hpp"
 
+#include <utils/flags.hpp>
 #include <utils/io.hpp>
 #include <utils/nt.hpp>
 #include <utils/string.hpp>
@@ -439,6 +440,32 @@ namespace era
 			set(requested);
 		}
 
+		// The era the player left the game in; mw2 on the first start. Era hmw is out of the menu since
+		// 25 Dec 2026 (user: only MWR and MW2 for now) and starts with +set mwx_era hmw only.
+		const char* last_era_file = "players2/mwx_last_era.txt";
+
+		bool remembers_era()
+		{
+			// a test client or player 2 must not change what the player finds at the next start
+			return !game::environment::is_dedi() && !utils::flags::has_flag("mwx-test") &&
+				!utils::flags::has_flag("ss_role");
+		}
+
+		std::string start_era()
+		{
+			if (game::environment::is_dedi())
+			{
+				return hmw;
+			}
+
+			std::string name;
+			if (remembers_era() && utils::io::read_file(last_era_file, &name) && valid(name) && name != hmw)
+			{
+				return name;
+			}
+			return mw2;
+		}
+
 		class component final : public component_interface
 		{
 		public:
@@ -463,8 +490,8 @@ namespace era
 				// a string dvar cannot be registered in post_unpack (MT_AllocIndex, script string)
 				scheduler::once([]()
 				{
-					g_dvar = dvars::register_string("mwx_era", current().c_str(), game::DVAR_FLAG_NONE,
-						"The era the game runs as: hmw (today's behaviour) | mwr | mw2");
+					g_dvar = dvars::register_string("mwx_era", start_era().c_str(), game::DVAR_FLAG_NONE,
+						"The era the game runs as: mwr | mw2 (hmw: tests only)");
 					dvars::callback::on_new_value("mwx_era", on_dvar_changed);
 
 					// the in-game check of the frame: era, where the table came from, how often the
@@ -564,6 +591,11 @@ namespace era
 			game::Dvar_SetFromStringByNameFromSource("mwx_era", name.c_str(),
 				game::DVAR_SOURCE_INTERNAL);
 			g_applying_dvar = false;
+		}
+
+		if (remembers_era() && name != hmw)
+		{
+			utils::io::write_file(last_era_file, name, false);
 		}
 
 		notify(name);

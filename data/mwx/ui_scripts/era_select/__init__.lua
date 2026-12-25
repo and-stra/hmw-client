@@ -34,7 +34,7 @@ end
 LUI.MWXEraSelect = LUI.MWXEraSelect or {}
 local MWX = LUI.MWXEraSelect
 
-MWX.order = { "hmw", "mwr", "mw2" }   -- ring; hmw stays reachable until both eras are proven (J)
+MWX.order = { "mwr", "mw2" }   -- ring; hmw is out for now (user, 25 Dec)
 MWX.menu = nil
 MWX.block = nil
 MWX.key_wrapped = false
@@ -417,7 +417,7 @@ local function build(menu)
 		block:addElement(names)
 		MWX.dots = {}
 		MWX.dot_buttons = {}
-		for _, era in ipairs({ "mwr", "mw2", "hmw" }) do
+		for _, era in ipairs(MWX.order) do
 			local holder = LUI.UIButton.new({
 				leftAnchor = true, topAnchor = true, width = 84, height = hintFont.Height
 			})
