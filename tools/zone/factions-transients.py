@@ -235,6 +235,10 @@ def main(argv):
     ap.add_argument("--scratch", default="", help="build root: <scratch>\\zonetool, \\zone_source, "
                                                   "\\zone (never GAME)")
     ap.add_argument("--build", action="store_true")
+    # S2 install (OC-FACTIONS2): merge the character pools into the engine list without rebuilding
+    # the files - the 73 files are already built (work\factions\out), only the list must reach
+    # GAME\zonetool\transients\common_core_mp.asslist next to the gun pools.
+    ap.add_argument("--list-only", action="store_true")
     ap.add_argument("--out", default="", help="where the built .ff files go "
                                               "(default <scratch>\\zone)")
     ap.add_argument("--list-out", default="", help="the asslist to merge into (default: the "
@@ -293,6 +297,18 @@ def main(argv):
                 else "needs a dump of that zone first")
         print("not in %s (%d models, %s): %s"
               % (zone, len(models), what, ", ".join(sorted(set(models)))))
+    if args.list_only:
+        if not args.scratch:
+            raise SystemExit("--list-only needs --scratch (the root whose zone_source\\ is read)")
+        list_out = args.list_out or os.path.join(args.scratch, "zonetool", "transients",
+                                                 "common_core_mp.asslist")
+        os.makedirs(os.path.dirname(list_out), exist_ok=True)
+        doc = merge_list(list_out, entries, {POOL[k]: v for k, v in SLOTS.items()})
+        asslist.write(doc, list_out)
+        print("merged %d character file(s) into %s (the gun pools stay)"
+              % (sum(len(v) for v in entries.values()), list_out))
+        return 0
+
     if args.dry_run or not args.build:
         print("dry run: nothing built" if args.dry_run else "nothing built (pass --build)")
         return 0

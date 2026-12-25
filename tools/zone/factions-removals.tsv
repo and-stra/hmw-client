@@ -1,0 +1,10 @@
+# rows that leave mwx_factions for good (OC-FACTIONS2 point 2).
+# group 'mw3_spare': the four spare MW3 port bodies. Proofs in
+# reports\ERA\factions-removals.md: (a) no zone references them (asset_listing:
+# only hmw_dlc_factions and mwx_factions define them, no `xmodel,,` row anywhere),
+# (b) their names are in no GSC/Lua/CSV/menu text (HMW's and H1's included),
+# (c) the missing-asset log over a full run - Claude's gate (this build cannot run).
+xmodel,body_h2_pmcmw3_assault	mw3_spare
+xmodel,body_h2_rumw3_assault	mw3_spare
+xmodel,head_h2_pmcmw3_assault	mw3_spare
+xmodel,head_h2_rumw3_assault	mw3_spare
