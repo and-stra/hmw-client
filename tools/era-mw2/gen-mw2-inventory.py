@@ -303,18 +303,21 @@ DEATHSTREAKS = [
 ]
 
 # ---------------------------------------------------------------- camos
-# MW2's nine static camos. HMW's camotable is not dumped; the six "ok" names are MWR's own rows
-# (refs\h1_dump\h1_dump\mp\camotable.csv), which HMW ships unchanged (unverified).
+# MW2-GAPS (25 Dec): HMW's mp/camotable.csv was read after all - the override our own zone ships
+# (work\dump\mwx_fixes\override\mp\camotable.csv, generated from HMW's dump by
+# tools\zone\gen-mwx-fixes.py and installed by stock_weapons::patch_camo_table) keeps HMW's rows
+# 1..8 and they ARE MW2's eight: camo016 Desert .. camo023 Fall, in MW2's unlock order. The earlier
+# "unverified / MWR loot camos" reading came from MWR's own camotable, which is a different table.
+# Every material ships in a loaded zone (hmw_post_gfx / hmw_patch_code_post_gfx_mp).
 CAMOS = [
-    ('Desert', 'desert', 'ok', 'camotable.csv row 1 (MWR)'),
-    ('Arctic', None, 'missing', 'camotable.csv has no arctic row (its white camo is MPUI_WINTER_TIGER, a different look)'),
-    ('Woodland', 'woodland', 'ok', 'camotable.csv row 2'),
-    ('Digital', 'digital', 'ok', 'camotable.csv row 3'),
-    ('Blue Tiger', 'bluetiger', 'ok', 'camotable.csv row 4'),
-    ('Red Tiger', 'redtiger', 'ok', 'camotable.csv row 5'),
-    ('Fall', None, 'missing', 'no fall row in camotable.csv'),
-    ('Autumn', None, 'missing', 'no autumn row in camotable.csv'),
-    ('Gold', 'gold', 'ok', 'camotable.csv row 12'),
+    ('Desert', 'camo016', 'ok', 'camotable row 1 MPUI_DESERT -> camo_h2m_desert (hmw_post_gfx)'),
+    ('Arctic', 'camo017', 'ok', 'row 2 MPUI_ARCTIC -> camo_h2m_arctic (hmw_post_gfx)'),
+    ('Woodland', 'camo018', 'ok', 'row 3 MPUI_WOODLAND -> camo_h2m_woodland (hmw_post_gfx)'),
+    ('Digital', 'camo019', 'ok', 'row 4 MPUI_DIGITAL -> camo_h2m_digital (hmw_post_gfx)'),
+    ('Urban', 'camo020', 'ok', 'row 5 MPUI_URBAN -> camo_h2m_urban (hmw_post_gfx)'),
+    ('Blue Tiger', 'camo021', 'ok', 'row 6 MPUI_BLUE_TIGER -> camo_hmw_blue_tiger (hmw_patch_code_post_gfx_mp)'),
+    ('Red Tiger', 'camo022', 'ok', 'row 7 MPUI_RED_TIGER -> camo_hmw_red_tiger (hmw_patch_code_post_gfx_mp)'),
+    ('Fall', 'camo023', 'ok', 'row 8 MPUI_ORANGE_FALL -> camo_h2m_orange_fall (hmw_post_gfx)'),
 ]
 
 
@@ -405,7 +408,7 @@ def main():
 
     for name, ref, state, source in CAMOS:
         rows.append(tsv_row('camo', name, name, ref, state,
-                            'camotable.csv (MWR rows; HMW camotable not dumped)', source))
+                            'HMW mp/camotable.csv (the override our zone ships)', source))
 
     if not os.path.isdir(OUT_DIR):
         os.makedirs(OUT_DIR)

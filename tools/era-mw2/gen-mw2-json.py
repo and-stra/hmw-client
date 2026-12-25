@@ -155,8 +155,11 @@ def main():
         'tables': {'mp/perktable.csv': 'stock'},
         'guns': guns(),
         'attachments': era_attachments(),
-        # MW2's eight static camos (desert, arctic, woodland, digital, urban, blue tiger, red tiger, fall):
-        # HMW's camo table has them as camo016 .. camo023.
+        # MW2's eight static camos in MW2's unlock order (desert, arctic, woodland, digital, urban,
+        # blue tiger, red tiger, fall). HMW's mp/camotable.csv rows 1..8 are exactly those, with the
+        # refs camo016..camo023 and materials that ship (MW2-GAPS 25 Dec: read from the camotable
+        # override our zone carries, work\dump\mwx_fixes\override\mp\camotable.csv;
+        # tools\era-mw2\check-cac.py proves the mapping and the materials).
         'camos': ['camo%03d' % n for n in range(16, 24)],
         'lethal': ['h1_fraggrenade', 'h2_semtex', 'iw9_throwknife', 'h1_c4', 'h1_claymore',
                    # MW2-GAPS (25 Dec): MW2's Blast Shield is equipment (one of the 7), not a perk:

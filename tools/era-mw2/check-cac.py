@@ -53,14 +53,50 @@ def universe():
     return refs
 
 
-def camo_rows():
-    out = set()
-    with io.open(CAMOTABLE, encoding='utf-8', errors='replace') as fh:
+# MW2-GAPS (25 Dec): HMW's own mp/camotable.csv, as the override our zone ships (built from HMW's
+# dump by tools\zone\gen-mwx-fixes.py; rows 1..8 are HMW's untouched). Columns: 1 = ref, 2 = the
+# MPUI_ name, 8 = the camo material.
+HMW_CAMOTABLE = r'F:\hmw-workspace\work\dump\mwx_fixes\override\mp\camotable.csv'
+ASSET_INDEX = r'F:\hmw-workspace\reports\asset-index.tsv'
+
+# MW2's eight camos in the game's own unlock order = HMW's rows 1..8. The value is the MPUI_ name
+# the row must carry; camo023 is MW2's Fall and HMW calls the same row MPUI_ORANGE_FALL (its name,
+# the art is MW2's - a text difference only, documented in reports\CONTENT\mw2-missing.md).
+MW2_CAMOS = [
+    ('Desert', ['MPUI_DESERT']),
+    ('Arctic', ['MPUI_ARCTIC']),
+    ('Woodland', ['MPUI_WOODLAND']),
+    ('Digital', ['MPUI_DIGITAL']),
+    ('Urban', ['MPUI_URBAN']),
+    ('Blue Tiger', ['MPUI_BLUE_TIGER']),
+    ('Red Tiger', ['MPUI_RED_TIGER']),
+    ('Fall', ['MPUI_FALL', 'MPUI_ORANGE_FALL']),
+]
+
+
+def hmw_camo_rows():
+    """ref -> (MPUI name, material) from HMW's camotable, {} when the override is not staged."""
+    if not os.path.isfile(HMW_CAMOTABLE):
+        return {}
+    out = {}
+    with io.open(HMW_CAMOTABLE, encoding='utf-8', errors='replace') as fh:
         for line in fh:
             parts = line.rstrip('\n').split(',')
-            if parts and re.match(r'^\d+$', parts[0]) and len(parts) > 1:
-                out.add(parts[1])
+            if len(parts) > 8 and re.match(r'^\d+$', parts[0]):
+                out[parts[1]] = (parts[2], parts[8])
     return out
+
+
+def material_in_a_zone(name):
+    """True/False for "a zone carries the material"; None when the index is not there."""
+    if not name or not os.path.isfile(ASSET_INDEX):
+        return None
+    needle = 'material,' + name
+    with io.open(ASSET_INDEX, encoding='utf-8', errors='replace') as fh:
+        for line in fh:
+            if line.rstrip('\r\n').endswith(needle):
+                return True
+    return False
 
 
 def perk_refs():
@@ -113,11 +149,27 @@ def main():
     if other:
         add('hidden-other', '%d refs' % len(other), 'INFO', ','.join(other))
 
-    # 4 camos
-    cams = {'camo%03d' % n for n in range(16, 24)}  # MW2's eight, HMW's camo table rows 1..8
-    bad = [c for c in data['camos'] if c not in cams]
-    add('camo-in-camotable', '%d camos' % len(data['camos']), 'PASS' if not bad else 'FAIL',
-        'not in mp/camotable.csv: ' + ','.join(bad) if bad else 'all rows exist (MWR table)')
+    # 4 camos: every id is one of MW2's eight, in MW2's order, and its material ships in a zone
+    camos = hmw_camo_rows()
+    if not camos:
+        add('camo-is-mw2', '%d camos' % len(data['camos']), 'FAIL',
+            'HMW camotable not staged: %s (tools\\zone\\gen-mwx-fixes.py)' % HMW_CAMOTABLE)
+    else:
+        bad = []
+        for index, ref in enumerate(data['camos']):
+            row = camos.get(ref)
+            if row is None:
+                bad.append('%s: no row' % ref)
+                continue
+            name, material = row
+            accepted = MW2_CAMOS[index][1]
+            if name not in accepted:
+                bad.append('%s: %s, expected %s' % (ref, name, '|'.join(accepted)))
+            if material_in_a_zone(material) is False:
+                bad.append('%s: material %s in no zone' % (ref, material))
+        add('camo-is-mw2', '%d camos' % len(data['camos']), 'PASS' if not bad else 'FAIL',
+            '; '.join(bad[:6]) if bad else
+            'MW2\'s eight in order, every material in a loaded zone')
 
     # 5 perks
     perks = perk_refs()
