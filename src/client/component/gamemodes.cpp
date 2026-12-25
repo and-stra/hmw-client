@@ -1782,7 +1782,7 @@ namespace gamemodes
 
 				// survival prototype: the switch that offers the gametype and starts the mode, and
 				// the enemy backend ("auto" = agents first with the bots as the fallback)
-				dvars::register_string("mwx_survival", "0", game::DVAR_FLAG_NONE,
+				dvars::register_string("mwx_survival", "1", game::DVAR_FLAG_NONE,
 					"Survival prototype: 1 offers and starts the survival gametype");
 				dvars::register_string("mwx_survival_backend", "auto", game::DVAR_FLAG_NONE,
 					"Survival enemy backend: auto (agents, bots as fallback) | agents | bots");

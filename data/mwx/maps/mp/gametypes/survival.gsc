@@ -713,6 +713,15 @@ mwx_surv_all_down()
 
 // --- the wave loop ------------------------------------------------------------------------------
 
+// the match end shows the final killcam unless the winner of it is "none" (HMW and MWR alike)
+mwx_surv_no_final_killcam()
+{
+    level waittill("game_ended");
+    level.finalkillcam_winner = "none";
+    waittillframeend;
+    level.finalkillcam_winner = "none";
+}
+
 mwx_surv_main()
 {
     level endon("game_ended");
@@ -725,6 +734,11 @@ mwx_surv_main()
 
     mwx_surv_choose_backend();
 
+    // no killcam in Survival (MW3 has none): an enemy is no player, its calling card is white blocks
+    level.killcam = 0;
+    setdvar("scr_game_allowkillcam", "0");
+    level thread mwx_surv_no_final_killcam();
+
     // DECISION-FACTIONS: the armies are the MAP's, never the era's - the players hold the map's
     // allies, the enemies its axis army (the bodies come from the army layer, survival_agents.gsc)
     print("[survival] map " + getdvar("mapname") + ": players " + game["allies"] + ", enemies " + game["axis"]);
@@ -733,7 +747,7 @@ mwx_surv_main()
     level thread mwx_surv_shop_watch();   // its own thread: it loops forever
     level thread mwx_surv_hud_loop();
 
-    wait 3.0;
+    wait 8.0;
 
     waves = mwx_surv_waves();
     level.mwx_surv.wavecount = waves.size;
