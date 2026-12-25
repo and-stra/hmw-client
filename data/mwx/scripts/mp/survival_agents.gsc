@@ -14,11 +14,19 @@
 //
 // Failure rule (task v4): no slot or no body after 5 s = one log line, the bots take over.
 
-#include scripts\survival_data;
+#include scripts\mp\survival_data;
 
 mwx_surv_agents_ready()
 {
     return isdefined(level.mwx_surv) && isdefined(level.mwx_surv.agents_ok) && level.mwx_surv.agents_ok;
+}
+
+// the probe the mode waits for (its own thread, so a script error in the engine's agent framework
+// only kills the probe and the mode falls back to bots)
+mwx_surv_agents_probe()
+{
+    mwx_surv_agents_init();
+    level.mwx_surv.agents_probe_done = 1;
 }
 
 // called once at mode start; 1 = agents usable, 0 = use the bots
@@ -73,107 +81,128 @@ mwx_surv_agents_init()
     return 1;
 }
 
-// our spawn: the stock player spawn does the engine work. The spawn POINT is H1's (MAIN's probe: an
-// origin passed as (0,0,0) dropped the agent out of the map), so the agent spawns where H1 wants and
-// is moved to the mode's point afterwards. The arguments are add_humanoid_agent's var_5..var_8: the
-// difficulty is the last one (spawn_agent_player's agent_override_difficulty).
+// our spawn: the stock player spawn does everything, and it picks the point itself (the gametype's
+// getspawnpoint: the enemy side's spawns, away from the players). A point of our own is not passed:
+// an agent put on a ground trace fell through the map (lane 2, Crash). The difficulty is
+// add_humanoid_agent's last argument (spawn_agent_player's agent_override_difficulty).
 mwx_surv_agent_spawn(origin, angles, team_entity, randomized, respawn, difficulty)
 {
     // self = the agent
-    target = undefined;
-
-    if (isdefined(origin) && (abs(origin[0]) > 1 || abs(origin[1]) > 1))
-        target = origin;
-
     maps\mp\agents\_agents::spawn_agent_player(undefined, undefined, undefined, randomized, respawn, difficulty);
-
-    wait 0.1;
-
-    if (isdefined(target))
-    {
-        self setorigin(target);
-        if (isdefined(angles))
-            self.angles = angles;
-    }
-
-    // MAIN's probe: model= is empty after giveandapplyloadout, so the body and the head are set here
     mwx_surv_agent_body(self);
 
     if (isdefined(level.mwx_surv_on_agent_spawned))
         [[level.mwx_surv_on_agent_spawned]](self);
 }
 
-// the enemy army of the MAP (DECISION-FACTIONS 24 Dec): 3-4 body variants so a wave does not look
-// cloned; the head belongs to the body
-mwx_surv_agent_body(agent)
+// The armies of the MAP (user rule: factions belong to the map, never to the era). Players and bots
+// get their body from the costume table with the map's environment or the port's army; the builtin
+// (setcostumemodels) does nothing on an agent, so the same rows are read here: one body and head per
+// weapon class and side. Called from the gametype's main(), models can only be precached there.
+mwx_surv_armies_precache()
 {
-    variants = [];
+    level.mwx_surv_army = [];
+    environment = getmapcustom("environment");
+    wanted = [];
 
-    foreach (suffix in ["", "_2", "_3", "_4"])
+    foreach (team in ["allies", "axis"])
     {
-        // DECISION-FACTIONS (24 Dec): factions belong to the MAP, never the era. The army layer
-        // (MWR's map -> two armies table, ZONES' bodies) answers the map's hostile army through
-        // these dvars; the era role is only the fallback until a map answers them.
-        body = getdvar("mwx_army_enemy_body" + suffix);
-        head = getdvar("mwx_army_enemy_head" + suffix);
-
-        if (!isdefined(body) || body == "")
-        {
-            body = scripts\mp\mwx_era::role("survival_enemy_body" + suffix);
-            head = scripts\mp\mwx_era::role("survival_enemy_head" + suffix);
-
-            if (!isdefined(level.mwx_surv.armyfallbacklogged))
-            {
-                level.mwx_surv.armyfallbacklogged = 1;
-                print("[survival] agents: the map has no army body (mwx_army_enemy_body*), using the era role");
-            }
-        }
-
-        if (!isdefined(body) || body == "none")
-            continue;
-
-        entry = [];
-        entry["body"] = body;
-        entry["head"] = head;
-        variants[variants.size] = entry;
+        level.mwx_surv_army[team] = [];
+        wanted[team] = scripts\mp_patches\custom_teams::mwx_costume_environment(environment, team);
     }
 
-    if (variants.size == 0)
+    table = "mp/costumemodeltable.csv";
+
+    for (row = 1; row < 6000; row++)
     {
-        print("[survival] agents: no army body for this map or era, the body stays empty");
+        model = tablelookupbyrow(table, row, 0);
+        if (!isdefined(model) || model == "")
+            break;
+
+        category = tablelookupbyrow(table, row, 1);
+        if (category != "shirt" && category != "head")
+            continue;
+
+        side = tablelookupbyrow(table, row, 11);
+        team = "axis";
+        if (side == "ally")
+            team = "allies";
+        else if (side != "!ally")
+            continue;
+
+        if (tablelookupbyrow(table, row, 10) != wanted[team])
+            continue;
+
+        if (tablelookupbyrow(table, row, 13) == "female")
+            continue;
+
+        klass = tablelookupbyrow(table, row, 12);
+        if (klass == "")
+            klass = "assault";
+
+        // the first row of a class is the army's own look, later ones are loot heads and skin tones
+        key = category + "_" + klass;
+        if (isdefined(level.mwx_surv_army[team][key]))
+            continue;
+
+        level.mwx_surv_army[team][key] = model;
+        precachemodel(model);
+    }
+
+    foreach (team in ["allies", "axis"])
+        print("[survival] army of " + team + " (" + wanted[team] + "): " + level.mwx_surv_army[team].size + " models");
+}
+
+// the costume table's class names for a weapon
+mwx_surv_body_class(weapon)
+{
+    switch (weaponclass(weapon))
+    {
+        case "smg": return "smg";
+        case "mg": return "lmg";
+        case "spread": return "shotgun";
+        case "sniper": return "sniper";
+    }
+    return "assault";
+}
+
+mwx_surv_agent_body(agent, weapon)
+{
+    army = level.mwx_surv_army[agent.team];
+
+    if (!isdefined(weapon))
+        weapon = agent getcurrentweapon();
+
+    klass = mwx_surv_body_class(weapon);
+    if (!isdefined(army["shirt_" + klass]))
+        klass = "assault";
+
+    if (!isdefined(army["shirt_" + klass]))
+    {
+        if (!isdefined(level.mwx_surv.bodylogged))
+            print("[survival] agents: no army body for this map, team " + agent.team);
+        level.mwx_surv.bodylogged = 1;
         return;
     }
 
-    variant = variants[randomint(variants.size)];
-    body = variant["body"];
-    head = variant["head"];
-
     // a re-used slot keeps its old attachments
     agent detachall();
-    agent setmodel(body);
+    agent setmodel(army["shirt_" + klass]);
 
-    // a body the loaded zones do not have leaves model empty: fall back to a model that always is
-    // (era mwr names OpFor bodies that only mwx_era_mwr ships, see reports\ERA\STATE-ZONES.md)
-    if (!isdefined(agent.model) || agent.model == "")
-    {
-        fallback = scripts\mp\mwx_era::role("survival_enemy_body_fallback");
-        if (!isdefined(fallback) || fallback == "none")
-            fallback = "body_usmc_desert_assault_mp";
+    head = army["head_" + klass];
+    if (!isdefined(head))
+        head = army["head_assault"];
 
-        agent setmodel(fallback);
-        head = scripts\mp\mwx_era::role("survival_enemy_head_fallback");
-
-        if (!isdefined(level.mwx_surv.bodyfallbacklogged))
-        {
-            level.mwx_surv.bodyfallbacklogged = 1;
-            print("[survival] agents: body " + body + " is not in the loaded zones, using " + fallback);
-        }
-    }
-
-    if (isdefined(head) && head != "none")
+    if (isdefined(head))
     {
         agent attach(head, "", 1);
         agent.headmodel = head;
+    }
+
+    if (!isdefined(level.mwx_surv.bodylogged))
+    {
+        level.mwx_surv.bodylogged = 1;
+        print("[survival] agents: body " + army["shirt_" + klass]);
     }
 }
 

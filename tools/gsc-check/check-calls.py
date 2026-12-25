@@ -236,11 +236,15 @@ def main():
         rel = os.path.relpath(path, args.root)
         code = sources.text(path)
         problems += check_includes(rel, code, sources.resolve)
+        problems += check_nested_literal(rel, code)
         problems += check_code(rel, path, code, sources.local(path),
                                funcs, meths, owner, reference, args.no_methods)
 
     for rel, no, kind, name, note in problems:
-        print("%s:%d: %s call '%s' cannot resolve here - %s" % (rel, no, kind, name, note))
+        if kind == "literal":
+            print("%s:%d: %s" % (rel, no, note))
+        else:
+            print("%s:%d: %s call '%s' cannot resolve here - %s" % (rel, no, kind, name, note))
     if problems:
         print("%d problem(s)" % len(problems))
         return 1
@@ -289,6 +293,23 @@ def check_code(rel, path, code, local, funcs, meths, owner, reference, no_method
     return problems
 
 
+def check_nested_literal(rel, code):
+    """H1 reads "[ [" as the function-pointer call [[ ]]: a nested array literal cannot compile
+    (MODES, lane 2, 24 Dec: survival_data.gsc "23:33: unexpected ','"). [[level.f]] stays legal."""
+    problems = []
+    literal = re.compile(r"\[\s*\[")
+    function_ref = re.compile(r"\[\[\s*[A-Za-z_][\w.]*")
+    for no, line in enumerate(code.splitlines(), 1):
+        body = strip_strings(line)
+        for m in literal.finditer(body):
+            if function_ref.match(body, m.start()):
+                continue
+            problems.append((rel, no, "literal", "",
+                             "nested array literal (H1 reads '[ [' as [[ ]]): " + line.strip()))
+            break
+    return problems
+
+
 def check_includes(rel, code, resolve):
     """Every #include must name a script the compiler can read (it fails the whole script)."""
     problems = []
@@ -309,12 +330,17 @@ SELF_TEST = [
     ("cross-file", "test() { mwxgridironbotthrow( self, 1, 2 ); }"),
     ("function", "test() { getvelocity( self ); }"),
     ("include", "#include mwx\\tests\\nope\n\ntest() { }"),
+    ("literal", "test() { a = [ [ 1, 2 ] ]; }"),
+    ("literal", "test() { a = [[ 1 ]]; }"),
     # the fixed forms must stay quiet
     (None, "test() { player.health = player.maxhealth; }"),
     (None, "test() { self maps\\mp\\gametypes\\_hud_util::setPoint( 0, 0 ); }"),
     (None, "test() { self getvelocity(); }"),
     (None, "test() { level.players[0] getvelocity(); }"),
     (None, "#include mwx\\tests\\_test;\n\ntest() { }"),
+    (None, "test() { a = [ 1, 2 ]; }"),
+    (None, "test() { [[level.callbacklaststand]]( 1 ); }"),
+    (None, "test() { a = [[level.func]]( 1 ); }"),
 ]
 
 
@@ -325,6 +351,7 @@ def self_test(funcs, meths, owner, reference):
     for want, code in SELF_TEST:
         got = check_code("selftest.gsc", "selftest.gsc", code, defines(code), funcs, meths, owner, reference)
         got += check_includes("selftest.gsc", code, resolve)
+        got += check_nested_literal("selftest.gsc", code)
         kinds = {p[2] for p in got}
         if want is None:
             if got:

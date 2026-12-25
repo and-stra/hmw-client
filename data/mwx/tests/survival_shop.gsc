@@ -3,7 +3,8 @@
 
 #include mwx\tests\_test;
 #include maps\mp\gametypes\_mwx_modes;
-#include scripts\survival_data;
+#include scripts\mp\survival_data;
+#include scripts\mp\survival_enemy;
 
 mwx_surv_shop_human()
 {

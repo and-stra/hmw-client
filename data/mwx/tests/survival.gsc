@@ -4,7 +4,8 @@
 
 #include mwx\tests\_test;
 #include maps\mp\gametypes\_mwx_modes;
-#include scripts\survival_data;
+#include scripts\mp\survival_data;
+#include scripts\mp\survival_enemy;
 
 mwx_surv_test_humans()
 {
@@ -23,7 +24,7 @@ main()
 {
     test_step("the tables");
 
-    waves = scripts\survival_data::mwx_surv_waves();
+    waves = mwx_surv_waves();
     test_assert(waves.size == 15, "waves 1-15 of the CSV", "15", waves.size);
 
     // the CSV's wave 1 (easy 7), wave 5 (regular 12), wave 15 (hardened 9 + chemical 3 + chopper 2)
@@ -37,14 +38,14 @@ main()
     test_assert(waves[0][1] == 1 && waves[1][1] == 2 && waves[2][1] == 3, "station unlocks at 1/2/3",
         "1 2 3", waves[0][1] + " " + waves[1][1] + " " + waves[2][1]);
 
-    types = scripts\survival_data::mwx_surv_types();
+    types = mwx_surv_types();
     test_assert(isdefined(types["easy"]) && isdefined(types["hardened"]), "enemy types", "easy+hardened",
         isdefined(types["easy"]));
     test_assert(types["easy"][1] == 50 && types["hardened"][1] == 158, "health from the CSV", "50/158",
         types["easy"][1] + "/" + types["hardened"][1]);
 
     // placeholders resolve to a type that works and say so
-    resolved = scripts\survival_data::mwx_surv_spawn_type("dog_reg");
+    resolved = mwx_surv_spawn_type("dog_reg");
     test_assert(resolved[0] == "easy" && resolved[1] == 1, "a dog is a named placeholder",
         "easy+placeholder", resolved[0] + "+" + resolved[1]);
 
@@ -60,7 +61,7 @@ main()
     humans = mwx_surv_test_humans();
     test_assert(humans.size > 0, "a human player", ">0", humans.size);
 
-    enemy = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0), maps\mp\gametypes\survival::mwx_surv_enemy_team());
+    enemy = mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0), maps\mp\gametypes\survival::mwx_surv_enemy_team());
     test_assert(isdefined(enemy), "an enemy spawned", "entity", isdefined(enemy) ? "ok" : "none");
 
     if (isdefined(enemy))
@@ -83,7 +84,7 @@ main()
 
     for (i = 0; i < 2; i++)
     {
-        e = scripts\survival_enemy::mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0), maps\mp\gametypes\survival::mwx_surv_enemy_team());
+        e = mwx_surv_spawn("easy", maps\mp\gametypes\survival::mwx_surv_spawn_origin(), (0, 0, 0), maps\mp\gametypes\survival::mwx_surv_enemy_team());
 
         if (!isdefined(e))
             break;
@@ -92,13 +93,13 @@ main()
         e dodamage(1000, e.origin, humans[0], humans[0], "MOD_RIFLE_BULLET");
 
         waited = 0;
-        while (scripts\survival_enemy::mwx_surv_count_alive() > 0 && waited < 10)
+        while (mwx_surv_count_alive() > 0 && waited < 10)
         {
             wait 0.25;
             waited = waited + 0.25;
         }
 
-        if (scripts\survival_enemy::mwx_surv_count_alive() == 0)
+        if (mwx_surv_count_alive() == 0)
             reached++;
     }
 

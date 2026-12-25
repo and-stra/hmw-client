@@ -33,7 +33,7 @@ main()
     for (index = 0; index < victims.size; index++)
     {
         victim = victims[index];
-        before = victim getmodel();
+        before = victim.model;
         test_kill(victim, victim, "h1_ak47_mp");
         wait 0.6;
 
@@ -43,7 +43,7 @@ main()
 
         model = "";
         if (isdefined(body))
-            model = body getmodel();
+            model = body.model;
 
         bodies[index] = body;
         test_log("corpse " + index + ": player model " + before + ", corpse " +
@@ -63,10 +63,14 @@ main()
         if (isdefined(body))
         {
             here = 1;
-            model = body getmodel();
+            model = body.model;
             present++;
         }
-        test_log("after 3 s corpse " + index + ": " + (here ? "there" : "GONE") + " model " + model);
+        gone = "there";
+        if (!here)
+            gone = "GONE";
+
+        test_log("after 3 s corpse " + index + ": " + gone + " model " + model);
     }
 
     test_assert(present == bodies.size, "every corpse is still there after 3 s",

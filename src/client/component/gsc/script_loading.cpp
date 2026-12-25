@@ -302,6 +302,7 @@ namespace gsc
 		{
 			if (!game::Scr_LoadScript(name.data()))
 			{
+				console::warn("[script] Scr_LoadScript('%s') failed\n", name.data());
 				return;
 			}
 			level_scripts.insert(name);
