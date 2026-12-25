@@ -1545,6 +1545,10 @@ namespace fastfiles
 			// 'luafile' assets" on the first start with mwx_ui of ZONES READY-ERA-ZONES-9. A leaf
 			// type like reverbpreset; no engine data behind it.
 			reallocate_asset_pool<game::ASSET_TYPE_LUA_FILE, 1024>();
+
+			// raw files: every era ships its own csv/lua raw files and each weapon zone that streams in at a
+			// spawn adds one, so a class chosen in era mw2 hit the stock 1024 (25 Dec, lobby match on Rust)
+			reallocate_asset_pool<game::ASSET_TYPE_RAWFILE, 4096>();
 			reallocate_attachment_and_weapon();
 			reallocate_sound_pool();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_XANIM, 2>();
