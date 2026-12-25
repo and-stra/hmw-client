@@ -130,10 +130,11 @@ mwx_surv_types()
     types["martyrdom"] = ["survival_weapon_martyrdom", 86, 1.25, 150, "martyrdom", "normal"];
     types["claymore"] = ["survival_weapon_claymore", 158, 1.3, 150, "claymore", "hard"];
 
-    // placeholders: no dog model, no gas mask, no shield and no juggernaut suit in the MP zones
-    // (blueprint (b)). They are spawned as the closest type that works and named as placeholders.
-    types["dog_reg"] = ["survival_weapon_easy", 100, 1.4, 100, "placeholder:easy", "easy"];
-    types["dog_splode"] = ["survival_weapon_martyrdom", 100, 1.4, 150, "placeholder:martyrdom", "easy"];
+    // the attack dogs are real when the dog zone is loaded (mwx_survival.ff, survival_dogs.gsc):
+    // MW3's numbers, 100 health and 1.4x speed. Without the zone mwx_surv_spawn_type() names the
+    // soldier they fall back to, so the wave still fills and says placeholder.
+    types["dog_reg"] = ["survival_weapon_easy", 100, 1.4, 100, "dog", "easy"];
+    types["dog_splode"] = ["survival_weapon_martyrdom", 100, 1.4, 150, "dog", "easy"];
     types["chemical"] = ["survival_weapon_hardened", 135, 1.3, 150, "placeholder:hardened", "hard"];
     // the juggernaut is real: an LMG (MW3's suit carries a minigun, which is in no zone of ours - see
     // handoff\OC-SURVIVAL.md), 1200 health (a regular has 86) and 0.6x speed. The suit and the riot
@@ -158,10 +159,40 @@ mwx_surv_spawn_type(type)
 
     flags = types[type][4];
 
+    // the attack dogs need their own zone (survival_dogs.gsc); without it the dog waves keep the
+    // soldier they had before, and the wave summary says placeholder
+    if (issubstr(flags, "dog"))
+    {
+        if (mwx_surv_dogs_ready())
+            return [ type, 0 ];
+
+        return [ "easy", 1 ];
+    }
+
     if (issubstr(flags, "placeholder:"))
         return [ getsubstr(flags, 12, flags.size), 1 ];
 
     return [ type, 0 ];
+}
+
+// --- attack dogs ---------------------------------------------------------------------------------
+// The dogs' model, animations and sounds live in a zone of ours (mwx_survival.ff), never in the MP
+// zones. The client loads that zone and sets mwx_surv_dogs 1; with the dvar at 0 the mode keeps its
+// placeholder for the dog waves, so a match on a game folder without the zone is unchanged.
+mwx_surv_dogs_ready()
+{
+    return getdvarint("mwx_surv_dogs", 0) > 0;
+}
+
+// a dog type (spawned as a script model, survival_dogs.gsc) or a soldier
+mwx_surv_is_dog_type(type)
+{
+    types = mwx_surv_types();
+
+    if (!isdefined(types[type]))
+        return false;
+
+    return issubstr(types[type][4], "dog");
 }
 
 // --- prices (MW3's price classes, from the armory CSV) -----------------------------------------

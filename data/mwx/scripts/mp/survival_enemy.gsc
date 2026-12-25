@@ -12,10 +12,11 @@
 //
 // Every enemy is kept in level.mwx_surv.enemies with its kind, so the mode can count and clean up.
 
-// the agent backend (slots, our own agent type, the body check) and the helicopter
+// the agent backend (slots, our own agent type, the body check), the helicopter and the attack dogs
 #include scripts\mp\survival_data;
 #include scripts\mp\survival_agents;
 #include scripts\mp\survival_chopper;
+#include scripts\mp\survival_dogs;
 
 mwx_surv_enemies()
 {
@@ -53,6 +54,11 @@ mwx_surv_spawn( type, origin, angles, team, health_scale )
 	// the helicopter is not an agent: it has its own spawn (survival_chopper.gsc)
 	if ( spawn_as == "chopper" )
 		return mwx_surv_chopper_spawn( origin );
+
+	// the attack dogs are not agents either: their own spawn (survival_dogs.gsc). Without the dog
+	// zone mwx_surv_spawn_type() already turned the type into the soldier that replaces it
+	if ( mwx_surv_is_dog_type( spawn_as ) )
+		return mwx_surv_dog_spawn( origin, spawn_as, health_scale );
 
 	// agents first: our own type, with the slots added by hand at mode start (survival_agents.gsc)
 	if ( state.backend == "agents" && mwx_surv_agents_ready() )
@@ -220,7 +226,8 @@ mwx_surv_new_bot( before )
 // the goal is only set again when the player has moved (a new goal every second makes them stutter)
 mwx_surv_set_goal( enemy, player )
 {
-	if ( !isdefined( enemy ) || !isdefined( player ) || isdefined( enemy.mwx_surv_chopper ) )
+	if ( !isdefined( enemy ) || !isdefined( player ) || isdefined( enemy.mwx_surv_chopper )
+		|| isdefined( enemy.mwx_surv_dog ) )
 		return;
 
 	if ( isdefined( enemy.mwx_surv_goal ) && distance( enemy.mwx_surv_goal, player.origin ) < 160 )
@@ -237,8 +244,9 @@ mwx_surv_alive( enemy )
 		return false;
 	}
 
-	// the helicopter is a script_model with its own flag (no actor)
-	if ( isdefined( enemy.mwx_surv_chopper ) && enemy.mwx_surv_chopper )
+	// the helicopter and the dogs are script models with their own flag (no actor)
+	if ( ( isdefined( enemy.mwx_surv_chopper ) && enemy.mwx_surv_chopper )
+		|| ( isdefined( enemy.mwx_surv_dog ) && enemy.mwx_surv_dog ) )
 	{
 		return isdefined( enemy.mwx_surv_up ) && enemy.mwx_surv_up;
 	}
