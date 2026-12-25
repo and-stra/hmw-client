@@ -220,7 +220,6 @@ mwx_era_role_hmw(r)
         case "survival_perk_fastreload": return "specialty_fastreload";
         case "survival_perk_steadyaim": return "specialty_bulletaccuracy";
         case "survival_perk_longersprint": return "specialty_longersprint";
-        case "survival_station": return "com_plasticcase_green_big";
         default: return undefined;
     }
     return undefined;
@@ -283,7 +282,6 @@ mwx_era_role_mwr(r)
         case "survival_weapon_rpg": return "h1_rpg";
         case "survival_airsupport_airstrike": return "airstrike_mp";
         case "survival_airsupport_missile": return "airstrike_mp";
-        // era mwr has no sentry streak (its own 3 fixed streaks are radar, airstrike, helicopter)
         case "survival_airsupport_sentry": return "";
         case "survival_perk_fastreload": return "specialty_fastreload";
         case "survival_perk_steadyaim": return "specialty_bulletaccuracy";
