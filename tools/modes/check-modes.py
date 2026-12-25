@@ -75,6 +75,18 @@ def main():
                             "loader would merge it into the root and the era would stay empty"
                             % (entry, ", ".join(sorted(eras.keys()))))
 
+    # the roles of the other fragments (survival.json ...): gen-era.py joins them, so the check does too
+    for entry in sorted(os.listdir(folder)):
+        if not entry.endswith(".json") or entry == "modes.json":
+            continue
+        fragment = json.loads(read(os.path.join(folder, entry)))
+        parts = fragment.get("eras", fragment)
+        for era in eras:
+            part = parts.get(era)
+            if isinstance(part, dict) and isinstance(part.get("roles"), dict):
+                for role, value in part["roles"].items():
+                    eras[era].setdefault("roles", {}).setdefault(role, value)
+
     # 1. every role the code asks for must be answered in era hmw (era hmw = no difference)
     asked = set()
     for pattern in ("data/mwx/maps/mp/gametypes/*.gsc", "data/mwx/scripts/mp/*.gsc",
