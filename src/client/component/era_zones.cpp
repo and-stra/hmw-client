@@ -83,7 +83,7 @@ namespace era_zones
 				}
 
 				info[count].name = zone.data();
-				info[count].allocFlags = game::DB_ZONE_ERA;
+				info[count].allocFlags = game::DB_ZONE_ERA | game::DB_ZONE_LOW;
 				info[count].freeFlags = free_old ? game::DB_ZONE_ERA : 0;
 				++count;
 			}
@@ -128,7 +128,11 @@ namespace era_zones
 	{
 		static const std::unordered_set<std::string> shared{"mwx_ui", "mwx_gameplay", "mwx_attachments", "mwx_factions"};
 		// a mod's zone lies above the set and overrides it: it goes and comes with the set
-		return shared.contains(zone) ? game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM : game::DB_ZONE_ERA;
+		return shared.contains(zone) ? game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM
+			// LOW: with ERA alone the set lies on the HIGH stack above the menu's zones, and the engine's
+			// zone free (0x5A5410) sets the stack back to the START of the freed zone without a look at what
+			// lies above: the next map load wrote over the era's guns (25 Dec, crash 0x3667C3)
+			: game::DB_ZONE_ERA | game::DB_ZONE_LOW;
 	}
 
 	void set_loaded(const std::vector<std::string>& zones)
@@ -136,7 +140,7 @@ namespace era_zones
 		loaded.clear();
 		for (const auto& zone : zones)
 		{
-			if (alloc_flags(zone) == game::DB_ZONE_ERA)
+			if (alloc_flags(zone) & game::DB_ZONE_ERA)
 			{
 				loaded.push_back(zone);
 			}

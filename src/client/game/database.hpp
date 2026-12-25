@@ -9739,6 +9739,7 @@ namespace database
 		DB_ZONE_TRANSIENT_POOL = 0x40,
 		DB_ZONE_TRANSIENT_MASK = 0x40,
 		DB_ZONE_ERA = 0x400, // the content zones of the current era (era_zones.cpp); an engine free group
+		DB_ZONE_LOW = 0x800, // no group of the engine; its placement table (0x901C08, highest flag wins) says "low stack"
 		DB_ZONE_CUSTOM = 0x1000 // added for custom zone loading
 	};
 
