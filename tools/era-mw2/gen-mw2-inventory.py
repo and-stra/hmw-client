@@ -255,6 +255,12 @@ EQUIPMENT = [
     ('tactical', 'Stun Grenade', 'h1_concussiongrenade', 'ok', 'MW2 calls it Stun, HMW/ MWR ref is the concussion grenade'),
     ('tactical', 'Smoke Grenade', 'h1_smokegrenade', 'ok', 'hmw-reference s2.3'),
     ('tactical', 'Tactical Insertion', 'specialty_tacticalinsertion', 'ok', 'perk ref that gives flare_mp (hmw-reference s2.3)'),
+    # MW2-GAPS (25 Dec): MW2's Blast Shield is equipment (the 7th item), not MW3's deployable
+    # shield perk. The ref is HMW's equipment ref; era mw2 replaces the deployable behaviour with
+    # MW2's passive one in scripts\mp\mwx_era_perks.gsc.
+    ('lethal', 'Blast Shield', 'specialty_blastshield', 'ok',
+     'hmw-reference s2.3 (isvalidequipment accepts it and clears the lethal slot); effect: '
+     'IW4-GSC perks/_perks.gsc:274-275 (level.blastShieldMod), _shellshock.gsc:24'),
 ]
 
 # ---------------------------------------------------------------- killstreaks

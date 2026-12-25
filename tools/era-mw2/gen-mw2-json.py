@@ -158,7 +158,12 @@ def main():
         # MW2's eight static camos (desert, arctic, woodland, digital, urban, blue tiger, red tiger, fall):
         # HMW's camo table has them as camo016 .. camo023.
         'camos': ['camo%03d' % n for n in range(16, 24)],
-        'lethal': ['h1_fraggrenade', 'h2_semtex', 'iw9_throwknife', 'h1_c4', 'h1_claymore'],
+        'lethal': ['h1_fraggrenade', 'h2_semtex', 'iw9_throwknife', 'h1_c4', 'h1_claymore',
+                   # MW2-GAPS (25 Dec): MW2's Blast Shield is equipment (one of the 7), not a perk:
+                   # the ref is the one HMW's own equipment list accepts (custom_weapons.gsc
+                   # isvalidequipment), and the MW2 effect (explosive damage cut, no shellshock) is
+                   # scripted in scripts\mp\mwx_era_perks.gsc for era mw2.
+                   'specialty_blastshield'],
         'tactical': ['h1_flashgrenade', 'h1_concussiongrenade', 'h1_smokegrenade',
                      'specialty_tacticalinsertion'],
         'perks': {str(k): v for k, v in perks.items()},

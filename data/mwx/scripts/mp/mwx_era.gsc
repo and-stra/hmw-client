@@ -111,7 +111,7 @@ mwx_era_list_mw2(what)
         case "camos":
             return ["camo016", "camo017", "camo018", "camo019", "camo020", "camo021", "camo022", "camo023"];
         case "lethal":
-            return ["h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore"];
+            return ["h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore", "specialty_blastshield"];
         case "tactical":
             return ["h1_flashgrenade", "h1_concussiongrenade", "h1_smokegrenade", "specialty_tacticalinsertion"];
         case "deathstreaks":

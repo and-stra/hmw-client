@@ -39,7 +39,9 @@ EXPECT = {
         "perks": {"1": 5, "2": 5, "3": 5},
         "killstreaks": 15, "deathstreaks": 4,
         "camos": 8, "camos_original": 8,
-        "lethal": 5, "tactical": 4,
+        # MW2's 7 equipment items: 6 in the lethal list (the Blast Shield joined it 25 Dec) and the
+        # Tactical Insertion in the tactical list (its slot is the known cosmetic difference)
+        "lethal": 6, "tactical": 4,
         "ref_prefix": "h2_", "skip_required": False, "lua_stock_min": 0,
     },
 }

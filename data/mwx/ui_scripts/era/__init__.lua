@@ -580,7 +580,7 @@ MWXEra.data = {
                 h2_deserteagle = {"fmj", "silencerpistol", "tacknifedeagle", "akimbo", "xmag"},
             },
             camos = {"camo016", "camo017", "camo018", "camo019", "camo020", "camo021", "camo022", "camo023"},
-            lethal = {"h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore"},
+            lethal = {"h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore", "specialty_blastshield"},
             tactical = {"h1_flashgrenade", "h1_concussiongrenade", "h1_smokegrenade", "specialty_tacticalinsertion"},
             perks = {
                 ["1"] = {"specialty_longersprint", "specialty_fastreload", "specialty_scavenger", "specialty_bling", "specialty_onemanarmy"},

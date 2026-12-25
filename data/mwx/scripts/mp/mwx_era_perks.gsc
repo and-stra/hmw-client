@@ -62,7 +62,35 @@ mwx_era_perks_player()
         if ( self maps\mp\_utility::_hasperk( "specialty_explosivedamage" )
             && !self maps\mp\_utility::_hasperk( "specialty_explosivedamage_pro" ) )
             self maps\mp\_utility::giveperk( "specialty_explosivedamage_pro", 0 );
+
+        // MW2-GAPS (25 Dec): MW2's Blast Shield is a passive equipment item (explosive damage cut,
+        // no shellshock). HMW's row of the same ref is MW3's deployable shield, whose use tracker
+        // toggles on "empty_offhand" and draws an overlay - that is not MW2, so the tracker is
+        // ended here on every spawn and the passive effect is applied in mwx_era_damage.
+        if ( self maps\mp\_utility::_hasperk( "specialty_blastshield" ) )
+        {
+            self notify( "end_perkUseTracker" );
+            self notify( "remove_blastshield" );
+            self.blastShielded = undefined;
+            self setweaponhudiconoverride( "primaryoffhand", "none" );
+        }
     }
+}
+
+// MW2's explosive means of death (IW4-GSC perks/_perks.gsc isExplosiveDamage, _shellshock.gsc:27)
+mwx_era_isexplosive( mod )
+{
+    switch ( mod )
+    {
+        case "MOD_GRENADE":
+        case "MOD_GRENADE_SPLASH":
+        case "MOD_EXPLOSIVE":
+        case "MOD_PROJECTILE":
+        case "MOD_PROJECTILE_SPLASH":
+            return 1;
+    }
+
+    return 0;
 }
 
 // attacker, victim, damage, ... (the 8 arguments of _damage::gamemodemodifyplayerdamage)
@@ -71,19 +99,30 @@ mwx_era_damage( attacker, victim, damage, inflictor, weapon, mod, direction, hit
     if ( isdefined( level.mwx_era_damage_prev ) )
         damage = [[level.mwx_era_damage_prev]]( attacker, victim, damage, inflictor, weapon, mod, direction, hitloc );
 
-    if ( !isdefined( attacker ) || !isplayer( attacker ) || !isdefined( damage ) )
+    if ( !isdefined( damage ) )
         return damage;
 
     // Stopping Power Pro: a player shooting an enemy killstreak or vehicle does more damage.
     // MW2 has no number in the script; the same 1.4 the base perk uses is applied once.
-    if ( !isplayer( victim ) && isdefined( victim.owner ) && attacker maps\mp\_utility::_hasperk( "specialty_bulletdamage_pro" ) )
+    if ( isdefined( attacker ) && isplayer( attacker ) && !isplayer( victim ) && isdefined( victim.owner )
+        && attacker maps\mp\_utility::_hasperk( "specialty_bulletdamage_pro" ) )
         damage = damage * 1.4;
 
     // Danger Close Pro: explosive damage from the attacker's own killstreak (airstrike, helicopter,
     // sentry) against a player. iskillstreakweapon() tells a streak weapon from a held one.
-    else if ( isplayer( victim ) && maps\mp\_utility::iskillstreakweapon( weapon )
+    if ( isdefined( attacker ) && isplayer( attacker ) && isplayer( victim )
+        && maps\mp\_utility::iskillstreakweapon( weapon )
         && attacker maps\mp\_utility::_hasperk( "specialty_explosivedamage_pro" ) )
         damage = damage * 1.4;
+
+    // MW2's Blast Shield (equipment): explosive damage against the wearer is cut by 35%, and a
+    // Danger Close attacker cancels the reduction (IW4-GSC perks/_perks.gsc:270-275). The number is
+    // assumed: MW2 reads level.blastShieldMod and no dumped file sets it.
+    if ( isplayer( victim ) && mwx_era_isexplosive( mod )
+        && victim maps\mp\_utility::_hasperk( "specialty_blastshield" )
+        && !( isdefined( attacker ) && isplayer( attacker )
+            && attacker maps\mp\_utility::_hasperk( "specialty_explosivedamage" ) ) )
+        damage = damage * 0.65;
 
     return damage;
 }
