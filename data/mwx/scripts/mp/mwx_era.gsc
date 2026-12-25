@@ -95,6 +95,8 @@ mwx_era_list_mwr(what)
             return ["h1_rpg"];
         case "guns_secondary_pistol":
             return ["h1_aprpst", "h1_augpst", "h1_beretta", "h1_colt45", "h1_deserteagle", "h1_deserteagle55", "h1_janpst", "h1_usp"];
+        case "guns_secondary_melee":
+            return ["h1_meleeapr1", "h1_meleeapr2", "h1_meleeapr3", "h1_meleeapr4", "h1_meleeaug1", "h1_meleeaug2", "h1_meleeaug3", "h1_meleeaug4", "h1_meleebayonet", "h1_meleeblade", "h1_meleebottle", "h1_meleefeb1", "h1_meleefeb2", "h1_meleefeb3", "h1_meleefeb4", "h1_meleefeb5", "h1_meleegladius", "h1_meleehatchet", "h1_meleeicepick", "h1_meleejun1", "h1_meleejun2", "h1_meleejun3", "h1_meleejun4", "h1_meleejun5", "h1_meleejun6", "h1_meleepaddle", "h1_meleeshovel", "h1_meleesickle"];
         case "modes":
             return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];
@@ -136,6 +138,8 @@ mwx_era_list_mw2(what)
             return ["at4", "h2_m79", "h2_rpg", "stinger", "javelin"];
         case "guns_secondary_pistol":
             return ["h2_usp", "h2_m9", "h2_coltanaconda", "h2_deserteagle", "h2_colt45"];
+        case "guns_secondary_machine_pistol":
+            return ["h2_pp2000", "h2_glock", "h2_beretta393", "h2_tmp"];
         case "modes":
             return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];

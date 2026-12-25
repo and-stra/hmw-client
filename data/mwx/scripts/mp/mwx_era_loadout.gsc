@@ -107,6 +107,7 @@ allowed_refs()
     lists[lists.size] = "guns_secondary_pistol";
     lists[lists.size] = "guns_secondary_launcher";
     lists[lists.size] = "guns_secondary_shotgun";
+    lists[lists.size] = "guns_secondary_machine_pistol";
     lists[lists.size] = "lethal";
     lists[lists.size] = "tactical";
     lists[lists.size] = "deathstreaks";
@@ -316,6 +317,10 @@ enforce()
             for (j = 0; j < refs.size; j++)
                 allowed[refs[j]] = true;
         }
+
+        // UAV Jammer: a class stores it under the table's name
+        if (isdefined(allowed["specialty_gpsjammer"]))
+            allowed["specialty_radarimmune"] = true;
 
         refs = getarraykeys(self.perks);
         for (i = 0; i < refs.size; i++)
