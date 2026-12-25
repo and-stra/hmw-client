@@ -394,7 +394,9 @@ mwx_surv_selfrevive_run(player)
         return;
 
     print("[survival] " + player.name + " used the self-revive, " + mwx_surv_selfrevives(player) + " left");
-    mwx_surv_getup(player);
+
+    // its own thread: the stock revive notifies "revive", which ends this one before the health is back
+    player thread mwx_surv_getup(player);
 }
 
 // out of the last stand: the stock revive (perk, stance, health), then what he carried
