@@ -49,6 +49,19 @@ main()
     test_assert(resolved[0] == "easy" && resolved[1] == 1, "a dog is a named placeholder",
         "easy+placeholder", resolved[0] + "+" + resolved[1]);
 
+    // the juggernaut is a real type: an LMG, 1200 health, 0.6 speed, the era's own gun
+    jug = types["jug_regular"];
+    test_assert(isdefined(jug) && jug[1] == 1200 && jug[2] == 0.6, "the juggernaut: 1200 health, 0.6 speed",
+        "1200/0.6", jug[1] + "/" + jug[2]);
+    test_assert(jug[0] == "survival_weapon_juggernaut", "the juggernaut carries the era's LMG role",
+        "survival_weapon_juggernaut", jug[0]);
+    jug_weapon = scripts\mp\mwx_era::role("survival_weapon_juggernaut");
+    test_assert(isdefined(jug_weapon) && jug_weapon != "none", "the era answers the juggernaut role",
+        "a weapon ref", jug_weapon);
+    shield = mwx_surv_spawn_type("jug_riotshield");
+    test_assert(shield[0] == "jug_regular" && shield[1] == 1, "the riot-shield juggernaut is the same soldier",
+        "jug_regular+placeholder", shield[0] + "+" + shield[1]);
+
     // ---- November fault 1: the agent slots ------------------------------------------------
     test_step("November fault 1: agent slots");
 
