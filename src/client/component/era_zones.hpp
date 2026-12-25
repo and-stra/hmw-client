@@ -1,5 +1,7 @@
 #pragma once
 
+#include "game/game.hpp"
+
 namespace era_zones
 {
 	// the content zones an era needs, in load order (the last one wins when a name is in two zones)
@@ -13,7 +15,7 @@ namespace era_zones
 
 	// every DB_LoadXAssets, before the engine frees anything: copies of default assets get the content
 	// of the permanent zones
-	void before_zone_load();
+	void before_zone_load(const game::XZoneInfo* zones, unsigned int count);
 
 	// main pipeline, main menu only: the engine frees the old set and loads the set of `era`, then
 	// `done` (on the main pipeline, after the database is idle again)

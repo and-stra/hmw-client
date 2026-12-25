@@ -299,7 +299,7 @@ namespace renderer
 
 			// A DB load swaps the string/asset tables; Lua must not run in that window.
 			ui_scripting::set_loading(true);
-			era_zones::before_zone_load();
+			era_zones::before_zone_load(zones, zone_count);
 			db_load_xassets_hook.invoke<void>(a1, a2, a3);
 			ui_scripting::set_loading(false);
 

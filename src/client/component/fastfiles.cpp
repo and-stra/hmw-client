@@ -728,7 +728,7 @@ namespace fastfiles
 				}
 			}
 
-			era_zones::before_zone_load();
+			era_zones::before_zone_load(zones, zone_count);
 			db_load_xassets_hook.invoke<void>(zones, zone_count, sync_mode);
 
 			// ERA-SPLIT: the entry list changed - collect the copies the current era answers with

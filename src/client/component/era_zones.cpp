@@ -126,7 +126,13 @@ namespace era_zones
 			game::ASSET_TYPE_TECHNIQUE_SET, game::ASSET_TYPE_SOUND, game::ASSET_TYPE_FX,
 		};
 
-		std::unordered_map<int, std::string> permanent_defaults; // type -> the bytes after the name pointer
+		struct default_asset
+		{
+			std::string name;
+			std::string content; // the bytes after the name pointer, from the permanent zones
+		};
+
+		std::unordered_map<int, default_asset> permanent_defaults; // by type
 
 		int zone_flags(const game::XAssetEntry* entry)
 		{
@@ -171,13 +177,32 @@ namespace era_zones
 							name == *static_cast<const char**>(entry->asset.header.data))
 						{
 							zone = entry->zoneIndex;
-							permanent_defaults[type] = body_of(entry, size);
+							permanent_defaults[type] = {name, body_of(entry, size)};
 						}
 					}, true);
 				}
 
 				load_timing::log_line(utils::string::va("[era zones] default of type %i: \"%s\" from %s", static_cast<int>(type),
 					name.data(), zone ? fastfiles::get_zone_name(zone) : "NO permanent zone"));
+			}
+		}
+
+		template <typename Callback>
+		void walk_entries(const Callback& callback)
+		{
+			constexpr auto hash_size = 0x25D78;
+			for (auto slot = 0; slot < hash_size; ++slot)
+			{
+				for (auto index = static_cast<unsigned int>(game::db_hashTable[slot]); index;)
+				{
+					const auto& entry = game::g_assetEntryPool[index];
+					callback(entry);
+					for (auto over = entry.nextOverride; over; over = game::g_assetEntryPool[over].nextOverride)
+					{
+						callback(game::g_assetEntryPool[over]);
+					}
+					index = entry.nextHash;
+				}
 			}
 		}
 
@@ -188,43 +213,66 @@ namespace era_zones
 				return;
 			}
 
-			// one walk for all types: this runs with every zone load, also with the small files of a spawn
+			const auto body = [](const game::XAssetEntry& entry)
+			{
+				return static_cast<char*>(entry.asset.header.data) + sizeof(char*);
+			};
+
+			// Zone 0 is not only the engine's default copies: the models that stream in at a spawn stand there
+			// too, and writing over those lost them (25 Dec, crash 0x3A6D50 after some matches). A copy is a
+			// default copy when its content is that of a default asset - of any zone that is loaded now.
+			std::unordered_map<int, std::vector<const char*>> temporary;
+			walk_entries([&](const game::XAssetEntry& entry)
+			{
+				if (entry.zoneIndex == 0 || !entry.asset.header.data)
+				{
+					return;
+				}
+
+				const auto known = permanent_defaults.find(entry.asset.type);
+				if (known == permanent_defaults.end())
+				{
+					return;
+				}
+
+				const auto* name = *static_cast<const char**>(entry.asset.header.data);
+				if (name && known->second.name == name &&
+					std::memcmp(body(entry), known->second.content.data(), known->second.content.size()) != 0)
+				{
+					temporary[entry.asset.type].push_back(body(entry));
+				}
+			});
+
+			if (temporary.empty())
+			{
+				return;
+			}
+
 			auto refreshed = 0;
-			const auto check = [&refreshed](const game::XAssetEntry& entry)
+			walk_entries([&](const game::XAssetEntry& entry)
 			{
 				if (entry.zoneIndex != 0 || !entry.asset.header.data)
 				{
 					return;
 				}
 
-				const auto content = permanent_defaults.find(entry.asset.type);
-				if (content == permanent_defaults.end())
+				const auto sources = temporary.find(entry.asset.type);
+				if (sources == temporary.end())
 				{
 					return;
 				}
 
-				auto* target = static_cast<char*>(entry.asset.header.data) + sizeof(char*);
-				if (std::memcmp(target, content->second.data(), content->second.size()) != 0)
+				const auto& content = permanent_defaults.at(entry.asset.type).content;
+				for (const auto* source : sources->second)
 				{
-					std::memcpy(target, content->second.data(), content->second.size());
-					++refreshed;
-				}
-			};
-
-			constexpr auto hash_size = 0x25D78;
-			for (auto slot = 0; slot < hash_size; ++slot)
-			{
-				for (auto index = static_cast<unsigned int>(game::db_hashTable[slot]); index;)
-				{
-					const auto& entry = game::g_assetEntryPool[index];
-					check(entry);
-					for (auto over = entry.nextOverride; over; over = game::g_assetEntryPool[over].nextOverride)
+					if (std::memcmp(body(entry), source, content.size()) == 0)
 					{
-						check(game::g_assetEntryPool[over]);
+						std::memcpy(body(entry), content.data(), content.size());
+						++refreshed;
+						break;
 					}
-					index = entry.nextHash;
 				}
-			}
+			});
 
 			if (refreshed)
 			{
@@ -330,9 +378,16 @@ namespace era_zones
 		}
 	}
 
-	void before_zone_load()
+	void before_zone_load(const game::XZoneInfo* zones, const unsigned int count)
 	{
-		refresh_default_copies();
+		for (auto i = 0u; zones && i < count; ++i)
+		{
+			if (zones[i].freeFlags)
+			{
+				refresh_default_copies();
+				return;
+			}
+		}
 	}
 
 	void apply(const std::string& era, std::function<void()> done)
@@ -417,7 +472,6 @@ namespace era_zones
 			}
 
 			busy = false;
-			refresh_default_copies();
 			auto entries = 0, names = 0;
 			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&entries](game::XAssetHeader) { ++entries; }, true);
 			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&names](game::XAssetHeader) { ++names; }, false);
