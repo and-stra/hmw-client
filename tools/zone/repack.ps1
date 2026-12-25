@@ -423,6 +423,10 @@ $PARTS['mwx_factions'] = @(
     #     stage-waw-soldier-images.py + fix-waw-materials.py + fix-waw-statebits.py. The costume
     #     rows armies.cpp adds name these models: nothing else references them, so a missing part
     #     is a missing asset on spawn (check: mwx-logs\missing-assets.log).
+    # OC-FACTIONS2 (25 Dec): these two parts now live in their own zone, mwx_factions_waw (WaW maps
+    # are parked, not dead), built by tools\zone\factions-rebuild.py - NOT by this script: it needs
+    # the WaW materials' techset stateinfo in the zone, which this part table does not stage.
+    # Running `repack.ps1 -Zone mwx_factions` as it stands puts the 490 WaW rows back into the zone.
     @{ part = 'waw_factions'; source = 'mwx_factions_waw'; filter = 'all'
        note = 'WaW armies: the four factions flag/HUD icons (hudicon_*_ctf_flag[_soft], headicon_*)' }
     @{ part = 'waw_bodies'; source = 'mwx_factions_waw_bodies'; filter = 'all'
