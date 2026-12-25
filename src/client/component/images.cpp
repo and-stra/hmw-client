@@ -334,7 +334,7 @@ namespace images
 				return;
 			}
 
-			lightmap_fix = dvars::register_int("mwx_lightmap_fix", 1, 0, 2, game::DVAR_FLAG_NONE,
+			lightmap_fix = dvars::register_int("mwx_lightmap_fix", 0, 0, 2, game::DVAR_FLAG_NONE,
 				"Ported (IW4/IW5) lightmaps at map load: 0 = as converted, 1 = light directions in H1's format, 2 = MW3's light sum as well");
 
 			setup_texture_hook.create(0xA4AA0_b, setup_texture_stub);
