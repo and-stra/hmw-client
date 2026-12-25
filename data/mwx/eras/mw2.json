@@ -103,7 +103,8 @@
 				"holo",
 				"thermal",
 				"xmag",
-				"heartbeat"
+				"heartbeat",
+				"sho"
 			],
 			"h2_famas": [
 				"reflex",
@@ -113,7 +114,9 @@
 				"holo",
 				"thermal",
 				"xmag",
-				"heartbeat"
+				"heartbeat",
+				"sho",
+				"gl"
 			],
 			"h2_scar": [
 				"gl",
@@ -135,7 +138,9 @@
 				"holo",
 				"thermal",
 				"xmag",
-				"heartbeat"
+				"heartbeat",
+				"sho",
+				"gl"
 			],
 			"h2_fal": [
 				"reflex",
@@ -146,7 +151,8 @@
 				"thermal",
 				"xmag",
 				"sho",
-				"heartbeat"
+				"heartbeat",
+				"gl"
 			],
 			"h2_m16": [
 				"gl",
@@ -157,7 +163,8 @@
 				"holo",
 				"thermal",
 				"xmag",
-				"heartbeat"
+				"heartbeat",
+				"sho"
 			],
 			"h2_masada": [
 				"gl",
@@ -168,7 +175,8 @@
 				"holo",
 				"thermal",
 				"xmag",
-				"heartbeat"
+				"heartbeat",
+				"sho"
 			],
 			"h2_fn2000": [
 				"reflex",
@@ -179,7 +187,9 @@
 				"holo",
 				"thermal",
 				"xmag",
-				"heartbeat"
+				"heartbeat",
+				"sho",
+				"gl"
 			],
 			"h2_ak47": [
 				"glak47",
@@ -267,7 +277,8 @@
 				"fmj",
 				"holo",
 				"thermal",
-				"xmag"
+				"xmag",
+				"heartbeat"
 			],
 			"h2_rpd": [
 				"foregrip",
@@ -277,7 +288,8 @@
 				"fmj",
 				"holo",
 				"thermal",
-				"xmag"
+				"xmag",
+				"heartbeat"
 			],
 			"h2_mg4": [
 				"foregrip",
@@ -287,7 +299,8 @@
 				"fmj",
 				"holo",
 				"thermal",
-				"xmag"
+				"xmag",
+				"heartbeat"
 			],
 			"h2_aug": [
 				"foregrip",
@@ -298,7 +311,8 @@
 				"fmj",
 				"holo",
 				"thermal",
-				"xmag"
+				"xmag",
+				"heartbeat"
 			],
 			"h2_m240": [
 				"foregrip",

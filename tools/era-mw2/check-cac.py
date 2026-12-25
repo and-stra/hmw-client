@@ -18,6 +18,10 @@ import io
 import json
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attach_adds  # noqa: E402  (same directory; the two tools share the parser)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -147,15 +151,21 @@ def main():
         'unknown ref: ' + ','.join(bad) if bad else 'the four HMW refs')
 
     # 9 attachments offered are kits the gun really has
+    adds, adds_mw2, removes = attach_adds.read(REPO)
+    extra = attach_adds.per_gun(adds + adds_mw2)
+    gone = attach_adds.per_gun(removes)
     bad = []
     for gun, kits in data['attachments'].items():
         have = set(uni.get(gun, '').split(','))
         have = set(k.split('=')[0] for k in have if k)
+        have |= set(extra.get(gun, []))
+        have -= set(gone.get(gun, []))
         for kit in kits:
             if kit not in have:
                 bad.append('%s:%s' % (gun, kit))
     add('attachment-in-kit', '%d attachment lists' % len(data['attachments']),
-        'PASS' if not bad else 'FAIL', 'not in the gun kit: ' + ','.join(bad[:6]) if bad else 'all kits real')
+        'PASS' if not bad else 'FAIL', 'not in the gun kit: ' + ','.join(bad[:6]) if bad else
+        'all kits real (7 Dec dump + the client\'s own add/remove tables)')
 
     lines = ['# era mw2 CAC check (SIDE, tools\\era-mw2\\check-cac.py)',
              '# check\titem\tstate\tnote']

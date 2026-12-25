@@ -4,6 +4,7 @@
 #include "asset_journal.hpp"
 #include "console.hpp"
 #include "attach_probe.hpp"
+#include "era.hpp"
 #include "game/game.hpp"
 
 #include "stock_weapons.hpp"
@@ -77,6 +78,35 @@ namespace stock_weapons
 			{"h2_tmp", "tacknifetmp", "tacknifetmp", ""},
 		};
 
+		// MW2-GAPS (25 Dec): the 14 MW2 attachment pairs era mw2 was missing - the under-barrel
+		// shotgun on 6 of the 9 assault rifles, the grenade launcher on 4 of them and the heartbeat
+		// sensor on all 4 LMGs (reports\CONTENT\mw2-missing.md s5). Every one of them mounts: the
+		// attachment models exist and the guns carry the tag (hmw-workbench attachment_fit_report,
+		// viewmodel and world: tag_m203 / tag_shotgun / tag_heartbeat on all ten rifles and LMGs), so
+		// this is a def + stat-row job, not new art. Applied only while the era is mw2, so era hmw
+		// keeps exactly the kits it has today (the user's rule); the era's own list is generated from
+		// this table by tools\era-mw2\gen-mw2-json.py.
+		constexpr attachment_fix attachment_add_rows_mw2[] =
+		{
+			{"h2_m4", "sho", "sho", "shopre"},
+			{"h2_m16", "sho", "sho", "shopre"},
+			{"h2_masada", "sho", "sho", "shopre"},
+			{"h2_famas", "sho", "sho", "shopre"},
+			{"h2_tavor", "sho", "sho", "shopre"},
+			{"h2_fn2000", "sho", "sho", "shopre"},
+			{"h2_famas", "gl", "gl", "glpre"},
+			{"h2_tavor", "gl", "gl", "glpre"},
+			{"h2_fal", "gl", "gl", "glpre"},
+			{"h2_fn2000", "gl", "gl", "glpre"},
+			// the def already gets the sensor through X20 (fastfiles.cpp) and the kit is offered for
+			// every class (attach_kits.cpp); the rows are here for the stat row, which is the third
+			// gate and the one the 7 Dec CAC dump could not answer for the LMGs.
+			{"h2_sa80", "heartbeat", "heartbeat", ""},
+			{"h2_rpd", "heartbeat", "heartbeat", ""},
+			{"h2_mg4", "heartbeat", "heartbeat", ""},
+			{"h2_aug", "heartbeat", "heartbeat", ""},
+		};
+
 		// Kits that leave a gun (decision 8 and the grip-rule removals of the two MWR rifles): the def
 		// entry and the stat row cell both go, so the CAC neither offers nor lists them.
 		constexpr attachment_fix attachment_remove_rows[] =
@@ -97,6 +127,19 @@ namespace stock_weapons
 	{
 		count = static_cast<int>(sizeof(attachment_add_rows) / sizeof(attachment_add_rows[0]));
 		return attachment_add_rows;
+	}
+
+	// MW2-GAPS: the era mw2 pairs (see attachment_add_rows_mw2). Kept separate from the shared table
+	// so era hmw and era mwr keep the kits they have today.
+	const attachment_fix* attachment_adds_mw2(int& count)
+	{
+		if (era::current() != era::mw2)
+		{
+			count = 0;
+			return nullptr;
+		}
+		count = static_cast<int>(sizeof(attachment_add_rows_mw2) / sizeof(attachment_add_rows_mw2[0]));
+		return attachment_add_rows_mw2;
 	}
 
 	const attachment_fix* attachment_removes(int& count)
@@ -298,47 +341,51 @@ namespace stock_weapons
 		void patch_stat_attachments(game::StringTable* table)
 		{
 			auto count = 0;
-			const auto* fixes = attachment_adds(count);
 			const auto hash = find_hash_internal(table);
 			auto added = 0;
-			for (auto f = 0; f < count; ++f)
+			const auto apply_adds = [&](const attachment_fix* fixes, int n)
 			{
-				const auto& fix = fixes[f];
-				for (auto row = 0; row < table->rowCount; ++row)
+				for (auto f = 0; f < n; ++f)
 				{
-					const auto& ref = table->values[static_cast<size_t>(row) * table->columnCount + 4];
-					if (!ref.string || _stricmp(ref.string, fix.gun) != 0)
+					const auto& fix = fixes[f];
+					for (auto row = 0; row < table->rowCount; ++row)
 					{
-						continue;
-					}
+						const auto& ref = table->values[static_cast<size_t>(row) * table->columnCount + 4];
+						if (!ref.string || _stricmp(ref.string, fix.gun) != 0)
+						{
+							continue;
+						}
 
-					auto present = false;
-					auto free_col = -1;
-					for (auto col = 11; col <= 24 && col < table->columnCount; ++col)
-					{
-						const auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
-						if (cell.string && _stricmp(cell.string, fix.kit) == 0)
+						auto present = false;
+						auto free_col = -1;
+						for (auto col = 11; col <= 24 && col < table->columnCount; ++col)
 						{
-							present = true;
+							const auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + col];
+							if (cell.string && _stricmp(cell.string, fix.kit) == 0)
+							{
+								present = true;
+							}
+							else if (free_col < 0 && (!cell.string || !cell.string[0]))
+							{
+								free_col = col;
+							}
 						}
-						else if (free_col < 0 && (!cell.string || !cell.string[0]))
+						if (present || free_col < 0)
 						{
-							free_col = col;
+							break;
 						}
-					}
-					if (present || free_col < 0)
-					{
+
+						auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + free_col];
+						cell.string = const_cast<char*>(fix.kit);
+						cell.hash = hash ? static_cast<int>(hash(fix.kit)) : 0;
+						console::info("stock weapons: %s: stat row lists the kit %s\n", fix.gun, fix.kit);
+						++added;
 						break;
 					}
-
-					auto& cell = table->values[static_cast<size_t>(row) * table->columnCount + free_col];
-					cell.string = const_cast<char*>(fix.kit);
-					cell.hash = hash ? static_cast<int>(hash(fix.kit)) : 0;
-					console::info("stock weapons: %s: stat row lists the kit %s\n", fix.gun, fix.kit);
-					++added;
-					break;
 				}
-			}
+			};
+			apply_adds(attachment_adds(count), count);
+			apply_adds(attachment_adds_mw2(count), count);
 
 			const auto* removes = attachment_removes(count);
 			auto removed = 0;
@@ -921,26 +968,30 @@ namespace stock_weapons
 		};
 
 		auto count = 0;
-		const auto* adds = attachment_adds(count);
-		for (auto i = 0; i < count; ++i)
+		const auto apply_adds = [&](const attachment_fix* adds, int n)
 		{
-			const auto& fix = adds[i];
-			if (!has(fix))
+			for (auto i = 0; i < n; ++i)
 			{
-				continue;
-			}
-			if (auto* attachment = lookup(fix.attach1))
-			{
-				def = add_attachment(def, attachment);
-			}
-			if (fix.attach2 && fix.attach2[0])
-			{
-				if (auto* attachment = lookup(fix.attach2))
+				const auto& fix = adds[i];
+				if (!has(fix))
+				{
+					continue;
+				}
+				if (auto* attachment = lookup(fix.attach1))
 				{
 					def = add_attachment(def, attachment);
 				}
+				if (fix.attach2 && fix.attach2[0])
+				{
+					if (auto* attachment = lookup(fix.attach2))
+					{
+						def = add_attachment(def, attachment);
+					}
+				}
 			}
-		}
+		};
+		apply_adds(attachment_adds(count), count);
+		apply_adds(attachment_adds_mw2(count), count);
 
 		const auto* removes = attachment_removes(count);
 		for (auto i = 0; i < count; ++i)

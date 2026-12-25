@@ -47,6 +47,8 @@ namespace stock_weapons
 		const char* attach2; // "" or the second attachment of the kit (masterkey)
 	};
 	const attachment_fix* attachment_adds(int& count);
+	// MW2-GAPS: the 14 MW2 attachment pairs, applied only while the era is mw2 (0 rows otherwise).
+	const attachment_fix* attachment_adds_mw2(int& count);
 	const attachment_fix* attachment_removes(int& count);
 	// Looks an attachment asset up (the caller owns the DB detour).
 	using attachment_lookup = game::WeaponAttachment* (*)(const char*);

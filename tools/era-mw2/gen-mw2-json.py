@@ -24,6 +24,11 @@ spec = importlib.util.spec_from_file_location(
 inv = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inv)
 
+import sys
+
+sys.path.insert(0, HERE)
+import attach_adds  # noqa: E402  (same directory; the two tools share the parser)
+
 # canonical role -> the HMW kit ref this install uses for it, per class family (first that exists)
 ROLE_REFS = {
     'acog': ['acogh2', 'acogmwr'],
@@ -66,16 +71,28 @@ def era_attachments():
     exists here), so the era offers exactly the kits HMW offers for that gun. The only proven
     differences are the ones the inventory marks (under-barrel shotgun / grenade launcher on some
     rifles): those are not offered, because the asset does not exist on the gun.
+
+    MW2-GAPS (25 Dec): the dump is from 7 Dec and cannot know a kit the client started adding later,
+    so the client's own tables are the second source - attachment_add_rows for every era and
+    attachment_add_rows_mw2 for this one (read by tools\\era-mw2\\attach_adds.py). A remove row takes
+    the kit off again.
     """
     raw = kits_per_gun()
+    adds, adds_mw2, removes = attach_adds.read(REPO)
+    extra = attach_adds.per_gun(adds + adds_mw2)
+    gone = attach_adds.per_gun(removes)
     result = {}
     for cls, name, ref, _note in inv.PRIMARY + inv.SECONDARY:
         if ref is None:
             continue
-        have = raw.get(ref, [])
+        have = list(raw.get(ref, []))
+        for kit in extra.get(ref, []):
+            if kit not in have:
+                have.append(kit)
+        have = [kit for kit in have if kit not in gone.get(ref, [])]
         if not have:
             continue
-        result[ref] = list(have)
+        result[ref] = have
     return result
 
 

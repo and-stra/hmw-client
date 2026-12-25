@@ -24,8 +24,12 @@
 import io
 import os
 import re
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attach_adds  # noqa: E402  (same directory; one parser for the client's add/remove tables)
+
 KITS = os.path.join(ROOT, 'tools', 'weapon-check', 'cac-kits.txt')
 OUT_DIR = r'F:\hmw-workspace\reports\ERA'
 
@@ -122,7 +126,11 @@ OUT_OF_LIST = [
 #   * only differences that are proven are marked, and they are the ones Claude named: the
 #     under-barrel shotgun and the grenade launcher on the rifles that do not offer them.
 PROVEN_EXTRA = {
-    # gun ref -> kits MW2 had and HMW's CAC does not offer (per Claude, 24 Dec)
+    # gun ref -> kits MW2 had and HMW's CAC does not offer (per Claude, 24 Dec).
+    # MW2-GAPS (25 Dec): all of them are offered now - the client adds the def attachment and the
+    # stat-row cell while the era is mw2 (src\client\component\stock_weapons.cpp,
+    # attachment_add_rows_mw2), so the row below reads the client's own table and the list is only
+    # the historical note of what was missing.
     'h2_m4': ['shg'],
     'h2_famas': ['gl', 'shg'],
     'h2_tavor': ['gl', 'shg'],
@@ -130,6 +138,17 @@ PROVEN_EXTRA = {
     'h2_m16': ['shg'],
     'h2_masada': ['shg'],
     'h2_fn2000': ['gl', 'shg'],
+    'h2_sa80': ['hbs'],
+    'h2_rpd': ['hbs'],
+    'h2_mg4': ['hbs'],
+    'h2_aug': ['hbs'],
+}
+
+# MW2 role name -> the kit refs that answer it (the client table above uses the kit refs).
+ROLE_KITS = {
+    'gl': ['gl', 'glak47', 'glmwr'],
+    'shg': ['sho', 'masterkeymwr'],
+    'hbs': ['heartbeat', 'heartbeatmwr'],
 }
 
 # Kits HMW offers that the original did not have. None is proven: SMGs' akimbo + rapid fire, the
@@ -329,14 +348,19 @@ def main():
         rows.append(tsv_row('gun', '%s (not MW2)' % name, '-', ref, 'out-of-list', REF_SRC,
                             'home era: ' + era))
 
-    # attachments, one row per gun: the HMW kit list is the original's, only proven differences show
+    # attachments, one row per gun: the HMW kit list is the original's, plus the kits the client adds
+    # at run time (MW2-GAPS: the def + stat row tables of src\client\component\stock_weapons.cpp)
+    client_adds = attach_adds.per_gun(attach_adds.read(ROOT)[0] + attach_adds.read(ROOT)[1])
     for cls, name, ref, note in PRIMARY + SECONDARY:
         if ref is None:
             continue
-        have = kits.get(ref, [])
+        have = list(kits.get(ref, []))
+        added = [kit for kit in client_adds.get(ref, []) if kit not in have]
+        have += added
         if not have:
             continue
-        missing = [a for a in PROVEN_EXTRA.get(ref, []) if a not in have]
+        missing = [a for a in PROVEN_EXTRA.get(ref, [])
+                   if not [k for k in ROLE_KITS.get(a, [a]) if k in have]]
         extra = [a for a in PROVEN_ABSENT.get(ref, []) if a in have]
         if missing or extra:
             state = 'differs'
@@ -345,8 +369,9 @@ def main():
             source = KIT_SRC + ' + MW2 list (proven differences)'
         else:
             state = 'ok'
-            detail = 'HMW kit list = the original\'s (%d kits)' % len(have)
-            source = KIT_SRC
+            detail = 'HMW kit list = the original\'s (%d kits%s)' % (
+                len(have), '; %d added by the client' % len(added) if added else '')
+            source = KIT_SRC + (' + the client\'s own adds' if added else '')
         rows.append(tsv_row('attachment', '%s attachments' % name, ','.join(have) or '-', ref,
                             state, source, detail))
 

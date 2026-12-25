@@ -605,21 +605,21 @@ mwx_era_attachments_mw2(gun)
     switch (gun)
     {
         case "h2_m4":
-            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat", "sho"];
         case "h2_famas":
-            return ["reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+            return ["reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat", "sho", "gl"];
         case "h2_scar":
             return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "sho", "heartbeat"];
         case "h2_tavor":
-            return ["mars", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+            return ["mars", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat", "sho", "gl"];
         case "h2_fal":
-            return ["reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "sho", "heartbeat"];
+            return ["reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "sho", "heartbeat", "gl"];
         case "h2_m16":
-            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat", "sho"];
         case "h2_masada":
-            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+            return ["gl", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat", "sho"];
         case "h2_fn2000":
-            return ["reflex", "f2000scope", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
+            return ["reflex", "f2000scope", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat", "sho", "gl"];
         case "h2_ak47":
             return ["glak47", "reflex", "silencerar", "acogh2", "fmj", "holo", "thermal", "xmag", "sho", "heartbeat"];
         case "h2_mp5k":
@@ -635,13 +635,13 @@ mwx_era_attachments_mw2(gun)
         case "h2_ak74u":
             return ["fastfire", "reflex", "silencersmg", "acogh2", "fmj", "akimbo", "holo", "thermal", "xmag"];
         case "h2_sa80":
-            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
         case "h2_rpd":
-            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
         case "h2_mg4":
-            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag", "heartbeat"];
         case "h2_aug":
-            return ["foregrip", "reflex", "silencerlmg", "acogh2", "augscope", "fmj", "holo", "thermal", "xmag"];
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "augscope", "fmj", "holo", "thermal", "xmag", "heartbeat"];
         case "h2_m240":
             return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
         case "h2_cheytac":
