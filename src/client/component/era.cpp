@@ -267,6 +267,47 @@ namespace era
 			}
 		}
 
+		// The era the player left the game in; mw2 on the first start. Era hmw is out of the menu since
+		// 25 Dec 2026 (user: only MWR and MW2 for now) and starts with +set mwx_era hmw only.
+		const char* last_era_file = "players2/mwx_last_era.txt";
+
+		bool remembers_era()
+		{
+			// a test client or player 2 must not change what the player finds at the next start
+			return !game::environment::is_dedi() && !utils::flags::has_flag("mwx-test") &&
+				!utils::flags::has_flag("ss_role");
+		}
+
+		std::string start_era()
+		{
+			// +set mwx_era X, read here because the zones of the start need it before a dvar exists
+			const std::string line = GetCommandLineA();
+			for (const auto* key : {"+set mwx_era ", "+set\" \"mwx_era\" \"", "\"+set\" \"mwx_era\" "})
+			{
+				if (const auto at = line.find(key); at != std::string::npos)
+				{
+					const auto from = at + std::strlen(key);
+					const auto name = line.substr(from, line.find_first_of(" \"", from) - from);
+					if (valid(name))
+					{
+						return name;
+					}
+				}
+			}
+
+			if (game::environment::is_dedi())
+			{
+				return hmw;
+			}
+
+			std::string name;
+			if (remembers_era() && utils::io::read_file(last_era_file, &name) && valid(name) && name != hmw)
+			{
+				return name;
+			}
+			return mw2;
+		}
+
 		bool load()
 		{
 			const auto base = data_folder() + "/eras.json";
@@ -343,7 +384,8 @@ namespace era
 
 			// after a reload the current era must point at its new state (the old one is kept alive
 			// in the garbage list, so a racing lookup stays safe but stale)
-			const std::string current_name = current();
+			// the first load: the era of this start, so that its zones - and only those - load
+			const std::string current_name = g_current.load() ? current() : start_era();
 			if (const auto* state = find_state(current_name))
 			{
 				g_current = state;
@@ -446,32 +488,6 @@ namespace era
 			set(requested);
 		}
 
-		// The era the player left the game in; mw2 on the first start. Era hmw is out of the menu since
-		// 25 Dec 2026 (user: only MWR and MW2 for now) and starts with +set mwx_era hmw only.
-		const char* last_era_file = "players2/mwx_last_era.txt";
-
-		bool remembers_era()
-		{
-			// a test client or player 2 must not change what the player finds at the next start
-			return !game::environment::is_dedi() && !utils::flags::has_flag("mwx-test") &&
-				!utils::flags::has_flag("ss_role");
-		}
-
-		std::string start_era()
-		{
-			if (game::environment::is_dedi())
-			{
-				return hmw;
-			}
-
-			std::string name;
-			if (remembers_era() && utils::io::read_file(last_era_file, &name) && valid(name) && name != hmw)
-			{
-				return name;
-			}
-			return mw2;
-		}
-
 		class component final : public component_interface
 		{
 		public:
@@ -496,7 +512,7 @@ namespace era
 				// a string dvar cannot be registered in post_unpack (MT_AllocIndex, script string)
 				scheduler::once([]()
 				{
-					g_dvar = dvars::register_string("mwx_era", start_era().c_str(), game::DVAR_FLAG_NONE,
+					g_dvar = dvars::register_string("mwx_era", current().c_str(), game::DVAR_FLAG_NONE,
 						"The era the game runs as: mwr | mw2 (hmw: tests only)");
 					dvars::callback::on_new_value("mwx_era", on_dvar_changed);
 

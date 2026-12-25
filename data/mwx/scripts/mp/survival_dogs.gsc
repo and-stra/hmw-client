@@ -135,16 +135,16 @@ mwx_surv_dog_animate(dog)
 
     for (;;)
     {
-        anim = dog.mwx_surv_anim;
+        clip = dog.mwx_surv_anim;
 
-        if (!isdefined(anim))
+        if (!isdefined(clip))
         {
             wait 0.2;
             continue;
         }
 
-        dog scriptmodelplayanim(anim);
-        length = getanimlength(anim);
+        dog scriptmodelplayanim(clip);
+        length = getanimlength(clip);
 
         // a missing animation answers 0: do not spin on it
         if (!isdefined(length) || length <= 0)

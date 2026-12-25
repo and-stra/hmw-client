@@ -237,6 +237,7 @@ def main():
         code = sources.text(path)
         problems += check_includes(rel, code, sources.resolve)
         problems += check_nested_literal(rel, code)
+        problems += check_reserved_names(rel, code)
         problems += check_code(rel, path, code, sources.local(path),
                                funcs, meths, owner, reference, args.no_methods)
 
@@ -290,6 +291,17 @@ def check_code(rel, path, code, local, funcs, meths, owner, reference, no_method
             problems.append((rel, no, "cross-file", name,
                              "defined in %s%s: %s" % (sample, " (+%d)" % (len(others) - 1)
                                                       if len(others) > 1 else "", line.strip())))
+    return problems
+
+
+def check_reserved_names(rel, code):
+    """A keyword as a variable: `anim = ...` is "invalid lvalue" and the whole script fails to load
+    (survival_dogs.gsc, 25 Dec 2026: every match ended in a link error)."""
+    problems = []
+    for no, line in enumerate(code.split("\n"), 1):
+        m = re.search(r"(?:^|[;{(]|\bin\b)\s*(anim|level|self|game|undefined|true|false|thread|wait|waittill|endon|notify|return)\s*=[^=]", line)
+        if m:
+            problems.append((rel, no, "reserved", m.group(1), "keyword used as a variable: " + line.strip()))
     return problems
 
 
