@@ -59,6 +59,11 @@ namespace gamemodes
 			// modes need "0" like Infected: otherwise players and bots pick a custom class and
 			// bypassclasschoicefunc (the gamemode loadout) never runs. nullptr = keep the template's value.
 			const char* class_choice = nullptr;
+			// gametypesTable column 4 = team choice allowed (_utility::allowteamchoice). "0" makes
+			// _playerlogic assign the team itself (level.autoassign) instead of opening the team menu:
+			// survival players always hold the map's ally army, and a second (split-screen) player
+			// joins without a team screen. nullptr = keep the template's value.
+			const char* team_choice = nullptr;
 		};
 
 		constexpr extra_gametype extra_gametypes[] =
@@ -81,8 +86,10 @@ namespace gamemodes
 			{"gunfight", "war", "MWX_GAMETYPE_GUNFIGHT", "MWX_GAMETYPE_GUNFIGHT_DESC", "0"},
 			{"gridiron", "ctf", "MWX_GAMETYPE_GRIDIRON", "MWX_GAMETYPE_GRIDIRON_DESC"},
 			{"hunted", "war", "MWX_GAMETYPE_HUNTED", "MWX_GAMETYPE_HUNTED_DESC", "0"},
-			// survival prototype: only offered with mwx_survival 1 (see all_extra_gametypes)
-			{"survival", "war", "MWX_GAMETYPE_SURVIVAL", "MWX_GAMETYPE_SURVIVAL_DESC", "0"},
+			// survival prototype: only offered with mwx_survival 1 (see all_extra_gametypes).
+			// Team choice off: the mode assigns every player to the map's ally army itself
+			// (level.autoassign, survival.gsc), so player 2 joins without the team menu.
+			{"survival", "war", "MWX_GAMETYPE_SURVIVAL", "MWX_GAMETYPE_SURVIVAL_DESC", "0", "0"},
 		};
 
 		// built-in extra gametypes + the ones the loaded mod declares in its mod.json
@@ -436,6 +443,7 @@ namespace gamemodes
 				const char* name;
 				const char* desc;
 				const char* class_choice;
+				const char* team_choice;
 			};
 
 			std::vector<new_row> rows;
@@ -449,7 +457,7 @@ namespace gamemodes
 			{
 				if (!is_hidden(m.ref) && row_of(m.ref) < 0)
 				{
-					rows.push_back({m.ref, war_row, m.name, m.desc, nullptr});
+					rows.push_back({m.ref, war_row, m.name, m.desc, nullptr, nullptr});
 				}
 			}
 
@@ -463,7 +471,8 @@ namespace gamemodes
 				if (row_of(g.ref) < 0)
 				{
 					const auto template_row = row_of(g.template_ref);
-					rows.push_back({g.ref, template_row >= 0 ? template_row : war_row, g.name, g.desc, g.class_choice});
+					rows.push_back({g.ref, template_row >= 0 ? template_row : war_row, g.name, g.desc,
+						g.class_choice, g.team_choice});
 				}
 			}
 
@@ -533,6 +542,10 @@ namespace gamemodes
 					else if (c == 5 && row.class_choice)
 					{
 						text = row.class_choice;
+					}
+					else if (c == 4 && row.team_choice)
+					{
+						text = row.team_choice;
 					}
 
 					auto& cell = result->values[static_cast<size_t>(old_rows + static_cast<int>(n)) * cols + c];

@@ -77,10 +77,32 @@ main()
     mwx_surv_chopper_precache();
     mwx_surv_armies_precache();
 
+    // the strings the use prompts and the shop show: a localized string that is not precached with
+    // the level reaches the hint as its raw key (lane 2, Crash: the station prompt read
+    // "MWX_SURV_USE"). The client overrides the text (gamemodes.cpp); precachestring registers it.
+    precachestring(&"MWX_SURV_USE");
+    precachestring(&"MWX_SURV_REVIVE");
+    precachestring(&"MWX_SURV_STATION_WEAPONS");
+    precachestring(&"MWX_SURV_STATION_EQUIPMENT");
+    precachestring(&"MWX_SURV_STATION_SUPPORT");
+    precachestring(&"MWX_SURV_STATION_LOCKED");
+    precachestring(&"MWX_SURV_SHOP_OPEN");
+    precachestring(&"MWX_SURV_SHOP_EMPTY");
+    precachestring(&"MWX_SURV_SHOP_NOMONEY");
+    precachestring(&"MWX_SURV_SHOP_BOUGHT");
+    precachestring(&"MWX_SURV_ARMOR");
+    precachestring(&"MWX_SURV_REVIVED");
+    precachestring(&"MWX_SURV_REVIVED_SELF");
+    precachestring(&"MWX_SURV_CHOPPER_DOWN");
+
     // the mode's own hooks, only while it runs: money per kill, and the killing blow of a human with
     // a living partner becomes the engine's downed state (last stand)
     level.onnormaldeath = ::mwx_surv_normaldeath;
     level.modifyplayerdamage = ::mwx_surv_modifydamage;
+    // the team menu never opens in Survival (the gametype table's team choice column is 0): the engine
+    // asks level.autoassign instead, so every player - the host and a second, split-screen one -
+    // goes to the map's ally army without a team screen
+    level.autoassign = ::mwx_surv_autoassign;
     // an agent's death is not a player death, so onnormaldeath never sees it: the agent type's own
     // on_killed pays the killer through this hook (survival_agents.gsc)
     level.mwx_surv_on_agent_killed = ::mwx_surv_agent_killed_money;
@@ -220,6 +242,14 @@ mwx_surv_humans()
     }
 
     return humans;
+}
+
+// the engine's team assignment for a player who joined without the team menu (_playerlogic calls
+// level.autoassign when _utility::allowteamchoice() is 0). Survival has one side for humans: the map's
+// ally army. Both players of a split screen end up on it.
+mwx_surv_autoassign()
+{
+    self thread maps\mp\gametypes\_menus::setteam(mwx_surv_human_team());
 }
 
 mwx_surv_money(player)
@@ -1240,10 +1270,16 @@ mwx_surv_shop_open(station, player)
     setdvar("mwx_shop_title", station["name"]);
     setdvar("mwx_shop_money", mwx_surv_money(player));
 
-    // which split-screen half opened it: the popup belongs on that controller
-    half = 1;
+    // which split-screen half opened it: the popup belongs on that controller. -1 = not a local split
+    // screen (the two players of a split screen are two clients here, each with its own HUD root)
+    half = -1;
+
+    if (player issplitscreenplayer())
+        half = 1;
+
     if (player issplitscreenplayerprimary())
         half = 0;
+
     setdvar("mwx_shop_player", half);
 
     setdvar("mwx_shop_open", 1);
@@ -1471,7 +1507,7 @@ mwx_surv_hud()
 
     setdvar("mwx_surv_hud", text);
 
-    // one money dvar per split-screen half (the client number is the half)
+    // one money dvar per split-screen half (the client number is the half) ...
     index = 0;
 
     foreach (player in mwx_surv_humans())
@@ -1481,6 +1517,16 @@ mwx_surv_hud()
 
         setdvar("mwx_surv_money_" + index, mwx_surv_money(player));
         index++;
+    }
+
+    // ... and one per client: this splitscreen runs two clients, each with its own HUD root and the
+    // same index 0, so the shared dvar above would show player 1's money on both screens
+    foreach (player in mwx_surv_active_humans())
+    {
+        if (!isdefined(player.pers["team"]) || player.pers["team"] == "spectator")
+            continue;
+
+        player setclientdvar("mwx_surv_money", mwx_surv_money(player));
     }
 }
 

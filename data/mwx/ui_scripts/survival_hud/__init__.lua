@@ -101,7 +101,12 @@ local function build_hud(index)
                 return
             end
 
-            local cash = Engine.GetDvarString("mwx_surv_money_" .. index)
+            local cash = Engine.GetDvarString("mwx_surv_money")
+            -- the per-client dvar (setclientdvar) is the player's own money; the half index is the
+            -- fallback for a single client with two halves
+            if cash == nil or cash == "" then
+                cash = Engine.GetDvarString("mwx_surv_money_" .. index)
+            end
             set(wave, "wave", lines[1] or "")
             set(enemies, "enemies", lines[2] or "")
             set(money, "money", (cash ~= nil and cash ~= "") and ("$" .. cash) or "")

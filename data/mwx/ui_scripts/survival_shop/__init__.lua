@@ -102,7 +102,7 @@ local function build_watcher(index)
             local mine = Engine.GetDvarString("mwx_shop_open_client")
             local half = tonumber(Engine.GetDvarString("mwx_shop_player") or "0") or 0
 
-            if open and mine ~= "0" and half == index and not was_open then
+            if open and mine ~= "0" and (half < 0 or half == index) and not was_open then
                 was_open = true
                 LUI.FlowManager.RequestAddMenu(nil, "mwx_survival_shop", true, index, false)
             elseif not open and was_open then

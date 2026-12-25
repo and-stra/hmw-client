@@ -130,14 +130,17 @@ mwx_surv_types()
     types["martyrdom"] = ["survival_weapon_martyrdom", 86, 1.25, 150, "martyrdom", "normal"];
     types["claymore"] = ["survival_weapon_claymore", 158, 1.3, 150, "claymore", "hard"];
 
-    // placeholders: no dog model, no gas mask, no shield and no chopper actor in the MP zones
+    // placeholders: no dog model, no gas mask, no shield and no juggernaut suit in the MP zones
     // (blueprint (b)). They are spawned as the closest type that works and named as placeholders.
     types["dog_reg"] = ["survival_weapon_easy", 100, 1.4, 100, "placeholder:easy", "easy"];
     types["dog_splode"] = ["survival_weapon_martyrdom", 100, 1.4, 150, "placeholder:martyrdom", "easy"];
     types["chemical"] = ["survival_weapon_hardened", 135, 1.3, 150, "placeholder:hardened", "hard"];
-    types["jug_regular"] = ["survival_weapon_hardened", 1000, 1.3, 500, "placeholder:hardened", "hard"];
-    types["jug_riotshield"] = ["survival_weapon_hardened", 1000, 1.3, 750, "placeholder:hardened", "hard"];
-    types["jug_explosive"] = ["survival_weapon_hardened", 1000, 1.3, 1000, "placeholder:hardened", "hard"];
+    // the juggernaut is real: an LMG (MW3's suit carries a minigun, which is in no zone of ours - see
+    // handoff\OC-SURVIVAL.md), 1200 health (a regular has 86) and 0.6x speed. The suit and the riot
+    // shield have no model, so the two variants are the same soldier and say placeholder.
+    types["jug_regular"] = ["survival_weapon_juggernaut", 1200, 0.6, 500, "", "hard"];
+    types["jug_riotshield"] = ["survival_weapon_juggernaut", 1400, 0.55, 750, "placeholder:jug_regular", "hard"];
+    types["jug_explosive"] = ["survival_weapon_juggernaut", 1200, 0.6, 1000, "placeholder:jug_regular", "hard"];
     // the chopper is real now (survival_chopper.gsc: the stock killstreak model with health and a
     // reward); "chopper" is its flag, not a placeholder
     types["chopper"] = ["survival_weapon_regular", 3000, 1.0, 600, "chopper", "normal"];
