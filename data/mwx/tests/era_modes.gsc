@@ -1,9 +1,10 @@
 // MWX test: the era's answers (ERA-CONTRACT E5b, MODES). Runs once per era (tests.json sets
-// mwx_era); it checks the table in reports\ERA\modes.json against what the mode code asks:
+// mwx_era); it checks the table in data\mwx\eras\modes.json against what the mode code asks:
 //   - mwx_era::name() is the dvar
+//   - the ONE mode list is the same in every era (user rule, 25 Dec); only the roles (the guns /
+//     items a mode hands out) and the documented hmw exception (Demolition) differ
 //   - every role the era must answer has the value the table says (an independent copy, so a typo
-//     in the data is caught)
-//   - every mode's state is what the table says
+//     in the data is caught), including the capability roles (hp_hmw_layer, nuke_script)
 //   - a hidden mode's role is undefined and its gametype row is gone from the table (the C++ side
 //     drops it, so the menu, the vote and the rotation cannot offer it)
 // What the player actually HOLDS is checked by each mode's own test (test_role_weapon) in its
@@ -13,9 +14,9 @@
 
 mwx_era_all_modes()
 {
-    return [ "dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher",
-        "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena",
-        "gunfight", "gridiron", "hunted", "ph", "mprops", "sas" ];
+    return [ "dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dd", "dz", "infect", "gun",
+        "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger",
+        "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas" ];
 }
 
 main()
@@ -32,6 +33,8 @@ main()
 
     if (era == "mwr")
     {
+        pairs[pairs.size] = [ "aon_weapon", "h1_usp" ];
+        pairs[pairs.size] = [ "aon_lethal", "iw9_throwknife_mp" ];
         pairs[pairs.size] = [ "oic_weapon", "h1_janpst" ];
         pairs[pairs.size] = [ "infect_primary", "h1_m1014" ];
         pairs[pairs.size] = [ "infect_secondary", "h1_usp" ];
@@ -39,7 +42,16 @@ main()
         pairs[pairs.size] = [ "infect_tactical", "h1_flashgrenade_mp" ];
         pairs[pairs.size] = [ "infect_first_primary", "h1_usp" ];
         pairs[pairs.size] = [ "infect_melee", "h1_meleeshovel" ];
-        pairs[pairs.size] = [ "infect_knife", "none" ];
+        pairs[pairs.size] = [ "infect_knife", "iw9_throwknife_mp" ];
+        pairs[pairs.size] = [ "hunted_pistol", "h1_usp" ];
+        pairs[pairs.size] = [ "hunted_knife", "iw9_throwknife_mp" ];
+        pairs[pairs.size] = [ "hunted_melee", "h1_meleeshovel" ];
+        pairs[pairs.size] = [ "hunted_crate", "com_plasticcase_green_big" ];
+        pairs[pairs.size] = [ "sas_crossbow", "none" ];
+        pairs[pairs.size] = [ "sas_melee", "h1_meleeshovel" ];
+        pairs[pairs.size] = [ "sas_throwing", "iw9_throwknife_mp" ];
+        pairs[pairs.size] = [ "sas_fallback", "h1_ak47" ];
+        pairs[pairs.size] = [ "sas_pistol", "h1_usp" ];
         pairs[pairs.size] = [ "gunfight_melee", "h1_meleeshovel_mp" ];
         pairs[pairs.size] = [ "gunfight_class", "h1_ak47" ];
         pairs[pairs.size] = [ "gunfight_flag", "h1_flag_mp_domination_default" ];
@@ -52,17 +64,11 @@ main()
         pairs[pairs.size] = [ "reinforce_flag", "h1_flag_mp_domination_default" ];
         pairs[pairs.size] = [ "gun_game_last", "h1_meleeshovel" ];
         pairs[pairs.size] = [ "dropzone_crate", "com_plasticcase_green_big" ];
+        // the era loads stock H1's hp.gsc and no nuke script: the capability roles say so
+        pairs[pairs.size] = [ "hp_hmw_layer", "none" ];
+        pairs[pairs.size] = [ "nuke_script", "none" ];
 
-        // MWR has no throwing knife and no crossbow: the three modes that need them are hidden
-        hidden = [ "aon", "hunted", "sas" ];
-        states["dz"] = "adapted";
-        states["oic"] = "adapted";
-        states["cranked"] = "adapted";
-        states["sharpshooter"] = "adapted";
-        states["reinforce"] = "adapted";
-        states["arena"] = "adapted";
-        states["gunfight"] = "adapted";
-        states["gridiron"] = "adapted";
+        // the modes are the same for every era (25 Dec): nothing is hidden in MWR any more
     }
     else if (era == "mw2")
     {
@@ -87,28 +93,10 @@ main()
         pairs[pairs.size] = [ "arena_flag", "h1_flag_mp_domination_default" ];
         pairs[pairs.size] = [ "gun_game_last", "h2_shovel" ];
         pairs[pairs.size] = [ "dropzone_crate", "com_plasticcase_friendly" ];
+        pairs[pairs.size] = [ "hp_hmw_layer", "1" ];
+        pairs[pairs.size] = [ "nuke_script", "1" ];
 
-        states["conf"] = "adapted";
-        states["hp"] = "adapted";
-        states["dz"] = "adapted";
-        states["infect"] = "adapted";
-        states["gun"] = "adapted";
-        states["slasher"] = "adapted";
-        states["rpg"] = "adapted";
-        states["oic"] = "adapted";
-        states["aon"] = "adapted";
-        states["cranked"] = "adapted";
-        states["sharpshooter"] = "adapted";
-        states["reinforce"] = "adapted";
-        states["srescue"] = "adapted";
-        states["mugger"] = "adapted";
-        states["arena"] = "adapted";
-        states["gunfight"] = "adapted";
-        states["gridiron"] = "adapted";
-        states["hunted"] = "adapted";
-        states["ph"] = "adapted";
-        states["mprops"] = "adapted";
-        states["sas"] = "adapted";
+        // the modes are the same for every era (25 Dec): nothing is hidden in MW2
     }
     else
     {
@@ -133,6 +121,12 @@ main()
         pairs[pairs.size] = [ "mugger_tag", "com_cardboardbox06" ];
         pairs[pairs.size] = [ "arena_flag", "h1_flag_mp_domination_default" ];
         pairs[pairs.size] = [ "gun_game_last", "h2_shovel" ];
+        pairs[pairs.size] = [ "hp_hmw_layer", "1" ];
+        pairs[pairs.size] = [ "nuke_script", "1" ];
+
+        // the one exception of the one-list rule: era hmw stays exactly as it was, so Demolition
+        // stays hidden there (every other era shows every mode)
+        hidden = [ "dd" ];
     }
 
     test_step("role values");
@@ -186,8 +180,9 @@ main()
     {
         test_step("hidden modes are gone");
 
-        // the role that mode needs, per mode
+        // the role that mode needs, per mode ("" = the mode asks for no role)
         needed = [];
+        needed["dd"] = "";
         needed["aon"] = "aon_lethal";
         needed["hunted"] = "hunted_knife";
         needed["sas"] = "sas_crossbow";
@@ -196,7 +191,7 @@ main()
         badrole = 0;
         foreach (mode in hidden)
         {
-            if (isdefined(scripts\mp\mwx_era::role(needed[mode])))
+            if (needed[mode] != "" && isdefined(scripts\mp\mwx_era::role(needed[mode])))
                 badrole++;
 
             // the gametype table row (C++ drops it): column 0 is the ref, 1 the name key

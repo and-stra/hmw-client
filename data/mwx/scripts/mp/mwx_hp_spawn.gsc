@@ -6,13 +6,13 @@
 // for its ported maps (refs\dumps\hmw_files\maps\mp\gametypes\hp.gsc:41).
 //
 // In era mwr the HMW layer is not loaded, so the stock hp script keeps its own level.getspawnpoint;
-// this helper is a no-op there and assigns the HMW function everywhere else. One line per map
-// script (`scripts\mp\mwx_hp_spawn::apply();`) instead of 86 copies of the assignment.
+// this helper then leaves it alone (the era answers role hp_hmw_layer "none"). One path for every
+// era: one line per map script (`scripts\mp\mwx_hp_spawn::apply();`) instead of 86 copies.
 
 apply()
 {
-    if ( scripts\mp\mwx_era::name() == "mwr" )
-        return;
-
-    level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
+    // role hp_hmw_layer: "1" when the era loads HMW's hp.gsc (its own getspawnpointiw4), "none" when
+    // it loads the stock H1 one (era mwr) - one path for every era, the era's data decides.
+    if ( scripts\mp\mwx_era::role( "hp_hmw_layer" ) == "1" )
+        level.getspawnpoint = maps\mp\gametypes\hp::getspawnpointiw4;
 }

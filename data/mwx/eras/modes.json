@@ -1,19 +1,18 @@
 {
-  "version": 1,
+  "version": 2,
   "owner": "MODES",
-  "note": "The modes part of eras.json (ERA-CONTRACT): per era the state of every mode in the menu and the ROLES the modes ask for their fixed gun / item / crate / streak. A role without a value in an era means the mode is hidden in that era (never a fallback of another era). The value \"none\" means: the era has nothing here and the mode works without it (e.g. no throwing knife in MWR). Era hmw = today's values, so era hmw behaves exactly as before. The mode weapon sets (Gun Game ladder, Sharpshooter rotation, Gunfight loadouts, Hunted crate pool) are NOT listed here: they are built from that era's guns (eras.<era>.guns, read through mwx_era::list \"guns_<slot>_<class>\" by scripts\\mp\\mwx_era_lists.gsc). Evidence and the user table: reports\\ERA\\modes.tsv / modes.md.",
+  "note": "The modes part of eras.json (ERA-CONTRACT): ONE mode list for every era (user rule, 25 Dec: the modes are the same for all eras - one list, same rules, same scripts; only the guns / items a mode hands out come from the era). `modes` is that one list; every era shows every mode in it. An era keeps only `roles` (the guns, items and capability answers its modes ask for) and the `crate`. A role without a value in an era is a mode that cannot run there - the gate (tools\\modes\\check-modes.py) fails on that, it is never a silent per-era hiding. The value \"none\" means: the era has nothing here and the mode works without it. The mode weapon sets (Gun Game ladder, Sharpshooter rotation, Gunfight loadouts, Hunted crate pool) are NOT listed here: they are built from that era's guns (eras.<era>.guns, read through mwx_era::list \"guns_<slot>_<class>\" by scripts\\mp\\mwx_era_lists.gsc). Evidence and the user table: reports\\ERA\\modes.tsv / modes.md.",
+
+  "modes": [
+    "dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dd", "dz", "infect", "gun",
+    "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue",
+    "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"
+  ],
 
   "eras": {
     "hmw": {
       "modes": {
-        "dm": "original", "war": "original", "sd": "original", "dom": "original",
-        "conf": "original", "sab": "original", "koth": "original", "hp": "original",
-        "dd": "hidden", "dz": "original", "infect": "original", "gun": "original", "slasher": "original",
-        "rpg": "original", "oic": "original", "aon": "original", "cranked": "original",
-        "sharpshooter": "original", "reinforce": "original", "srescue": "original",
-        "mugger": "original", "arena": "original", "gunfight": "original",
-        "gridiron": "original", "hunted": "original", "ph": "original",
-        "mprops": "original", "sas": "original"
+        "dd": "hidden"
       },
       "roles": {
         "aon_weapon": "h2_usp",
@@ -49,22 +48,16 @@
         "reinforce_flag": "h1_flag_mp_domination_default",
         "gun_game_last": "h2_shovel",
         "survival_station": "com_plasticcase_green_big",
-        "survival_weapon_easy": "h2_model1887"
+        "survival_weapon_easy": "h2_model1887",
+        "hp_hmw_layer": "1",
+        "nuke_script": "1"
       }
     },
 
     "mwr": {
-      "modes": {
-        "dm": "original", "war": "original", "sd": "original", "dom": "original",
-        "conf": "original", "sab": "original", "koth": "original", "hp": "original",
-        "dd": "hidden", "dz": "adapted", "infect": "original", "gun": "original", "slasher": "original",
-        "rpg": "original", "oic": "adapted", "aon": "hidden", "cranked": "adapted",
-        "sharpshooter": "adapted", "reinforce": "adapted", "srescue": "original",
-        "mugger": "original", "arena": "adapted", "gunfight": "adapted",
-        "gridiron": "adapted", "hunted": "hidden", "ph": "original",
-        "mprops": "original", "sas": "hidden"
-      },
       "roles": {
+        "aon_weapon": "h1_usp",
+        "aon_lethal": "iw9_throwknife_mp",
         "oic_weapon": "h1_janpst",
         "infect_primary": "h1_m1014",
         "infect_secondary": "h1_usp",
@@ -72,7 +65,16 @@
         "infect_tactical": "h1_flashgrenade_mp",
         "infect_first_primary": "h1_usp",
         "infect_melee": "h1_meleeshovel",
-        "infect_knife": "none",
+        "infect_knife": "iw9_throwknife_mp",
+        "hunted_pistol": "h1_usp",
+        "hunted_knife": "iw9_throwknife_mp",
+        "hunted_melee": "h1_meleeshovel",
+        "hunted_crate": "com_plasticcase_green_big",
+        "sas_crossbow": "none",
+        "sas_melee": "h1_meleeshovel",
+        "sas_throwing": "iw9_throwknife_mp",
+        "sas_fallback": "h1_ak47",
+        "sas_pistol": "h1_usp",
         "gunfight_melee": "h1_meleeshovel_mp",
         "gunfight_class": "h1_ak47",
         "gunfight_flag": "h1_flag_mp_domination_default",
@@ -86,7 +88,9 @@
         "arena_flag": "h1_flag_mp_domination_default",
         "reinforce_flag": "h1_flag_mp_domination_default",
         "gun_game_last": "h1_meleeshovel",
-        "dropzone_crate": "com_plasticcase_green_big"
+        "dropzone_crate": "com_plasticcase_green_big",
+        "hp_hmw_layer": "none",
+        "nuke_script": "none"
       },
       "crate": {
         "model": "com_plasticcase_green_big",
@@ -95,16 +99,6 @@
     },
 
     "mw2": {
-      "modes": {
-        "dm": "original", "war": "original", "sd": "original", "dom": "original",
-        "dd": "original", "conf": "adapted", "sab": "original", "koth": "original", "hp": "adapted",
-        "dz": "adapted", "infect": "adapted", "gun": "adapted", "slasher": "adapted",
-        "rpg": "adapted", "oic": "adapted", "aon": "adapted", "cranked": "adapted",
-        "sharpshooter": "adapted", "reinforce": "adapted", "srescue": "adapted",
-        "mugger": "adapted", "arena": "adapted", "gunfight": "adapted",
-        "gridiron": "adapted", "hunted": "adapted", "ph": "adapted",
-        "mprops": "adapted", "sas": "adapted"
-      },
       "roles": {
         "aon_weapon": "h2_usp",
         "aon_lethal": "iw9_throwknife_mp",
@@ -138,7 +132,9 @@
         "arena_flag": "h1_flag_mp_domination_default",
         "reinforce_flag": "h1_flag_mp_domination_default",
         "gun_game_last": "h2_shovel",
-        "dropzone_crate": "com_plasticcase_friendly"
+        "dropzone_crate": "com_plasticcase_friendly",
+        "hp_hmw_layer": "1",
+        "nuke_script": "1"
       },
       "crate": {
         "model": "com_plasticcase_friendly",
@@ -149,14 +145,7 @@
 
   "hidden_because": {
     "hmw": {
-      "dd": "Demolition is MW2 content (era mw2 only); era hmw stays exactly as it is"
-    },
-    "mwr": {
-      "dd": "Demolition is MW2 content (era mw2 only); MWR shipped the script but not the mode in its playlist",
-      "aon": "MWR has no throwing knife (the mode is an empty pistol plus a throwing knife)",
-      "hunted": "MWR has no throwing knife (the mode's only weapon next to the pistol and the melee weapon)",
-      "sas": "MWR has no crossbow and no throwing knife; the user's rule (24 Dec 16:45): the three modes stay hidden, a find is only reported"
-    },
-    "mw2": {}
+      "dd": "the user's rule, 25 Dec: era hmw stays exactly as it was, and Demolition was hidden there before the one-list rule. The ONE exception the gate allows; every other era shows every mode."
+    }
   }
 }

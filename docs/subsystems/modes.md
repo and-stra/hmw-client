@@ -474,10 +474,40 @@ assets. What was missing is that the mode cannot run on the maps era mw2 plays.
   createbombzoneobject + the parked defuse trigger + a defuse object at the bomb model) and
   srescue's spawn setup. `gsc\script_loading.cpp::find_script` loads a loose `mwx/<name>.gsc`
   before the zone's scriptfile, so our file is what runs for `dd`.
-- **Era.** `eras\modes.json`: `dd` = original in mw2, hidden in hmw and mwr (era hmw stays exactly
-  as it was). The mode sits in the private match's Standard list (not Party), `mode_rules.dd` in
-  `ui_scripts\gamemodes` gives the 3 minute / unlimited lives options page.
+- **Era.** `eras\modes.json`: the modes are the same for every era (user rule, 25 Dec 2026) - one
+  list, same rules, same scripts; only the guns / items a mode hands out come from the era. So `dd`
+  is in the one list and visible in MWR and MW2; era hmw keeps it hidden (the one documented
+  exception: era hmw stays exactly as it was). The mode sits in the private match's Standard list
+  (not Party), `mode_rules.dd` in `ui_scripts\gamemodes` gives the 3 minute / unlimited lives
+  options page.
 
 Not proven in game (no run in this task): the plant/defuse cycle on the MW2 maps, the +2 minutes,
 the side switch, and the dd bot think on those maps. Check with `mwx_modes_debug 1`: the mode logs
 `[mwx-dd] <map>: N site(s)` (0 = the map has no bomb site, the mode cannot be played there).
+
+## The modes are the same for every era (25 Dec 2026)
+
+User rule: **one mode list, the same rules, the same scripts in every era**; only the guns / items a
+mode hands out come from the era. `eras\modes.json` holds that one list (root `modes`, 28 refs) and,
+per era, only `roles` (its guns, items and capability answers) and `crate`. The `original` /
+`adapted` / `hidden` states are gone, with one documented exception: Demolition stays hidden in era
+hmw (the user's rule "era hmw stays exactly as it was"), and `tools\modes\check-modes.py` fails on any
+other hidden mode, on a mode of the list that misses a role in some era, and on an era name inside a
+mode script.
+
+What that changed:
+
+- **Demolition** is in the one list and visible in MWR and MW2 (tested once per era, `dd_mwr`).
+- **All or Nothing, Hunted, Sticks and Stones** ran only where a throwing knife existed. They now ask
+  the era for `aon_lethal` / `hunted_knife` / `sas_throwing` and MWR answers `iw9_throwknife_mp` too:
+  the mode item set is loaded in every era (the throwing knife sits in the shared zone `mwx_gameplay`,
+  which `era_zones.cpp` loads in all three eras - the zone part `mode_items` in
+  `tools\zone\repack.ps1`). A mode item is not class content, so era purity of the classes stays.
+  MWR has no crossbow: `sas_crossbow` is `"none"` there and the mode plays without it, as it already
+  does in era mw2.
+- **No era name in a mode script.** `gtnw.gsc` (the nuke sequence), `mwx_hp_aw.gsc` (the ish1map
+  replace), `mwx_hp_spawn.gsc` (the MW2-style hardpoint spawn) and `mwx_sab_aw.gsc` (the spawn point
+  error) branched on `mwx_era::name()`. They ask the era instead: the capability roles
+  `nuke_script` and `hp_hmw_layer` answer "1" or "none" (the eras that load HMW's `_nuke` / `hp.gsc`
+  say "1"; era mwr, whose `gsc_skip` lets the stock H1 scripts answer, says "none"). `mwx_era_gun.gsc`
+  keeps its era branch: that is the gun list.

@@ -316,6 +316,18 @@ $PARTS['mwx_gameplay'] = @(
     # stock art and are not in this install; the LUI draws its own art for those `splash` rows.
     @{ part = 'splash_icons'; source = 'splash_icons'; filter = 'all'
        note = 'PT-FIX: the dpad killstreak splash icons (images named dpad_killstreak_*, art from the same-named materials)' }
+    # MODES (25 Dec 2026): the mode item set, loaded in every era. The throwing knife is what All or
+    # Nothing, Hunted, Sticks and Stones and Infected hand out; it ships only in hmw_smg (HMW's own
+    # zone, era hmw) and in mwx_mw2_smg_lmg_sniper (era mw2), so era mwr - which loads neither - had
+    # no knife and those three modes were hidden there. mwx_gameplay is one of the four shared zones
+    # every era loads (src\client\component\era_zones.cpp list_for: mwx_ui, mwx_gameplay,
+    # mwx_attachments, mwx_factions), so the knife moves here and the modes are the same in every era
+    # (user rule, 25 Dec). Two rows, the same two mwx_mw2_smg_lmg_sniper has: the def and the CAC
+    # icon; the models are the engine's transient ones, as they are for the MWR guns.
+    # MODESAME: the build of this zone is Claude's (GAME folder); it is the one thing the MWR
+    # visibility of aon / hunted / sas waits for.
+    @{ part = 'mode_items'; source = 'hmw_smg'; filter = 'all'; include = '^(iw9_throwknife|h2_icon_throwknife)'
+       note = 'MODES: the throwing knife (a mode item, not class content) in the shared zone, so every era has it' }
 )
 $PARTS['mwx_mw2_rifles'] = @(
     @{ part = 'ar1'; source = 'hmw_ar1'; filter = 'all'

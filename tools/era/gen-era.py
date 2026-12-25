@@ -97,8 +97,21 @@ def load_table():
     return table
 
 
+def one_mode_list(table):
+    """The ONE mode list (root `modes`): every era shows every mode in it (user rule, 25 Dec).
+
+    Only a mode's guns / items may differ per era, never the list: `eras.<era>.modes` keeps only
+    the documented hmw exception (Demolition, era hmw frozen), nothing else.
+    """
+    modes = table.get("modes", [])
+    if not isinstance(modes, list):
+        raise SystemExit("data/mwx/eras/modes.json: \"modes\" is not a list")
+    return [str(mode) for mode in modes]
+
+
 def check(table):
     problems = []
+    modes = one_mode_list(table)
     for name in ERAS:
         era = table["eras"].get(name)
         if not isinstance(era, dict):
@@ -116,6 +129,12 @@ def check(table):
             if state not in MODE_STATES:
                 problems.append("%s.modes.%s: \"%s\" is not one of %s"
                                 % (name, mode, state, "/".join(MODE_STATES)))
+            elif state != "hidden":
+                problems.append("%s.modes.%s: \"%s\" - the modes are the same for every era now; an "
+                                "era names a mode only to hide it (the documented hmw exception)"
+                                % (name, mode, state))
+            if mode not in modes:
+                problems.append("%s.modes.%s: not in the one mode list (root \"modes\")" % (name, mode))
         streaks = era.get("killstreaks", [])
         if not isinstance(streaks, list):
             problems.append("%s.killstreaks: not a list" % name)
@@ -155,8 +174,11 @@ def gsc_case_list(lines, key, values):
     lines.append("            return %s;" % gsc_array(values))
 
 
-def list_entries(era):
-    """Every `what` value of mwx_era::list(what) for one era, in a fixed order."""
+def list_entries(era, modes):
+    """Every `what` value of mwx_era::list(what) for one era, in a fixed order.
+
+    `modes` is the ONE mode list of the table (root `modes`): every era answers the same list
+    (user rule, 25 Dec), so it is not read from the era object any more."""
     entries = []
 
     def add(key, values):
@@ -181,8 +203,7 @@ def list_entries(era):
         for klass in GUN_CLASSES:
             add("guns_%s_%s" % (slot, klass), slot_data.get(klass, []))
 
-    modes = era.get("modes", {}) if isinstance(era.get("modes", {}), dict) else {}
-    add("modes", list(modes.keys()))
+    add("modes", modes)
 
     return entries
 
@@ -236,7 +257,7 @@ def emit_gsc(table):
     lines.append("")
 
     for era_name in ERAS:
-        entries = list_entries(table["eras"][era_name])
+        entries = list_entries(table["eras"][era_name], one_mode_list(table))
         lines.append("mwx_era_list_%s(what)" % era_name)
         lines.append("{")
         if entries:
@@ -286,8 +307,8 @@ def emit_gsc(table):
         lines.append("")
 
     # modes
-    lines.append("// mode_state(mode): \"original\" | \"adapted\" | \"hidden\", \"\" when the era table")
-    lines.append("// does not name the mode (then the mode is shown as it is today).")
+    lines.append("// mode_state(mode): \"hidden\" for the one mode this era hides (the documented hmw")
+    lines.append("// exception), \"\" otherwise - the modes are the same for every era (user rule, 25 Dec).")
     lines.append("mode_state(mode)")
     lines.append("{")
     lines.append("    switch (name())")

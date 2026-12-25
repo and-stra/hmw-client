@@ -2,9 +2,20 @@
 
     F:\\hmw-workspace\\tools\\python\\python.exe tools\\modes\\check-modes.py
 
-Fails when a mode asks mwx_era::role("x") / mwx_era::list("...") that era hmw does not answer (era
-hmw = no difference would break), when an era marked visible in the modes table has no value for a
-role its mode needs, or when the generated readers disagree with modes.json.
+The rule this gate exists for (user, 25 Dec 2026): **the modes are the same for all eras** - one
+list, same rules, same scripts; only the guns / items a mode hands out come from the era.
+
+Fails when
+  1. a mode is hidden in an era (the only allowed entry is the documented hmw exception, dd),
+  2. a mode of the one list misses a role its code needs in some era (the mode would not run there),
+  3. a capability role (a question about what the era loads, not about a mode's items) is not
+     answered in every era,
+  4. a mode script compares mwx_era::name() with an era name - the era's data answers, never a name,
+  5. a mode asks mwx_era::role("x") / mwx_era::list("...") that era hmw does not answer (era hmw =
+     no difference would break),
+  6. the generated readers disagree with modes.json (run tools\\era\\gen-era.py),
+  7. an era table uses a gun class the generator does not emit,
+  8. a fragment is not in the loader's shape ({"eras": {...}} or {"<era>": {...}}).
 """
 import glob
 import json
@@ -17,7 +28,7 @@ MODES = os.path.join(ROOT, "data", "mwx", "eras", "modes.json")
 GSC = os.path.join(ROOT, "data", "mwx", "scripts", "mp", "mwx_era.gsc")
 LUA = os.path.join(ROOT, "data", "mwx", "ui_scripts", "era", "__init__.lua")
 
-# which mode needs which roles (a mode whose state is not "hidden" must have all of them)
+# which mode needs which roles (a mode of the one list must have all of them in every era)
 MODE_ROLES = {
     "aon": ["aon_weapon", "aon_lethal"],
     "oic": ["oic_weapon"],
@@ -36,12 +47,29 @@ MODE_ROLES = {
     "dz": ["dropzone_crate"],
 }
 
-# a role with this value is allowed to be missing for a visible mode (the mode works without it)
+# a role with this value is allowed to be missing for a mode (the mode works without it)
 ALLOW_MISSING = {
     "sas": ["sas_crossbow"],
     "gridiron": ["gridiron_ballweapon"],
     "dz": ["dropzone_crate"],
 }
+
+# capability roles: not a mode's item, but the answer to "does this era load the HMW script this
+# code patches / calls". Every era must answer them ("1" or "none"), in no era may they be absent.
+CAP_ROLES = ["hp_hmw_layer", "nuke_script"]
+
+# the ONLY mode an era may hide. The user's rule (25 Dec): era hmw stays exactly as it was, and
+# Demolition was hidden there before the one-list rule; every other era shows every mode.
+HIDDEN_ALLOWED = {"hmw": {"dd"}}
+
+# the mode scripts: the gametypes of data\mwx plus the helpers the modes call. A new era-name
+# comparison in any of them fails rule 4.
+MODE_SCRIPT_GLOBS = ["data/mwx/maps/mp/gametypes/*.gsc"]
+MODE_SCRIPT_FILES = ["data/mwx/scripts/mp/mwx_hp_aw.gsc",
+                     "data/mwx/scripts/mp/mwx_hp_spawn.gsc",
+                     "data/mwx/scripts/mp/mwx_sab_aw.gsc"]
+
+ERA_NAMES = ["hmw", "mwr", "mw2"]
 
 
 def read(path):
@@ -49,10 +77,20 @@ def read(path):
         return handle.read()
 
 
+def strip_comments(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"(?m)//.*$", "", text)
+
+
 def main():
     table = json.loads(read(MODES))
     eras = table["eras"]
     problems = []
+
+    one_list = table.get("modes")
+    if not isinstance(one_list, list) or not one_list:
+        print("modes.json: no \"modes\" list (the one mode list for every era)")
+        return 1
 
     # 0. every fragment must be in the loader's shape: {"eras": {...}} or {"<era>": {...}}.
     #    A fragment whose fields sit at the top (e.g. {"id": "mwr", "guns": ...}) merges into the
@@ -87,7 +125,60 @@ def main():
                 for role, value in part["roles"].items():
                     eras[era].setdefault("roles", {}).setdefault(role, value)
 
-    # 1. every role the code asks for must be answered in era hmw (era hmw = no difference)
+    # 1. the modes are the same for every era: only the documented hmw exception may be hidden
+    for era, data in eras.items():
+        for mode, state in data.get("modes", {}).items():
+            allowed = HIDDEN_ALLOWED.get(era, set())
+            if state != "hidden":
+                problems.append("%s.modes.%s: \"%s\" - an era no longer says how a mode plays, the "
+                                "modes are the same for every era (only \"hidden\" is left, and only "
+                                "for %s)" % (era, mode, state, HIDDEN_ALLOWED))
+            elif mode not in allowed:
+                problems.append("%s.modes.%s: hidden - every mode is visible in every era (user rule, "
+                                "25 Dec); the only allowed exception is %s" % (era, mode, HIDDEN_ALLOWED))
+            elif mode not in one_list:
+                problems.append("%s.modes.%s: not in the one mode list" % (era, mode))
+
+    # 2. every mode of the one list must have the roles its code needs in every era
+    for era, data in eras.items():
+        roles = data.get("roles", {})
+        hidden = data.get("modes", {})
+        for mode in one_list:
+            if hidden.get(mode) == "hidden":
+                continue
+            for role in MODE_ROLES.get(mode, []):
+                if role in roles:
+                    continue
+                if role in ALLOW_MISSING.get(mode, []):
+                    continue
+                problems.append("%s: mode %s is in the one list but role %s has no value (the mode "
+                                "would not run in that era)" % (era, mode, role))
+
+    # 3. a capability role is answered in every era
+    for role in CAP_ROLES:
+        for era in eras:
+            if role not in eras[era].get("roles", {}):
+                problems.append("%s: capability role %s has no value (every era must answer it, "
+                                "\"1\" or \"none\")" % (era, role))
+
+    # 4. no era name in a mode script (the era's data answers, never a name)
+    scripts = []
+    for pattern in MODE_SCRIPT_GLOBS:
+        scripts += sorted(glob.glob(os.path.join(ROOT, pattern)))
+    for relative in MODE_SCRIPT_FILES:
+        path = os.path.join(ROOT, relative)
+        if os.path.isfile(path):
+            scripts.append(path)
+        else:
+            problems.append("%s: the mode script list names a file that does not exist" % relative)
+    for path in scripts:
+        text = strip_comments(read(path))
+        for name in ERA_NAMES:
+            if '"%s"' % name in text:
+                problems.append("%s: names era \"%s\" - a mode script must not branch on an era name "
+                                "(ask the era's roles instead)" % (os.path.relpath(path, ROOT), name))
+
+    # 5. every role the code asks for must be answered in era hmw (era hmw = no difference)
     asked = set()
     for pattern in ("data/mwx/maps/mp/gametypes/*.gsc", "data/mwx/scripts/mp/*.gsc",
                     "data/mwx/tests/*.gsc"):
@@ -97,28 +188,11 @@ def main():
             # the small per-mode wrappers: era("role")
             asked.update(re.findall(r'[a-z]+era\("([a-z0-9_]+)"', text))
 
-    hmw = eras["hmw"]["roles"]
+    hmw = eras["hmw"].get("roles", {})
     for role in sorted(asked - set(hmw)):
         problems.append("role %s is asked by the code but era hmw does not answer it" % role)
 
-    # 2. a visible mode must have the roles its code needs (or a value the mode tolerates)
-    for era, data in eras.items():
-        modes = data.get("modes", {})
-        roles = data.get("roles", {})
-        for mode, needed in MODE_ROLES.items():
-            state = modes.get(mode, "original")
-            if state == "hidden":
-                continue
-            for role in needed:
-                if role in roles:
-                    continue
-                if role in ALLOW_MISSING.get(mode, []):
-                    continue
-                if era == "hmw" and role in hmw:
-                    continue
-                problems.append("%s: mode %s is %s but role %s has no value" % (era, mode, state, role))
-
-    # 3. every class name an era table uses must be one gen-era.py emits, else the guns never reach
+    # 6. every class name an era table uses must be one gen-era.py emits, else the guns never reach
     #    mwx_era::list (MWR's table said "heavy"/"melee" and the generator knew neither)
     gen = os.path.join(ROOT, "tools", "era", "gen-era.py")
     classes = []
@@ -140,9 +214,14 @@ def main():
                                         "(GUN_CLASSES) - they never reach the GSC list"
                                         % (era, slot, klass, len(refs)))
 
-    # 4. the generated readers must carry what modes.json says
+    # 7. the generated readers must carry what modes.json says
     gsc = read(GSC)
     lua = read(LUA)
+    one_list_literal = "[%s]" % ", ".join('"%s"' % mode for mode in one_list)
+    # the one list: every era answers the same list("modes")
+    if one_list_literal not in gsc:
+        problems.append("generated GSC: the one mode list %s is missing (run gen-era.py)"
+                        % one_list_literal)
     for era, data in eras.items():
         for mode, state in data.get("modes", {}).items():
             if state != "hidden":
@@ -162,7 +241,8 @@ def main():
             print("  " + line)
         return 1
 
-    print("modes: %d roles asked, %d eras, generated readers agree" % (len(asked), len(eras)))
+    print("modes: one list of %d modes in %d eras, %d roles asked, generated readers agree"
+          % (len(one_list), len(eras), len(asked)))
     return 0
 
 

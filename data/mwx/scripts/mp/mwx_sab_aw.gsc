@@ -208,17 +208,12 @@ mwx_sab_initspawns_stock()
 	}
 }
 
-// Era mwr (tasks\ERA-CONTRACT.md): sab::spawnpointerror is HMW's own function (the stock H1 sab.gsc
-// has no such name - refs\dumps\hmw_files\maps\mp\gametypes\sab.gsc), so the same message is logged
-// here instead of calling it. Era hmw keeps the HMW function below.
+// The stock H1 sab.gsc has an (empty) spawnpointerror and HMW's own logs it there, so the call works
+// in every era: one path, no era name (the stock way for both). Our own line says which spawn point
+// was bad even where the era's function is the empty stub.
 mwx_sab_spawn_error( spawnpoint )
 {
-	if ( scripts\mp\mwx_era::name() == "mwr" )
-	{
-		logprint( "mwx sab: spawn point without script_noteworthy: " + spawnpoint.origin );
-		return;
-	}
-
+	logprint( "mwx sab: spawn point without script_noteworthy: " + spawnpoint.origin );
 	maps\mp\gametypes\sab::spawnpointerror( spawnpoint );
 }
 

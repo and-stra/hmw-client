@@ -235,9 +235,10 @@ nuke(team) {
     return;
   }
 
-  // Era mwr (tasks\ERA-CONTRACT.md): MWR has no nuke; the site still ends the match for the team
-  // that holds it instead of running HMW's _nuke script (not loaded in that era).
-  if (scripts\mp\mwx_era::name() == "mwr") {
+  // The nuke sequence is HMW's _nuke script (role nuke_script: the eras that load it). An era
+  // without it (era mwr: MWR has three fixed streaks and no nuke) ends the match for the team that
+  // holds the site instead - the stock H1 way, one code path for every era (no era name here).
+  if (scripts\mp\mwx_era::role("nuke_script") != "1") {
     thread maps\mp\gametypes\_gamelogic::endgame(team, &"MP_TACTICAL_NUKE");
     return;
   }

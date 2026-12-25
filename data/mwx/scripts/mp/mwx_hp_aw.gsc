@@ -39,10 +39,11 @@ init()
 	if ( !isdefined( level.globalvariable[0] ) )
 		level.globalvariable[0] = "hp";
 
-	// Era mwr (tasks\ERA-CONTRACT.md): ish1map is HMW's own function (the stock H1 hp.gsc has no
-	// such check - refs\dumps\hmw_files\maps\mp\gametypes\hp.gsc:69), so there is nothing to
-	// replace there; initspawns/setupzones are stock names and are replaced in every era.
-	if ( scripts\mp\mwx_era::name() != "mwr" )
+	// ish1map is HMW's own function (the stock H1 hp.gsc has no such check - refs\dumps\hmw_files\
+	// maps\mp\gametypes\hp.gsc:69), so it is replaced only in the eras that load HMW's hp.gsc (role
+	// hp_hmw_layer); initspawns/setupzones are stock names and are replaced in every era. One path,
+	// the era's data decides - no era name here.
+	if ( scripts\mp\mwx_era::role( "hp_hmw_layer" ) == "1" )
 		replacefunc( maps\mp\gametypes\hp::ish1map, ::mwx_hp_ish1map );
 
 	replacefunc( maps\mp\gametypes\hp::initspawns, ::mwx_hp_initspawns );

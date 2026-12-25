@@ -141,7 +141,7 @@ mwx_era_list_mw2(what)
         case "guns_secondary_machine_pistol":
             return ["h2_pp2000", "h2_glock", "h2_beretta393", "h2_tmp"];
         case "modes":
-            return ["dm", "war", "sd", "dom", "dd", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
+            return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dd", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];
     }
     return [];
@@ -199,6 +199,8 @@ mwx_era_role_hmw(r)
         case "gun_game_last": return "h2_shovel";
         case "survival_station": return "com_plasticcase_green_big";
         case "survival_weapon_easy": return "h2_model1887";
+        case "hp_hmw_layer": return "1";
+        case "nuke_script": return "1";
         case "survival_weapon_regular": return "h2_mp5k";
         case "survival_weapon_hardened": return "h2_ak47";
         case "survival_weapon_veteran": return "h2_masada";
@@ -215,6 +217,8 @@ mwx_era_role_mwr(r)
 {
     switch (r)
     {
+        case "aon_weapon": return "h1_usp";
+        case "aon_lethal": return "iw9_throwknife_mp";
         case "oic_weapon": return "h1_janpst";
         case "infect_primary": return "h1_m1014";
         case "infect_secondary": return "h1_usp";
@@ -222,7 +226,16 @@ mwx_era_role_mwr(r)
         case "infect_tactical": return "h1_flashgrenade_mp";
         case "infect_first_primary": return "h1_usp";
         case "infect_melee": return "h1_meleeshovel";
-        case "infect_knife": return "none";
+        case "infect_knife": return "iw9_throwknife_mp";
+        case "hunted_pistol": return "h1_usp";
+        case "hunted_knife": return "iw9_throwknife_mp";
+        case "hunted_melee": return "h1_meleeshovel";
+        case "hunted_crate": return "com_plasticcase_green_big";
+        case "sas_crossbow": return "none";
+        case "sas_melee": return "h1_meleeshovel";
+        case "sas_throwing": return "iw9_throwknife_mp";
+        case "sas_fallback": return "h1_ak47";
+        case "sas_pistol": return "h1_usp";
         case "gunfight_melee": return "h1_meleeshovel_mp";
         case "gunfight_class": return "h1_ak47";
         case "gunfight_flag": return "h1_flag_mp_domination_default";
@@ -237,6 +250,8 @@ mwx_era_role_mwr(r)
         case "reinforce_flag": return "h1_flag_mp_domination_default";
         case "gun_game_last": return "h1_meleeshovel";
         case "dropzone_crate": return "com_plasticcase_green_big";
+        case "hp_hmw_layer": return "none";
+        case "nuke_script": return "none";
         case "default_class": return "h1_m16";
         case "starter_pistol": return "h1_beretta";
         case "one_shot_gun": return "h1_m40a3";
@@ -301,6 +316,8 @@ mwx_era_role_mw2(r)
         case "reinforce_flag": return "h1_flag_mp_domination_default";
         case "gun_game_last": return "h2_shovel";
         case "dropzone_crate": return "com_plasticcase_friendly";
+        case "hp_hmw_layer": return "1";
+        case "nuke_script": return "1";
         case "survival_weapon_easy": return "h2_model1887";
         case "survival_weapon_regular": return "h2_mp5k";
         case "survival_weapon_hardened": return "h2_ak47";
@@ -315,8 +332,8 @@ mwx_era_role_mw2(r)
     return undefined;
 }
 
-// mode_state(mode): "original" | "adapted" | "hidden", "" when the era table
-// does not name the mode (then the mode is shown as it is today).
+// mode_state(mode): "hidden" for the one mode this era hides (the documented hmw
+// exception), "" otherwise - the modes are the same for every era (user rule, 25 Dec).
 mode_state(mode)
 {
     switch (name())
@@ -332,34 +349,7 @@ mwx_era_mode_state_hmw(mode)
 {
     switch (mode)
     {
-        case "dm": return "original";
-        case "war": return "original";
-        case "sd": return "original";
-        case "dom": return "original";
-        case "conf": return "original";
-        case "sab": return "original";
-        case "koth": return "original";
-        case "hp": return "original";
         case "dd": return "hidden";
-        case "dz": return "original";
-        case "infect": return "original";
-        case "gun": return "original";
-        case "slasher": return "original";
-        case "rpg": return "original";
-        case "oic": return "original";
-        case "aon": return "original";
-        case "cranked": return "original";
-        case "sharpshooter": return "original";
-        case "reinforce": return "original";
-        case "srescue": return "original";
-        case "mugger": return "original";
-        case "arena": return "original";
-        case "gunfight": return "original";
-        case "gridiron": return "original";
-        case "hunted": return "original";
-        case "ph": return "original";
-        case "mprops": return "original";
-        case "sas": return "original";
         default: return "";
     }
     return "";
@@ -367,75 +357,11 @@ mwx_era_mode_state_hmw(mode)
 
 mwx_era_mode_state_mwr(mode)
 {
-    switch (mode)
-    {
-        case "dm": return "original";
-        case "war": return "original";
-        case "sd": return "original";
-        case "dom": return "original";
-        case "conf": return "original";
-        case "sab": return "original";
-        case "koth": return "original";
-        case "hp": return "original";
-        case "dd": return "hidden";
-        case "dz": return "adapted";
-        case "infect": return "original";
-        case "gun": return "original";
-        case "slasher": return "original";
-        case "rpg": return "original";
-        case "oic": return "adapted";
-        case "aon": return "hidden";
-        case "cranked": return "adapted";
-        case "sharpshooter": return "adapted";
-        case "reinforce": return "adapted";
-        case "srescue": return "original";
-        case "mugger": return "original";
-        case "arena": return "adapted";
-        case "gunfight": return "adapted";
-        case "gridiron": return "adapted";
-        case "hunted": return "hidden";
-        case "ph": return "original";
-        case "mprops": return "original";
-        case "sas": return "hidden";
-        default: return "";
-    }
     return "";
 }
 
 mwx_era_mode_state_mw2(mode)
 {
-    switch (mode)
-    {
-        case "dm": return "original";
-        case "war": return "original";
-        case "sd": return "original";
-        case "dom": return "original";
-        case "dd": return "original";
-        case "conf": return "adapted";
-        case "sab": return "original";
-        case "koth": return "original";
-        case "hp": return "adapted";
-        case "dz": return "adapted";
-        case "infect": return "adapted";
-        case "gun": return "adapted";
-        case "slasher": return "adapted";
-        case "rpg": return "adapted";
-        case "oic": return "adapted";
-        case "aon": return "adapted";
-        case "cranked": return "adapted";
-        case "sharpshooter": return "adapted";
-        case "reinforce": return "adapted";
-        case "srescue": return "adapted";
-        case "mugger": return "adapted";
-        case "arena": return "adapted";
-        case "gunfight": return "adapted";
-        case "gridiron": return "adapted";
-        case "hunted": return "adapted";
-        case "ph": return "adapted";
-        case "mprops": return "adapted";
-        case "sas": return "adapted";
-        default: return "";
-    }
     return "";
 }
 
