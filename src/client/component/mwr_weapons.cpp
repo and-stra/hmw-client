@@ -62,6 +62,13 @@ namespace mwr_weapons
 			// CLEAN-STATE U4 (15 Dec): the CAC equipment row specialty_tacticalinsertion shows the raw key
 			// (no string in any loaded zone; every other CAC name resolves - live probe over Cac.Weapons)
 			{"WEAPON_TACTICALINSERTION", "Tactical Insertion"},
+			// GUNS (25 Dec): the four MWR patch guns. No loaded zone carries their keys (the language
+			// zones have none of them), and the .44 Magnum's statstable row uses WEAPON_ANACONDA.
+			{"WEAPON_PKM", "PKM"},
+			{"WEAPON_RANGER", "Ranger"},
+			{"WEAPON_DMR25S", "D-25S"},
+			{"WEAPON_MAGNUM", ".44 Magnum"},
+			{"WEAPON_ANACONDA", ".44 Magnum"},
 		};
 
 		constexpr std::pair<const char*, const char*> melee_names[] =

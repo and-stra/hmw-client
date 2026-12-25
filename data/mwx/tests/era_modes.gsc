@@ -32,7 +32,7 @@ main()
 
     if (era == "mwr")
     {
-        pairs[pairs.size] = [ "oic_weapon", "h1_deserteagle" ];
+        pairs[pairs.size] = [ "oic_weapon", "h1_janpst" ];
         pairs[pairs.size] = [ "infect_primary", "h1_m1014" ];
         pairs[pairs.size] = [ "infect_secondary", "h1_usp" ];
         pairs[pairs.size] = [ "infect_lethal", "h1_fraggrenade_mp" ];

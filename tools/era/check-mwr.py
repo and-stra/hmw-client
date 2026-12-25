@@ -87,13 +87,9 @@ def main():
     guns = table.get("guns") or {}
     primary = guns.get("primary") or {}
     secondary = guns.get("secondary") or {}
-    # PENDING (25 Dec): h1_feblmg, h1_junsho, h1_febsnp, h1_janpst live in MWR's patch_common_mp, which
-    # HMW's own copy replaces without them: no loaded zone has the four. They come back here with a
-    # zone of ours that carries them - remove this list then.
-    pending = {"lmg": 1, "shotgun": 1, "sniper": 1, "pistol": 1}
-    print("PENDING: 4 MWR guns have no zone yet (PKM, Ranger, D-25S, .44 Magnum)")
+    # 25 Dec (GUNS): the four MWR patch guns (PKM, Ranger, D-25S, .44 Magnum) have a zone again
+    # (mwx_guns4, and the mwr_feb part of mwx_weapons for the permanent home) - no PENDING list.
     for cls, want in EXPECT["guns"].items():
-        want -= pending.get(cls, 0)
         got = len(primary.get(cls, []) if cls in primary else secondary.get(cls, []))
         if got != want:
             problems.append("guns.%s: %d, expected %d" % (cls, got, want))

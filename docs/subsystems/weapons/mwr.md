@@ -16,6 +16,21 @@ Out as duplicates (D1): .44 Magnum (`h1_janpst`) and Rangers (`h1_junsho`), plus
 whose real gun HMW already offers (`h1_ak47`, `h1_m4`, ...). Those rows stay in the table but are
 not added to the whitelist.
 
+### GUNS (25 Dec 2026): the four MWR patch guns are in era mwr
+
+The user's rule "era mwr = the full MWR list" brings back the four guns HMW's own mix left out:
+PKM (`h1_feblmg`), Ranger (`h1_junsho`), D-25S (`h1_febsnp`) and .44 Magnum (`h1_janpst`). Their
+defs live in MWR's `patch_common_mp`, which `hmw_patch_common_mp` replaces without them, so no
+loaded zone carried them ("not in the weapon table"). They now ship in the `mwr_feb` part of
+`mwx_weapons` (source `work\dump\mwr_feb_guns`, staged by `work\guns\stage-guns.py`):
+the 4 defs, phys collmaps, 33 materials (incl. the Magnum's `mc/` camo family), 93 images (streamed,
+real pixels), 26 sound aliases, the `h1_dlc_wpn` loaded-sound container, the anims the defs name and
+the techset tree they compile against. The **models stay transient** (stock
+`mp_vm/mp_wm_<ref>_base_tr` zones + `patch_common_mp.asslist`; `transients.csv` rows, mode `stock`),
+so the zone stays small and the startup list at 8 fastfiles. Era mwr lists them (lmg / shotgun /
+sniper / pistol), OIC uses the .44 Magnum, `mwr_variants` covers them, and the four name keys are
+overridden in `mwr_weapons.cpp` (no language zone carries them).
+
 ### QUEUE-19 additions (4 Dec 2026)
 
 - The five unreleased HMW DLC guns (`h2_bizon`, `h2_mp7`, `h2_fmg9`, `h2_pm9`, `h2_mp412`) are in the
