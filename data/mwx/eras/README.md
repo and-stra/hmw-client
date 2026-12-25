@@ -8,7 +8,7 @@ changes - an empty list means today's behaviour.
 |---|---|---|
 | `mwr.json` | MWR worker | the `mwr` era: guns, attachments, camos, equipment, perks, streaks, feel, and the names HMW's layer must not answer (`lua_skip`, `gsc_skip`, `tables`) |
 | `mw2.json` | SIDE worker | the `mw2` era: the same fields, cut to MW2, plus logo + colours |
-| `modes.json` | MODES worker | `modes` (original / adapted / hidden) and `roles` of both eras |
+| `modes.json` | MODES worker | the ONE mode list (root `modes`) and, per era, only `roles` (guns, items, capabilities) + `crate` |
 
 Shape (every key optional):
 
@@ -30,7 +30,7 @@ Shape (every key optional):
 		"perks": {"1": ["specialty_lightweight"], "2": [], "3": []},
 		"killstreaks": [{"ref": "uav", "kills": 3}],
 		"deathstreaks": [],
-		"modes": {"war": "original", "dropzone": "adapted", "slasher": "hidden"},
+		"modes": {"dd": "hidden"},   // only the documented hmw exception - the modes are the same in every era
 		"roles": {"starter_pistol": "h1_m9", "melee": "h1_knife"},
 		"feel": {},
 		"crate": {"model": "me_woodcrateclosed", "look": ""}
