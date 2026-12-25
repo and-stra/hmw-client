@@ -116,15 +116,21 @@ mwx_surv_chopper_guns(heli)
                 break;
 
             muzzle = heli.origin - (0, 0, 90);
-            aim = target.origin + (randomfloat(90) - 45, randomfloat(90) - 45, randomfloat(50));
 
-            // the line is tested to the CHEST (the aim point can be off the body): a hit marker for
-            // the player, the bullet itself, and a small blast so a near miss still hurts - the
-            // 20 mm round alone did 10 damage and the burst went unnoticed
-            if (bullettracepassed(muzzle, target.origin + (0, 0, 50), 0, heli))
+            // the line is tested to the CHEST and the round goes to the chest: a ±45 spread at 2000
+            // units missed every time (lane 2: 8 rounds a burst, the player's health never moved)
+            chest = target.origin + (0, 0, 50);
+
+            if (bullettracepassed(muzzle, chest, 0, heli))
             {
-                magicbullet("cobra_20mm_mp", muzzle, aim);
-                radiusdamage(aim, 90, 25, 12, heli, "MOD_EXPLOSIVE", "cobra_20mm_mp");
+                magicbullet("cobra_20mm_mp", muzzle, chest + (randomfloat(24) - 12, randomfloat(24) - 12,
+                    randomfloat(20) - 10));
+
+                // radiusdamage does nothing for this weapon in H1 (measured 100 -> 100), so the
+                // rounds that land hurt directly, one in three
+                if (i % 3 == 0)
+                    target dodamage(14, chest, heli, heli, "MOD_RIFLE_BULLET", "cobra_20mm_mp");
+
                 fired++;
             }
 
