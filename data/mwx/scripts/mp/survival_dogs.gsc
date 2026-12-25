@@ -262,24 +262,12 @@ mwx_surv_dog_down(dog, attacker)
     playsoundatpos(origin, MWX_DOG_DEATH_SOUND);
 
     // the martyrdom dog takes the players around it with it (MW3's exploding dogs are this table's
-    // dog_splode): a stock grenade explosion and a direct radius damage, since radiusdamage is inert
-    // for some weapons in H1 (measured with the chopper's 20 mm)
+    // dog_splode): the same scripted explosion the mode's martyrdom uses (survival_enemy.gsc;
+    // proven 24 Dec - radiusdamage with a grenade weapon does hurt), 1 s after the death
     if (type == "dog_splode")
     {
-        playsoundatpos(origin, "grenade_explode");
-
-        if (isdefined(level.grenade_fx) && isdefined(level.grenade_fx["explode"]))
-            playfx(level.grenade_fx["explode"], origin);
-
-        foreach (player in level.players)
-        {
-            if (!isdefined(player) || isbot(player) || !isalive(player))
-                continue;
-
-            if (distance(origin, player.origin) <= 160)
-                player dodamage(90, player.origin + (0, 0, 40), dog, dog, "MOD_GRENADE",
-                    "fraggrenade_mp");
-        }
+        playsoundatpos(origin, "grenade_explode_default");
+        level thread mwx_surv_dog_explode(origin);
     }
 
     if (isdefined(level.mwx_surv) && isdefined(level.mwx_surv.kills))
@@ -299,6 +287,13 @@ mwx_surv_dog_down(dog, attacker)
     wait 2.0;
     dog delete();
     print("[survival] dog down (" + type + ")");
+}
+
+// the dog_splode explosion: one scripted blast at the spot (the mode's martyrdom numbers)
+mwx_surv_dog_explode(origin)
+{
+    wait 1.0;
+    radiusdamage(origin + (0, 0, 16), 200, 120, 20, undefined, "MOD_EXPLOSIVE", "h1_fraggrenade_mp");
 }
 
 // NOTE for the agent route (not used above): H1 MP can drive any animation set through an animclass -
