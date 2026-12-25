@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "asset_journal.hpp"
 #include "console.hpp"
 #include "attach_probe.hpp"
 #include "game/game.hpp"
@@ -861,8 +862,8 @@ namespace stock_weapons
 		std::memcpy(attachments, def->attachments,
 			sizeof(game::WeaponAttachment*) * def->numWeaponAttachments);
 		attachments[def->numWeaponAttachments] = attachment;
-		def->attachments = attachments;
-		def->numWeaponAttachments++;
+		asset_journal::write(def->attachments, attachments);
+		asset_journal::write(def->numWeaponAttachments, def->numWeaponAttachments + 1);
 		return def;
 	}
 
@@ -897,9 +898,9 @@ namespace stock_weapons
 		// (written once per load, the entries after the removed one stay valid).
 		for (auto i = found; i + 1 < def->numWeaponAttachments; i++)
 		{
-			def->attachments[i] = def->attachments[i + 1];
+			asset_journal::write(def->attachments[i], def->attachments[i + 1]);
 		}
-		def->numWeaponAttachments--;
+		asset_journal::write(def->numWeaponAttachments, def->numWeaponAttachments - 1);
 		return def;
 	}
 

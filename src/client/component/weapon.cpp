@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "asset_journal.hpp"
 #include "command.hpp"
 #include "console.hpp"
 #include "attach_probe.hpp"
@@ -284,7 +285,7 @@ namespace weapon
 						if (model && model->name && (!std::strcmp(model->name, "attach_h1_scope_thermal_vm_mp")
 							|| !std::strcmp(model->name, "attach_h1_scope_thermal_npc_mp")))
 						{
-							models[i] = const_cast<game::XModel*>(mw2);
+							asset_journal::write(models[i], const_cast<game::XModel*>(mw2));
 							swapped++;
 						}
 					}
@@ -371,7 +372,7 @@ namespace weapon
 						auto* replacement = replacement_for(model);
 						if (replacement != model)
 						{
-							models[i] = replacement;
+							asset_journal::write(models[i], replacement);
 							swapped++;
 							weapon_log("[weapon] %s %s %s -> %s", weapon_name,
 								is_view_model ? "vm" : "wm",
@@ -408,7 +409,7 @@ namespace weapon
 						{
 							weapon_log("[weapon] attachment %s: %s -> %s", attachment->name ? attachment->name : "(unnamed)",
 								models[i]->name, replacement->name);
-							models[i] = replacement;
+							asset_journal::write(models[i], replacement);
 							swapped++;
 						}
 					}
@@ -453,11 +454,11 @@ namespace weapon
 				auto* models_attachment = const_cast<game::WeaponAttachment*>(heartbeat);
 				if (models_attachment->worldModels)
 				{
-					models_attachment->worldModels[0] = const_cast<game::XModel*>(mw3_world);
+					asset_journal::write(models_attachment->worldModels[0], const_cast<game::XModel*>(mw3_world));
 				}
 				if (models_attachment->viewModels)
 				{
-					models_attachment->viewModels[0] = const_cast<game::XModel*>(mw3_view);
+					asset_journal::write(models_attachment->viewModels[0], const_cast<game::XModel*>(mw3_view));
 				}
 				weapon_log("[weapon] heartbeat: models -> npc_sensor_heartbeat / vm_heartbeat_iw5\n");
 			}
@@ -494,7 +495,7 @@ namespace weapon
 					{
 						if (variant)
 						{
-							weapon->attachments[i] = variant;
+							asset_journal::write(weapon->attachments[i], variant);
 							swapped++;
 						}
 					}
@@ -1275,6 +1276,14 @@ namespace weapon
 			}
 
 			draw_clip_ammo_hook.invoke<void>(cgame_glob, rect, weapon_id, weapon_def, color, alignment, hand);
+		}
+	}
+
+	void patch_frontend_defs()
+	{
+		if (game::DB_XAssetExists(game::ASSET_TYPE_ATTACHMENT, "heartbeat") != 0)
+		{
+			use_heartbeat_attachment();
 		}
 	}
 

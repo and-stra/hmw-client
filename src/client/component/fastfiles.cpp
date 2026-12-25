@@ -498,7 +498,7 @@ namespace fastfiles
 			const auto original = a.newLabel();
 
 			a.pushad64();
-			a.test(esi, game::DB_ZONE_CUSTOM); // allocFlags
+			a.test(esi, game::DB_ZONE_CUSTOM | game::DB_ZONE_ERA); // allocFlags
 			a.jnz(skip);
 
 			a.bind(original);
@@ -1015,11 +1015,16 @@ namespace fastfiles
 		char* reallocate_asset_pool()
 		{
 			constexpr auto element_size = get_asset_type_size(Type);
-			static char new_pool[element_size * Size] = { 0 };
+			// A pool is the free-list head (8 bytes) and THEN the elements (the engine's own code uses
+			// pool + 8, see reallocate_sound_pool). Without the extra room the last element ends in the
+			// head of whatever pool lies behind: our 256 attachments are all in use, the sound pool
+			// came next, and its list ended in the middle ("Exceeded limit of 32000 'sound' assets"
+			// with 14,700 used) - or not, depending on the layout of the build (25 Dec 2026).
+			alignas(16) static char new_pool[sizeof(void*) + element_size * Size] = { 0 };
 			static_assert(element_size != 0);
 			assert(element_size == game::DB_GetXAssetTypeSize(Type));
 
-			std::memmove(new_pool, game::g_assetPool[Type], game::g_poolSize[Type] * element_size);
+			std::memmove(new_pool, game::g_assetPool[Type], sizeof(void*) + game::g_poolSize[Type] * element_size);
 
 			game::g_assetPool[Type] = new_pool;
 			game::g_poolSize[Type] = Size;

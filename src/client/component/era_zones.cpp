@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 
+#include "asset_journal.hpp"
 #include "command.hpp"
 #include "console.hpp"
 #include "era.hpp"
@@ -9,6 +10,7 @@
 #include "load_timing.hpp"
 #include "memory.hpp"
 #include "scheduler.hpp"
+#include "weapon.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -38,7 +40,10 @@ namespace era_zones
 		// and closes the gap in the zone list. DB_UnloadXZones alone (the MODS path) skips the last two:
 		// the stack has room for 32 entries, 28 are used after the start, and the second switch ended
 		// in "out of memory (7)" (25 Dec).
-		constexpr auto DB_ZONE_ERA = 0x400;
+		//
+		// It must be the ONLY flag of these zones: the engine first ORs the flags of every zone that
+		// matches freeFlags and then frees every zone that has any of them (0x397673, 0x397701). With
+		// DB_ZONE_COMMON next to it the whole base went ("Could not load default asset ... surfacefx").
 
 		game::dvar_t* enabled_dvar = nullptr;
 
@@ -78,8 +83,8 @@ namespace era_zones
 				}
 
 				info[count].name = zone.data();
-				info[count].allocFlags = game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM | DB_ZONE_ERA;
-				info[count].freeFlags = free_old ? DB_ZONE_ERA : 0;
+				info[count].allocFlags = game::DB_ZONE_ERA;
+				info[count].freeFlags = free_old ? game::DB_ZONE_ERA : 0;
 				++count;
 			}
 
@@ -123,7 +128,7 @@ namespace era_zones
 	{
 		static const std::unordered_set<std::string> shared{"mwx_ui", "mwx_gameplay", "mwx_attachments", "mwx_factions"};
 		// a mod's zone lies above the set and overrides it: it goes and comes with the set
-		return game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM | (shared.contains(zone) ? 0 : DB_ZONE_ERA);
+		return shared.contains(zone) ? game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM : game::DB_ZONE_ERA;
 	}
 
 	void set_loaded(const std::vector<std::string>& zones)
@@ -131,7 +136,7 @@ namespace era_zones
 		loaded.clear();
 		for (const auto& zone : zones)
 		{
-			if (alloc_flags(zone) & DB_ZONE_ERA)
+			if (alloc_flags(zone) == game::DB_ZONE_ERA)
 			{
 				loaded.push_back(zone);
 			}
@@ -165,6 +170,8 @@ namespace era_zones
 		memory::log_zone_memory("before");
 
 		// everything the client kept from the old zones (tables, attachments, era copies)
+		load_timing::log_line(utils::string::va("[era zones] %zu change(s) in loaded assets taken back",
+			asset_journal::undo()));
 		fastfiles::drop_asset_caches();
 		load(wanted, !loaded.empty());
 		loaded = wanted;
@@ -177,6 +184,7 @@ namespace era_zones
 			}
 
 			busy = false;
+			weapon::patch_frontend_defs();
 			memory::log_zone_memory("after");
 			load_timing::log_line(utils::string::va("[era zones] %s ready: %i ms, zone slots %u",
 				era.data(), game::Sys_Milliseconds() - start, *game::g_zoneCount));
