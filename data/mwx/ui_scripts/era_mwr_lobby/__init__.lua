@@ -444,6 +444,29 @@ function MWX.HideOnline()
     end
 end
 
+-- Create a Class of era mwr. The prestige shop asks the player data for challenges that HMW's data file
+-- does not have ("Error processing event" -> the perk page threw the player back to the main menu);
+-- every item is unlocked here, so there is nothing to ask. Weapon kits are depot models and switched
+-- off (era_cac): their empty slot leaves the finished editor.
+function MWX.InstallCac()
+    if not is_mwr() or MWX.cac_done or type(Cac) ~= "table" then return end
+    MWX.cac_done = true
+    pcall(function() Cac.GetPrestigeShopChallenge = function() return "" end end)
+    local builder = LUI.MenuBuilder.m_types_build
+    local editor = builder["CacLoadoutEditorMenu"]
+    if type(editor) ~= "function" then return end
+    builder["CacLoadoutEditorMenu"] = function(menu, event)
+        local result = editor(menu, event)
+        pcall(function()
+            for _, side in ipairs({ "Primary", "Secondary" }) do
+                local kit = result:getFirstDescendentById("optionsList_" .. side .. "_option_3")
+                if kit ~= nil then kit:getParent():removeElement(kit) end
+            end
+        end)
+        return result
+    end
+end
+
 -- console check: lua_eval "return LUI.MWXEraLobby.SelfTest()"
 function MWX.SelfTest()
     local counts = {}
@@ -460,3 +483,4 @@ end
 MWX.Install()
 MWX.InstallMainMenu()
 MWX.HideOnline()
+MWX.InstallCac()
