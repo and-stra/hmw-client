@@ -58,6 +58,22 @@ namespace ui_scripting
 		utils::hook::detour hks_package_require_hook;
 
 		utils::hook::detour hks_load_hook;
+		utils::hook::detour construct_task_set_hook;
+
+		// TaskManager_ConstructTaskSet puts a set into a table of 32 and never takes one out. The engine
+		// runs Marketing_Init (0x2A5540) once; every restart() of ours runs it again and registered the
+		// same set again, so the 17th era switch ended in "MAX_TASK_SETS exceeded" (25 Dec 2026).
+		// A set that is in the table stays as it is.
+		void construct_task_set_stub(void* set, const char* name)
+		{
+			const auto* const sets = reinterpret_cast<void**>(0xAAA3998_b);
+			if (std::find(sets, sets + 32, set) != sets + 32)
+			{
+				return;
+			}
+
+			construct_task_set_hook.invoke<void>(set, name);
+		}
 
 		const auto lui_common = utils::nt::load_resource(LUI_COMMON);
 
@@ -1085,6 +1101,7 @@ namespace ui_scripting
 			utils::hook::call(0x25E6BB_b, db_find_x_asset_header_stub);
 
 			hks_load_hook.create(0x22C180_b, hks_load_stub);
+			construct_task_set_hook.create(0x4E8340_b, construct_task_set_stub);
 
 			hks_package_require_hook.create(0x214040_b, hks_package_require_stub);
 			hks_start_hook.create(0x27A790_b, hks_start_stub);

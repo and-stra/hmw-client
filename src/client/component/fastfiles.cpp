@@ -1434,7 +1434,11 @@ namespace fastfiles
 
 		void reallocate_attachment_pool()
 		{
-			constexpr auto multiplier = 2;
+			// Every copy takes a place: the same kit in two zones, and the default the engine makes for a
+			// name whose zone is not loaded. Era hmw alone fills 256, and after two era switches it was
+			// over (25 Dec). A weapon stores its kits as one byte, so the DIFFERENT names must stay
+			// below 256 - era_zones.cpp logs both numbers.
+			constexpr auto multiplier = 4;
 			constexpr auto pool_size = get_pool_type_size(game::ASSET_TYPE_ATTACHMENT) * multiplier;
 			reallocate_asset_pool<game::ASSET_TYPE_ATTACHMENT, pool_size>();
 

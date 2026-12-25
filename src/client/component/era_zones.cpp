@@ -184,6 +184,11 @@ namespace era_zones
 			}
 
 			busy = false;
+			auto entries = 0, names = 0;
+			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&entries](game::XAssetHeader) { ++entries; }, true);
+			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&names](game::XAssetHeader) { ++names; }, false);
+			load_timing::log_line(utils::string::va("[era zones] attachments: %i of %i places, %i different (limit 255)",
+				entries, game::g_poolSize[game::ASSET_TYPE_ATTACHMENT], names));
 			weapon::patch_frontend_defs();
 			memory::log_zone_memory("after");
 			load_timing::log_line(utils::string::va("[era zones] %s ready: %i ms, zone slots %u",
