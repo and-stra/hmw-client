@@ -84,13 +84,13 @@ mwx_surv_dog_spawn(origin, type, scale)
     types = mwx_surv_types();
     data = types[type];
     health = 100;
+
+    // the dog's own chase speed: the CSV's speed column is the actor's move scale, not ours (our dog is
+    // a script model that moves 160 units/s per 1.0), so the scripted dog keeps the 1.4 it was tuned at
     speed = 1.4;
 
     if (isdefined(data))
-    {
         health = data[1];
-        speed = data[2];
-    }
 
     // past wave 21 the same endless scaling the soldiers get
     if (isdefined(scale) && scale.size >= 1)
