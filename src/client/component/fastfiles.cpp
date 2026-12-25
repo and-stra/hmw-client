@@ -1561,7 +1561,11 @@ namespace fastfiles
 			reallocate_attachment_and_weapon();
 			reallocate_sound_pool();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_XANIM, 2>();
-			reallocate_asset_pool_multiplier<game::ASSET_TYPE_LOADED_SOUND, 2>();
+			// 25 Dec: 14,271 of 16,000 were used in the menu of era hmw, before any map
+			reallocate_asset_pool_multiplier<game::ASSET_TYPE_LOADED_SOUND, 3>();
+			// 25 Dec: era hmw has 60 of the stock 64 in the menu; mp_dome's own curves stopped the game with
+			// "Exceeded limit of 64 'sndcurve' assets". No code uses the stock array's address (checked).
+			reallocate_asset_pool<game::ASSET_TYPE_SOUND_CURVE, 256>();
 			reallocate_asset_pool_multiplier<game::ASSET_TYPE_LOCALIZE_ENTRY, 2>();
 			// PT-FIX-3 follow-up item 3: the material pool (17,536) is the last full pool. Test
 			// switch only: `+set mwx_material_pool 1` grows it to 20,000 (the crash investigation).
