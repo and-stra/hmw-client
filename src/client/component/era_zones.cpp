@@ -105,11 +105,25 @@ namespace era_zones
 			zones.emplace_back("mwx_mw2_rifles");
 			zones.emplace_back("mwx_mw2_smg_lmg_sniper");
 			zones.emplace_back("mwx_mw2_secondaries");
+			// ERAFILES (25 Dec): the three HMW MW2 attachments era mw2 lost with mwx_weapons
+			// (iw5silencerar / iw5silencersmg / iw5heartbeat: "Unknown attachment"). era hmw keeps
+			// exactly the zones it had, so this is added for era mw2 only.
+			if (!all)
+			{
+				zones.emplace_back("mwx_mw2_plus");
+			}
 		}
 
 		if (all || era == "mwr")
 		{
 			zones.emplace_back("mwx_weapons");
+			// ERAFILES (25 Dec): what era mwr lacks without the mwx_mw2_* zones - the MWR patch
+			// guns (PKM, Ranger, D-25S, .44 Magnum), the three MWR sniper scope attachments
+			// (barrettscope / m21scope / m40a3scope) and the MWR art HMW kept in hmw_smg.
+			if (!all)
+			{
+				zones.emplace_back("mwx_mwr");
+			}
 		}
 
 		return zones;
