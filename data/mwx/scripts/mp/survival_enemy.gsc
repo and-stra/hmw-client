@@ -213,6 +213,86 @@ mwx_surv_apply_type( enemy, type, scale )
 		maps\mp\bots\_bots_util::bot_set_difficulty( data[5] );
 }
 
+// the air support station's friendly squads (the reference's friendly_support_delta / _riotshield
+// rows): soldiers on the humans' team that hunt the wave's enemies. They live in their own list, so a
+// living ally never keeps a wave open.
+mwx_surv_spawn_squad( player, type, count )
+{
+	level endon( "game_ended" );
+
+	if ( !isdefined( player ) )
+		return;
+
+	for ( i = 0; i < count; i++ )
+	{
+		origin = player.origin + ( randomfloatrange( -96, 96 ), randomfloatrange( -96, 96 ), 0 );
+		ally = mwx_surv_spawn( type, origin, ( 0, randomint( 360 ), 0 ), player.pers["team"], undefined );
+
+		if ( !isdefined( ally ) )
+			continue;
+
+		// out of the wave's enemy list
+		state = mwx_surv_enemies();
+		kept = [];
+
+		foreach ( e in state.enemies )
+		{
+			if ( isdefined( e ) && e != ally )
+				kept[kept.size] = e;
+		}
+
+		state.enemies = kept;
+
+		if ( !isdefined( state.allies ) )
+			state.allies = [];
+
+		state.allies[state.allies.size] = ally;
+		ally.mwx_surv_ally = 1;
+
+		ally thread mwx_surv_ally_think( ally );
+	}
+}
+
+// an ally hunts the nearest living enemy; with none left he stays near his buyer
+mwx_surv_ally_think( ally )
+{
+	level endon( "game_ended" );
+
+	while ( mwx_surv_alive( ally ) )
+	{
+		target = mwx_surv_nearest_enemy( ally.origin );
+
+		if ( isdefined( target ) )
+			ally botsetscriptgoal( target.origin, 256, "critical" );
+
+		wait 1.0;
+	}
+}
+
+// the nearest living enemy of the wave (allies are not targets)
+mwx_surv_nearest_enemy( origin )
+{
+	state = mwx_surv_enemies();
+	best = undefined;
+	best_distance = 999999;
+
+	foreach ( e in state.enemies )
+	{
+		if ( !mwx_surv_alive( e ) || isdefined( e.mwx_surv_ally ) )
+			continue;
+
+		d = distance( origin, e.origin );
+
+		if ( d < best_distance )
+		{
+			best_distance = d;
+			best = e;
+		}
+	}
+
+	return best;
+}
+
 // the names of the bots on the server right now (a human can never be in it)
 mwx_surv_bot_names()
 {
@@ -330,6 +410,14 @@ mwx_surv_watch( enemy )
 	}
 
 	state = mwx_surv_enemies();
+
+	// a dead ally is no kill of the wave and pays nobody
+	if ( isdefined( enemy.mwx_surv_ally ) && enemy.mwx_surv_ally )
+	{
+		print( "[survival] an ally is down" );
+		return;
+	}
+
 	state.kills++;
 
 	types = mwx_surv_types();

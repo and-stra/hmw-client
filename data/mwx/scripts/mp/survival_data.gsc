@@ -327,6 +327,68 @@ mwx_surv_item_max(item)
     return -1;
 }
 
+// --- the shop's item lists ---------------------------------------------------------------------
+// The reference's equipment armory (survival_armories.csv rows 1000-1009), in its own order and at
+// its own prices: [item, era role, kind]. An empty role is an item the mode itself handles (armor,
+// the self-revive). An item whose role the era does not answer is left out of the shop.
+// Not sold: riotshield (no shield weapon in the MP weapon table - asset), sentry_gl (needs the
+// sentry's grenade launcher variant), the four scope upgrades (0 credits in the CSV).
+mwx_surv_equipment_items()
+{
+    items = [];
+
+    items[items.size] = ["fraggrenade", "survival_lethal", "lethal"];
+    items[items.size] = ["flash_grenade", "survival_lethal_flash", "tactical"];
+    items[items.size] = ["claymore", "survival_lethal_claymore", "lethal"];
+    items[items.size] = ["c4", "survival_lethal_c4", "lethal"];
+    items[items.size] = ["rpg", "survival_weapon_rpg", "weapon"];
+    items[items.size] = ["armor", "", "armor"];
+    items[items.size] = ["laststand", "", "revive"];
+    items[items.size] = ["sentry", "survival_airsupport_sentry", "sentry"];
+
+    return items;
+}
+
+// The reference's air support armory (rows 10000-10008): the two killstreaks H1's own scripts load,
+// the two friendly squads, and the three of MW3's five shop perks H1 has (quickdraw and stalker are
+// MW3 perks, in no era of ours - listed in the report, not sold).
+mwx_surv_support_items()
+{
+    items = [];
+
+    items[items.size] = ["remote_missile", "survival_airsupport_missile", "missile"];
+    items[items.size] = ["precision_airstrike", "survival_airsupport_airstrike", "airstrike"];
+    items[items.size] = ["friendly_support_delta", "", "ally_delta"];
+    items[items.size] = ["friendly_support_riotshield", "", "ally_riot"];
+    items[items.size] = ["specialty_fastreload", "survival_perk_fastreload", "perk"];
+    items[items.size] = ["specialty_bulletaccuracy", "survival_perk_steadyaim", "perk"];
+    items[items.size] = ["specialty_longersprint", "survival_perk_longersprint", "perk"];
+
+    return items;
+}
+
+// the credit share button of the reference's armory (CREDIT_SHARE_INCREMENT 500, CREDIT_SHARE_BONUS
+// 0.1: the receiver gets 10% more than the giver pays)
+mwx_surv_share_amount()
+{
+    return 500;
+}
+
+mwx_surv_share_bonus()
+{
+    return 0.1;
+}
+
+// how many soldiers a friendly squad has (the reference's friendly_support rows carry no count; MW3
+// sends three Delta soldiers and two riot-shield soldiers)
+mwx_surv_ally_count(kind)
+{
+    if (kind == "ally_riot")
+        return 2;
+
+    return 3;
+}
+
 // --- the three stations ------------------------------------------------------------------------
 // [key, name key, unlock wave] - the CSV's armory types: weapon, equipment, airsupport. The unlock
 // wave is the wave whose END opens the station (survival_armories.gsc: ARMORY_UNLOCK_WEAPON 0,

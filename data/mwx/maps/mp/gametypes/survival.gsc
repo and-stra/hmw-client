@@ -91,6 +91,9 @@ main()
     precachestring(&"MWX_SURV_SHOP_EMPTY");
     precachestring(&"MWX_SURV_SHOP_NOMONEY");
     precachestring(&"MWX_SURV_SHOP_BOUGHT");
+    precachestring(&"MWX_SURV_SHOP_HAVE");
+    precachestring(&"MWX_SURV_SHARE_SENT");
+    precachestring(&"MWX_SURV_SHARE_RECEIVED");
     precachestring(&"MWX_SURV_ARMOR");
     precachestring(&"MWX_SURV_REVIVED");
     precachestring(&"MWX_SURV_REVIVED_SELF");
@@ -1274,9 +1277,11 @@ mwx_surv_nearest_downed(player)
 
 // --- the shop -----------------------------------------------------------------------------------
 
-// The items of a station for the current era: the era's own guns with MW3's price classes
-// (weapons), its lethal/tactical equipment (equipment), armour + ammo (support). The Lua popup
-// draws what GSC writes into mwx_shop_items and answers with mwx_shop_buy.
+// The items of a station for the current era, in the reference's own order and at its own prices:
+// the weapons station = an ammo refill + the era's guns by class; the equipment station = the
+// reference's equipment armory; the air support station = its two killstreaks, the two friendly
+// squads, its three perks and the credit share button. The Lua popup draws what GSC writes into
+// mwx_shop_items and answers with mwx_shop_buy.
 mwx_surv_shop_open(station, player)
 {
     items = [];
@@ -1284,6 +1289,9 @@ mwx_surv_shop_open(station, player)
 
     if (key == "weapons")
     {
+        // the reference's first armory row is the ammo refill (750)
+        items[items.size] = ["ammo", mwx_surv_item_price("ammo"), "ammo"];
+
         // the price class is the era table's own weapon class
         foreach (slot in ["primary", "secondary"])
         {
@@ -1304,39 +1312,52 @@ mwx_surv_shop_open(station, player)
     }
     else if (key == "equipment")
     {
-        // "specialty_*" entries are perks that place something (tactical insertion): no throwable
-        foreach (ref in scripts\mp\mwx_era::list("lethal"))
+        // the reference's equipment armory, each item through the era's role for it (survival_data)
+        foreach (entry in mwx_surv_equipment_items())
         {
-            if (!issubstr(ref, "specialty_"))
-                items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
-        }
+            item = entry[0];
+            role = entry[1];
+            kind = entry[2];
 
-        foreach (ref in scripts\mp\mwx_era::list("tactical"))
-        {
-            if (!issubstr(ref, "specialty_"))
-                items[items.size] = [ref, mwx_surv_price("grenade"), "tactical"];
+            // an item the era (or the MP exe) has no ref for is not sold here
+            if (role != "")
+            {
+                ref = scripts\mp\mwx_era::role(role);
+
+                if (!isdefined(ref) || ref == "none" || ref == "")
+                    continue;
+            }
+
+            // the self-revive is bought once (the reference: one to start with, more at the station)
+            if (kind == "revive" && mwx_surv_selfrevives(player) >= 1)
+                continue;
+
+            items[items.size] = [item, mwx_surv_item_price(item), kind];
         }
     }
     else
     {
-        items[items.size] = ["armor", mwx_surv_price("armor"), "armor"];
-        items[items.size] = ["ammo", mwx_surv_price("ammo"), "ammo"];
-    }
+        // the air support station: killstreaks, friendly squads, perks and the credit share
+        foreach (entry in mwx_surv_support_items())
+        {
+            item = entry[0];
+            role = entry[1];
+            kind = entry[2];
 
-    if (key == "support" && mwx_surv_selfrevives(player) < 1)
-        items[items.size] = ["self_revive", mwx_surv_price("revive"), "revive"];
+            if (role != "")
+            {
+                ref = scripts\mp\mwx_era::role(role);
 
-    // era hmw has no lists: the stations still work, with today's own guns (the CAC table)
-    if (items.size == 0 && key == "weapons")
-    {
-        foreach (ref in mwx_surv_default_guns())
-            items[items.size] = [ref, mwx_surv_weapon_price(ref), "weapon"];
-    }
+                if (!isdefined(ref) || ref == "none" || ref == "")
+                    continue;
+            }
 
-    if (items.size == 0 && key == "equipment")
-    {
-        foreach (ref in mwx_surv_default_equipment())
-            items[items.size] = [ref, mwx_surv_price("grenade"), "lethal"];
+            items[items.size] = [item, mwx_surv_item_price(item), kind];
+        }
+
+        // the reference's credit share: 500 to the partner (CREDIT_SHARE_INCREMENT)
+        if (mwx_surv_active_humans().size > 1)
+            items[items.size] = ["share", mwx_surv_share_amount(), "share"];
     }
 
     if (items.size == 0)
@@ -1530,6 +1551,25 @@ mwx_surv_buy(player, ref)
     price = chosen[1];
     kind = chosen[2];
 
+    // a purchase the player cannot use is refused before the money leaves (the reference's armory
+    // checks can_give first: armour while armoured, a sentry over the limit)
+    if (!mwx_surv_can_give(player, ref, kind))
+    {
+        player playlocalsound("mp_hit_armor");
+        player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_HAVE");
+        return;
+    }
+
+    // the credit share is the one item that moves money between the two players, not a purchase
+    if (kind == "share")
+    {
+        mwx_surv_share_credits(player);
+        player playlocalsound("ui_pulse_text_type");
+        setdvar("mwx_shop_money", mwx_surv_money(player));
+        mwx_surv_hud();
+        return;
+    }
+
     if (!mwx_surv_spend(player, price))
     {
         player playlocalsound("mp_hit_armor");
@@ -1564,8 +1604,9 @@ mwx_surv_buy(player, ref)
     }
     else if (kind == "armor")
     {
-        player.maxhealth = 250;
-        player.health = 250;
+        // the reference's body armour is 100 points on top of the 100 health
+        player.maxhealth = 200;
+        player.health = 200;
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_ARMOR");
     }
     else if (kind == "revive")
@@ -1578,11 +1619,127 @@ mwx_surv_buy(player, ref)
         player setweaponammoclip(weapon, weaponclipsize(weapon));
         player setweaponammostock(weapon, weaponclipsize(weapon) * 3);
     }
+    else if (kind == "missile" || kind == "airstrike" || kind == "sentry")
+    {
+        // an H1 killstreak through the engine's own hardpoint path (the streak ref the era answers)
+        streak = "";
+
+        if (kind == "sentry")
+            streak = scripts\mp\mwx_era::role("survival_airsupport_sentry");
+        else if (kind == "missile")
+            streak = scripts\mp\mwx_era::role("survival_airsupport_missile");
+        else
+            streak = scripts\mp\mwx_era::role("survival_airsupport_airstrike");
+
+        if (isdefined(streak) && streak != "" && streak != "none")
+        {
+            player thread maps\mp\gametypes\_hardpoints::givehardpoint(streak, 1);
+            print("[survival] " + player.name + " bought " + kind + " (" + streak + ")");
+        }
+    }
+    else if (kind == "ally_delta" || kind == "ally_riot")
+    {
+        count = mwx_surv_ally_count(kind);
+        type = "friendly_support_delta";
+
+        if (kind == "ally_riot")
+            type = "friendly_support_riotshield";
+
+        level thread mwx_surv_spawn_squad(player, type, count);
+        print("[survival] " + player.name + " bought " + count + " " + type);
+    }
+    else if (kind == "perk")
+    {
+        perk = scripts\mp\mwx_era::role("survival_perk_fastreload");
+
+        if (ref == "specialty_bulletaccuracy")
+            perk = scripts\mp\mwx_era::role("survival_perk_steadyaim");
+        else if (ref == "specialty_longersprint")
+            perk = scripts\mp\mwx_era::role("survival_perk_longersprint");
+
+        if (isdefined(perk) && perk != "" && perk != "none")
+        {
+            // an extra perk goes on after the spawn (AGENTS.md: giveperk(perk, 0) after spawn)
+            player giveperk(perk, 0);
+            print("[survival] " + player.name + " bought the perk " + perk);
+        }
+    }
 
     player playlocalsound("grenade_pickup");
     player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_BOUGHT");
     setdvar("mwx_shop_money", mwx_surv_money(player));
     mwx_surv_hud();
+}
+
+// the reference's armory asks can_give before it takes the money: armour while already armoured, a
+// sentry over the limit, a weapon the player already carries
+mwx_surv_can_give(player, ref, kind)
+{
+    if (kind == "armor")
+    {
+        if (player.maxhealth > 100)
+            return 0;
+    }
+    else if (kind == "sentry")
+    {
+        limit = mwx_surv_item_max("sentry");
+
+        if (limit > 0 && mwx_surv_sentries(player) >= limit)
+            return 0;
+    }
+
+    return 1;
+}
+
+// the sentries this player has standing (the streak spawns them as sentry entities)
+mwx_surv_sentries(player)
+{
+    count = 0;
+    sentries = getentarray("sentry", "classname");
+
+    if (!isdefined(sentries))
+        return 0;
+
+    foreach (sentry in sentries)
+    {
+        if (isdefined(sentry.owner) && sentry.owner == player)
+            count++;
+    }
+
+    return count;
+}
+
+// the reference's credit share: 500 from the buyer to the other player, and the receiver gets 10%
+// more than the giver pays (CREDIT_SHARE_BONUS)
+mwx_surv_share_credits(player)
+{
+    amount = mwx_surv_share_amount();
+
+    if (mwx_surv_money(player) < amount)
+    {
+        player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_NOMONEY");
+        return;
+    }
+
+    partner = undefined;
+
+    foreach (other in mwx_surv_active_humans())
+    {
+        if (other != player)
+        {
+            partner = other;
+            break;
+        }
+    }
+
+    if (!isdefined(partner))
+        return;
+
+    mwx_surv_spend(player, amount);
+    mwx_surv_addmoney(partner, int(amount * (1 + mwx_surv_share_bonus())));
+    partner maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHARE_RECEIVED");
+    player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHARE_SENT");
+    print("[survival] " + player.name + " shared " + amount + " with " + partner.name);
 }
 
 // --- HUD (the Lua draws it; no iprintln) ---------------------------------------------------------

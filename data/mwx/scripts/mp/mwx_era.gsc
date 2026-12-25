@@ -210,6 +210,16 @@ mwx_era_role_hmw(r)
         case "survival_weapon_allied_delta": return "h2_m16";
         case "survival_weapon_allied_riot": return "h2_mp5k";
         case "survival_lethal": return "h1_fraggrenade_mp";
+        case "survival_lethal_flash": return "h1_flashgrenade_mp";
+        case "survival_lethal_c4": return "h1_c4_mp";
+        case "survival_lethal_claymore": return "h1_claymore_mp";
+        case "survival_weapon_rpg": return "h2_rpg";
+        case "survival_airsupport_airstrike": return "airstrike_mp";
+        case "survival_airsupport_missile": return "airstrike_mp";
+        case "survival_airsupport_sentry": return "sentry_mp";
+        case "survival_perk_fastreload": return "specialty_fastreload";
+        case "survival_perk_steadyaim": return "specialty_bulletaccuracy";
+        case "survival_perk_longersprint": return "specialty_longersprint";
         case "survival_station": return "com_plasticcase_green_big";
         default: return undefined;
     }
@@ -267,6 +277,17 @@ mwx_era_role_mwr(r)
         case "survival_weapon_allied_delta": return "h1_m16";
         case "survival_weapon_allied_riot": return "h1_mp5";
         case "survival_lethal": return "h1_fraggrenade_mp";
+        case "survival_lethal_flash": return "h1_flashgrenade_mp";
+        case "survival_lethal_c4": return "h1_c4_mp";
+        case "survival_lethal_claymore": return "h1_claymore_mp";
+        case "survival_weapon_rpg": return "h1_rpg";
+        case "survival_airsupport_airstrike": return "airstrike_mp";
+        case "survival_airsupport_missile": return "airstrike_mp";
+        // era mwr has no sentry streak (its own 3 fixed streaks are radar, airstrike, helicopter)
+        case "survival_airsupport_sentry": return "";
+        case "survival_perk_fastreload": return "specialty_fastreload";
+        case "survival_perk_steadyaim": return "specialty_bulletaccuracy";
+        case "survival_perk_longersprint": return "specialty_longersprint";
         case "survival_station": return "com_plasticcase_green_big";
         default: return undefined;
     }
@@ -322,6 +343,16 @@ mwx_era_role_mw2(r)
         case "survival_weapon_allied_delta": return "h2_m16";
         case "survival_weapon_allied_riot": return "h2_mp5k";
         case "survival_lethal": return "h1_fraggrenade_mp";
+        case "survival_lethal_flash": return "h1_flashgrenade_mp";
+        case "survival_lethal_c4": return "h1_c4_mp";
+        case "survival_lethal_claymore": return "h1_claymore_mp";
+        case "survival_weapon_rpg": return "h2_rpg";
+        case "survival_airsupport_airstrike": return "airstrike_mp";
+        case "survival_airsupport_missile": return "predator_mp";
+        case "survival_airsupport_sentry": return "sentry_mp";
+        case "survival_perk_fastreload": return "specialty_fastreload";
+        case "survival_perk_steadyaim": return "specialty_bulletaccuracy";
+        case "survival_perk_longersprint": return "specialty_longersprint";
         case "survival_station": return "com_plasticcase_green_big";
         default: return undefined;
     }

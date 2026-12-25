@@ -90,6 +90,42 @@ main()
         return;
     }
 
+    // ---- the reference's armory contents (survival_armories.csv) -----------------------------
+    test_step("the armory of the reference");
+
+    maps\mp\gametypes\survival::mwx_surv_addmoney(player, 6000);
+
+    equipment = maps\mp\gametypes\survival::mwx_surv_station("equipment");
+    maps\mp\gametypes\survival::mwx_surv_shop_open(equipment, player);
+    list = getdvar("mwx_shop_items");
+    test_assert(issubstr(list, "fraggrenade|750|"), "the frag refill is $750", "fraggrenade|750", list);
+    test_assert(issubstr(list, "c4|1500|"), "C4 is $1500", "c4|1500", list);
+    test_assert(issubstr(list, "armor|2000|"), "body armour is $2000", "armor|2000", list);
+    test_assert(issubstr(list, "laststand|4000|"), "the self-revive is $4000", "laststand|4000", list);
+
+    support = maps\mp\gametypes\survival::mwx_surv_station("support");
+    maps\mp\gametypes\survival::mwx_surv_shop_open(support, player);
+    list = getdvar("mwx_shop_items");
+    test_assert(issubstr(list, "precision_airstrike|2500|"), "the airstrike is $2500", "precision_airstrike|2500", list);
+    test_assert(issubstr(list, "friendly_support_delta|3000|"), "the Delta squad is $3000", "friendly_support_delta|3000", list);
+    test_assert(issubstr(list, "specialty_fastreload|5000|"), "sleight of hand is $5000", "specialty_fastreload|5000", list);
+
+    weapons = maps\mp\gametypes\survival::mwx_surv_station("weapons");
+    maps\mp\gametypes\survival::mwx_surv_shop_open(weapons, player);
+    list = getdvar("mwx_shop_items");
+    test_assert(issubstr(list, "ammo|750|ammo"), "the ammo refill is the weapons station's first item",
+        "ammo|750|ammo", list);
+
+    // armour twice: the second one is refused before the money leaves (the reference's can_give)
+    maps\mp\gametypes\survival::mwx_surv_buy(player, "armor");
+    before = maps\mp\gametypes\survival::mwx_surv_money(player);
+    maps\mp\gametypes\survival::mwx_surv_shop_open(equipment, player);
+    maps\mp\gametypes\survival::mwx_surv_buy(player, "armor");
+    test_assert(maps\mp\gametypes\survival::mwx_surv_money(player) == before, "a second armour is refused",
+        before, maps\mp\gametypes\survival::mwx_surv_money(player));
+
+    maps\mp\gametypes\survival::mwx_surv_shop_close();
+
     // 5000 money, open the weapons station, buy the first item through the dvar the Lua sets
     maps\mp\gametypes\survival::mwx_surv_addmoney(player, 5000);
     before = maps\mp\gametypes\survival::mwx_surv_money(player);

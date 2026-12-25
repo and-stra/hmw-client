@@ -1625,7 +1625,10 @@ namespace gamemodes
 			localized_strings::override("MWX_SURV_SHOP_EMPTY", "Nothing for sale here yet.");
 			localized_strings::override("MWX_SURV_SHOP_NOMONEY", "Not enough money.");
 			localized_strings::override("MWX_SURV_SHOP_BOUGHT", "Bought.");
-			localized_strings::override("MWX_SURV_ARMOR", "Armour: 250 health.");
+			localized_strings::override("MWX_SURV_SHOP_HAVE", "You already have this.");
+			localized_strings::override("MWX_SURV_SHARE_SENT", "You shared $500 with your partner.");
+			localized_strings::override("MWX_SURV_SHARE_RECEIVED", "Your partner shared credits with you.");
+			localized_strings::override("MWX_SURV_ARMOR", "Armour: 100 points.");
 			localized_strings::override("MWX_SURV_REVIVED", "You revived your partner.");
 			localized_strings::override("MWX_SURV_REVIVED_SELF", "Your partner revived you.");
 			localized_strings::override("MWX_SURV_USE", "Use the station");
