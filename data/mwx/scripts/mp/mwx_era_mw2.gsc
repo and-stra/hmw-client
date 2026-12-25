@@ -214,6 +214,12 @@ player_rules()
         self waittill("spawned_player");
         wait 0.05;
         self apply_pro_perks();
+        // The death of the last life can be reported AFTER this spawn (count_deaths counts the
+        // "death" notify), so enforcing at once took the streak back on the spawn that reaches the
+        // count: painkiller "perk stays at 3 deaths" and copycat "at 4 deaths" read no (25 Dec,
+        // era_mw2_ds_*). A short wait lets the death land first; a normal death has already landed
+        // and this changes nothing.
+        wait 0.25;
         self enforce_deathstreaks();
     }
 }
