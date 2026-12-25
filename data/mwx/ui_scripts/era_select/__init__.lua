@@ -550,81 +550,6 @@ end
 
 -- --- the switch -------------------------------------------------------------
 
-local function fade(menu, done)
-	local ok = pcall(function()
-		local state = CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.None)
-		state.material = register("white") or nil
-		state.color = Colors.black
-		state.alpha = 0
-		local cover = LUI.UIImage.new(state)
-		cover.id = "mwx_era_fade"
-		menu:addElement(cover)
-
-		local step, elapsed = 0, 0
-		local timer = LUI.UITimer.new(16, "mwx_era_fade_tick", nil, false)
-		menu:addElement(timer)
-		menu:registerEventHandler("mwx_era_fade_tick", function()
-			elapsed = elapsed + 16
-			if elapsed <= 200 then
-				step = elapsed / 200 * 0.85
-			elseif elapsed <= 450 then
-				step = (1 - (elapsed - 200) / 250) * 0.85
-			else
-				step = 0
-			end
-			set_alpha(cover, step)
-			if elapsed > 470 then
-				pcall(function() timer:close() end)
-				pcall(function() cover:close() end)
-				if done ~= nil then done() end
-				return true
-			end
-			return true
-		end)
-	end)
-	if not ok and done ~= nil then done() end
-end
-
-local function reload_menu()
-	if MWX.menu_reloading then return end
-	MWX.menu_reloading = true
-	local fm = LUI.FlowManager
-	if fm == nil then
-		MWX.menu_reloading = false
-		return
-	end
-	pcall(function() fm.RequestLeaveMenuByName("mp_main_menu", nil) end)
-	pcall(function() fm.RequestAddMenu(nil, "mp_main_menu", false, 0, false, {}) end)
-
-	local tries = 0
-	local function check()
-		tries = tries + 1
-		local open = false
-		if fm ~= nil and type(fm.IsMenuOpenAndVisible) == "function" then
-			local ok, result = pcall(fm.IsMenuOpenAndVisible, Engine.GetLuiRoot(), "mp_main_menu")
-			open = ok and result ~= nil and result ~= false
-		end
-		if not open and tries < 3 then
-			pcall(function() fm.RequestAddMenu(nil, "mp_main_menu", false, 0, false, {}) end)
-		else
-			MWX.menu_reloading = false
-		end
-	end
-	pcall(function()
-		local timer = LUI.UITimer.new(500, "mwx_era_reload_check", nil, false)
-		timer.id = "mwx_era_reload_timer"
-		local root = Engine.GetLuiRoot()
-		if root ~= nil then root:addElement(timer) end
-		root:registerEventHandler("mwx_era_reload_check", function()
-			check()
-			if not MWX.menu_reloading then
-				pcall(function() timer:close() end)
-			end
-			return true
-		end)
-	end)
-end
-
 local function in_lobby()
 	local fm = LUI.FlowManager
 	if fm == nil or type(fm.IsMenuOpenAndVisible) ~= "function" then return false end
@@ -641,6 +566,7 @@ end
 
 function MWX.Step(delta, controller)
 	if controller ~= nil and controller ~= 0 then return false end   -- player 1 only
+	if MWX.loading then return true end
 	if not main_menu_open() or in_lobby() then return false end
 
 	-- I (REPLY-ERA-SHOTS-1): the era is read fresh at every press. With MWX.shown the index could be
@@ -664,15 +590,92 @@ function MWX.Step(delta, controller)
 	return true
 end
 
+-- The loading picture of a switch (25 Dec): every era loads only its own zones (era_zones.cpp), which
+-- takes some seconds. The picture is drawn first, the era is set after it was on screen, and the menu
+-- Lua restarts when the zones are in - with it the picture goes. The bar has no real percentage: it
+-- runs quickly to two thirds and then slower and slower.
+local LOADING_LIMIT = 90000 -- ms; if the restart never comes the menu must not stay covered
+
+local function loading_picture(era, start_load)
+	local data = MWX.Data(era) or {}
+	local accent = color(data.colors and data.colors.accent) or Colors.white
+	local root = Engine.GetLuiRoot()
+
+	local cover_state = CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All)
+	cover_state.alpha = 1
+	local screen = LUI.UIElement.new(cover_state)
+	screen.id = "mwx_era_loading"
+	pcall(function() screen:setPriority(2000) end)
+
+	local back = CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All)
+	back.material = register("white")
+	back.color = Colors.black
+	back.alpha = 1
+	screen:addElement(LUI.UIImage.new(back))
+
+	local function text(value, top, height, tint, alpha)
+		local state = CoD.CreateState(-500, top, 500, nil, CoD.AnchorTypes.None)
+		state.height = height
+		state.font = CoD.TextSettings.TitleFontSmallBold.Font
+		state.alignment = LUI.Alignment.Center
+		state.color = tint
+		state.alpha = alpha
+		local element = LUI.UIText.new(state)
+		element:setText(value)
+		screen:addElement(element)
+	end
+	text(string.upper(data.title or data.short or era), -40, 34, accent, 1)
+	text("LOADING", 44, 12, Colors.white, 0.6)
+
+	local width = 420
+	local rail = CoD.CreateState(-width / 2, 24, width / 2, 27, CoD.AnchorTypes.None)
+	rail.material = register("white")
+	rail.color = Colors.white
+	rail.alpha = 0.15
+	screen:addElement(LUI.UIImage.new(rail))
+
+	local fill = CoD.CreateState(-width / 2, 24, -width / 2 + 2, 27, CoD.AnchorTypes.None)
+	fill.material = register("white")
+	fill.color = accent
+	fill.alpha = 1
+	local bar = LUI.UIImage.new(fill)
+	screen:addElement(bar)
+
+	local elapsed, started = 0, false
+	local timer = LUI.UITimer.new(50, "mwx_era_loading_tick", nil, false)
+	screen:addElement(timer)
+	screen:registerEventHandler("mwx_era_loading_tick", function()
+		elapsed = elapsed + 50
+		local part = 1 - math.exp(-elapsed / 6000)
+		pcall(function()
+			bar:registerAnimationState("run", {
+				leftAnchor = false, topAnchor = false, rightAnchor = false, bottomAnchor = false,
+				left = -width / 2, top = 24, right = -width / 2 + width * part, bottom = 27,
+				alpha = 1
+			})
+			bar:animateToState("run", 50)
+		end)
+		if elapsed >= 200 and not started then
+			started = true
+			start_load()
+		end
+		if elapsed > LOADING_LIMIT then
+			MWX.loading = false
+			pcall(function() screen:close() end)
+		end
+		return true
+	end)
+	root:addElement(screen)
+end
+
 function MWX.Switch(era)
-	if era == nil then return end
-	MWX.Set(era)
-	MWX.Show(era)
-	local menu = MWX.menu
-	if menu ~= nil then
-		fade(menu, reload_menu)
-	else
-		reload_menu()
+	if era == nil or MWX.loading then return end
+	MWX.loading = true
+	local ok, message = pcall(loading_picture, era, function() MWX.Set(era) end)
+	if not ok then
+		-- without the picture the switch still works
+		print("[mwx era] loading picture: " .. tostring(message))
+		MWX.Set(era)
 	end
 end
 
@@ -824,4 +827,60 @@ function MWX.SelfTest()
 		.. " block=" .. tostring(MWX.block ~= nil)
 		.. " logo=" .. logo .. "(" .. aspect .. ")"
 		.. " normalised=" .. tostring(MWX.normalised)
+end
+
+-- --- the faction preview (LT / RT in the lobby) -----------------------------
+-- The user, 25 Dec 2026: only the factions of the era can be previewed. The widget walks the rows of
+-- the faction table by number; custom_teams.gsc draws the soldier of the same number:
+-- 0 tf141, 1 seals, 2 rangers, 3 airborne, 4 opfor, 5 militia, 6 africa, 7 pmc, 8 inner circle,
+-- 9 delta, 10 gign. In a match the map decides the armies, never the era.
+MWX.factions = {
+	mw2 = { 0, 2, 1, 4, 5, 3 },
+	mw3 = { 9, 10, 7, 3, 6, 8 },
+}
+
+local function era_factions()
+	return MWX.factions[MWX.Current()]
+end
+
+local function faction_index(list, faction)
+	for index, value in ipairs(list) do
+		if value == faction then return index end
+	end
+	return nil
+end
+
+if type(LUI.CacFactionWidget) == "table" and not MWX.factions_wrapped then
+	MWX.factions_wrapped = true
+	local widget = LUI.CacFactionWidget
+	local change, new = widget.ChangeFaction, widget.new
+
+	rawset(widget, "ChangeFaction", function(self, event, step)
+		local list = era_factions()
+		if list == nil then return change(self, event, step) end
+		local index = faction_index(list, self.currentFaction) or (step > 0 and 0 or 1)
+		index = (index - 1 + step) % #list + 1
+		-- the stock function adds the step itself and wraps at the table's end
+		self.currentFaction = list[index] - step
+		return change(self, event, step)
+	end)
+
+	rawset(widget, "new", function(menu, controller, ...)
+		local list = era_factions()
+		if list ~= nil then
+			pcall(function()
+				local current = Cac.GetPlayerFaction(controller)
+				if faction_index(list, current) == nil then
+					Cac.SetPlayerFaction(controller, list[1])
+					Cac.NotifyVirtualLobby("faction_changed", list[1] .. ":" .. (controller or 0))
+				end
+			end)
+		end
+		return new(menu, controller, ...)
+	end)
+end
+
+-- the melee slot of MWR's class editor (28 weapons) stood there without its label (25 Dec)
+if MWX.Current() == "mwr" then
+	pcall(function() game:addlocalizedstring("MENU_MELEE_CAPS", "MELEE") end)
 end

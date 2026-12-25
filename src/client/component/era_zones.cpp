@@ -1,0 +1,209 @@
+#include <std_include.hpp>
+#include "loader/component_loader.hpp"
+
+#include "command.hpp"
+#include "console.hpp"
+#include "era.hpp"
+#include "era_zones.hpp"
+#include "fastfiles.hpp"
+#include "load_timing.hpp"
+#include "memory.hpp"
+#include "scheduler.hpp"
+
+#include "game/game.hpp"
+#include "game/dvars.hpp"
+
+#include <utils/memory.hpp>
+#include <utils/string.hpp>
+
+// Every era loads only the zones it needs (user, 25 Dec 2026: "loading only the necessary zones is very
+// important, else we cannot have other eras"; no restart of the game or the renderer at a switch).
+//
+// The switch happens in the main menu, where no level is loaded: the zones only the old era needs are
+// unloaded through the engine's own group free (DB_LoadXAssets with freeFlags), the
+// missing ones are loaded in the background, and the menu Lua restarts when the database is idle.
+//
+// The split so far (memory from the load trace, 25 Dec): mwx_mw2_rifles 195 MB, mwx_mw2_smg_lmg_sniper
+// 800 MB and mwx_mw2_secondaries 585 MB hold only Modern Warfare 2 guns; mwx_weapons (1239 MB) holds
+// MWR's DLC guns next to the MW3 / Ghosts / AW guns of HMW's mix. work\era-split has the finer split.
+namespace era_zones
+{
+	namespace
+	{
+		std::vector<std::string> loaded;
+		bool busy = false;
+
+		// The marker of the era's set. The engine frees zones by these group flags only (0x39B210): it
+		// waits for the renderer, unloads the assets, takes the zones off its memory stack from the top
+		// and closes the gap in the zone list. DB_UnloadXZones alone (the MODS path) skips the last two:
+		// the stack has room for 32 entries, 28 are used after the start, and the second switch ended
+		// in "out of memory (7)" (25 Dec).
+		constexpr auto DB_ZONE_ERA = 0x400;
+
+		game::dvar_t* enabled_dvar = nullptr;
+
+		// the dvar is registered on the main pipeline, the startup list is needed before that
+		bool enabled()
+		{
+			return !enabled_dvar || enabled_dvar->current.enabled;
+		}
+
+		std::string join(const std::vector<std::string>& list)
+		{
+			std::string result;
+			for (const auto& name : list)
+			{
+				result.append(result.empty() ? "" : " ").append(name);
+			}
+			return result.empty() ? "-" : result;
+		}
+
+		// load `zones` as the era's set; free_old = the engine frees the present set first, in one call
+		void load(const std::vector<std::string>& zones, const bool free_old)
+		{
+			auto* allocator = utils::memory::get_allocator();
+			auto* info = allocator->allocate_array<game::XZoneInfo>(zones.size() + 1);
+			const auto _ = gsl::finally([&]
+			{
+				allocator->free(info);
+			});
+
+			auto count = 0u;
+			for (const auto& zone : zones)
+			{
+				if (!fastfiles::exists(zone))
+				{
+					console::error("[era zones] no zone file %s\n", zone.data());
+					continue;
+				}
+
+				info[count].name = zone.data();
+				info[count].allocFlags = game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM | DB_ZONE_ERA;
+				info[count].freeFlags = free_old ? DB_ZONE_ERA : 0;
+				++count;
+			}
+
+			if (count > 0)
+			{
+				game::DB_LoadXAssets(info, count, game::DBSyncMode::DB_LOAD_ASYNC_NO_SYNC_THREADS);
+			}
+		}
+	}
+
+	std::vector<std::string> set_for(const std::string& era)
+	{
+		// inside the set the order of the old startup list: a name in two zones resolves to the later one
+		std::vector<std::string> zones{};
+		const auto all = !enabled() || (era != "mwr" && era != "mw2");
+		if (all || era == "mw2")
+		{
+			zones.emplace_back("mwx_mw2_rifles");
+			zones.emplace_back("mwx_mw2_smg_lmg_sniper");
+			zones.emplace_back("mwx_mw2_secondaries");
+		}
+
+		if (all || era == "mwr")
+		{
+			zones.emplace_back("mwx_weapons");
+		}
+
+		return zones;
+	}
+
+	std::vector<std::string> list_for(const std::string& era)
+	{
+		// shared zones first, the era's set on top of the engine's zone memory stack
+		std::vector<std::string> zones{"mwx_ui", "mwx_gameplay", "mwx_attachments", "mwx_factions"};
+		const auto set = set_for(era);
+		zones.insert(zones.end(), set.begin(), set.end());
+		return zones;
+	}
+
+	int alloc_flags(const std::string& zone)
+	{
+		static const std::unordered_set<std::string> shared{"mwx_ui", "mwx_gameplay", "mwx_attachments", "mwx_factions"};
+		// a mod's zone lies above the set and overrides it: it goes and comes with the set
+		return game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM | (shared.contains(zone) ? 0 : DB_ZONE_ERA);
+	}
+
+	void set_loaded(const std::vector<std::string>& zones)
+	{
+		loaded.clear();
+		for (const auto& zone : zones)
+		{
+			if (alloc_flags(zone) & DB_ZONE_ERA)
+			{
+				loaded.push_back(zone);
+			}
+		}
+	}
+
+	void apply(const std::string& era, std::function<void()> done)
+	{
+		if (busy)
+		{
+			// a second switch during the load: the running one looks at the era again when it is done
+			return;
+		}
+
+		auto wanted = set_for(era);
+		if (!loaded.empty() && loaded.back() == "mod")
+		{
+			wanted.emplace_back("mod");
+		}
+
+		if (wanted == loaded)
+		{
+			done();
+			return;
+		}
+
+		busy = true;
+		const auto start = game::Sys_Milliseconds();
+		load_timing::log_line(utils::string::va("[era zones] %s: free %s | load %s", era.data(),
+			join(loaded).data(), join(wanted).data()));
+		memory::log_zone_memory("before");
+
+		// everything the client kept from the old zones (tables, attachments, era copies)
+		fastfiles::drop_asset_caches();
+		load(wanted, !loaded.empty());
+		loaded = wanted;
+
+		scheduler::schedule([start, era, done = std::move(done)]
+		{
+			if (!game::Sys_IsDatabaseReady2())
+			{
+				return scheduler::cond_continue;
+			}
+
+			busy = false;
+			memory::log_zone_memory("after");
+			load_timing::log_line(utils::string::va("[era zones] %s ready: %i ms, zone slots %u",
+				era.data(), game::Sys_Milliseconds() - start, *game::g_zoneCount));
+
+			if (era::current() != era)
+			{
+				apply(era::current(), done);
+				return scheduler::cond_end;
+			}
+
+			done();
+			return scheduler::cond_end;
+		}, scheduler::pipeline::main, 100ms);
+	}
+
+	class component final : public component_interface
+	{
+	public:
+		void post_unpack() override
+		{
+			scheduler::once([]
+			{
+				enabled_dvar = dvars::register_bool("mwx_era_zones", true, game::DVAR_FLAG_NONE,
+					"Load only the content zones of the current era (0 = every era keeps all zones)");
+			}, scheduler::pipeline::main);
+		}
+	};
+}
+
+REGISTER_COMPONENT(era_zones::component)

@@ -5,6 +5,7 @@
 #include "command.hpp"
 #include "dvars.hpp"
 #include "era.hpp"
+#include "era_zones.hpp"
 #include "scheduler.hpp"
 #include "ui_scripting.hpp"
 
@@ -411,10 +412,13 @@ namespace era
 				}
 
 				const auto start = game::Sys_Milliseconds();
-				ui_scripting::restart([start]()
+				era_zones::apply(current(), [start]()
 				{
-					console::info("[era] the menu took the era in %i ms\n",
-						game::Sys_Milliseconds() - start);
+					ui_scripting::restart([start]()
+					{
+						console::info("[era] the menu took the era in %i ms\n",
+							game::Sys_Milliseconds() - start);
+					});
 				});
 			}, scheduler::pipeline::main);
 		}

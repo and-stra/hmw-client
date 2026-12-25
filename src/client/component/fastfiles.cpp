@@ -1733,6 +1733,11 @@ namespace fastfiles
 		return false;
 	}
 
+	void drop_asset_caches()
+	{
+		forget_loaded_assets();
+	}
+
 	void set_startup_zone_loader(std::function<void()> loader)
 	{
 		startup_zone_loader = std::move(loader);

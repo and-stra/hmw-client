@@ -1,0 +1,17 @@
+#pragma once
+
+namespace era_zones
+{
+	// the content zones an era needs, in load order (the last one wins when a name is in two zones)
+	std::vector<std::string> list_for(const std::string& era);
+
+	// XZoneInfo::allocFlags of a content zone: the era's set carries its own group flag
+	int alloc_flags(const std::string& zone);
+
+	// what the startup really loaded (patches.cpp: the era's list, a mod or the test list)
+	void set_loaded(const std::vector<std::string>& zones);
+
+	// main pipeline, main menu only: the engine frees the old set and loads the set of `era`, then
+	// `done` (on the main pipeline, after the database is idle again)
+	void apply(const std::string& era, std::function<void()> done);
+}

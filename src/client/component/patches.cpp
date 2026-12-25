@@ -2,6 +2,8 @@
 #include "loader/component_loader.hpp"
 
 #include "dvars.hpp"
+#include "era.hpp"
+#include "era_zones.hpp"
 #include "fastfiles.hpp"
 #include "version.h"
 #include "command.hpp"
@@ -459,7 +461,7 @@ namespace patches
 				if (fastfiles::exists(zone))
 				{
 					info[counter].name = zone.data();
-					info[counter].allocFlags = game::DB_ZONE_COMMON | game::DB_ZONE_CUSTOM;
+					info[counter].allocFlags = era_zones::alloc_flags(zone);
 					info[counter].freeFlags = 0;
 					counter++;
 				}
@@ -491,17 +493,8 @@ namespace patches
 			// mwx_weapons, the last weapon zone. HMW's zones stay in hmw-mod\zone but are not
 			// loaded. 8 zones + the mod = 9, the limit at which a map that streams imagefile48
 			// still loads (docs/history/zone-load-stall.md, ZL-5) - never add a tenth.
-			std::vector<std::string> zones
-			{
-				"mwx_ui",
-				"mwx_gameplay",
-				"mwx_attachments",
-				"mwx_mw2_rifles",
-				"mwx_mw2_smg_lmg_sniper",
-				"mwx_mw2_secondaries",
-				"mwx_weapons",
-				"mwx_factions"
-			};
+			// 25 Dec: the list belongs to the era (era_zones.cpp); era hmw keeps all eight.
+			auto zones = era_zones::list_for(era::current());
 
 			// MWX: the loaded mod's zone last, so it can reference HMW's assets (hands models, anims, ...) and
 			// override them. In the common zones it loaded before these and a reference to an HMW asset was fatal
@@ -543,6 +536,7 @@ namespace patches
 				}
 			}
 
+			era_zones::set_loaded(zones);
 			try_load_all_zones(zones);
 		}
 

@@ -10,4 +10,7 @@ namespace memory
 	// v25: one line about the script pools (sizes, allocation tops, where our chunk starts) - the
 	// 3 byte GSC far-call offset is the limit, see REPLY-CRASH-10
 	void log_script_memory(const char* when);
+
+	// every entry of the engine's two zone memory stacks (name, position), for the era switch
+	void log_zone_memory(const char* when);
 }

@@ -699,6 +699,32 @@ namespace memory
 	// the script memory), and our own script chunk is taken from the TOP of the high pool. This line
 	// says where the chunk starts and how far the engine has allocated into it - one line per level
 	// start in mwx-logs\load_times.log, so a level that creeps towards the limit is visible.
+	void log_zone_memory(const char* when)
+	{
+		const auto print = [when](const char* pool, const game::PhysicalMemory* memory)
+		{
+			for (auto i = 0; i < 2; ++i)
+			{
+				const auto& prim = memory->prim[i];
+				std::string line = utils::string::va("[zone memory] %s %s %s (%.0f MB):", when, pool, i ? "high" : "low",
+					static_cast<double>(prim.pos) / 1048576.0);
+				const auto count = std::min(prim.allocListCount, 32u);
+				for (auto n = 0u; n < count; ++n)
+				{
+					// +0x10 = the end of this entry, +0x18 = the end of its committed pages
+					const auto* entry = reinterpret_cast<const char*>(&prim.allocList[n]);
+					const auto end = *reinterpret_cast<const std::uint64_t*>(entry + 0x10);
+					const auto* base = prim.buf;
+					line += utils::string::va(" %s@%.0f", prim.allocList[n].name ? prim.allocList[n].name : "(free)",
+						static_cast<double>(end - reinterpret_cast<std::uint64_t>(base)) / 1048576.0);
+				}
+				load_timing::log_line(line);
+			}
+		};
+		print("mem", game::g_mem);
+		print("phys", game::g_physmem);
+	}
+
 	void log_script_memory(const char* when)
 	{
 		if (!g_pmem_base || !game::g_scriptmem)
