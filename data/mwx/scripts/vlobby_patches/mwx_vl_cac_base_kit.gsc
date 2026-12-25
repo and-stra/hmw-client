@@ -63,3 +63,5 @@ mwx_vl_add_base_kit(name)
     }
 
     return tokens[0] + "_" + tokens[1] + "_" + tokens[2] + "_a#" + attachment + "_f#base";
+
+}

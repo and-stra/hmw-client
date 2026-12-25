@@ -91,38 +91,6 @@ namespace era_zones
 			return client_memory.data + start;
 		}
 
-		// After a match the menu runs on top of the virtual lobby: a live map whose soldier holds a gun of
-		// the era's set. It ends before the set goes. The steps are the engine's own (0x13CA55-0x13CADC, the
-		// end of the lobby before a real map); a menu that needs the lobby starts it again.
-		void close_virtual_lobby()
-		{
-			if (!*game::virtualLobby_loaded)
-			{
-				return;
-			}
-
-			const auto* sv_running = *reinterpret_cast<game::dvar_t**>(0x2E6EDE0_b);
-			if (sv_running && sv_running->current.enabled)
-			{
-				*reinterpret_cast<bool*>(0x2DE3658_b) = true; // the server is to end
-			}
-
-			utils::hook::invoke<void>(0x41F760_b);
-			*reinterpret_cast<bool*>(0x2E6EC9E_b) = false;
-			utils::hook::invoke<void>(0x17EA10_b);
-			utils::hook::invoke<void>(0x12E770_b, 0); // CL_Disconnect
-			utils::hook::invoke<void>(0x4F86D0_b); // the server thread stops ...
-			utils::hook::invoke<void>(0x4F7B70_b);
-			*reinterpret_cast<bool*>(0x2DCFE10_b) = false;
-			utils::hook::invoke<void>(0x4F7C70_b);
-			utils::hook::invoke<void>(0x13AB70_b, 0);
-			utils::hook::invoke<void>(0x5543A0_b, "EXE_SERVERKILLED");
-			utils::hook::invoke<void>(0x17D180_b);
-			utils::hook::invoke<void>(0x135600_b);
-			utils::hook::invoke<void>(0x157E10_b);
-			*game::virtualLobby_loaded = false;
-		}
-
 		// the engine frees a zone by setting the stack back to its start: nothing may lie above the set
 		std::string above_set()
 		{
@@ -264,6 +232,37 @@ namespace era_zones
 			return;
 		}
 
+		// After a match the menu runs on top of the virtual lobby: a live map whose soldier holds a gun of
+		// the era's set. It ends first; a menu that needs it starts it again.
+		if (game::VirtualLobby_Loaded())
+		{
+			busy = true;
+			const auto asked = game::Sys_Milliseconds();
+			command::execute("mwx_vlobby_close");
+			scheduler::schedule([asked, done = std::move(done)]
+			{
+				const auto waited = game::Sys_Milliseconds() - asked;
+				if (game::VirtualLobby_Loaded() && waited < 15000)
+				{
+					return scheduler::cond_continue;
+				}
+
+				busy = false;
+				load_timing::log_line(utils::string::va("[era zones] virtual lobby %s after %i ms",
+					game::VirtualLobby_Loaded() ? "STILL RUNNING" : "closed", waited));
+				if (game::VirtualLobby_Loaded())
+				{
+					done();
+				}
+				else
+				{
+					apply(era::current(), done);
+				}
+				return scheduler::cond_end;
+			}, scheduler::pipeline::main, 250ms);
+			return;
+		}
+
 		const auto above = above_set();
 		if (!above.empty())
 		{
@@ -279,8 +278,6 @@ namespace era_zones
 		load_timing::log_line(utils::string::va("[era zones] %s: free %s | load %s", era.data(),
 			join(loaded).data(), join(wanted).data()));
 		memory::log_zone_memory("before");
-
-		close_virtual_lobby();
 
 		// everything the client kept from the old zones (tables, attachments, era copies)
 		load_timing::log_line(utils::string::va("[era zones] %zu change(s) in loaded assets taken back",
@@ -335,7 +332,11 @@ namespace era_zones
 
 			command::add("mwx_vlobby_close", []
 			{
-				close_virtual_lobby();
+				// the engine's exit from the virtual lobby, the call party.cpp makes before every match
+				if (game::VirtualLobby_Loaded())
+				{
+					utils::hook::invoke<void>(0x13C9C0_b, 1);
+				}
 			});
 
 			scheduler::once([]
