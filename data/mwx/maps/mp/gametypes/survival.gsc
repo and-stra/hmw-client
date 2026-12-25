@@ -817,7 +817,8 @@ mwx_surv_main()
     level thread mwx_surv_shop_watch();   // its own thread: it loops forever
     level thread mwx_surv_hud_loop();
 
-    wait 8.0;
+    // the reference's CONST_WAVE_START_TIMEOUT: the first wave starts a few seconds into the match
+    wait getdvarfloat("mwx_surv_first_wave_delay", 5);
 
     waves = mwx_surv_waves();
     level.mwx_surv.wavecount = waves.size;

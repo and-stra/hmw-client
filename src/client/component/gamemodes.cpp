@@ -1864,9 +1864,12 @@ namespace gamemodes
 					"Survival: 1 = a test drives the mode (no wave loop)");
 				// the endless waves past 15 are slow to reach by hand: start there
 				dvars::register_int("mwx_surv_startwave", 1, 1, 999, game::DVAR_FLAG_NONE,
-					"Survival: the first wave of the match (default 1; 15 shows the endless waves)");
-				dvars::register_int("mwx_surv_break", 30, 1, 600, game::DVAR_FLAG_NONE,
-					"Survival: seconds between two waves (tests use a short one)");
+					"Survival: the first wave of the match (default 1; 16 shows the repeating waves)");
+				dvars::register_int("mwx_surv_break", 35, 1, 600, game::DVAR_FLAG_NONE,
+					"Survival: seconds between two waves (the reference's CONST_WAVE_DELAY_TOTAL)");
+				// the reference's CONST_WAVE_START_TIMEOUT: the first wave starts 5 s after the match
+				dvars::register_int("mwx_surv_first_wave_delay", 5, 0, 60, game::DVAR_FLAG_NONE,
+					"Survival: seconds before the first wave (the reference's CONST_WAVE_START_TIMEOUT)");
 				dvars::register_string("mwx_shop_player", "0", game::DVAR_FLAG_NONE,
 					"Survival shop: the split-screen half that opened it (controller index)");
 				// GSC cannot run console commands (executecommand is not a H1 function - it does not
