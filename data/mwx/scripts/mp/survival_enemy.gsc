@@ -127,10 +127,15 @@ mwx_surv_spawn( type, origin, angles, team, scale )
 		enemy.mwx_surv_type = type;
 		enemy.mwx_surv_spawn_as = spawn_as;
 		enemy.mwx_surv_placeholder = resolved[1];
+		// half of them take the left of the line to the player, half the right (the flank of
+		// mwx_surv_set_goal)
+		enemy.mwx_surv_flank = 1;
+		if ( state.nextid % 2 == 0 )
+			enemy.mwx_surv_flank = -1;
 
-		// the type's own data: weapon, health and speed (survival_data.gsc); the endless waves past
-		// 15 pass a health scale
-		enemy thread mwx_surv_apply_type( enemy, spawn_as, health_scale );
+		// the type's own data: weapon, health and speed (survival_data.gsc); past wave 21 the scale
+		// carries the reference's repeat boosts
+		enemy thread mwx_surv_apply_type( enemy, spawn_as, scale );
 
 		enemy thread mwx_surv_watch( enemy );
 	}
@@ -211,6 +216,11 @@ mwx_surv_apply_type( enemy, type, scale )
 	// the type's difficulty (accuracy) also applies to the bot backend
 	if ( isdefined( data[5] ) && isbot( enemy ) )
 		maps\mp\bots\_bots_util::bot_set_difficulty( data[5] );
+
+	// the type's own behaviour: the claymore type plants claymores while it hunts (the reference's
+	// behavior_special_ai_claymore)
+	if ( isdefined( data[4] ) && issubstr( data[4], "claymore" ) )
+		enemy thread mwx_surv_claymore_think( enemy );
 }
 
 // the air support station's friendly squads (the reference's friendly_support_delta / _riotshield
@@ -329,19 +339,38 @@ mwx_surv_new_bot( before )
 // removed: mwx_surv_last_bot() tagged any untagged player, which is the HUMAN on the first spawn.
 // mwx_surv_new_bot() (above) only ever returns a bot that appeared after the spawnBot command.
 
-// the enemy hunts a player. Agents run the bots' think, so both kinds take the bots' script goal;
-// the goal is only set again when the player has moved (a new goal every second makes them stutter)
+// the enemy hunts a player. Agents run the bots' think, so both kinds take the bots' script goal; the
+// goal is only set again when the player has moved (a new goal every second makes them stutter).
+//
+// The reference's engagement (survival_ai.gsc): a goal radius of 900 normally and 384 when only a few
+// enemies are left (CONST_*_GOAL_RADIUS_DEFAULT / _AGGRESSIVE, CONST_WAVE_AI_LEFT_TILL_AGGRO 4), and
+// every enemy keeps one side of the player so a group flanks instead of walking in single file.
 mwx_surv_set_goal( enemy, player )
 {
 	if ( !isdefined( enemy ) || !isdefined( player ) || isdefined( enemy.mwx_surv_chopper )
 		|| isdefined( enemy.mwx_surv_dog ) )
 		return;
 
-	if ( isdefined( enemy.mwx_surv_goal ) && distance( enemy.mwx_surv_goal, player.origin ) < 160 )
+	radius = 900;
+
+	if ( mwx_surv_count_alive() <= 4 )
+		radius = 384;
+
+	goal = player.origin;
+
+	// the flank: an offset to this enemy's own side of the line to the player
+	if ( isdefined( enemy.mwx_surv_flank ) && enemy.mwx_surv_flank != 0 )
+	{
+		dir = vectornormalize( player.origin - enemy.origin );
+		side = ( dir[1], -dir[0], 0 );
+		goal = player.origin + side * ( 200 * enemy.mwx_surv_flank );
+	}
+
+	if ( isdefined( enemy.mwx_surv_goal ) && distance( enemy.mwx_surv_goal, goal ) < 160 )
 		return;
 
-	enemy.mwx_surv_goal = player.origin;
-	enemy botsetscriptgoal( player.origin, 192, "critical" );
+	enemy.mwx_surv_goal = goal;
+	enemy botsetscriptgoal( goal, radius, "critical" );
 }
 
 mwx_surv_alive( enemy )
@@ -393,7 +422,7 @@ mwx_surv_despawn( enemy )
 }
 
 // the death watcher: one thread per enemy, so the mode counts a kill exactly once. It also runs the
-// type's death effect (martyrdom: a grenade goes off where he fell).
+// type's death effect (martyrdom: C4 on the body; chemical: the gas cloud).
 mwx_surv_watch( enemy )
 {
 	level endon( "game_ended" );
@@ -425,16 +454,221 @@ mwx_surv_watch( enemy )
 	if ( isdefined( type ) && isdefined( types[type] ) && issubstr( types[type][4], "martyrdom" ) )
 		level thread mwx_surv_martyrdom( origin );
 
+	if ( isdefined( type ) && isdefined( types[type] ) && issubstr( types[type][4], "chemical" ) )
+		level thread mwx_surv_chemical_cloud( origin );
+
 	if ( isdefined( level.mwx_surv_on_kill ) )
 	{
 		[[ level.mwx_surv_on_kill ]]( enemy );
 	}
 }
 
-// martyrdom: a live grenade on the spot, 1 s after the death (the reference's "grenade on death";
-// a scripted explosion, not a physical grenade entity - noted in READY-SURVIVAL-2)
+// --- the type effects (the reference's ai type constants) ---------------------------------------
+
+// the models, fx and sounds of the effects, loaded once at mode start (a loadfx in a running match
+// is a missing-asset entry)
+mwx_surv_fx_precache()
+{
+	level.mwx_surv_fx = [];
+
+	// the reference's martyrdom C4 (survival_ai.gsc: two C4 on the body, 3 s timer, the warning
+	// 1.5 s before the blast)
+	precachemodel( "wpn_h1_c4_npc" );
+	level.mwx_surv_fx["c4"] = loadfx( "vfx/explosion/frag_grenade_default" );
+
+	// the reference's chemical cloud (a 6 s gas cloud with a 96 unit radius)
+	level.mwx_surv_fx["gas"] = loadfx( "fx/smoke/smoke_grenade" );
+
+	// the claymore the claymore type plants
+	precachemodel( "weapon_claymore" );
+}
+
+// martyrdom: the reference's martyrdom_ability. Two C4 on the body, a 3 s timer, the semtex warning
+// 1.5 s before the blast, then a 192 unit blast (100 max / 50 min damage, CONST_MARTYRDOM_C4_DMG_*)
+// with the earthquake; the second C4 follows 0.4 s later.
 mwx_surv_martyrdom( origin )
 {
-	wait 1.0;
-	radiusdamage( origin + ( 0, 0, 16 ), 200, 120, 20, undefined, "MOD_EXPLOSIVE", "h1_fraggrenade_mp" );
+	level thread mwx_surv_c4_blast( origin + ( 0, 0, 24 ), 0 );
+	level thread mwx_surv_c4_blast( origin + ( 0, 0, 4 ), 0.4 );
+}
+
+mwx_surv_c4_blast( origin, delay )
+{
+	level endon( "game_ended" );
+	wait delay;
+
+	// the tell: the semtex warning, 1.5 s before the blast (CONST_MARTYRDOM_C4_SOUND_TELL_LENGTH)
+	playsoundatpos( origin, "semtex_warning" );
+	wait 1.5;
+
+	if ( isdefined( level.mwx_surv_fx ) && isdefined( level.mwx_surv_fx["c4"] ) )
+		playfx( level.mwx_surv_fx["c4"], origin );
+
+	playsoundatpos( origin, "grenade_explode_default" );
+	earthquake( 0.4, 0.8, origin, 600 );
+	radiusdamage( origin, 192, 100, 50, undefined, "MOD_EXPLOSIVE", "h1_fraggrenade_mp" );
+}
+
+// the chemical runner's tank: a 6 s gas cloud at the body, 96 units around it, that shellshocks a
+// player who walks in (the reference's chemical_ability_gas_cloud; the reference's radiation_low/med/
+// high shock types are not proven in an MP match, so this uses the MP's own flashbang shock)
+mwx_surv_chemical_cloud( origin )
+{
+	level endon( "game_ended" );
+
+	if ( isdefined( level.mwx_surv_fx ) && isdefined( level.mwx_surv_fx["gas"] ) )
+		playfx( level.mwx_surv_fx["gas"], origin );
+
+	playsoundatpos( origin, "wpn_smoke_grenade_exp" );
+
+	trig = spawn( "trigger_radius", origin, 0, 96, 192 );
+	trig thread mwx_surv_gas_watch( trig, gettime() + 6000 );
+	wait 6.0;
+
+	if ( isdefined( trig ) )
+		trig delete();
+}
+
+mwx_surv_gas_watch( trig, until )
+{
+	level endon( "game_ended" );
+	trig endon( "delete" );
+
+	while ( gettime() < until )
+	{
+		trig waittill( "trigger", user );
+
+		if ( !isdefined( user ) || !isplayer( user ) || isbot( user ) || !isalive( user ) )
+			continue;
+
+		// one shock per pass, not one per frame (the reference's CONST_CHEMICAL_CLOUD_SHOCK_DELAY)
+		if ( isdefined( user.mwx_surv_gas_until ) && gettime() < user.mwx_surv_gas_until )
+			continue;
+
+		user.mwx_surv_gas_until = gettime() + 1000;
+		user shellshock( "flashbang_mp", 1.5 );
+	}
+}
+
+// the claymore type: the reference's claymore AI plants one claymore at a spot away from the players
+// (at least 384 units, CONST_MINE_PLANT_DIST_PLAYER_MIN), at most 6 in the world
+// (CONST_CLAYMORE_PLACED_MAX), one every 8 s (CONST_MINE_PLANT_TIME_BETWEEN)
+mwx_surv_claymore_think( enemy )
+{
+	level endon( "game_ended" );
+
+	while ( mwx_surv_alive( enemy ) )
+	{
+		wait 2.0;
+
+		if ( !mwx_surv_claymore_spot_ok( enemy ) )
+			continue;
+
+		mwx_surv_plant_claymore( enemy );
+		wait 8.0;
+	}
+}
+
+mwx_surv_claymore_spot_ok( enemy )
+{
+	if ( !isdefined( level.mwx_surv.claymores ) )
+		level.mwx_surv.claymores = 0;
+
+	if ( level.mwx_surv.claymores >= 6 )
+		return 0;
+
+	nearest = mwx_surv_enemy_nearest_player( enemy.origin );
+
+	if ( !isdefined( nearest ) )
+		return 0;
+
+	// close enough to plant, far enough that the player does not see him do it
+	d = distance( enemy.origin, nearest.origin );
+
+	return d >= 384 && d <= 768;
+}
+
+// the nearest LIVING human (local to this file: survival.gsc's mwx_surv_nearest_player is not
+// visible from here, and the chopper keeps its own copy for the same reason)
+mwx_surv_enemy_nearest_player( origin )
+{
+	best = undefined;
+	best_distance = 999999;
+
+	foreach ( player in level.players )
+	{
+		if ( !isdefined( player ) || isbot( player ) || !isalive( player ) )
+			continue;
+
+		d = distance( origin, player.origin );
+
+		if ( d < best_distance )
+		{
+			best_distance = d;
+			best = player;
+		}
+	}
+
+	return best;
+}
+
+mwx_surv_plant_claymore( enemy )
+{
+	origin = mwx_surv_claymore_ground( enemy.origin );
+
+	if ( !isdefined( origin ) )
+		return;
+
+	model = spawn( "script_model", origin );
+	model setmodel( "weapon_claymore" );
+	model.angles = ( 0, randomint( 360 ), 0 );
+
+	trig = spawn( "trigger_radius", origin + ( 0, 0, 16 ), 0, 96, 96 );
+	trig thread mwx_surv_claymore_watch( trig, model, origin );
+
+	level.mwx_surv.claymores++;
+	playsoundatpos( origin, "claymore_plant_concrete" );
+}
+
+mwx_surv_claymore_ground( origin )
+{
+	point = origin;
+
+	for ( i = 0; i < 8; i++ )
+	{
+		point = getgroundposition( point + ( randomfloatrange( -96, 96 ), randomfloatrange( -96, 96 ), 0 ), point );
+	}
+
+	if ( !isdefined( point ) )
+		return undefined;
+
+	return point;
+}
+
+// a player inside the trigger: the reference's claymore blast (CONST_CLAYMORE_ENT_DMG_*: 192 units,
+// 100 max, 50 min)
+mwx_surv_claymore_watch( trig, model, origin )
+{
+	level endon( "game_ended" );
+	trig endon( "delete" );
+
+	for ( ; ; )
+	{
+		trig waittill( "trigger", user );
+
+		if ( !isdefined( user ) || !isplayer( user ) || isbot( user ) || !isalive( user ) )
+			continue;
+
+		radiusdamage( origin, 192, 100, 50, undefined, "MOD_EXPLOSIVE", "h1_fraggrenade_mp" );
+		playsoundatpos( origin, "grenade_explode_default" );
+
+		if ( isdefined( model ) )
+			model delete();
+
+		if ( isdefined( level.mwx_surv.claymores ) && level.mwx_surv.claymores > 0 )
+			level.mwx_surv.claymores--;
+
+		trig delete();
+		return;
+	}
 }

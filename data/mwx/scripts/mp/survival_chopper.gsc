@@ -95,6 +95,22 @@ mwx_surv_chopper_fly(heli, centre, angle)
 
     for (;;)
     {
+        // a strafing run (the reference's chopper attacks along the map's paths, not only hovering):
+        // every third burst it drops over the nearest player and climbs back after it
+        if (isdefined(heli.mwx_surv_run) && heli.mwx_surv_run)
+        {
+            target = mwx_surv_chopper_nearest_player(heli.origin);
+
+            if (isdefined(target))
+            {
+                heli moveto(target.origin + (0, 0, 380), 0.6);
+                heli rotateto((18, angle + 90, 0), 0.5);
+            }
+
+            wait 0.5;
+            continue;
+        }
+
         angle = angle + 6;
 
         if (angle >= 360)
@@ -113,9 +129,21 @@ mwx_surv_chopper_guns(heli)
     heli endon("mwx_surv_down");
     wait 3.0;
 
+    bursts = 0;
+
     for (;;)
     {
         wait randomfloatrange(2.5, 4.0);
+
+        // every third burst is a run at the player (see mwx_surv_chopper_fly)
+        bursts++;
+        heli.mwx_surv_run = 0;
+
+        if (bursts % 3 == 0)
+        {
+            heli.mwx_surv_run = 1;
+            wait 1.2;
+        }
 
         fired = 0;
 
@@ -147,6 +175,8 @@ mwx_surv_chopper_guns(heli)
 
             wait 0.1;
         }
+
+        heli.mwx_surv_run = 0;
 
         if (fired > 0 && !isdefined(level.mwx_surv.chopperlogged))
         {

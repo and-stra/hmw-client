@@ -77,6 +77,7 @@ main()
     mwx_surv_chopper_precache();
     mwx_surv_dogs_precache();
     mwx_surv_armies_precache();
+    mwx_surv_fx_precache();
 
     // the strings the use prompts and the shop show: a localized string that is not precached with
     // the level reaches the hint as its raw key (lane 2, Crash: the station prompt read
