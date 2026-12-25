@@ -135,6 +135,7 @@ MWXEra.data = {
                 survival_weapon_elite = "h2_tavor",
                 survival_weapon_martyrdom = "h2_aa12",
                 survival_weapon_claymore = "h2_m9",
+                survival_weapon_juggernaut = "h2_rpd",
             },
             feel = {},
             crate = {
@@ -343,6 +344,7 @@ MWXEra.data = {
                 survival_weapon_elite = "h1_m14",
                 survival_weapon_martyrdom = "h1_m1014",
                 survival_weapon_claymore = "h1_beretta",
+                survival_weapon_juggernaut = "h1_rpd",
                 survival_station = "com_plasticcase_green_big",
             },
             feel = {
@@ -737,6 +739,7 @@ MWXEra.data = {
                 survival_weapon_elite = "h2_tavor",
                 survival_weapon_martyrdom = "h2_aa12",
                 survival_weapon_claymore = "h2_m9",
+                survival_weapon_juggernaut = "h2_rpd",
                 survival_station = "com_plasticcase_green_big",
             },
             feel = {
