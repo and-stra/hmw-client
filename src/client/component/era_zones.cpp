@@ -384,6 +384,7 @@ namespace era_zones
 		{
 			if (zones[i].freeFlags)
 			{
+				asset_journal::undo_references();
 				refresh_default_copies();
 				return;
 			}

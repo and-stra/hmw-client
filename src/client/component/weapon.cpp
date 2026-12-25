@@ -285,7 +285,7 @@ namespace weapon
 						if (model && model->name && (!std::strcmp(model->name, "attach_h1_scope_thermal_vm_mp")
 							|| !std::strcmp(model->name, "attach_h1_scope_thermal_npc_mp")))
 						{
-							asset_journal::write(models[i], const_cast<game::XModel*>(mw2));
+							asset_journal::write_reference(models[i], const_cast<game::XModel*>(mw2));
 							swapped++;
 						}
 					}
@@ -372,7 +372,7 @@ namespace weapon
 						auto* replacement = replacement_for(model);
 						if (replacement != model)
 						{
-							asset_journal::write(models[i], replacement);
+							asset_journal::write_reference(models[i], replacement);
 							swapped++;
 							weapon_log("[weapon] %s %s %s -> %s", weapon_name,
 								is_view_model ? "vm" : "wm",
@@ -409,7 +409,7 @@ namespace weapon
 						{
 							weapon_log("[weapon] attachment %s: %s -> %s", attachment->name ? attachment->name : "(unnamed)",
 								models[i]->name, replacement->name);
-							asset_journal::write(models[i], replacement);
+							asset_journal::write_reference(models[i], replacement);
 							swapped++;
 						}
 					}
@@ -454,11 +454,11 @@ namespace weapon
 				auto* models_attachment = const_cast<game::WeaponAttachment*>(heartbeat);
 				if (models_attachment->worldModels)
 				{
-					asset_journal::write(models_attachment->worldModels[0], const_cast<game::XModel*>(mw3_world));
+					asset_journal::write_reference(models_attachment->worldModels[0], const_cast<game::XModel*>(mw3_world));
 				}
 				if (models_attachment->viewModels)
 				{
-					asset_journal::write(models_attachment->viewModels[0], const_cast<game::XModel*>(mw3_view));
+					asset_journal::write_reference(models_attachment->viewModels[0], const_cast<game::XModel*>(mw3_view));
 				}
 				weapon_log("[weapon] heartbeat: models -> npc_sensor_heartbeat / vm_heartbeat_iw5\n");
 			}
@@ -495,7 +495,7 @@ namespace weapon
 					{
 						if (variant)
 						{
-							asset_journal::write(weapon->attachments[i], variant);
+							asset_journal::write_reference(weapon->attachments[i], variant);
 							swapped++;
 						}
 					}
