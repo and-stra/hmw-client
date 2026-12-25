@@ -318,7 +318,7 @@ function MWX.NormaliseMainMenu(menu)
 	-- v22 point 3: MWR's own main menu has no QUIT entry (it is under B Back / Options). Add one as
 	-- the last entry, as in era hmw; the order becomes Play Online, Options, Mods, Splitscreen,
 	-- LAN Game, Quit.
-	do -- every time: the menu is built new when the player comes back to it
+	if MWX.Current() == "mwr" then -- every time: the menu is built new when the player comes back to it
 		local present = false
 		pcall(function()
 			local child = menu.list:getFirstChild()
