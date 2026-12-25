@@ -227,18 +227,88 @@ def techset_closure(tree, names):
     return rows, files
 
 
+def defined_by_other_zones():
+    """Names any zone other than mwx_factions defines (`type,,name` rows are references)."""
+    out = set()
+    folder = os.path.join(GAME, "asset_listing", "h1")
+    for fn in os.listdir(folder):
+        if not fn.endswith(".zone") or fn[:-5] == ZONE:
+            continue
+        for t, n, ref in read_rows(os.path.join(folder, fn)):
+            if not ref:
+                out.add((t, n))
+    return out
+
+
+def transient_refs(out=None):
+    """The materials and techsets the built `_tr` files reference (`out\\assets\\mp_*_tr.zone`)."""
+    refs = set()
+    for f in glob.glob(os.path.join(out or os.path.join(WORK, "out"), "assets", "mp_*_tr.zone")):
+        for t, n, ref in read_rows(f):
+            if ref and t in ("material", "techset"):
+                refs.add((t, n))
+    return refs
+
+
 def removal_rows(root):
-    """The rows the MW3 spare bodies take with them (models + their surfaces)."""
-    rows = []
-    for model in REMOVED_MODELS:
-        acc = model_closure(root, model)
-        rows.append(("xmodel", model))
-        rows += [("xmodelsurfs", s) for s in sorted(acc["surfaces"])]
-    return rows
+    """The rows the MW3 spare bodies take with them: the 4 model rows only.
+
+    Their 16 surfaces, 30 materials and 112 images are shared with the kept PMC bodies
+    (mp_body_pmc_africa_*), so those rows must stay - measured with model_closure over every
+    xmodel of the zone.
+    """
+    return [("xmodel", model) for model in REMOVED_MODELS]
+
+
+def stale_rows(root, out_dir=None):
+    """Names the old zone carried, that the new build does not, and whose source file is gone from
+    the zonetool tree (nothing can build or reference them - an older tree state: the techsets no
+    longer name these shaders, and no .cso/.xmb/.json/.h1Image for them exists)."""
+    tree = os.path.join(root, "zonetool", ZONE)
+    out_dir = out_dir or os.path.join(WORK, "out")
+    old_file = os.path.join(GAME, "asset_listing", "h1", ZONE + ".zone")
+    new_file = os.path.join(out_dir, "assets", ZONE + ".zone")
+    if not os.path.exists(old_file) or not os.path.exists(new_file):
+        return []
+    gone = asset_names(old_file) - asset_names(new_file)
+    waw_file = os.path.join(out_dir, "assets", WAW_ZONE + ".zone")
+    if os.path.exists(waw_file):
+        gone -= asset_names(waw_file)
+    for f in glob.glob(os.path.join(out_dir, "assets", "mp_*_tr.zone")):
+        for t, n, ref in read_rows(f):
+            if not ref and t in ("xmodel", "xmodelsurfs"):
+                gone.discard(n)
+    gone -= set(REMOVED_MODELS)
+    src_dir = {"xmodel": "xmodel", "xmodelsurfs": "xsurface", "material": "materials",
+               "image": "images", "techset": "techsets", "pixelshader": "techsets/ps",
+               "vertexshader": "techsets/vs", "physpreset": "physpreset"}
+    ext = {"xmodel": ".xmb", "xmodelsurfs": ".xsb", "material": ".json", "image": ".h1Image",
+           "techset": ".techset", "pixelshader": ".cso", "vertexshader": ".cso",
+           "physpreset": ".json"}
+    old_types = {}
+    for t, n, ref in read_rows(old_file):
+        if not ref:
+            old_types.setdefault(n, t)
+    out = []
+    for n in sorted(gone):
+        t = old_types.get(n, "?")
+        if t not in src_dir:
+            continue
+        if t == "image":
+            ok = any(os.path.exists(os.path.join(tree, s, n + ext[t]))
+                     for s in ("images", "streamed_images"))
+            ok = ok or any(os.path.exists(os.path.join(tree, "images", n + e))
+                           for e in (".dds", ".tga", ".iwi"))
+        else:
+            ok = os.path.exists(os.path.join(tree, src_dir[t], n + ext[t]))
+        if not ok:
+            out.append((t, n))
+    return out
 
 
 def write_removals(root):
     rows = removal_rows(root)
+    stale = stale_rows(root)
     with io.open(REMOVALS, "w", encoding="utf-8", newline="\n") as f:
         f.write("# rows that leave mwx_factions for good (OC-FACTIONS2 point 2).\n")
         f.write("# group 'mw3_spare': the four spare MW3 port bodies. Proofs in\n")
@@ -248,7 +318,13 @@ def write_removals(root):
         f.write("# (c) the missing-asset log over a full run - Claude's gate (this build cannot run).\n")
         for t, n in rows:
             f.write("%s,%s\tmw3_spare\n" % (t, n))
-    print("wrote %s (%d rows)" % (REMOVALS, len(rows)))
+        f.write("# group 'stale_source': names the 23 Dec zone carried whose source file is gone\n")
+        f.write("# from the zonetool tree (a shader the techsets no longer name, an older tree state).\n")
+        f.write("# Nothing can build or reference them; no zone other than mwx_factions defines them.\n")
+        for t, n in stale:
+            f.write("%s,%s\tstale_source\n" % (t, n))
+    print("wrote %s (%d rows: %d mw3_spare, %d stale_source)"
+          % (REMOVALS, len(rows) + len(stale), len(rows), len(stale)))
 
 
 def previous_rows():
@@ -295,6 +371,28 @@ def plan(root):
             gone_rm.append((t, n, ref))
         else:
             keep.append((t, n, ref))
+
+    # OC-FACTIONS2 fix: x64zt adds a model's materials as assets while it builds the model, so the
+    # 154 materials of the port armies were never rows of the zone CSV - they leave with the model
+    # row and the `_tr` files' `material,,` references would resolve to nothing. Every material and
+    # techset the built `_tr` files reference becomes an explicit row here (the art stays, as the
+    # S2 design says). Not skipped even when a port map zone carries the same name: the menu
+    # (faction preview) and every map without it need the always-loaded copy.
+    have = set((t, n) for t, n, _ in keep) | set((t, n) for t, n, _ in moved_waw)
+    added = []
+    for t, n in sorted(transient_refs()):
+        if (t, n) in have or n in waw_names:
+            continue
+        src = os.path.join(tree, "materials", n + ".json") if t == "material" \
+            else os.path.join(tree, "techsets", n + ".techset")
+        if not os.path.exists(src):
+            continue                  # no source in the tree: stays a reference (map techsets)
+        keep.append((t, n, False))
+        have.add((t, n))
+        added.append((t, n))
+    if added:
+        print("%s: +%d material/techset row(s) the transient files reference (were implicit)"
+              % (ZONE, len(added)))
 
     with io.open(os.path.join(root, "zone_source", ZONE + ".csv"), "w", encoding="utf-8",
                  newline="\n") as f:
@@ -449,8 +547,16 @@ def asset_names(zone_file):
 
 
 def diff(root, out_dir):
-    """Every name that left mwx_factions must be in a _tr file, in mwx_factions_waw or approved."""
-    prev = set(read_names(os.path.join(GAME, "zone_source", ZONE + ".assets.txt")))
+    """Every name that left mwx_factions must be in a _tr file, in mwx_factions_waw or approved.
+
+    The baseline is the previous build's ASSET LIST (`GAME\\asset_listing\\h1\\mwx_factions.zone`),
+    not its CSV: x64zt also builds the materials a model names, so the old zone carries assets that
+    were never rows (that is how the port armies' 154 materials got into it).
+    A `_tr` file accounts only for the xmodel/xmodelsurfs it BUILDS; its `material,,` rows are
+    references and must be defined by a zone that is loaded.
+    """
+    prev_file = os.path.join(GAME, "asset_listing", "h1", ZONE + ".zone")
+    prev = asset_names(prev_file)
     new_file = os.path.join(out_dir, "assets", ZONE + ".zone")
     if not os.path.exists(new_file):
         raise SystemExit("missing %s (run --build first)" % new_file)
@@ -458,7 +564,9 @@ def diff(root, out_dir):
     gone = sorted(prev - new)
     tr = set()
     for f in glob.glob(os.path.join(out_dir, "assets", "mp_*_tr.zone")):
-        tr |= asset_names(f)
+        for t, n, ref in read_rows(f):
+            if not ref and t in ("xmodel", "xmodelsurfs"):
+                tr.add(n)
     waw = set()
     waw_file = os.path.join(out_dir, "assets", WAW_ZONE + ".zone")
     if os.path.exists(waw_file):
@@ -473,12 +581,24 @@ def diff(root, out_dir):
     if unaccounted:
         raise SystemExit("zone %s: %d name(s) vanished without a reason: %s"
                          % (ZONE, len(unaccounted), ", ".join(unaccounted[:10])))
+    # and the other way round: every material/techset a _tr file references must exist somewhere
+    # loaded - in the new zone, the WaW zone or another zone's asset list (a map's techset)
+    defined = new | waw
+    for fn in os.listdir(os.path.join(GAME, "asset_listing", "h1")):
+        if fn.endswith(".zone") and fn[:-5] not in (ZONE, WAW_ZONE):
+            defined |= asset_names(os.path.join(GAME, "asset_listing", "h1", fn))
+    dangling = sorted(n for t, n in transient_refs(out_dir)
+                      if n not in defined and n not in approved)
+    if dangling:
+        raise SystemExit("%d material(s) the transient files reference are in no zone: %s"
+                         % (len(dangling), ", ".join(dangling[:10])))
     with io.open(os.path.join(out_dir, "factions-diff.txt"), "w", encoding="utf-8",
                  newline="\n") as f:
         for n in gone:
             where = ("transient" if n in tr else WAW_ZONE if n in waw else "removed")
             f.write("%s\t%s\n" % (n, where))
-    print("diff written to %s" % os.path.join(out_dir, "factions-diff.txt"))
+    print("diff written to %s (all %d accounted for, no dangling transient material)"
+          % (os.path.join(out_dir, "factions-diff.txt"), len(gone)))
     return gone
 
 
