@@ -14,11 +14,13 @@
 
 #include mwx\tests\_test;
 
-era_perks_target()
+era_perks_target(host)
 {
+    // an ENEMY bot: damage between players of one team is dropped by the friendly fire rules, which
+    // is why the first version of this test read 0 for every perk (25 Dec: the measurement bug)
     foreach (bot in level.players)
     {
-        if (isdefined(bot) && isbot(bot) && isalive(bot))
+        if (isdefined(bot) && isbot(bot) && isalive(bot) && (!isdefined(host) || !isdefined(host.team) || bot.team != host.team))
             return bot;
     }
 
@@ -33,7 +35,7 @@ era_perks_host()
             return player;
     }
 
-    return era_perks_target();
+    return era_perks_target(undefined);
 }
 
 // one hit on a fresh target: returns the damage the victim actually took
@@ -79,7 +81,21 @@ main()
         host = era_perks_host();
 
     wait 1;
-    victim = era_perks_target();
+    victim = era_perks_target(host);
+    if (isdefined(host) && !isdefined(victim))
+    {
+        // no bot on the other team: move one over
+        foreach (bot in level.players)
+        {
+            if (isdefined(bot) && isbot(bot) && isalive(bot))
+            {
+                bot.pers["team"] = host.team == "allies" ? "axis" : "allies";
+                bot.team = bot.pers["team"];
+                victim = bot;
+                break;
+            }
+        }
+    }
     if (!isdefined(host) || !isdefined(victim))
     {
         test_assert(false, "a host and a target bot are needed", "2 players", "0");

@@ -17,6 +17,9 @@ namespace armies
 	// WaW's rifle -> MWR's sniper).
 	game::StringTable* patch_stringtable(game::StringTable* original);
 
+	// the zone's own table behind a patched costume table (any other table: itself)
+	const game::StringTable* original_stringtable(const game::StringTable* table);
+
 	// The environment the 23 WaW ports and the 30 AW ports answer for `getmapcustom("environment")`
 	// (`waw_pacific` / `waw_europe` / `aw_soldiers`), so the costume rows above only match on those
 	// maps (a stock map keeps its own environment and its own bodies). nullptr for every other map.
