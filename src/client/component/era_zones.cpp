@@ -114,44 +114,122 @@ namespace era_zones
 			return {};
 		}
 
-		// A name no zone has gets a copy of the type's default asset, and that default may have come from
-		// an era zone: when the zone goes, the copy keeps pointing into it (25 Dec: 42 sounds and 6 collision
-		// maps after one change, crash 0x5AF600 while mp_overgrown loaded). The engine makes a fresh copy for
-		// a name nobody knows, so its content is right now - every older copy gets the same.
-		void refresh_default_copies()
+		// A name no zone has gets a copy of the type's default asset. When the default of that moment comes
+		// from a zone that goes later - an era's, but a map's as well - the copy keeps pointing into freed
+		// memory (25 Dec: 42 sounds after an era change, crash 0x5AF600; a model after a map, 0x3A6D50).
+		// So the content of the default in the PERMANENT zones is remembered once, and every copy gets it
+		// before zones are freed.
+		constexpr game::XAssetType default_types[] =
 		{
-			constexpr game::XAssetType types[] =
-			{
-				game::ASSET_TYPE_PHYSPRESET, game::ASSET_TYPE_PHYSCOLLMAP, game::ASSET_TYPE_XANIM,
-				game::ASSET_TYPE_XMODEL_SURFS, game::ASSET_TYPE_XMODEL, game::ASSET_TYPE_MATERIAL,
-				game::ASSET_TYPE_TECHNIQUE_SET, game::ASSET_TYPE_SOUND, game::ASSET_TYPE_FX,
-			};
+			game::ASSET_TYPE_PHYSPRESET, game::ASSET_TYPE_PHYSCOLLMAP, game::ASSET_TYPE_XANIM,
+			game::ASSET_TYPE_XMODEL_SURFS, game::ASSET_TYPE_XMODEL, game::ASSET_TYPE_MATERIAL,
+			game::ASSET_TYPE_TECHNIQUE_SET, game::ASSET_TYPE_SOUND, game::ASSET_TYPE_FX,
+		};
 
-			auto refreshed = 0;
-			for (const auto type : types)
+		std::unordered_map<int, std::string> permanent_defaults; // type -> the bytes after the name pointer
+
+		int zone_flags(const game::XAssetEntry* entry)
+		{
+			return *reinterpret_cast<const int*>(reinterpret_cast<const char*>(&game::g_zones[entry->zoneIndex]) + 0x78);
+		}
+
+		std::string body_of(const game::XAssetEntry* entry, const std::size_t size)
+		{
+			return {static_cast<const char*>(entry->asset.header.data) + sizeof(char*), size - sizeof(char*)};
+		}
+
+		void learn_defaults()
+		{
+			for (const auto type : default_types)
 			{
-				const auto fresh = game::DB_FindXAssetHeader(type, "mwx_era_default", 1);
 				const auto size = static_cast<std::size_t>(game::DB_GetXAssetTypeSize(type));
+				const auto fresh = game::DB_FindXAssetHeader(type, "mwx_era_default", 1);
 				if (!fresh.data || size <= sizeof(char*))
 				{
 					continue;
 				}
 
-				const auto* source = static_cast<const char*>(fresh.data) + sizeof(char*);
+				// the asset it was copied from has the same content and a real zone; then the oldest copy of
+				// that name in a common zone (every type here starts with its name)
+				const std::string content{static_cast<const char*>(fresh.data) + sizeof(char*), size - sizeof(char*)};
+				std::string name;
 				fastfiles::enum_asset_entries(type, [&](game::XAssetEntry* entry)
 				{
-					// zone 0 = made by the engine, every type here starts with its name
-					auto* target = static_cast<char*>(entry->asset.header.data) + sizeof(char*);
-					if (entry->zoneIndex == 0 && target != source &&
-						std::memcmp(target, source, size - sizeof(char*)) != 0)
+					if (name.empty() && entry->zoneIndex != 0 && body_of(entry, size) == content)
 					{
-						std::memcpy(target, source, size - sizeof(char*));
-						++refreshed;
+						name = *static_cast<const char**>(entry->asset.header.data);
 					}
 				}, true);
+
+				auto zone = 0;
+				if (!name.empty())
+				{
+					fastfiles::enum_asset_entries(type, [&](game::XAssetEntry* entry)
+					{
+						if (entry->zoneIndex != 0 && (zone_flags(entry) & game::DB_ZONE_COMMON) &&
+							(!zone || entry->zoneIndex < zone) &&
+							name == *static_cast<const char**>(entry->asset.header.data))
+						{
+							zone = entry->zoneIndex;
+							permanent_defaults[type] = body_of(entry, size);
+						}
+					}, true);
+				}
+
+				load_timing::log_line(utils::string::va("[era zones] default of type %i: \"%s\" from %s", static_cast<int>(type),
+					name.data(), zone ? fastfiles::get_zone_name(zone) : "NO permanent zone"));
+			}
+		}
+
+		void refresh_default_copies()
+		{
+			if (permanent_defaults.empty())
+			{
+				return;
 			}
 
-			load_timing::log_line(utils::string::va("[era zones] %i default copies refreshed", refreshed));
+			// one walk for all types: this runs with every zone load, also with the small files of a spawn
+			auto refreshed = 0;
+			const auto check = [&refreshed](const game::XAssetEntry& entry)
+			{
+				if (entry.zoneIndex != 0 || !entry.asset.header.data)
+				{
+					return;
+				}
+
+				const auto content = permanent_defaults.find(entry.asset.type);
+				if (content == permanent_defaults.end())
+				{
+					return;
+				}
+
+				auto* target = static_cast<char*>(entry.asset.header.data) + sizeof(char*);
+				if (std::memcmp(target, content->second.data(), content->second.size()) != 0)
+				{
+					std::memcpy(target, content->second.data(), content->second.size());
+					++refreshed;
+				}
+			};
+
+			constexpr auto hash_size = 0x25D78;
+			for (auto slot = 0; slot < hash_size; ++slot)
+			{
+				for (auto index = static_cast<unsigned int>(game::db_hashTable[slot]); index;)
+				{
+					const auto& entry = game::g_assetEntryPool[index];
+					check(entry);
+					for (auto over = entry.nextOverride; over; over = game::g_assetEntryPool[over].nextOverride)
+					{
+						check(game::g_assetEntryPool[over]);
+					}
+					index = entry.nextHash;
+				}
+			}
+
+			if (refreshed)
+			{
+				load_timing::log_line(utils::string::va("[era zones] %i default copies refreshed", refreshed));
+			}
 		}
 
 		// load `zones` as the era's set; free_old = the engine frees the present set first, in one call
@@ -250,6 +328,11 @@ namespace era_zones
 				loaded.push_back(zone);
 			}
 		}
+	}
+
+	void before_zone_load()
+	{
+		refresh_default_copies();
 	}
 
 	void apply(const std::string& era, std::function<void()> done)
@@ -400,6 +483,18 @@ namespace era_zones
 					utils::hook::invoke<void>(0x13C9C0_b, 1);
 				}
 			});
+
+			// once, when the start is through and no map is loaded yet
+			scheduler::schedule([]
+			{
+				if (loaded.empty() || !game::Sys_IsDatabaseReady2() || !game::Com_InFrontend() && !*game::hks::lua_state)
+				{
+					return scheduler::cond_continue;
+				}
+
+				learn_defaults();
+				return scheduler::cond_end;
+			}, scheduler::pipeline::main, 500ms);
 
 			scheduler::once([]
 			{

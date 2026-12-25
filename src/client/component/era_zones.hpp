@@ -11,6 +11,10 @@ namespace era_zones
 	// what the startup really loaded (patches.cpp: the era's list, a mod or the test list)
 	void set_loaded(const std::vector<std::string>& zones);
 
+	// every DB_LoadXAssets, before the engine frees anything: copies of default assets get the content
+	// of the permanent zones
+	void before_zone_load();
+
 	// main pipeline, main menu only: the engine frees the old set and loads the set of `era`, then
 	// `done` (on the main pipeline, after the database is idle again)
 	void apply(const std::string& era, std::function<void()> done);
