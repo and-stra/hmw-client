@@ -62,6 +62,31 @@ mwx_vl_add_base_kit(name)
         attachment = tokens[3];
     }
 
-    return tokens[0] + "_" + tokens[1] + "_" + tokens[2] + "_a#" + attachment + "_f#base";
+    return tokens[0] + "_" + tokens[1] + "_" + tokens[2] + "_a#" + mwx_vl_attach_kit(attachment) + "_f#base";
 
+}
+
+// "a#" takes the name of an attachment KIT (mp/attachkits.csv column 1: "acog"), not of the attachment
+// (column 2: "acogmwr") - with the attachment's name the engine gives no weapon at all (25 Dec)
+mwx_vl_attach_kit(attachment)
+{
+    if (attachment == "none")
+    {
+        return attachment;
+    }
+
+    kit = tablelookup("mp/attachkits.csv", 2, attachment, 1);
+
+    if (isdefined(kit) && kit != "")
+    {
+        return kit;
+    }
+
+    // it may be a kit already; an unknown one is left out: the gun matters more than its scope
+    if (tablelookup("mp/attachkits.csv", 1, attachment, 1) != "")
+    {
+        return attachment;
+    }
+
+    return "none";
 }

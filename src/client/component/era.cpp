@@ -465,6 +465,10 @@ namespace era
 					ui_scripting::restart([start]()
 					{
 						g_switching = false;
+						scheduler::once([]
+						{
+							era_zones::allow_virtual_lobby();
+						}, scheduler::pipeline::main, 1s);
 						console::info("[era] the menu took the era in %i ms\n",
 							game::Sys_Milliseconds() - start);
 					});

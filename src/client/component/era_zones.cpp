@@ -91,6 +91,45 @@ namespace era_zones
 			return client_memory.data + start;
 		}
 
+		bool virtual_lobby_starting()
+		{
+			return *reinterpret_cast<const bool*>(0x2E6EC9C_b);
+		}
+
+		// The engine's exit from the virtual lobby (the call party.cpp makes before every match), then its way
+		// back into the frontend (0x17C63E): every map zone goes, the streamed models are reset. The lobby's map
+		// has to be loaded anew before it can start again - a second start of the same loaded map ended the
+		// game without a word, and without the engine's request for it PLAY ONLINE stayed black (25 Dec).
+		bool lobby_wanted = false;
+
+		void leave_virtual_lobby()
+		{
+			auto& map_ready = *reinterpret_cast<bool*>(0x2E6EC9E_b);
+			auto& map_requested = *reinterpret_cast<bool*>(0x2E6EC9F_b);
+			const auto had_map = map_ready || game::VirtualLobby_Loaded();
+			lobby_wanted |= had_map || map_requested || virtual_lobby_starting();
+
+			if (game::VirtualLobby_Loaded() || virtual_lobby_starting())
+			{
+				utils::hook::invoke<void>(0x13C9C0_b, 1);
+			}
+			map_ready = false;
+			map_requested = false;
+
+			if (had_map)
+			{
+				utils::hook::invoke<void>(0x399D20_b);
+				utils::hook::invoke<void>(0x75350_b); // the pools of the streamed models
+				static game::XZoneInfo info{};
+				info.name = nullptr;
+				info.allocFlags = 0;
+				info.freeFlags = 0x15C; // as the engine, without the menu's own zones (2)
+				game::DB_LoadXAssets(&info, 1, game::DBSyncMode::DB_LOAD_SYNC);
+				utils::hook::invoke<void>(0x39A4E0_b);
+				utils::hook::invoke<void>(0x399AA0_b);
+			}
+		}
+
 		// the engine frees a zone by setting the stack back to its start: nothing may lie above the set
 		std::string above_set()
 		{
@@ -114,44 +153,170 @@ namespace era_zones
 			return {};
 		}
 
-		// A name no zone has gets a copy of the type's default asset, and that default may have come from
-		// an era zone: when the zone goes, the copy keeps pointing into it (25 Dec: 42 sounds and 6 collision
-		// maps after one change, crash 0x5AF600 while mp_overgrown loaded). The engine makes a fresh copy for
-		// a name nobody knows, so its content is right now - every older copy gets the same.
-		void refresh_default_copies()
+		// A name no zone has gets a copy of the type's default asset. When the default of that moment comes
+		// from a zone that goes later - an era's, but a map's as well - the copy keeps pointing into freed
+		// memory (25 Dec: 42 sounds after an era change, crash 0x5AF600; a model after a map, 0x3A6D50).
+		// So the content of the default in the PERMANENT zones is remembered once, and every copy gets it
+		// before zones are freed.
+		constexpr game::XAssetType default_types[] =
 		{
-			constexpr game::XAssetType types[] =
-			{
-				game::ASSET_TYPE_PHYSPRESET, game::ASSET_TYPE_PHYSCOLLMAP, game::ASSET_TYPE_XANIM,
-				game::ASSET_TYPE_XMODEL_SURFS, game::ASSET_TYPE_XMODEL, game::ASSET_TYPE_MATERIAL,
-				game::ASSET_TYPE_TECHNIQUE_SET, game::ASSET_TYPE_SOUND, game::ASSET_TYPE_FX,
-			};
+			game::ASSET_TYPE_PHYSPRESET, game::ASSET_TYPE_PHYSCOLLMAP, game::ASSET_TYPE_XANIM,
+			game::ASSET_TYPE_XMODEL_SURFS, game::ASSET_TYPE_XMODEL, game::ASSET_TYPE_MATERIAL,
+			game::ASSET_TYPE_TECHNIQUE_SET, game::ASSET_TYPE_SOUND, game::ASSET_TYPE_FX,
+		};
 
-			auto refreshed = 0;
-			for (const auto type : types)
+		struct default_asset
+		{
+			std::string name;
+			std::string content; // the bytes after the name pointer, from the permanent zones
+		};
+
+		std::unordered_map<int, default_asset> permanent_defaults; // by type
+
+		int zone_flags(const game::XAssetEntry* entry)
+		{
+			return *reinterpret_cast<const int*>(reinterpret_cast<const char*>(&game::g_zones[entry->zoneIndex]) + 0x78);
+		}
+
+		std::string body_of(const game::XAssetEntry* entry, const std::size_t size)
+		{
+			return {static_cast<const char*>(entry->asset.header.data) + sizeof(char*), size - sizeof(char*)};
+		}
+
+		void learn_defaults()
+		{
+			for (const auto type : default_types)
 			{
-				const auto fresh = game::DB_FindXAssetHeader(type, "mwx_era_default", 1);
 				const auto size = static_cast<std::size_t>(game::DB_GetXAssetTypeSize(type));
+				const auto fresh = game::DB_FindXAssetHeader(type, "mwx_era_default", 1);
 				if (!fresh.data || size <= sizeof(char*))
 				{
 					continue;
 				}
 
-				const auto* source = static_cast<const char*>(fresh.data) + sizeof(char*);
+				// the asset it was copied from has the same content and a real zone; then the oldest copy of
+				// that name in a common zone (every type here starts with its name)
+				const std::string content{static_cast<const char*>(fresh.data) + sizeof(char*), size - sizeof(char*)};
+				std::string name;
 				fastfiles::enum_asset_entries(type, [&](game::XAssetEntry* entry)
 				{
-					// zone 0 = made by the engine, every type here starts with its name
-					auto* target = static_cast<char*>(entry->asset.header.data) + sizeof(char*);
-					if (entry->zoneIndex == 0 && target != source &&
-						std::memcmp(target, source, size - sizeof(char*)) != 0)
+					if (name.empty() && entry->zoneIndex != 0 && body_of(entry, size) == content)
 					{
-						std::memcpy(target, source, size - sizeof(char*));
-						++refreshed;
+						name = *static_cast<const char**>(entry->asset.header.data);
 					}
 				}, true);
+
+				auto zone = 0;
+				if (!name.empty())
+				{
+					fastfiles::enum_asset_entries(type, [&](game::XAssetEntry* entry)
+					{
+						if (entry->zoneIndex != 0 && (zone_flags(entry) & game::DB_ZONE_COMMON) &&
+							(!zone || entry->zoneIndex < zone) &&
+							name == *static_cast<const char**>(entry->asset.header.data))
+						{
+							zone = entry->zoneIndex;
+							permanent_defaults[type] = {name, body_of(entry, size)};
+						}
+					}, true);
+				}
+
+				load_timing::log_line(utils::string::va("[era zones] default of type %i: \"%s\" from %s", static_cast<int>(type),
+					name.data(), zone ? fastfiles::get_zone_name(zone) : "NO permanent zone"));
+			}
+		}
+
+		template <typename Callback>
+		void walk_entries(const Callback& callback)
+		{
+			constexpr auto hash_size = 0x25D78;
+			for (auto slot = 0; slot < hash_size; ++slot)
+			{
+				for (auto index = static_cast<unsigned int>(game::db_hashTable[slot]); index;)
+				{
+					const auto& entry = game::g_assetEntryPool[index];
+					callback(entry);
+					for (auto over = entry.nextOverride; over; over = game::g_assetEntryPool[over].nextOverride)
+					{
+						callback(game::g_assetEntryPool[over]);
+					}
+					index = entry.nextHash;
+				}
+			}
+		}
+
+		void refresh_default_copies()
+		{
+			if (permanent_defaults.empty())
+			{
+				return;
 			}
 
-			load_timing::log_line(utils::string::va("[era zones] %i default copies refreshed", refreshed));
+			const auto body = [](const game::XAssetEntry& entry)
+			{
+				return static_cast<char*>(entry.asset.header.data) + sizeof(char*);
+			};
+
+			// Zone 0 is not only the engine's default copies: the models that stream in at a spawn stand there
+			// too, and writing over those lost them (25 Dec, crash 0x3A6D50 after some matches). A copy is a
+			// default copy when its content is that of a default asset - of any zone that is loaded now.
+			std::unordered_map<int, std::vector<const char*>> temporary;
+			walk_entries([&](const game::XAssetEntry& entry)
+			{
+				if (entry.zoneIndex == 0 || !entry.asset.header.data)
+				{
+					return;
+				}
+
+				const auto known = permanent_defaults.find(entry.asset.type);
+				if (known == permanent_defaults.end())
+				{
+					return;
+				}
+
+				const auto* name = *static_cast<const char**>(entry.asset.header.data);
+				if (name && known->second.name == name &&
+					std::memcmp(body(entry), known->second.content.data(), known->second.content.size()) != 0)
+				{
+					temporary[entry.asset.type].push_back(body(entry));
+				}
+			});
+
+			if (temporary.empty())
+			{
+				return;
+			}
+
+			auto refreshed = 0;
+			walk_entries([&](const game::XAssetEntry& entry)
+			{
+				if (entry.zoneIndex != 0 || !entry.asset.header.data)
+				{
+					return;
+				}
+
+				const auto sources = temporary.find(entry.asset.type);
+				if (sources == temporary.end())
+				{
+					return;
+				}
+
+				const auto& content = permanent_defaults.at(entry.asset.type).content;
+				for (const auto* source : sources->second)
+				{
+					if (std::memcmp(body(entry), source, content.size()) == 0)
+					{
+						std::memcpy(body(entry), content.data(), content.size());
+						++refreshed;
+						break;
+					}
+				}
+			});
+
+			if (refreshed)
+			{
+				load_timing::log_line(utils::string::va("[era zones] %i default copies refreshed", refreshed));
+			}
 		}
 
 		// load `zones` as the era's set; free_old = the engine frees the present set first, in one call
@@ -252,6 +417,31 @@ namespace era_zones
 		}
 	}
 
+	void before_zone_load(const game::XZoneInfo* zones, const unsigned int count)
+	{
+		for (auto i = 0u; zones && i < count; ++i)
+		{
+			if (zones[i].freeFlags)
+			{
+				asset_journal::undo_references();
+				refresh_default_copies();
+				return;
+			}
+		}
+	}
+
+	void allow_virtual_lobby()
+	{
+		if (lobby_wanted)
+		{
+			// what the engine sets when the menu's zones are in (0x17C6BB): load the lobby's map
+			lobby_wanted = false;
+			*reinterpret_cast<bool*>(0x2E6EC9F_b) = true;
+			*reinterpret_cast<bool*>(0x2E6ED58_b) = true;
+			*reinterpret_cast<bool*>(0x2E6ED59_b) = true;
+		}
+	}
+
 	void apply(const std::string& era, std::function<void()> done)
 	{
 		if (busy)
@@ -287,6 +477,19 @@ namespace era_zones
 					return scheduler::cond_continue;
 				}
 
+				// The soldier's gun streams its textures out of the era's .pak: a read that is still on its way
+				// when the zone goes is fatal ("Disc read error 'mwx_mw2_rifles.pak'", 25 Dec). With the scene
+				// gone nothing new is asked for; what is under way needs a moment.
+				static auto closed_at = 0;
+				if (!closed_at || closed_at < asked)
+				{
+					closed_at = game::Sys_Milliseconds();
+				}
+				if (game::Sys_Milliseconds() - closed_at < 1500)
+				{
+					return scheduler::cond_continue;
+				}
+
 				busy = false;
 				load_timing::log_line(utils::string::va("[era zones] virtual lobby %s after %i ms",
 					game::VirtualLobby_Loaded() ? "STILL RUNNING" : "closed", waited));
@@ -302,6 +505,8 @@ namespace era_zones
 			}, scheduler::pipeline::main, 250ms);
 			return;
 		}
+
+		leave_virtual_lobby();
 
 		const auto above = above_set();
 		if (!above.empty())
@@ -334,12 +539,15 @@ namespace era_zones
 			}
 
 			busy = false;
-			refresh_default_copies();
 			auto entries = 0, names = 0;
 			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&entries](game::XAssetHeader) { ++entries; }, true);
 			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&names](game::XAssetHeader) { ++names; }, false);
 			load_timing::log_line(utils::string::va("[era zones] attachments: %i of %i places, %i different (limit 255)",
 				entries, game::g_poolSize[game::ASSET_TYPE_ATTACHMENT], names));
+			if (!game::VirtualLobby_Loaded())
+			{
+				leave_virtual_lobby(); // a start that was cut off by this load
+			}
 			weapon::patch_frontend_defs();
 			memory::log_zone_memory("after");
 			load_timing::log_line(utils::string::va("[era zones] %s ready: %i ms, zone slots %u",
@@ -394,12 +602,20 @@ namespace era_zones
 
 			command::add("mwx_vlobby_close", []
 			{
-				// the engine's exit from the virtual lobby, the call party.cpp makes before every match
-				if (game::VirtualLobby_Loaded())
-				{
-					utils::hook::invoke<void>(0x13C9C0_b, 1);
-				}
+				leave_virtual_lobby();
 			});
+
+			// once, when the start is through and no map is loaded yet
+			scheduler::schedule([]
+			{
+				if (loaded.empty() || !game::Sys_IsDatabaseReady2() || !game::Com_InFrontend() && !*game::hks::lua_state)
+				{
+					return scheduler::cond_continue;
+				}
+
+				learn_defaults();
+				return scheduler::cond_end;
+			}, scheduler::pipeline::main, 500ms);
 
 			scheduler::once([]
 			{

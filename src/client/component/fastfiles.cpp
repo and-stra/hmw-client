@@ -17,6 +17,7 @@
 #include "attach_kits.hpp"
 #include "attach_probe.hpp"
 #include "era.hpp"
+#include "era_zones.hpp"
 #include "era_tables.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
@@ -727,6 +728,7 @@ namespace fastfiles
 				}
 			}
 
+			era_zones::before_zone_load(zones, zone_count);
 			db_load_xassets_hook.invoke<void>(zones, zone_count, sync_mode);
 
 			// ERA-SPLIT: the entry list changed - collect the copies the current era answers with

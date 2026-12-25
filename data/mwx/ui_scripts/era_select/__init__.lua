@@ -749,6 +749,8 @@ local function build_picker()
 		local area = CoD.CreateState(left, -CARD_H / 2, left + CARD_W, CARD_H / 2, CoD.AnchorTypes.None)
 		local button = LUI.UIButton.new(area)
 		button.id = "mwx_era_card_" .. slot
+		-- the menu gives its first button the focus by itself: that is no choice of the player
+		button.m_requireFocusType = FocusType.MouseOver
 		button:registerEventHandler("button_over", function()
 			picker.index = picker.first + slot - 1
 			picker.show()

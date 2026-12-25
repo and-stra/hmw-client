@@ -11,6 +11,7 @@ namespace asset_journal
 			std::array<std::uint8_t, sizeof(void*)> first{};
 			std::array<std::uint8_t, sizeof(void*)> last{};
 			size_t size = 0;
+			bool reference = false;
 		};
 
 		std::mutex mutex;
@@ -30,7 +31,7 @@ namespace asset_journal
 		}
 	}
 
-	void write_bytes(void* address, const void* value, const size_t size)
+	void write_bytes(void* address, const void* value, const size_t size, const bool reference)
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 		auto& place = entries[address];
@@ -41,24 +42,44 @@ namespace asset_journal
 			std::memcpy(place.first.data(), address, size);
 		}
 
+		place.reference = reference;
 		std::memcpy(place.last.data(), value, size);
 		std::memcpy(address, value, size);
 	}
 
+	namespace
+	{
+		size_t take_back(const bool references_only)
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			auto count = 0u;
+			for (auto i = entries.begin(); i != entries.end();)
+			{
+				const auto& [address, place] = *i;
+				if (references_only && !place.reference)
+				{
+					++i;
+					continue;
+				}
+
+				if (readable(address, place.size) && std::memcmp(address, place.last.data(), place.size) == 0)
+				{
+					std::memcpy(address, place.first.data(), place.size);
+					++count;
+				}
+				i = entries.erase(i);
+			}
+			return count;
+		}
+	}
+
 	size_t undo()
 	{
-		std::lock_guard<std::mutex> lock(mutex);
-		auto count = 0u;
-		for (const auto& [address, place] : entries)
-		{
-			if (readable(address, place.size) && std::memcmp(address, place.last.data(), place.size) == 0)
-			{
-				std::memcpy(address, place.first.data(), place.size);
-				++count;
-			}
-		}
+		return take_back(false);
+	}
 
-		entries.clear();
-		return count;
+	size_t undo_references()
+	{
+		return take_back(true);
 	}
 }
