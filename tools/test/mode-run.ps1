@@ -45,10 +45,14 @@ param(
     [switch]$MatchEnd,
     # CF4-A: end the match with the end_match RPC after this many seconds of the stay (with -MatchEnd)
     [int]$EndMatchAtS = 45,
-    [switch]$NoQuit
+    [switch]$NoQuit,
+    # ERA (OC-TESTS): the era of the run; empty = the client's default (hmw). Set on the command
+    # line, before any zone loads (a dvar change later is too late for the map).
+    [string]$Era = '',
+    # a second game folder (the lane); default: the real game folder
+    [string]$GameDir = 'F:\games\Call of Duty Modern Warfare Remastered'
 )
 $ErrorActionPreference = 'Stop'
-$GameDir = 'F:\games\Call of Duty Modern Warfare Remastered'
 $Exe = Join-Path $GameDir 'mwx.exe'
 . (Join-Path $PSScriptRoot 'crash-lib.ps1')
 # CF4-A: a client that still owns the debug port would answer for the new one
@@ -117,9 +121,10 @@ $result = [ordered]@{ map = $Map; gametype = $Gametype; pid = $null; menu = $fal
 try {
     # a cold start that dies in Arxan (STAB-16, ~5%) is retried once, like the test runners
     foreach ($attempt in 1..2) {
-        $proc = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -ArgumentList @(
+        $proc = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -ArgumentList (@(
             '-mwx-test', '+set', 'mwx_test_mode', '1', '-debugport', "$Port", '+set', 'r_mode', '-1',
-            '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', "$NetPort")
+            '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', "$NetPort") +
+            $(if ($Era) { @('+set', 'mwx_era', $Era) } else { @() }))
         $script:proc = $proc
         $result.pid = $proc.Id
         $result.menu = Wait-MainMenu 180
