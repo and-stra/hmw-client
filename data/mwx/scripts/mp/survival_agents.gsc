@@ -102,12 +102,14 @@ mwx_surv_agent_spawn(origin, angles, team_entity, randomized, respawn, difficult
 mwx_surv_armies_precache()
 {
     level.mwx_surv_army = [];
+    level.mwx_surv_army_score = [];
     environment = getmapcustom("environment");
     wanted = [];
 
     foreach (team in ["allies", "axis"])
     {
         level.mwx_surv_army[team] = [];
+        level.mwx_surv_army_score[team] = [];
         wanted[team] = scripts\mp_patches\custom_teams::mwx_costume_environment(environment, team);
     }
 
@@ -136,16 +138,29 @@ mwx_surv_armies_precache()
         if (tablelookupbyrow(table, row, 13) == "female")
             continue;
 
+        // the camo variants of H1's bodies are in no zone HMW ships (lane 2, Crash: every axis
+        // desert shirt row is a _camo one, and every agent spawned with an invisible body because
+        // setmodel was handed a model that is not loaded). Rank the rows instead of taking the first
+        // one: the map's own body first, HMW's own (h2_) body second, a camo variant last.
+        rank = 0;
+
+        if (issubstr(model, "h2_") || issubstr(model, "h3_"))
+            rank = 1;
+
+        if (issubstr(model, "_camo"))
+            rank = 2;
+
         klass = tablelookupbyrow(table, row, 12);
         if (klass == "")
             klass = "assault";
 
-        // the first row of a class is the army's own look, later ones are loot heads and skin tones
         key = category + "_" + klass;
-        if (isdefined(level.mwx_surv_army[team][key]))
+
+        if (isdefined(level.mwx_surv_army[team][key]) && level.mwx_surv_army_score[team][key] <= rank)
             continue;
 
         level.mwx_surv_army[team][key] = model;
+        level.mwx_surv_army_score[team][key] = rank;
         precachemodel(model);
     }
 

@@ -106,6 +106,8 @@ mwx_surv_chopper_guns(heli)
     {
         wait randomfloatrange(2.5, 4.0);
 
+        fired = 0;
+
         for (i = 0; i < 12; i++)
         {
             target = mwx_surv_chopper_nearest_player(heli.origin);
@@ -116,10 +118,23 @@ mwx_surv_chopper_guns(heli)
             muzzle = heli.origin - (0, 0, 90);
             aim = target.origin + (randomfloat(90) - 45, randomfloat(90) - 45, randomfloat(50));
 
+            // the line is tested to the CHEST (the aim point can be off the body): a hit marker for
+            // the player, the bullet itself, and a small blast so a near miss still hurts - the
+            // 20 mm round alone did 10 damage and the burst went unnoticed
             if (bullettracepassed(muzzle, target.origin + (0, 0, 50), 0, heli))
+            {
                 magicbullet("cobra_20mm_mp", muzzle, aim);
+                radiusdamage(aim, 90, 25, 12, heli, "MOD_EXPLOSIVE", "cobra_20mm_mp");
+                fired++;
+            }
 
             wait 0.1;
+        }
+
+        if (fired > 0 && !isdefined(level.mwx_surv.chopperlogged))
+        {
+            level.mwx_surv.chopperlogged = 1;
+            print("[survival] chopper: firing at the players (" + fired + " rounds this burst)");
         }
     }
 }

@@ -77,6 +77,24 @@ main()
     mwx_surv_chopper_precache();
     mwx_surv_armies_precache();
 
+    // the strings the use prompts and the shop show: a localized string that is not precached with
+    // the level reaches the hint as its raw key (lane 2, Crash: the station prompt read
+    // "MWX_SURV_USE"). The client overrides the text (gamemodes.cpp); precachestring registers it.
+    precachestring(&"MWX_SURV_USE");
+    precachestring(&"MWX_SURV_REVIVE");
+    precachestring(&"MWX_SURV_STATION_WEAPONS");
+    precachestring(&"MWX_SURV_STATION_EQUIPMENT");
+    precachestring(&"MWX_SURV_STATION_SUPPORT");
+    precachestring(&"MWX_SURV_STATION_LOCKED");
+    precachestring(&"MWX_SURV_SHOP_OPEN");
+    precachestring(&"MWX_SURV_SHOP_EMPTY");
+    precachestring(&"MWX_SURV_SHOP_NOMONEY");
+    precachestring(&"MWX_SURV_SHOP_BOUGHT");
+    precachestring(&"MWX_SURV_ARMOR");
+    precachestring(&"MWX_SURV_REVIVED");
+    precachestring(&"MWX_SURV_REVIVED_SELF");
+    precachestring(&"MWX_SURV_CHOPPER_DOWN");
+
     // the mode's own hooks, only while it runs: money per kill, and the killing blow of a human with
     // a living partner becomes the engine's downed state (last stand)
     level.onnormaldeath = ::mwx_surv_normaldeath;
