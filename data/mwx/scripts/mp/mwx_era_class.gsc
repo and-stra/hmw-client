@@ -36,6 +36,9 @@ install()
     replacefunc(maps\mp\perks\_perks::validateperk, ::era_validateperk);
     replacefunc(scripts\mp_patches\custom_weapons::isvalidprimary, ::era_isvalidprimary);
     replacefunc(scripts\mp_patches\custom_weapons::isvalidsecondary, ::era_isvalidsecondary);
+    // mwr_weapons.gsc replaces the name builder too early like the checks above: without this the MWR
+    // base kit (front part of the MP5) and the double attachments never reached a class gun
+    replacefunc(scripts\mp_patches\custom_weapons::buildweaponname, scripts\mp\mwr_weapons::mwx_custom_buildweaponname);
 }
 
 in_list(what, ref)
