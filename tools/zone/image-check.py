@@ -90,7 +90,21 @@ def check_resident(img, name):
         bad.append("R3 %s" % exc)
         return bad
     if sum(sizes) != img["data_len1"]:
-        bad.append("R4 dataLen1 %d != mip sum %d" % (img["data_len1"], sum(sizes)))
+        # Stock H1 has images whose header says one level while the data holds the whole chain
+        # (medal_advanced_uav_earned: fmt 77, 1024x1024, levelCount 1, dataLen1 1398128 - the same
+        # bytes in hmw_dlc_killstreaks and in our zones). The game uploads one level and ignores
+        # the rest, so accept the full-chain size as well.
+        full = []
+        sides = 6 if img.get("map_type") == 5 else 1
+        ww, hh = w, h
+        while True:
+            full.append(msi.mip_size(img["format"], ww, hh) * sides)
+            if ww == 1 and hh == 1:
+                break
+            ww = max(1, ww >> 1)
+            hh = max(1, hh >> 1)
+        if sum(full) != img["data_len1"]:
+            bad.append("R4 dataLen1 %d != mip sum %d" % (img["data_len1"], sum(sizes)))
     return bad
 
 

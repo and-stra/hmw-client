@@ -139,6 +139,21 @@ def mip_sizes(image):
         out.append(mip_size(fmt, w, h) * sides)
         w = max(1, w >> 1)
         h = max(1, h >> 1)
+    # Stock H1 has images whose header says one level while dataLen1 holds the whole chain
+    # (medal_advanced_uav_earned: fmt 77, 1024x1024, levelCount 1, dataLen1 1398128, the same bytes
+    # in hmw_dlc_killstreaks and in our zones). When the header count does not add up but the full
+    # chain does, the data is the chain.
+    if image.get("data_len1") and sum(out) != image["data_len1"]:
+        full = []
+        w, h = image["width"], image["height"]
+        while True:
+            full.append(mip_size(fmt, w, h) * sides)
+            if w == 1 and h == 1:
+                break
+            w = max(1, w >> 1)
+            h = max(1, h >> 1)
+        if sum(full) == image["data_len1"]:
+            return full
     return out
 
 
