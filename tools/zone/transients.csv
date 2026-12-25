@@ -86,6 +86,14 @@ h1_junlmg, h1_junlmg_mp, hmw_mwr_weapons, wpn_h1_lmg_mk8_vm_camo, wpn_h1_lmg_mk8
 h1_junsnp, h1_junsnp_mp, mwr_stock_models, wpn_h1_sni_tac330_vm_camo|attach_h1_scope_tac330_vm_camo, wpn_h1_sni_tac330_npc_camo|attach_h1_scope_tac330_npc_camo, build
 h1_kam12, h1_kam12_mp, hmw_mwr_weapons, wpn_h1_shotgun_kam12_vm_patch_camo, wpn_h1_shotgun_kam12_npc_patch_camo, build
 h1_xmlar, h1_xmlar_mp, hmw_mwr_weapons, wpn_h1_asl_xmlar_patch_vm_camo, wpn_h1_asl_xmlar_patch_npc_camo, build
+# GUNS (25 Dec): the four MWR patch guns. Their models live in the stock transient zones the game
+# still ships (zone\mp_vm/mp_wm_<ref>_base_tr.ff, mapped by the stock patch_common_mp.asslist), so a
+# stock row is enough: the resident copy is dropped and the defs' hasTransientModels loads them.
+# Their materials and textures stay resident in the mwr_feb part of mwx_weapons.
+h1_feblmg, h1_feblmg_mp, mwr_feb_models, wpn_h1_lmg_pkm_vm_camo, wpn_h1_lmg_pkm_npc_camo, stock
+h1_junsho, h1_junsho_mp, mwr_feb_models, wpn_h1_shotgun_ranger_vm_camo, wpn_h1_shotgun_ranger_npc_camo, stock
+h1_febsnp, h1_febsnp_mp, mwr_feb_models, wpn_h1_sni_dmr25_vm_patch_camo|attach_h1_scope_dmr25_vm_patch_camo_mp, wpn_h1_sni_dmr25_npc_patch_camo|attach_h1_scope_dmr25_npc_camo_mp, stock
+h1_janpst, h1_janpst_mp, mwr_feb_models, wpn_h1_pst_44magnum_vm_camo, wpn_h1_pst_44magnum_npc_camo, stock
 h2_aac, h2_aac_mp, hmw_nightshade, wpn_iw6_aac_vm, npc_iw6_aac, build
 h2_as50, h2_as50_mp, hmw_nightshade, viewmodel_as50_iw5, weapon_as50_iw5, build
 h2_cm901, h2_cm901_mp, hmw_nightshade, viewmodel_cm901, weapon_cm901, build

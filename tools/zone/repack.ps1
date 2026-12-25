@@ -114,6 +114,17 @@ $PARTS = @{
         # the materials/images stay resident here. $DEF_RENAMES points the two defs at the models.
         @{ part = 'mwr_stock_models'; source = 'mwr_stock_models'; filter = 'all'
            note = 'real Fang 45 / S-TAC models + materials + streamed images (stage-stock-models.ps1)' }
+        # GUNS (25 Dec): the four MWR patch guns HMW's patch_common_mp replacement drops - PKM
+        # (h1_feblmg), Ranger (h1_junsho), D-25S (h1_febsnp) and .44 Magnum (h1_janpst). Their defs,
+        # phys collmaps, materials (incl. the mc/ camo family of the Magnum), the streamed textures,
+        # the sound aliases, the loaded sound container h1_dlc_wpn, the anims the defs name and the
+        # techset tree the materials compile against live in work\dump\mwr_feb_guns (staged by
+        # work\guns\stage-guns.py: the transient dumps of mp_vm/mp_wm_<ref>_base_tr + the
+        # patch_common_mp dump). The models stay TRANSIENT: the defs carry hasTransientModels and the
+        # stock mp_vm/mp_wm_<ref>_base_tr zones + patch_common_mp.asslist provide them
+        # (transients.csv rows, mode stock). The zone's asset list is additions only.
+        @{ part = 'mwr_feb'; source = 'mwr_feb_guns'; filter = 'all'
+           note = 'PKM / Ranger / D-25S / .44 Magnum: defs, materials, streamed textures, sounds, anims (models transient)' }
         # QUEUE-19 part 9: the AW exo crossbow moves out of its own (unloaded) hmw_aw_weapons zone
         # into hmw_weapons - the startup list stays at 8 fastfiles. Only the base def and its
         # models/fx/sounds/scope images; the acog/reflex attachments are already in hmw_dlc.

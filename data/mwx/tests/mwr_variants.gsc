@@ -43,7 +43,9 @@ mwr_variant_list(group)
         "h1_xmlar", "h1_aprast", "h1_augast", "h1_febsmg", "h1_aprsmg", "h1_augsmg",
         "h1_junlmg", "h1_kam12", "h1_junsnp", "h1_aprpst", "h1_augpst",
         "h1_g3", "h1_m14", "h1_mp44", "h1_skorpion", "h1_m60e4", "h1_saw",
-        "h1_dragunov", "h1_remington700"
+        "h1_dragunov", "h1_remington700",
+        // GUNS (25 Dec): the four MWR patch guns back in era mwr (mwr_feb part of mwx_weapons)
+        "h1_feblmg", "h1_junsho", "h1_febsnp", "h1_janpst"
     ];
 }
 

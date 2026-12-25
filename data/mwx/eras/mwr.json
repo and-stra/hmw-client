@@ -409,12 +409,14 @@
      "h1_junlmg",
      "h1_m60e4",
      "h1_rpd",
-     "h1_saw"
+     "h1_saw",
+     "h1_feblmg"
     ],
     "shotgun": [
      "h1_kam12",
      "h1_m1014",
-     "h1_winchester1200"
+     "h1_winchester1200",
+     "h1_junsho"
     ],
     "smg": [
      "h1_ak74u",
@@ -432,7 +434,8 @@
      "h1_junsnp",
      "h1_m21",
      "h1_m40a3",
-     "h1_remington700"
+     "h1_remington700",
+     "h1_febsnp"
     ]
    },
    "secondary": {
@@ -473,7 +476,8 @@
      "h1_colt45",
      "h1_deserteagle",
      "h1_deserteagle55",
-     "h1_usp"
+     "h1_usp",
+     "h1_janpst"
     ],
     "launcher": [
      "h1_rpg"
