@@ -1,20 +1,21 @@
-// MWX survival: the data (24 Dec 2026, MODES).
+// MWX survival: the data (24 Dec 2026, MODES; numbers re-taken from the reference 25 Dec, SURVPORT).
 //
 // Rules and numbers from F:\refs\source\h2-survival-mod (read-only reference: survival\maps\
-// _so_survival.gsc constants and zonetool\common_survival\sp\survival_waves.csv + survival_armories
-// .csv). That mod is a campaign mod of MW2CR (SP actors); nothing of its assets is copied, only the
-// numbers and the shop's price classes. No licence is stated in its repository, so this file notes
-// every value that comes from it: waves 1-15 (types, counts, unlock wave), the enemy table (health,
-// cost, speed) and the prices.
+// _so_survival.gsc and _so_survival_ai.gsc constants, zonetool\common_survival\sp\survival_waves.csv
+// and survival_armories.csv). That mod is a campaign mod of MW2CR (SP actors); nothing of its assets
+// is copied, only the numbers and the shop's prices. No licence is stated in its repository, so this
+// file notes every value that comes from it: waves 1-21 (types, counts, boss, unlock), the enemy table
+// (health, speed, xp = money per kill, accuracy), the prices, the wave reward formula and the endless
+// wave boost.
 //
 // The enemy weapon is a ROLE of the era (mwx_era::role "survival_weapon_<type>"), so an MWR match
 // gets MWR guns and an MW2 match MW2 guns; the CSV's h2_* refs are the era hmw / mw2 values.
 
 // --- waves -------------------------------------------------------------------------------------
-// [ groups, unlock ] per wave; a group is [type, count]. Waves 1-15 of the CSV (its 1-21 rows; 16-21
-// need juggernauts, dogs, chemical and choppers, which this table names as placeholders instead of
-// inventing them). unlock: 1 = weapons station, 2 = equipment, 3 = support (the CSV's k10 column:
-// wave 1 weapon, wave 2 equipment, wave 3 airsupport).
+// waves.csv columns: a0 index, b1 boss delay, c2 wave, d3 squad type, e4 squad size, f5 special type,
+// g6 special count, h7 boss AI, i8 boss non-AI (a chopper count), j9 repeat, k10 armory unlock.
+// [ groups, unlock ] per wave; a group is [type, count]; unlock is the station the wave END opens
+// (the CSV's k10 column: wave 1 weapon, wave 2 equipment, wave 3 airsupport).
 //
 // The arrays are built in steps: H1 reads "[ [" as the function-pointer call [[ ]], so a nested
 // literal is a syntax error (MODES, lane 2, REPLY-MODES-SURV2 point 2).
@@ -38,47 +39,68 @@ mwx_surv_waves()
 {
     waves = [];
 
-    // wave 1: easy 7, weapons station opens
-    waves[0] = mwx_surv_wave_entry([mwx_surv_group("easy", 7)], 1);
+    // wave 1: easy 7, weapons station opens at the wave's end
+    waves[0] = mwx_surv_wave_entry([mwx_surv_group("easy", 7)], "weapons");
     // wave 2: easy 9, equipment
-    waves[1] = mwx_surv_wave_entry([mwx_surv_group("easy", 9)], 2);
-    // wave 3: easy 9 + dogs 2 (placeholder), support
-    waves[2] = mwx_surv_wave_entry([mwx_surv_group("easy", 9), mwx_surv_group("dog_reg", 2)], 3);
+    waves[1] = mwx_surv_wave_entry([mwx_surv_group("easy", 9)], "equipment");
+    // wave 3: easy 9 + dogs 2, air support
+    waves[2] = mwx_surv_wave_entry([mwx_surv_group("easy", 9), mwx_surv_group("dog_reg", 2)], "support");
     // wave 4: regular 9
-    waves[3] = mwx_surv_wave_entry([mwx_surv_group("regular", 9)], 0);
+    waves[3] = mwx_surv_wave_entry([mwx_surv_group("regular", 9)], "");
     // wave 5: regular 12
-    waves[4] = mwx_surv_wave_entry([mwx_surv_group("regular", 12)], 0);
-    // wave 6: choppers only (placeholder)
-    waves[5] = mwx_surv_wave_entry([mwx_surv_group("chopper", 2)], 0);
+    waves[4] = mwx_surv_wave_entry([mwx_surv_group("regular", 12)], "");
+    // wave 6: two choppers (the CSV's boss non-AI column)
+    waves[5] = mwx_surv_wave_entry([mwx_surv_group("chopper", 2)], "");
     // wave 7: regular 9 + martyrdom 5
-    waves[6] = mwx_surv_wave_entry([mwx_surv_group("regular", 9), mwx_surv_group("martyrdom", 5)], 0);
-    // wave 8: regular 9 + martyrdom 5 + dogs 3 (placeholder)
+    waves[6] = mwx_surv_wave_entry([mwx_surv_group("regular", 9), mwx_surv_group("martyrdom", 5)], "");
+    // wave 8: regular 9 + martyrdom 5 + dogs 3
     waves[7] = mwx_surv_wave_entry([mwx_surv_group("regular", 9), mwx_surv_group("martyrdom", 5),
-        mwx_surv_group("dog_splode", 3)], 0);
-    // wave 9: regular 3 + martyrdom 5 + dogs 3 + 1 juggernaut (placeholder)
+        mwx_surv_group("dog_splode", 3)], "");
+    // wave 9: regular 3 + martyrdom 5 + dogs 3 + 1 juggernaut
     waves[8] = mwx_surv_wave_entry([mwx_surv_group("regular", 3), mwx_surv_group("martyrdom", 5),
-        mwx_surv_group("dog_splode", 3), mwx_surv_group("jug_regular", 1)], 0);
+        mwx_surv_group("dog_splode", 3), mwx_surv_group("jug_regular", 1)], "");
     // wave 10: hardened 7
-    waves[9] = mwx_surv_wave_entry([mwx_surv_group("hardened", 7)], 0);
+    waves[9] = mwx_surv_wave_entry([mwx_surv_group("hardened", 7)], "");
     // wave 11: hardened 9
-    waves[10] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9)], 0);
-    // wave 12: hardened 6 + juggernauts 2 (placeholder)
+    waves[10] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9)], "");
+    // wave 12: hardened 6 + juggernauts 2 (riot shield + regular)
     waves[11] = mwx_surv_wave_entry([mwx_surv_group("hardened", 6), mwx_surv_group("jug_riotshield", 1),
-        mwx_surv_group("jug_regular", 1)], 0);
-    // wave 13: hardened 9 + chemical 3 (placeholder)
-    waves[12] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9), mwx_surv_group("chemical", 3)], 0);
-    // wave 14: hardened 12 + chemical 3 (placeholder)
-    waves[13] = mwx_surv_wave_entry([mwx_surv_group("hardened", 12), mwx_surv_group("chemical", 3)], 0);
-    // wave 15: hardened 9 + chemical 3 + choppers 2 (placeholder)
+        mwx_surv_group("jug_regular", 1)], "");
+    // wave 13: hardened 9 + chemical 3
+    waves[12] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9), mwx_surv_group("chemical", 3)], "");
+    // wave 14: hardened 12 + chemical 3
+    waves[13] = mwx_surv_wave_entry([mwx_surv_group("hardened", 12), mwx_surv_group("chemical", 3)], "");
+    // wave 15: hardened 9 + chemical 3 + choppers 2
     waves[14] = mwx_surv_wave_entry([mwx_surv_group("hardened", 9), mwx_surv_group("chemical", 3),
-        mwx_surv_group("chopper", 2)], 0);
+        mwx_surv_group("chopper", 2)], "");
+    // wave 16: veteran 10 + 1 chopper (the CSV's repeating rows start here)
+    waves[15] = mwx_surv_wave_entry([mwx_surv_group("veteran", 10), mwx_surv_group("chopper", 1)], "");
+    // wave 17: veteran 9 + 2 riot-shield juggernauts + 1 chopper
+    waves[16] = mwx_surv_wave_entry([mwx_surv_group("veteran", 9), mwx_surv_group("jug_riotshield", 2),
+        mwx_surv_group("chopper", 1)], "");
+    // wave 18: veteran 9 + chemical 3 + martyrdom 4 + dogs 2 + 1 chopper
+    waves[17] = mwx_surv_wave_entry([mwx_surv_group("veteran", 9), mwx_surv_group("chemical", 3),
+        mwx_surv_group("martyrdom", 4), mwx_surv_group("dog_splode", 2), mwx_surv_group("chopper", 1)], "");
+    // wave 19: veteran 9 + 2 explosive juggernauts + 1 chopper
+    waves[18] = mwx_surv_wave_entry([mwx_surv_group("veteran", 9), mwx_surv_group("jug_explosive", 2),
+        mwx_surv_group("chopper", 1)], "");
+    // wave 20: veteran 10 + chemical 2 + martyrdom 4 + dogs 4 + 1 chopper
+    waves[19] = mwx_surv_wave_entry([mwx_surv_group("veteran", 10), mwx_surv_group("chemical", 2),
+        mwx_surv_group("martyrdom", 4), mwx_surv_group("dog_splode", 4), mwx_surv_group("chopper", 1)], "");
+    // wave 21: veteran 9 + choppers 3
+    waves[20] = mwx_surv_wave_entry([mwx_surv_group("veteran", 9), mwx_surv_group("chopper", 3)], "");
 
     return waves;
 }
 
-// the wave a number asks for: 1-15 are the CSV's rows; 16+ loop the last row with one more enemy per
-// group every other wave (MW3's endless survival: after the authored waves the fight goes on and the
-// enemies get tougher, see mwx_surv_health_scale)
+// the first wave the CSV marks as repeating (its j9 column); past the last one the mode cycles these
+mwx_surv_first_repeat()
+{
+    return 16;
+}
+
+// the wave a number asks for: 1-21 are the CSV's rows; past them the repeating rows (16-21) come
+// again in order, and every pass makes the enemies tougher (mwx_surv_scale)
 mwx_surv_wave(wave)
 {
     waves = mwx_surv_waves();
@@ -86,65 +108,82 @@ mwx_surv_wave(wave)
     if (wave <= waves.size)
         return waves[wave - 1];
 
-    // endless: wave 15's groups, +1 enemy per group every 2 waves past 15
-    last = waves[waves.size - 1];
-    groups = [];
-    extra = (wave - waves.size) / 2;
+    first = mwx_surv_first_repeat();
+    pool = waves.size - first + 1;
+    index = first - 1 + ((wave - waves.size - 1) % pool);
 
-    foreach (group in last[0])
-    {
-        entry = [];
-        entry[0] = group[0];
-        entry[1] = group[1] + extra;
-        groups[groups.size] = entry;
-    }
-
-    return [ groups, 0 ];
+    return waves[index];
 }
 
-// MW3's survival: every wave after the authored ones is tougher (health x1.15 per wave past 15)
-mwx_surv_health_scale(wave)
+// how often the repeating rows have run (0 for waves 1-21)
+mwx_surv_repeat(wave)
 {
-    if (wave <= 15)
-        return 1.0;
+    if (wave <= mwx_surv_waves().size)
+        return 0;
 
-    return 1.0 + 0.15 * (wave - 15);
+    return wave - mwx_surv_waves().size;
+}
+
+// The reference's repeat boosts (survival_ai.gsc: CONST_AI_REPEAT_BOOST_HEALTH 0.10,
+// CONST_AI_REPEAT_BOOST_SPEED 0.05, CONST_AI_SPEED_MAX 1.5, CONST_AI_REPEAT_BOOST_ACCURACY 0.2):
+// [health scale, speed scale, accuracy bonus] for a wave
+mwx_surv_scale(wave)
+{
+    repeat = mwx_surv_repeat(wave);
+    scale = [];
+
+    scale[0] = 1.0 + 0.10 * repeat;             // health
+    scale[1] = 1.0 + 0.05 * repeat;             // speed
+    if (scale[1] > 1.5)
+        scale[1] = 1.5;
+    scale[2] = 0.2 * repeat;                    // accuracy (added to the type's own)
+
+    return scale;
 }
 
 // --- enemy types -------------------------------------------------------------------------------
-// type -> [weapon role, health, speed scale, cost, flags]
-// health, cost and speed are the CSV's (a0=index row 100+: b1 ref, h7 health, j9 cost, l11 speed).
-// flags: "martyrdom" (drops a live grenade on death), "claymore" (drops a claymore), "placeholder"
-// (the type has no assets in the MP zones yet - spawned as `substitute`, and the wave summary says
-// so; see the blueprint section (b)).
+// type -> [weapon role, health, speed, xp (money per kill), flags, bot difficulty, accuracy]
+// health, speed, xp and accuracy are the waves.csv's (h7 health, i8 speed, j9 xp, l11 accuracy).
+// flags: "martyrdom" (drops C4 on death), "claymore" (plants claymores), "chemical" (a gas tank),
+// "ally" (a friendly squad of the air support station), "dog" (the dog script), "chopper" (the
+// helicopter script), "placeholder:<type>" (no assets for this type yet - spawned as <type> and the
+// wave summary says so; see the blueprint section (b)).
 mwx_surv_types()
 {
     types = [];
 
-    // [weapon role, health, speed scale, cost, flags, bot difficulty (the accuracy the bots get)]
-    types["easy"] = ["survival_weapon_easy", 50, 1.3, 100, "", "easy"];
-    types["regular"] = ["survival_weapon_regular", 86, 1.1, 125, "", "normal"];
-    types["hardened"] = ["survival_weapon_hardened", 158, 1.2, 150, "", "hard"];
-    types["veteran"] = ["survival_weapon_veteran", 194, 1.5, 200, "", "hard"];
-    types["elite"] = ["survival_weapon_elite", 266, 1.8, 275, "", "hard"];
-    types["martyrdom"] = ["survival_weapon_martyrdom", 86, 1.25, 150, "martyrdom", "normal"];
-    types["claymore"] = ["survival_weapon_claymore", 158, 1.3, 150, "claymore", "hard"];
+    // [weapon role, health, speed, xp, flags, bot difficulty (the accuracy the bots get), accuracy]
+    types["easy"] = ["survival_weapon_easy", 50, 0.9, 100, "", "easy", 1.3];
+    types["regular"] = ["survival_weapon_regular", 86, 1.0, 125, "", "normal", 1.1];
+    types["hardened"] = ["survival_weapon_hardened", 158, 1.1, 150, "", "hard", 1.2];
+    types["veteran"] = ["survival_weapon_veteran", 194, 1.2, 200, "", "hard", 1.5];
+    types["elite"] = ["survival_weapon_elite", 266, 1.3, 275, "", "hard", 1.8];
+    types["martyrdom"] = ["survival_weapon_martyrdom", 86, 1.1, 150, "martyrdom", "normal", 1.25];
+    types["claymore"] = ["survival_weapon_claymore", 158, 1.0, 150, "claymore", "hard", 1.3];
 
     // the attack dogs are real when the dog zone is loaded (mwx_survival.ff, survival_dogs.gsc):
-    // MW3's numbers, 100 health and 1.4x speed. Without the zone mwx_surv_spawn_type() names the
-    // soldier they fall back to, so the wave still fills and says placeholder.
-    types["dog_reg"] = ["survival_weapon_easy", 100, 1.4, 100, "dog", "easy"];
-    types["dog_splode"] = ["survival_weapon_martyrdom", 100, 1.4, 150, "dog", "easy"];
-    types["chemical"] = ["survival_weapon_hardened", 135, 1.3, 150, "placeholder:hardened", "hard"];
+    // 100 health. Without the zone mwx_surv_spawn_type() names the soldier they fall back to.
+    types["dog_reg"] = ["survival_weapon_easy", 100, 1.0, 100, "dog", "easy", 0];
+    types["dog_splode"] = ["survival_weapon_martyrdom", 100, 1.0, 150, "dog", "easy", 0];
+
+    // the chemical runner: a gas tank on his back, 135 health, the CSV's p90
+    types["chemical"] = ["survival_weapon_chemical", 135, 1.0, 150, "chemical", "hard", 1.3];
+
     // the juggernaut is real: an LMG (MW3's suit carries a minigun, which is in no zone of ours - see
-    // handoff\OC-SURVIVAL.md), 1200 health (a regular has 86) and 0.6x speed. The suit and the riot
-    // shield have no model, so the two variants are the same soldier and say placeholder.
-    types["jug_regular"] = ["survival_weapon_juggernaut", 1200, 0.6, 500, "", "hard"];
-    types["jug_riotshield"] = ["survival_weapon_juggernaut", 1400, 0.55, 750, "placeholder:jug_regular", "hard"];
-    types["jug_explosive"] = ["survival_weapon_juggernaut", 1200, 0.6, 1000, "placeholder:jug_regular", "hard"];
-    // the chopper is real now (survival_chopper.gsc: the stock killstreak model with health and a
+    // handoff\OC-SURVIVAL.md), 1000 health (a regular has 86). The suit and the riot shield have no
+    // model, so the three variants are the same soldier and say placeholder.
+    types["jug_regular"] = ["survival_weapon_juggernaut", 1000, 1.0, 500, "", "hard", 1.3];
+    types["jug_riotshield"] = ["survival_weapon_juggernaut", 1000, 1.2, 750, "placeholder:jug_regular", "hard", 1.3];
+    types["jug_explosive"] = ["survival_weapon_juggernaut", 1000, 1.2, 1000, "placeholder:jug_regular", "hard", 1.3];
+    types["jug_minigun"] = ["survival_weapon_juggernaut", 2000, 1.0, 1000, "placeholder:jug_regular", "hard", 1.3];
+
+    // the chopper is real (survival_chopper.gsc: the stock killstreak model with health and a
     // reward); "chopper" is its flag, not a placeholder
-    types["chopper"] = ["survival_weapon_regular", 3000, 1.0, 600, "chopper", "normal"];
+    types["chopper"] = ["survival_weapon_regular", 1500, 1.0, 600, "chopper", "normal", 0];
+
+    // the air support station's two squads (the CSV's friendly_support_* rows): 500 health, 100 xp
+    types["friendly_support_delta"] = ["survival_weapon_allied_delta", 500, 1.0, 100, "ally", "normal", 1.3];
+    types["friendly_support_riotshield"] = ["survival_weapon_allied_riot", 500, 1.0, 100, "ally", "normal", 1.3];
 
     return types;
 }
@@ -175,6 +214,17 @@ mwx_surv_spawn_type(type)
     return [ type, 0 ];
 }
 
+// the money one kill of this type pays (the CSV's xp column; a type we do not know pays a regular's)
+mwx_surv_kill_money(type)
+{
+    types = mwx_surv_types();
+
+    if (isdefined(types[type]) && isdefined(types[type][3]) && types[type][3] > 0)
+        return types[type][3];
+
+    return 125;
+}
+
 // --- attack dogs ---------------------------------------------------------------------------------
 // The dogs' model, animations and sounds live in a zone of ours (mwx_survival.ff), never in the MP
 // zones. The client loads that zone and sets mwx_surv_dogs 1; with the dvar at 0 the mode keeps its
@@ -195,7 +245,9 @@ mwx_surv_is_dog_type(type)
     return issubstr(types[type][4], "dog");
 }
 
-// --- prices (MW3's price classes, from the armory CSV) -----------------------------------------
+// --- prices (the armory CSV's own cost column) ---------------------------------------------------
+// The reference's price classes (survival_armories.csv col 3). Kept for a ref without an entry in
+// mwx_surv_item_price() below.
 mwx_surv_price(class)
 {
     switch (class)
@@ -209,20 +261,76 @@ mwx_surv_price(class)
     case "assault": return 3000;
     case "lmg": return 7000;
     case "sniper": return 2000;
-    case "launcher": return 4000;
+    case "launcher": return 2000;
     case "attachment": return 750;
-    case "grenade": return 250;
+    case "grenade": return 750;
     case "equipment": return 1000;
-    case "support": return 2000;
-    case "perk": return 2500;
+    case "support": return 2500;
+    case "perk": return 3000;
     case "armor": return 2000;
     case "revive": return 4000;
     }
     return 2000;
 }
 
+// one item of the armory, by the reference's own ref (its cost column): the equipment and air
+// support items keep the CSV's prices exactly
+mwx_surv_item_price(item)
+{
+    switch (item)
+    {
+    case "ammo": return 750;
+    case "fraggrenade": return 750;
+    case "flash_grenade": return 1000;
+    case "claymore": return 1000;
+    case "c4": return 1500;
+    case "rpg": return 2000;
+    case "armor": return 2000;
+    case "laststand": return 4000;
+    case "sentry": return 3000;
+    case "sentry_gl": return 4000;
+    case "riotshield": return 3000;
+    case "remote_missile": return 2500;
+    case "precision_airstrike": return 2500;
+    case "friendly_support_delta": return 3000;
+    case "friendly_support_riotshield": return 5000;
+    case "specialty_quickdraw": return 3000;
+    case "specialty_bulletaccuracy": return 3000;
+    case "specialty_stalker": return 4000;
+    case "specialty_longersprint": return 4000;
+    case "specialty_fastreload": return 5000;
+    case "eotech": return 1000;
+    case "reflex": return 750;
+    case "grip": return 1250;
+    case "gl": return 1500;
+    case "gp25": return 1500;
+    case "m320": return 1500;
+    case "acog": return 1250;
+    case "shotgun_attach": return 1500;
+    }
+    return -1;
+}
+
+// how many of an item a player may hold (the CSV's stock column: one of each weapon, 20 C4, 20
+// claymores, 2 sentries); -1 = no limit of ours
+mwx_surv_item_max(item)
+{
+    switch (item)
+    {
+    case "c4": return 20;
+    case "claymore": return 20;
+    case "sentry": return 2;
+    case "sentry_gl": return 2;
+    case "armor": return 1;
+    case "riotshield": return 1;
+    }
+    return -1;
+}
+
 // --- the three stations ------------------------------------------------------------------------
-// [key, name key, unlock wave] - the CSV's armory types: weapon, equipment, airsupport.
+// [key, name key, unlock wave] - the CSV's armory types: weapon, equipment, airsupport. The unlock
+// wave is the wave whose END opens the station (survival_armories.gsc: ARMORY_UNLOCK_WEAPON 0,
+// _EQUIPMENT 3, _AIRSUPPORT 4; the waves CSV names them at waves 1, 2 and 3).
 // Built in steps: H1 reads "[ [" as the function-pointer call [[ ]], so a nested literal cannot be
 // written (MODES, lane 2, REPLY-MODES-SURV2).
 mwx_surv_stations()
@@ -248,4 +356,65 @@ mwx_surv_stations()
     stations[stations.size] = support;
 
     return stations;
+}
+
+// --- the wave reward (the reference's reward_calculation) ---------------------------------------
+// survival.gsc:  player_performance_init(): accuracy 3 points per 1% above 25, damage taken 2 points
+// per damage off a 400 cap, time 2 points per second under 90; kill/headshot/wave bonus are the
+// co-op set when two players are in (50/50/50) and the solo set otherwise (10/20/25).
+mwx_surv_reward_bonus(coop)
+{
+    bonus = [];
+
+    bonus["accuracy"] = 3;
+    bonus["damagetaken"] = 2;
+    bonus["time"] = 2;
+
+    if (coop)
+    {
+        bonus["wavebonus"] = 50;
+        bonus["headshot"] = 50;
+        bonus["kill"] = 50;
+    }
+    else
+    {
+        bonus["wavebonus"] = 25;
+        bonus["headshot"] = 20;
+        bonus["kill"] = 10;
+    }
+
+    return bonus;
+}
+
+// one player's wave reward: kills, headshots, accuracy (0 = not measured), damage taken and the
+// seconds the wave took. Headshots and accuracy are not measured by our engine hooks yet (no MP
+// stat of our own): a caller passes 0 for both, so only the kill, wave, time and damage parts count.
+mwx_surv_wave_reward(coop, wave, kills, headshots, accuracy, damagetaken, seconds)
+{
+    bonus = mwx_surv_reward_bonus(coop);
+
+    points = 0;
+    points = points + wave * bonus["wavebonus"];
+    points = points + kills * bonus["kill"];
+    points = points + headshots * bonus["headshot"];
+
+    if (accuracy > 25)
+        points = points + int(accuracy - 25) * bonus["accuracy"];
+
+    points = points + int(max(90 - seconds, 0)) * bonus["time"];
+    points = points + int(max(400 - damagetaken * bonus["damagetaken"], 0));
+
+    return int(max(points, 0));
+}
+
+// --- revive window (the reference's CONST_START_REV_TIMER / MIN / DECREASE) --------------------
+// 120 s at wave 1, 8 s less per wave, never under 30 s.
+mwx_surv_revive_time(wave)
+{
+    seconds = 120 - 8 * (wave - 1);
+
+    if (seconds < 30)
+        seconds = 30;
+
+    return seconds;
 }

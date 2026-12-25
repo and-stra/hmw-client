@@ -71,13 +71,13 @@ main()
     }
     test_assert(locked, "all stations start closed", "1", locked);
 
-    maps\mp\gametypes\survival::mwx_surv_unlock_station(1);
-    test_assert(level.mwx_surv.stations[0]["open"], "weapons opens at wave 1", "1", level.mwx_surv.stations[0]["open"]);
+    maps\mp\gametypes\survival::mwx_surv_unlock_station("weapons");
+    test_assert(level.mwx_surv.stations[0]["open"], "weapons opens at the end of wave 1", "1", level.mwx_surv.stations[0]["open"]);
     test_assert(!level.mwx_surv.stations[1]["open"], "equipment stays closed", "0", level.mwx_surv.stations[1]["open"]);
 
-    maps\mp\gametypes\survival::mwx_surv_unlock_station(2);
-    maps\mp\gametypes\survival::mwx_surv_unlock_station(3);
-    test_assert(level.mwx_surv.stations[2]["open"], "support opens at wave 3", "1", level.mwx_surv.stations[2]["open"]);
+    maps\mp\gametypes\survival::mwx_surv_unlock_station("equipment");
+    maps\mp\gametypes\survival::mwx_surv_unlock_station("support");
+    test_assert(level.mwx_surv.stations[2]["open"], "air support opens at the end of wave 3", "1", level.mwx_surv.stations[2]["open"]);
 
     test_step("a purchase");
 

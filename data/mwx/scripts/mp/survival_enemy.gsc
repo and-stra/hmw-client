@@ -37,7 +37,7 @@ mwx_surv_backend()
 
 // spawn one enemy of a type at an origin; returns the entity or undefined. `team` is the map's
 // hostile army (the gametype's mwx_surv_enemy_team()): factions belong to the map, never the era
-mwx_surv_spawn( type, origin, angles, team, health_scale )
+mwx_surv_spawn( type, origin, angles, team, scale )
 {
 	state = mwx_surv_enemies();
 	enemy = undefined;
@@ -53,12 +53,12 @@ mwx_surv_spawn( type, origin, angles, team, health_scale )
 	// agents only when the client set agent slots AND the agent callbacks are installed: after the
 	// the helicopter is not an agent: it has its own spawn (survival_chopper.gsc)
 	if ( spawn_as == "chopper" )
-		return mwx_surv_chopper_spawn( origin );
+		return mwx_surv_chopper_spawn( origin, scale );
 
 	// the attack dogs are not agents either: their own spawn (survival_dogs.gsc). Without the dog
 	// zone mwx_surv_spawn_type() already turned the type into the soldier that replaces it
 	if ( mwx_surv_is_dog_type( spawn_as ) )
-		return mwx_surv_dog_spawn( origin, spawn_as, health_scale );
+		return mwx_surv_dog_spawn( origin, spawn_as, scale );
 
 	// agents first: our own type, with the slots added by hand at mode start (survival_agents.gsc)
 	if ( state.backend == "agents" && mwx_surv_agents_ready() )
@@ -137,8 +137,9 @@ mwx_surv_spawn( type, origin, angles, team, health_scale )
 	return enemy;
 }
 
-// the weapon, health and speed of a type, applied once the enemy is alive
-mwx_surv_apply_type( enemy, type, health_scale )
+// the weapon, health, speed and accuracy of a type, applied once the enemy is alive. `scale` is the
+// endless-wave boost (survival_data.gsc mwx_surv_scale: [health, speed, accuracy])
+mwx_surv_apply_type( enemy, type, scale )
 {
 	types = mwx_surv_types();
 
@@ -166,20 +167,46 @@ mwx_surv_apply_type( enemy, type, health_scale )
 			mwx_surv_agent_body( enemy, weapon );
 	}
 
-	if ( isdefined( data[1] ) && data[1] > 0 )
+	// two grenades in the belt (the reference's setup_attributes: grenadeammo 2)
+	lethal = scripts\mp\mwx_era::role( "survival_lethal" );
+	if ( isdefined( lethal ) && lethal != "none" )
 	{
+		enemy setlethalweapon( lethal );
+		enemy giveweapon( lethal );
+	}
+
+	health = 0;
+	speed = 0;
+	accuracy = 0;
+
+	if ( isdefined( data[1] ) && data[1] > 0 )
 		health = data[1];
 
-		// wave 16+ : x1.15 per wave past 15 (MW3's endless survival)
-		if ( isdefined( health_scale ) && health_scale > 0 )
-			health = int( health * health_scale );
+	if ( isdefined( data[2] ) && data[2] > 0 )
+		speed = data[2];
 
+	if ( isdefined( data[6] ) )
+		accuracy = data[6];
+
+	// the endless waves past 21 (the reference's repeat boosts: +10% health, +5% speed to 1.5,
+	// +0.2 accuracy per pass)
+	if ( isdefined( scale ) && scale.size >= 3 )
+	{
+		health = int( health * scale[0] );
+		speed = speed * scale[1];
+		if ( speed > 1.5 )
+			speed = 1.5;
+		accuracy = accuracy + scale[2];
+	}
+
+	if ( health > 0 )
+	{
 		enemy.maxhealth = health;
 		enemy.health = health;
 	}
 
-	if ( isdefined( data[2] ) && data[2] > 0 )
-		enemy setmovespeedscale( data[2] );
+	if ( speed > 0 )
+		enemy setmovespeedscale( speed );
 
 	// the type's difficulty (accuracy) also applies to the bot backend
 	if ( isdefined( data[5] ) && isbot( enemy ) )

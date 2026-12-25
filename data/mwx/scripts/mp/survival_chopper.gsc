@@ -36,7 +36,7 @@ mwx_surv_chopper_nearest_player(origin)
     return best;
 }
 
-mwx_surv_chopper_spawn(origin)
+mwx_surv_chopper_spawn(origin, scale)
 {
     state = level.mwx_surv;
 
@@ -61,7 +61,18 @@ mwx_surv_chopper_spawn(origin)
     heli setcandamage(1);
     heli.health = 100000;
     heli.maxhealth = 100000;
-    heli.mwx_surv_health = 3000;
+
+    // the type's own health (survival_data.gsc: the CSV's 1500) with the endless boost
+    health = 1500;
+    types = mwx_surv_types();
+
+    if (isdefined(types["chopper"]))
+        health = types["chopper"][1];
+
+    if (isdefined(scale) && scale.size >= 1)
+        health = int(health * scale[0]);
+
+    heli.mwx_surv_health = health;
     heli.mwx_surv_chopper = 1;
     heli.mwx_surv_up = 1;
     heli.mwx_surv_type = "chopper";

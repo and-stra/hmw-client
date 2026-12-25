@@ -72,8 +72,9 @@ mwx_surv_dog_nearest_player(origin)
     return best;
 }
 
-// spawn one dog; returns the entity (undefined when the dog zone is not loaded)
-mwx_surv_dog_spawn(origin, type, health_scale)
+// spawn one dog; returns the entity (undefined when the dog zone is not loaded). `scale` is the
+// endless-wave boost (survival_data.gsc mwx_surv_scale)
+mwx_surv_dog_spawn(origin, type, scale)
 {
     state = level.mwx_surv;
 
@@ -91,9 +92,9 @@ mwx_surv_dog_spawn(origin, type, health_scale)
         speed = data[2];
     }
 
-    // wave 16+ : the same endless scaling the soldiers get
-    if (isdefined(health_scale) && health_scale > 0)
-        health = int(health * health_scale);
+    // past wave 21 the same endless scaling the soldiers get
+    if (isdefined(scale) && scale.size >= 1)
+        health = int(health * scale[0]);
 
     dog = spawn("script_model", origin);
     dog setmodel(MWX_DOG_MODEL);

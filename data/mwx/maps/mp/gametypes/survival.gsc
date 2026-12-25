@@ -132,6 +132,10 @@ main()
     level.mwx_surv.revived_ok = [];
     level.mwx_surv.wavecount = 0;
     level.mwx_surv.spawned = 0;
+    // the wave reward's per-player counters (survival_data.gsc: mwx_surv_wave_reward)
+    level.mwx_surv.playerkills = [];
+    level.mwx_surv.damagetaken = [];
+    level.mwx_surv.wavestart = 0;
     level.mwx_surv.last_kill = undefined;
     level.mwx_surv.shopplayer = undefined;
     level.mwx_surv.shopstation = "";
@@ -294,7 +298,9 @@ mwx_surv_normaldeath(victim, attacker, inflictor)
         victim thread mwx_surv_down(victim);
 }
 
-// $60 to the human who killed an enemy; the enemy pays once, whichever backend's death path runs
+// the type's own money (the reference's xp column: 100 for an easy soldier, 500 for a juggernaut,
+// 600 for a chopper) to the human who killed an enemy; the enemy pays once, whichever backend's
+// death path runs
 mwx_surv_pay_kill(attacker, enemy)
 {
     if (!isdefined(attacker) || !isplayer(attacker) || isbot(attacker))
@@ -306,12 +312,22 @@ mwx_surv_pay_kill(attacker, enemy)
     if (isdefined(enemy))
         enemy.mwx_surv_paid = 1;
 
-    mwx_surv_addmoney(attacker, 60);
+    money = 125;
+
+    if (isdefined(enemy) && isdefined(enemy.mwx_surv_type))
+        money = mwx_surv_kill_money(enemy.mwx_surv_type);
+
+    mwx_surv_addmoney(attacker, money);
+
+    id = attacker getentitynumber();
+    if (!isdefined(level.mwx_surv.playerkills[id]))
+        level.mwx_surv.playerkills[id] = 0;
+    level.mwx_surv.playerkills[id]++;
 
     // an agent is no player, so the engine counts no kill for it: the scoreboard and the popup
     attacker maps\mp\_utility::incpersstat("kills", 1);
     attacker.kills = attacker maps\mp\_utility::getpersstat("kills");
-    attacker thread maps\mp\gametypes\_rank::xppointspopup("kill", 60);
+    attacker thread maps\mp\gametypes\_rank::xppointspopup("kill", money);
     attacker playlocalsound("scavenger_pack_pickup");
 }
 
@@ -338,6 +354,15 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
         return damage;
 
     id = victim getentitynumber();
+
+    // the wave reward's damage-taken part (the reference: 2 points per damage off a 400 cap)
+    if (damage > 0 && isdefined(level.mwx_surv.damagetaken))
+    {
+        if (!isdefined(level.mwx_surv.damagetaken[id]))
+            level.mwx_surv.damagetaken[id] = 0;
+
+        level.mwx_surv.damagetaken[id] = level.mwx_surv.damagetaken[id] + damage;
+    }
 
     // down already: he cannot be shot again, the bleed-out timer or the revive decides
     if (isdefined(victim.inlaststand) && victim.inlaststand)
@@ -790,10 +815,13 @@ mwx_surv_main()
     if (start_wave < 1)
         start_wave = 1;
 
+    // a match that starts later starts with the stations the earlier waves opened
+    mwx_surv_unlock_until(start_wave);
+
     for (wave = start_wave; ; wave++)
     {
         current = mwx_surv_wave(wave);
-        health_scale = mwx_surv_health_scale(wave);
+        scale = mwx_surv_scale(wave);
 
         level.mwx_surv.wave = wave;
         level.mwx_surv.state = "wave";
@@ -801,16 +829,16 @@ mwx_surv_main()
         level.mwx_surv.summary = "";
         level.mwx_surv.placeholder = [];
 
+        // the wave's own performance window (the reward's damage, kills and time)
+        mwx_surv_wave_reset();
+        level.mwx_surv.revive_time = mwx_surv_revive_time(wave);
+
         // past the authored waves the HUD has no total to show ("WAVE 16", not "WAVE 16 / 15")
         if (wave > waves.size)
             level.mwx_surv.wavecount = 0;
 
         mwx_surv_hud();
         mwx_surv_sound("ui_mp_timer_countdown");
-
-        // a wave's unlock opens its station
-        // (the unlock is the wave's number for 1-3; a later start wave opens all of them)
-        mwx_surv_unlock_station(wave);
 
         extra = mwx_surv_active_humans().size - 1;
         if (extra < 0)
@@ -827,7 +855,7 @@ mwx_surv_main()
             for (i = 0; i < count; i++)
             {
                 origin = mwx_surv_spawn_origin();
-                e = mwx_surv_spawn(type, origin, (0, randomint(360), 0), enemy_team, health_scale);
+                e = mwx_surv_spawn(type, origin, (0, randomint(360), 0), enemy_team, scale);
 
                 if (isdefined(e))
                 {
@@ -866,6 +894,10 @@ mwx_surv_main()
         level.mwx_surv.state = "cleared";
         mwx_surv_hud();
         mwx_surv_sound("mp_challenge_complete");
+
+        // the wave's reward (the reference's reward_calculation) and its station unlock
+        mwx_surv_wave_reward_all(wave);
+        mwx_surv_unlock_station(current[1]);
         wait 4.0;
 
         level.mwx_surv.state = "break";
@@ -901,6 +933,54 @@ mwx_surv_summary(wave, spawned)
     }
 
     return text;
+}
+
+// --- the wave reward -----------------------------------------------------------------------------
+
+// a wave's own performance window: the damage taken, the kills and the time it took
+mwx_surv_wave_reset()
+{
+    level.mwx_surv.wavestart = gettime();
+
+    foreach (player in mwx_surv_active_humans())
+    {
+        id = player getentitynumber();
+        level.mwx_surv.playerkills[id] = 0;
+        level.mwx_surv.damagetaken[id] = 0;
+    }
+}
+
+// the reference's reward_calculation at the wave's end: wave bonus, kills, time under 90 s and the
+// damage taken (survival_data.gsc). Headshots and accuracy are not measured (0).
+mwx_surv_wave_reward_all(wave)
+{
+    coop = mwx_surv_active_humans().size > 1;
+    seconds = int((gettime() - level.mwx_surv.wavestart) / 1000);
+
+    foreach (player in mwx_surv_active_humans())
+    {
+        id = player getentitynumber();
+        kills = 0;
+        damage = 0;
+
+        if (isdefined(level.mwx_surv.playerkills[id]))
+            kills = level.mwx_surv.playerkills[id];
+
+        if (isdefined(level.mwx_surv.damagetaken[id]))
+            damage = level.mwx_surv.damagetaken[id];
+
+        money = mwx_surv_wave_reward(coop, wave, kills, 0, 0, damage, seconds);
+        mwx_surv_addmoney(player, money);
+
+        if (!isdefined(level.mwx_surv.reward))
+            level.mwx_surv.reward = [];
+        level.mwx_surv.reward[id] = money;
+
+        print("[survival] wave " + wave + " reward for " + player.name + ": " + money
+            + " (" + kills + " kills, " + damage + " damage taken, " + seconds + " s)");
+    }
+
+    mwx_surv_hud();
 }
 
 // nobody stands still: no progress for 5 s = new goal, 15 s = respawn somewhere else (logged)
@@ -1098,19 +1178,33 @@ mwx_surv_stations_init()
     print("[survival] " + level.mwx_surv.stations.size + " stations placed");
 }
 
-mwx_surv_unlock_station(index)
+mwx_surv_unlock_station(key)
 {
+    if (!isdefined(key) || key == "")
+        return;
+
     // GSC arrays are values: a foreach copy keeps nothing, the entry itself has to be written
     for (i = 0; i < level.mwx_surv.stations.size; i++)
     {
-        if (level.mwx_surv.stations[i]["unlock"] <= index && !level.mwx_surv.stations[i]["open"])
+        if (level.mwx_surv.stations[i]["key"] == key && !level.mwx_surv.stations[i]["open"])
         {
             level.mwx_surv.stations[i]["open"] = 1;
-            print("[survival] station " + level.mwx_surv.stations[i]["key"] + " opened (wave " + index + ")");
+            print("[survival] station " + key + " opened (end of wave " + level.mwx_surv.wave + ")");
         }
     }
 
     mwx_surv_hud();
+}
+
+// a match that starts at a later wave (mwx_surv_startwave) starts with every station the waves
+// before it opened: the CSV's unlock is the wave whose END opens a station
+mwx_surv_unlock_until(wave)
+{
+    foreach (station in mwx_surv_stations())
+    {
+        if (station[2] < wave)
+            mwx_surv_unlock_station(station[0]);
+    }
 }
 
 mwx_surv_station(key)
