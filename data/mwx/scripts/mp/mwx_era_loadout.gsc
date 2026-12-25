@@ -107,6 +107,7 @@ allowed_refs()
     lists[lists.size] = "guns_secondary_pistol";
     lists[lists.size] = "guns_secondary_launcher";
     lists[lists.size] = "guns_secondary_shotgun";
+    lists[lists.size] = "guns_secondary_machine_pistol";
     lists[lists.size] = "lethal";
     lists[lists.size] = "tactical";
     lists[lists.size] = "deathstreaks";
@@ -124,6 +125,8 @@ allowed_refs()
     return set;
 }
 
+// (getsubstr takes start and END: with a length as third argument no ref ever matched, and every
+// spawn lost its class guns)
 // a ref matches the weapon name only as the whole ref or followed by '_' (MWR's finding 2)
 ref_matches(name, ref)
 {
@@ -133,7 +136,7 @@ ref_matches(name, ref)
     if (name.size == ref.size)
         return true;
 
-    return getsubstr(name, ref.size, 1) == "_";
+    return getsubstr(name, ref.size, ref.size + 1) == "_";
 }
 
 // the era ref a built weapon name belongs to ("h2_ak47_mp_silencerar" -> "h2_ak47"), else undefined
@@ -187,7 +190,7 @@ bare_ref(name)
 {
     for (i = 0; i + 3 <= name.size; i++)
     {
-        if (getsubstr(name, i, 3) == "_mp")
+        if (getsubstr(name, i, i + 3) == "_mp")
             return getsubstr(name, 0, i);
     }
 
@@ -276,7 +279,7 @@ enforce()
         if (special_weapon(weapon))
             continue;
 
-        if (ref_of(weapon) != undefined)
+        if (isdefined(ref_of(weapon)))
             continue;
 
         ref = bare_ref(weapon);
@@ -314,6 +317,10 @@ enforce()
             for (j = 0; j < refs.size; j++)
                 allowed[refs[j]] = true;
         }
+
+        // UAV Jammer: a class stores it under the table's name
+        if (isdefined(allowed["specialty_gpsjammer"]))
+            allowed["specialty_radarimmune"] = true;
 
         refs = getarraykeys(self.perks);
         for (i = 0; i < refs.size; i++)
@@ -360,7 +367,7 @@ check_hand(era, who)
     if (!isstring(weapon) || weapon == "")
         return;
 
-    if (special_weapon(weapon) || ref_of(weapon) != undefined)
+    if (special_weapon(weapon) || isdefined(ref_of(weapon)))
         return;
 
     ref = bare_ref(weapon);

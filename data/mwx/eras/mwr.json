@@ -380,6 +380,14 @@
    "maps/mp/gametypes/war"
   ],
   "tables": {
+   "mp/attachkits.csv": "stock",
+   "mp/camotable.csv": "stock",
+   "mp/classtable.csv": "stock",
+   "mp/furniturekits.csv": "stock",
+   "mp/perktable.csv": "stock",
+   "mp/reticletable.csv": "stock",
+   "mp/statstable.csv": "stock",
+   "mp/unlocktable.csv": "stock",
    "mp/splashtable.csv": "stock",
    "mp/xp_event_table.csv": "stock"
   },

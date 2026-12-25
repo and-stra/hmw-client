@@ -42,7 +42,9 @@ local function allow(set, list)
 end
 
 local function build()
-	local ok, data = pcall(MWXEra.Data)
+	-- MWXEra.Data() is the whole joined table; the lists sit in the era's own part. (Until 25 Dec this
+	-- read data.guns of the whole table - nil, so the filter never did anything.)
+	local ok, data = pcall(MWXEra.Era, era_name())
 	if not ok or type(data) ~= "table" then
 		return nil
 	end
@@ -58,7 +60,16 @@ local function build()
 	end
 	allow(sets.weapons, data.lethal)
 	allow(sets.weapons, data.tactical)
+	allow(sets.weapons, data.deathstreaks) -- HMW's death streak row is a "Melee" weapon
+	-- the class stores equipment with the "_mp" of the perk table
+	for _, list in ipairs({ data.lethal or {}, data.tactical or {} }) do
+		for _, ref in ipairs(list) do
+			if string.sub(ref, -3) ~= "_mp" then sets.weapons[ref .. "_mp"] = true end
+		end
+	end
+	sets.weapons.none = true
 	allow(sets.camos, data.camos)
+	sets.camos.none = true
 
 	-- the era's perk slots (1..3): a row the era does not list is dropped from the CAC
 	sets.perks = {}
@@ -68,6 +79,14 @@ local function build()
 			if type(list) == "table" then
 				sets.perks[tostring(slot)] = new_set()
 				allow(sets.perks[tostring(slot)], list)
+				if sets.perks[tostring(slot)].specialty_gpsjammer then
+					sets.perks[tostring(slot)].specialty_radarimmune = true -- UAV Jammer's name in a class
+				end
+				-- an unlocked pro version takes the place of its perk in the list
+				for _, ref in ipairs(list) do
+					local pro = type(data.perk_pro) == "table" and data.perk_pro[ref] or nil
+					if type(pro) == "string" then sets.perks[tostring(slot)][pro] = true end
+				end
 			end
 		end
 	end
@@ -157,7 +176,7 @@ local function flat_index()
 	if name == "hmw" then return nil end
 	if MWXEraLists.__order_for == name then return MWXEraLists.__order end
 
-	local ok, data = pcall(MWXEra.Data)
+	local ok, data = pcall(MWXEra.Era, name)
 	if not ok or type(data) ~= "table" or type(data.guns) ~= "table" then
 		return nil
 	end
@@ -191,8 +210,13 @@ function MWXEraLists.Order(category, list)
 	local index = flat_index()
 	if index == nil then return list end
 
+	-- only gun lists have an order here; camos, perks and equipment keep theirs ("none" first)
 	local ordered = {}
-	for i = 1, #list do ordered[i] = list[i] end
+	for i = 1, #list do
+		ordered[i] = list[i]
+		local ref = type(list[i]) == "table" and list[i][1] or list[i]
+		if type(ref) ~= "string" or index[ref] == nil then return list end
+	end
 	table.sort(ordered, function(a, b)
 		local ra = type(a) == "table" and a[1] or a
 		local rb = type(b) == "table" and b[1] or b

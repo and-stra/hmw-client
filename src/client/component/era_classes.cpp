@@ -7,6 +7,7 @@
 #include "era_classes.hpp"
 #include "localized_strings.hpp"
 #include "scheduler.hpp"
+#include "ui_scripting.hpp"
 
 #include "game/game.hpp"
 #include "game/dvars.hpp"
@@ -25,23 +26,55 @@ namespace era_classes
 		// the engine's mpdata blob (patches.cpp names it); the classes live in it
 		constexpr const char* mpdata = "h2mdta";
 
-		// v27 (MAIN's log, 21:55:30: "GetDDLBuffer failed, buff 0, len 0, source 1"): the ACTIVE stats
-		// source is the private one while a LAN match runs as a private match, and the buffer we want
-		// is the ranked one. The source that answered is remembered and reused for the write, so the
-		// read and the write always hit the same buffer.
-		int g_ddl_source = -1;
-		int g_ddl_group = 0;
+		// NIGHT 25 Dec (measured in lane 2): the engine's stats memory is
+		//   controllerStatData + 0x1BC88 * controller + 0x943C * source,
+		//   +0x9406 = "this source has its stats" (0 in the main menu until PLAY ONLINE reads them),
+		//   +0x940C + 8 * type = {u8 scrambled, u32 key} per type.
+		// GetDDLBuffer(ctx, controller, type, source) answers false while +0x9406 is 0 - that is why it
+		// "failed with every argument": nothing was loaded. And the buffer it answers with is SCRAMBLED
+		// with the key; the engine unscrambles it, edits / copies, and scrambles it again
+		// (0x710DE .. 0x71133 is the pattern). A raw copy of it is not a profile.
+		constexpr int ddl_type_mpdata = 0;
+		constexpr size_t stats_source_size = 0x943C;
+		constexpr size_t stats_loaded_offset = 0x9406;
+		constexpr size_t stats_scramble_offset = 0x940C;
 
 		std::string g_last_era = era::hmw;
 
-		// v28 (MAIN, 23:25): the DDL buffer is not there at switch time in the main menu, but the engine
-		// reads the profile as soon as the CAC opens - so a switch that could not read the buffer is
-		// retried a few times instead of being dropped.
-		int g_switch_retries = 0;
-
-		// v19: the era a switch was deferred to (a match was running), retried when it ends
-		std::string pending_switch;
+		// the era of the last mpdata file the engine was given; the memory is that era's from the moment
+		// the engine marks its stats as loaded
+		std::mutex g_state_mutex;
 		std::string g_loaded_era;   // "" = unknown: no successful read yet (3c point 2)
+		std::string g_published_state = "?";
+		std::atomic_bool g_presets_due = false;
+		std::atomic_bool g_presets_running = false;
+
+		// the last flush: a save the engine serialised before a switch can arrive after it. The file
+		// starts with the crc of its content, so it is still recognised as the old era's.
+		uint32_t g_flushed_crc = 0;
+		std::string g_flushed_era;
+
+		uint8_t* stats_memory(const int source)
+		{
+			return reinterpret_cast<uint8_t*>(game::controllerStatData.get()) + stats_source_size * source;
+		}
+
+		bool stats_loaded(const int source)
+		{
+			return stats_memory(source)[stats_loaded_offset] != 0;
+		}
+
+		// 0 = online / ranked, 1 = private; the third slot is not used by a client
+		int loaded_source()
+		{
+			const auto active = static_cast<int>(game::LiveStorage_GetActiveStatsSource(0));
+			if ((active == 0 || active == 1) && stats_loaded(active))
+			{
+				return active;
+			}
+
+			return stats_loaded(0) ? 0 : (stats_loaded(1) ? 1 : -1);
+		}
 
 		// v18 point 1: the state is exported to Lua (the era UI must not touch the classes when the
 		// memory does not belong to the era the game runs as). C++ decides, Lua only reads.
@@ -55,7 +88,8 @@ namespace era_classes
 			// pipeline now, and the value is read at execution time, not when the task is posted.
 			scheduler::once([]()
 			{
-				const auto value = g_loaded_era;
+				// the dvar names an era only while its classes really ARE in memory
+				const std::string value = loaded_source() >= 0 ? loaded_era() : std::string{};
 
 				if (!g_state_dvar)
 				{
@@ -100,8 +134,18 @@ namespace era_classes
 		}
 	}
 
-	void set_access(const access mode)
+	namespace
 	{
+		thread_local uint32_t g_outgoing_crc = 0;
+	}
+
+	void set_access(const access mode, const std::string* data)
+	{
+		g_outgoing_crc = 0;
+		if (data && data->size() > sizeof(uint32_t))
+		{
+			std::memcpy(&g_outgoing_crc, data->data(), sizeof(uint32_t));
+		}
 		g_access = static_cast<int>(mode);
 	}
 
@@ -110,15 +154,24 @@ namespace era_classes
 		return static_cast<access>(g_access.load());
 	}
 
-	const std::string& loaded_era()
+	std::string loaded_era()
 	{
+		std::lock_guard _(g_state_mutex);
 		return g_loaded_era;
 	}
 
 	void set_loaded_era(const std::string& era)
 	{
-		g_loaded_era = era;
+		{
+			std::lock_guard _(g_state_mutex);
+			g_loaded_era = era;
+		}
 		publish_state();
+	}
+
+	bool memory_loaded()
+	{
+		return loaded_source() >= 0;
 	}
 
 	// 3c point 3: once per session, before the first write of the live (era hmw) file, keep a copy -
@@ -147,7 +200,15 @@ namespace era_classes
 				{
 					utils::io::remove_file(to);
 				}
-				utils::io::move_file(from, to);
+				if (generation == 1)
+				{
+					// a copy: the live file never disappears, not even for a moment
+					utils::io::write_file(to, utils::io::read_file(from), false);
+				}
+				else
+				{
+					utils::io::move_file(from, to);
+				}
 			}
 		}
 
@@ -266,7 +327,16 @@ namespace era_classes
 			// 3c point 2: a write may only go to the file whose blob was READ last. Before any read the
 			// era is unknown - then nothing is written into an existing profile; the one exception is a
 			// fresh install (era hmw, no live file yet) which must be able to create its first profile.
-			if (g_loaded_era.empty())
+			auto owner = loaded_era();
+			{
+				std::lock_guard _(g_state_mutex);
+				if (g_outgoing_crc != 0 && g_outgoing_crc == g_flushed_crc && !g_flushed_era.empty())
+				{
+					owner = g_flushed_era;
+				}
+			}
+
+			if (owner.empty())
 			{
 				const auto live = dir + "/" + mpdata;
 				if (era::current() == era::hmw && !utils::io::file_exists(live))
@@ -281,22 +351,15 @@ namespace era_classes
 				return {};
 			}
 
-			// v18 point 1: the memory must be the era the game runs as. "mwr -> hmw without a re-read"
-			// keeps hmw's live file intact: the CAC's save is refused (log) instead of writing mwr's
-			// classes (or the era's presets) into it.
-			if (g_loaded_era != era::current())
-			{
-				console::warn("[era] classes: save refused - memory holds \"%s\", the game runs as "
-					"\"%s\"\n", g_loaded_era.c_str(), era::current().c_str());
-				append_log(utils::string::va("[era] classes: save refused (memory \"%s\", era \"%s\")",
-					g_loaded_era.c_str(), era::current().c_str()));
-				return {};
-			}
-
-			const auto path = era_profile(g_loaded_era);
-			if (g_loaded_era == era::hmw)
+			// the save belongs to the era whose classes are in memory, whatever the menu shows
+			const auto path = era_profile(owner);
+			if (owner == era::hmw)
 			{
 				backup_live_file(path);
+			}
+			else
+			{
+				utils::io::create_directory(path.substr(0, path.find_last_of('/')));
 			}
 			return path;
 		}
@@ -330,102 +393,68 @@ namespace era_classes
 	// The live buffer is what CL_PlayerData_GetDDLBuffer hands out - the same bytes, so the switch can
 	// be done by us instead of the engine's (Arxan hidden) read task.
 
-	bool read_ddl(std::string& blob)
+	// The plain player data of the source that is loaded. false = nothing is loaded (main menu before
+	// PLAY ONLINE): that is a normal state, not a fault. Main thread only.
+	bool with_ddl(const int source, const std::function<bool(char*, size_t)>& callback)
 	{
-		// v26 (MWR, 23:05): `[era] classes: no player data buffer (GetDDLBuffer failed)` showed up at two
-		// starts in a row and then never again - intermittent, and silent enough that the era simply
-		// kept the old classes. Retry a few times (75 ms at most, main pipeline) and say WHY it failed
-		// in the log file, not only in the console.
-		const auto active = game::LiveStorage_GetActiveStatsSource(0);
-
-		// v29 (MAIN, 23:40: GetDDLBuffer returns 0 in EVERY state while the engine's own read of the
-		// same file works -> the ARGUMENTS are wrong): the disassembly of 0x6FC50 shows
-		// f(DDLContext* ctx, int controller, int group, int source) and the pair (group, source) picks
-		// the buffer. Try the pairs that make sense for class data - Ranked (0) and Private (1), with
-		// the active source and 0/1 - and remember the pair that answered, for the write.
-		struct ddl_pair { int arg3; int arg4; };
-		const ddl_pair candidates[] = {
-			{g_ddl_source, 0},
-			{active, 0},
-			{0, 0},
-			{1, 0},
-			{2, 0},
-			{3, 0},
-			{4, 0},
-			{5, 0},
-		};
-
-		// v28 (MAIN, 23:20: "class switch fault on the dedicated server too"): a dedicated server has no
-		// local player data at all, so this is not a fault there - say nothing and answer false.
-		const auto dedi = game::environment::is_dedi();
-
-		std::string reason;
-		for (int attempt = 0; attempt < (dedi ? 1 : 4); attempt++)
+		if (source < 0 || !stats_loaded(source))
 		{
-			for (const auto& pair : candidates)
-			{
-				if (pair.arg3 < 0)
-				{
-					continue;
-				}
-
-				game::DDLContext context{};
-				const auto ok = game::CL_PlayerData_GetDDLBuffer(&context, 0, pair.arg3, pair.arg4);
-				if (ok && context.buff && context.len > 0)
-				{
-					blob.assign(static_cast<const char*>(context.buff), static_cast<size_t>(context.len));
-					if (g_ddl_source != pair.arg3 || attempt > 0)
-					{
-						append_log(utils::string::va(
-							"[era] classes: player data buffer from arg3 %d arg4 %d (active %d, attempt %d)",
-							pair.arg3, pair.arg4, active, attempt + 1));
-					}
-					g_ddl_source = pair.arg3;
-					g_ddl_group = pair.arg4;
-					return true;
-				}
-
-				reason = utils::string::va("GetDDLBuffer %s, buff %p, len %d, arg3 %d, arg4 %d",
-					ok ? "ok" : "failed", static_cast<void*>(context.buff), context.len, pair.arg3,
-					pair.arg4);
-			}
-
-			if (attempt < 3)
-			{
-				Sleep(25);
-			}
+			return false;
 		}
 
-		if (!dedi)
+		game::LiveStorage_UnscrambleStats(0, ddl_type_mpdata, source);
+		const auto _0 = gsl::finally([source]()
 		{
-			console::error("[era] classes: no player data buffer after 4 attempts (%s)\n", reason.c_str());
-			append_log(utils::string::va("[era] classes: no player data buffer after 4 attempts (%s)",
-				reason.c_str()));
-		}
-		return false;
-	}
+			game::LiveStorage_ScrambleStats(0, ddl_type_mpdata, source);
+		});
 
-	bool write_ddl(const std::string& blob)
-	{
+		if (stats_memory(source)[stats_scramble_offset + 8 * ddl_type_mpdata] != 0)
+		{
+			append_log("[era] classes: the player data stays scrambled, nothing read or written");
+			return false;
+		}
+
 		game::DDLContext context{};
-		const auto source = g_ddl_source >= 0 ? g_ddl_source : game::LiveStorage_GetActiveStatsSource(0);
-		const auto group = g_ddl_group;
-		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, group, source) || !context.buff ||
+		if (!game::CL_PlayerData_GetDDLBuffer(&context, 0, ddl_type_mpdata, source) || !context.buff ||
 			context.len <= 0)
 		{
-			console::warn("[era] classes: no player data buffer to write into\n");
+			append_log("[era] classes: no player data buffer although the stats are loaded");
 			return false;
 		}
 
-		if (static_cast<size_t>(context.len) != blob.size())
+		return callback(static_cast<char*>(context.buff), static_cast<size_t>(context.len));
+	}
+
+	bool read_ddl(std::string& blob)
+	{
+		return with_ddl(loaded_source(), [&](const char* data, const size_t size)
 		{
-			console::warn("[era] classes: blob size %zu != buffer size %i, nothing copied\n", blob.size(),
-				context.len);
-			return false;
+			blob.assign(data, size);
+			return true;
+		});
+	}
+
+	// every loaded source gets the new classes (a private match reads source 1)
+	bool write_ddl(const std::string& blob)
+	{
+		auto written = false;
+		for (const auto source : {0, 1})
+		{
+			written |= with_ddl(source, [&](char* data, const size_t size)
+			{
+				if (size != blob.size())
+				{
+					console::warn("[era] classes: blob size %zu != buffer size %zu, nothing copied\n",
+						blob.size(), size);
+					return false;
+				}
+
+				std::memcpy(data, blob.data(), blob.size());
+				return true;
+			});
 		}
 
-		std::memcpy(context.buff, blob.data(), blob.size());
-		return true;
+		return written;
 	}
 
 	std::string pack_blob(const std::string& blob)
@@ -498,10 +527,22 @@ namespace era_classes
 			return false;
 		}
 
-		const auto packed = pack_blob(blob);
-		if (packed.empty())
+		std::string current, current_blob;
+		if (utils::io::file_exists(path) && utils::io::read_file(path, &current) &&
+			unpack_blob(current, current_blob) && current_blob == blob)
 		{
-			console::warn("[era] classes: cannot compress the blob for \"%s\"\n", era.c_str());
+			return true; // the file already holds exactly this: it stays byte for byte
+		}
+
+		const auto packed = pack_blob(blob);
+		if (packed.empty() || packed.size() > blob.size() * 3 / 4)
+		{
+			// a profile packs to a few KB; something that does not pack is not a profile (it was the
+			// scrambled memory once, 25 Dec) and must never replace one
+			console::error("[era] classes: the blob for \"%s\" is not a profile (packs to %zu B), "
+				"nothing written\n", era.c_str(), packed.size());
+			append_log(utils::string::va("[era] classes: flush of \"%s\" refused, packs to %zu B",
+				era.c_str(), packed.size()));
 			return false;
 		}
 
@@ -518,41 +559,36 @@ namespace era_classes
 			return false;
 		}
 
-		// v19: the old code removed the live file and then renamed the tmp over it - a crash (or an
-		// Alt+F4) between the two left that era with NO profile, and the next entry seeded it from
-		// hmw's blob + the presets, i.e. the user's classes of that era were gone. Now the previous
-		// file is rotated into three generations first and the rename only ever replaces a file that
-		// is already backed up, so every moment has a readable copy.
-		for (auto generation = 3; generation >= 1; --generation)
+		// the previous file stays in three generations; the last step replaces the live file in one move,
+		// so every moment has a readable profile
+		for (auto generation = 3; generation >= 2; --generation)
 		{
-			const auto from = generation == 1
-				? path
-				: utils::string::va("%s.bak%i", path.c_str(), generation - 1);
-			const auto to = utils::string::va("%s.bak%i", path.c_str(), generation);
-			if (!utils::io::file_exists(from))
+			const std::string from = path + ".bak" + std::to_string(generation - 1);
+			const std::string to = path + ".bak" + std::to_string(generation);
+			if (utils::io::file_exists(from))
 			{
-				continue;
-			}
-
-			if (generation == 3 && utils::io::file_exists(to))
-			{
-				utils::io::remove_file(to);
-			}
-
-			if (!utils::io::move_file(from, to))
-			{
-				console::warn("[era] classes: cannot rotate %s -> %s\n", from, to);
+				MoveFileExA(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
 			}
 		}
 
-		if (!utils::io::move_file(tmp, path))
+		if (!current.empty())
 		{
-			console::warn("[era] classes: cannot rename %s\n", tmp.c_str());
+			utils::io::write_file(path + ".bak1", current, false);
+		}
+
+		if (!MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		{
+			console::warn("[era] classes: cannot replace %s (%lu)\n", path.c_str(), GetLastError());
 			return false;
 		}
 
 		log_access("flush", path, era, packed.size());
 		return true;
+	}
+
+	std::string presets_marker(const std::string& era)
+	{
+		return era_profile(era) + ".new";
 	}
 
 	// v20 (REPLY-SIDE-CLASSES6 point 1): the era's file must exist BEFORE anybody reads it. The engine
@@ -602,115 +638,139 @@ namespace era_classes
 			return false;
 		}
 
+		// "a new era starts with its ten presets": Lua writes them once the classes are in memory
+		// (ui_scripts\\era_presets), the marker says that this has not happened yet
+		utils::io::write_file(presets_marker(era), "the era's presets are not written yet\n", false);
+
 		console::info("[era] classes: seeded \"%s\" from era hmw's file (%s, %zu B)\n", era.c_str(),
 			path.c_str(), file.size());
 		log_access("seed", path, era, file.size());
 		return true;
 	}
 
-	// the switch itself: flush the memory into loaded_era's file, load the new era's blob into memory.
-	// Runs on the main thread and only in the frontend (no server running).
+	// The switch: keep what is in memory with the era it belongs to, then put the new era's profile
+	// there. Main thread, frontend only. With nothing in memory (main menu before PLAY ONLINE) there is
+	// nothing to do: the engine reads the current era's file itself when it needs the stats.
 	void switch_blob(const std::string& next)
 	{
-		// v28: classes are client-side; a dedicated server has no local profile to switch
-		if (game::environment::is_dedi())
+		const auto previous = loaded_era();
+		if (game::environment::is_dedi() || !memory_loaded() || previous.empty() || previous == next)
 		{
 			return;
 		}
 
-		// v20: the first line BEFORE every check - the last run left no trace at all, so the next one
-		// must show where it stopped even when it stops here
-		log_access("switch-start", era_profile(next), next, 0);
-		console::info("[era] classes: switch to \"%s\" (memory \"%s\")\n", next.c_str(),
-			g_loaded_era.c_str());
+		console::info("[era] classes: switch \"%s\" -> \"%s\"\n", previous.c_str(), next.c_str());
 
-		if (next == g_loaded_era)
+		std::string memory;
+		if (!read_ddl(memory))
 		{
-			log_access("switch-same", era_profile(next), next, 0);
 			return;
 		}
 
-		// the era's file first: the engine's own read (CAC / menu restart) then finds it
+		// the new era's profile is read and checked BEFORE anything is changed
 		seed_era_file(next);
-
-		std::string blob;
-		if (!read_ddl(blob))
-		{
-			// the engine's read will pick the seeded file up on its own. The size in the log is the
-			// file's REAL size - "0 B" here once read like a lost profile (ZONES, 22:24).
-			size_t size = 0;
-			const auto path = era_profile(next);
-			file_size(path, &size);
-			log_access("switch-no-buffer", path, next, size);
-
-			// v28: the buffer appears when the engine reads the profile (e.g. the CAC opening), so try
-			// again a few times instead of leaving the memory and the era apart for the session.
-			if (g_switch_retries < 8)
-			{
-				++g_switch_retries;
-				scheduler::once([next]()
-				{
-					switch_blob(next);
-				}, scheduler::pipeline::main, 750ms);
-
-				console::info("[era] classes: switch to \"%s\" deferred, retry %d\n", next.c_str(),
-					g_switch_retries);
-				append_log(utils::string::va("[era] classes: switch deferred, retry %d", g_switch_retries));
-			}
-			return;
-		}
-
-		g_switch_retries = 0;
-
-		// 1. keep what is in memory with the era it belongs to
-		if (!g_loaded_era.empty() && !save_era_blob(g_loaded_era, blob))
-		{
-			console::warn("[era] classes: flush of \"%s\" failed, the switch is not done\n",
-				g_loaded_era.c_str());
-			return;
-		}
-
-		// 2. load the new era's blob
-		std::string file;
 		const auto path = era_profile(next);
-		if (!path.empty() && utils::io::file_exists(path) && utils::io::read_file(path, &file))
+		std::string file, target;
+		if (path.empty() || !utils::io::read_file(path, &file) || !unpack_blob(file, target) ||
+			target.size() != memory.size())
 		{
-			std::string target;
-			if (!unpack_blob(file, target) || target.size() != blob.size())
-			{
-				console::warn("[era] classes: \"%s\" is not usable (size/checksum), nothing copied\n",
-					next.c_str());
-				return;
-			}
-
-			if (!write_ddl(target))
-			{
-				return;
-			}
-
-			set_loaded_era(next);
-			log_access("load", path, next, target.size());
+			log_access("switch refused, no usable profile", path, next, file.size());
 			return;
 		}
 
-		// 3. no file for that era yet: start from hmw's blob (rank, unlocks, prestige stay) and let the
-		//    era's presets replace the classes (ui_scripts\era_presets, gated on loaded_era == current)
-		std::string hmw_file;
-		const auto hmw_path = era_profile(era::hmw);
-		if (!hmw_path.empty() && utils::io::file_exists(hmw_path) && utils::io::read_file(hmw_path, &hmw_file))
+		if (!save_era_blob(previous, memory))
 		{
-			std::string target;
-			if (unpack_blob(hmw_file, target) && target.size() == blob.size() && write_ddl(target))
-			{
-				set_loaded_era(next);
-				log_access("load-fresh", hmw_path, next, target.size());
-				return;
-			}
+			log_access("switch refused, the old era cannot be saved", era_profile(previous), previous,
+				memory.size());
+			return;
 		}
 
-		// hmw has no file either (a fresh install): the memory already is the default profile
+		{
+			std::lock_guard _(g_state_mutex);
+			g_flushed_crc = static_cast<uint32_t>(crc32(0, reinterpret_cast<const Bytef*>(memory.data()),
+				static_cast<uInt>(memory.size())));
+			g_flushed_era = previous;
+		}
+
+		if (!write_ddl(target))
+		{
+			log_access("switch failed, memory unchanged", path, next, target.size());
+			return;
+		}
+
 		set_loaded_era(next);
-		log_access("load-default", "", next, blob.size());
+		log_access("load", path, next, target.size());
+	}
+
+	// Runs four times a second on the main thread: the one place that brings memory, era and the Lua
+	// side together, whatever order the engine's own read, a match and a switch came in.
+	void reconcile()
+	{
+		const auto current = era::current();
+		if (game::environment::is_dedi() || (game::SV_Loaded() && !game::VirtualLobby_Loaded()))
+		{
+			return;
+		}
+
+		if (current != era::hmw && !utils::io::file_exists(era_profile(current)))
+		{
+			seed_era_file(current);
+		}
+
+		if (memory_loaded() && !loaded_era().empty() && loaded_era() != current)
+		{
+			switch_blob(current);
+		}
+
+		const auto state = memory_loaded() ? loaded_era() : std::string{};
+		if (state != g_published_state)
+		{
+			g_published_state = state;
+			publish_state();
+			append_log("[era] classes: memory now holds \"" + state + "\" (era \"" + current + "\")");
+			g_presets_due = !state.empty() && state != era::hmw;
+		}
+
+		// the era's presets / class checks: once per load of an era, as soon as the menu can take them
+		// (GetPlayerData answers nil until PLAY ONLINE was open once - the script says "wait" then)
+		if (g_presets_due && !g_presets_running && ui_scripting::lui_running() && !ui_scripting::is_loading() &&
+			state == current)
+		{
+			g_presets_running = true;
+			const auto marker = presets_marker(current);
+			const auto fresh = utils::io::file_exists(marker);
+			scheduler::once([current, marker, fresh]()
+			{
+				std::vector<std::string> results;
+				std::string error;
+				const auto code = utils::string::va("if LUI.MWXEraClassFix == nil then return 'no script' end "
+					"return LUI.MWXEraClassFix.OnLoaded('%s', %s)", current.c_str(), fresh ? "true" : "false");
+				const auto ok = ui_scripting::eval(code, &results, &error);
+				const auto answer = results.empty() ? error : results[0];
+				g_presets_running = false;
+				if (ok && answer.starts_with("wait"))
+				{
+					return;
+				}
+
+				g_presets_due = false;
+				append_log("[era] classes: presets for \"" + current + "\"" + (fresh ? " (new era)" : "") +
+					": " + answer);
+
+				if (ok && answer.starts_with("ok"))
+				{
+					// keep them right away, so a crash never leaves a half new era
+					scheduler::once([current, marker]()
+					{
+						std::string blob;
+						if (loaded_era() == current && read_ddl(blob) && save_era_blob(current, blob))
+						{
+							utils::io::remove_file(marker);
+						}
+					}, scheduler::pipeline::main);
+				}
+			}, scheduler::pipeline::lui);
+		}
 	}
 
 	void apply(const std::string& previous, const std::string& next)
@@ -728,13 +788,13 @@ namespace era_classes
 		if (file_size(path, &size))
 		{
 			console::info("era: classes: \"%s\" uses %s (%zu B), memory still holds \"%s\"\n",
-				next.c_str(), path.c_str(), size, g_loaded_era.c_str());
+				next.c_str(), path.c_str(), size, loaded_era().c_str());
 		}
 		else
 		{
 			console::info("era: classes: \"%s\" has no profile yet - it starts with the era's presets "
 				"(%s), memory still holds \"%s\"\n",
-				next.c_str(), path.c_str(), g_loaded_era.c_str());
+				next.c_str(), path.c_str(), loaded_era().c_str());
 		}
 
 		g_last_era = next;
@@ -751,7 +811,7 @@ namespace era_classes
 
 		std::string line = utils::string::va(
 			"[era] classes: era \"%s\", memory \"%s\", writes go to \"%s\"", era::current().c_str(),
-			g_loaded_era.c_str(), era_profile(g_loaded_era).c_str());
+			loaded_era().c_str(), era_profile(loaded_era()).c_str());
 
 		for (const auto* name : era::all)
 		{
@@ -770,7 +830,24 @@ namespace era_classes
 		std::string blob;
 		if (read_ddl(blob))
 		{
-			line += utils::string::va(", memory blob %zu B", blob.size());
+			std::string file, saved;
+			auto changed = -1;
+			if (utils::io::read_file(era_profile(loaded_era()), &file) && unpack_blob(file, saved) &&
+				saved.size() == blob.size())
+			{
+				changed = 0;
+				for (size_t i = 0; i < blob.size(); ++i)
+				{
+					changed += blob[i] != saved[i];
+				}
+			}
+			line += utils::string::va(", memory blob %zu B, %i byte(s) differ from its file", blob.size(),
+				changed);
+		}
+
+		else
+		{
+			line += ", no stats in memory yet";
 		}
 
 		line += "\n";
@@ -799,75 +876,15 @@ namespace era_classes
 			g_loaded_era = era::current();
 			publish_state();
 
-			// v20: a game started with +set mwx_era mwr must find its file on the first read, not on a
-			// switch (the read happens long before the menu)
-			scheduler::once([]()
-			{
-				seed_era_file(era::current());
-			}, scheduler::pipeline::main);
-
-			// v20 safety net: whatever the era change callback did, the current era's file exists from
-			// the frontend on - a read can then never miss, and a miss is what made MAIN's session
-			// keep hmw's classes in era mwr.
-			scheduler::loop([]()
-			{
-				if (!game::VirtualLobby_Loaded())
-				{
-					return;
-				}
-
-				const auto current = era::current();
-				if (current == era::hmw)
-				{
-					return;
-				}
-
-				if (!utils::io::file_exists(era_profile(current)))
-				{
-					seed_era_file(current);
-				}
-			}, scheduler::pipeline::main, 1s);
-
 			era::on_change([](const std::string& next)
 			{
-				g_switch_retries = 0;
 				apply(g_last_era, next);
-
-				// v20: the file exists from this moment on, whatever the main thread does later
-				seed_era_file(next);
-
-				// v18 point 2: the classes change at the switch. Flush + load run on the main thread
-				// and only in the frontend (a running server keeps its classes until the match ends).
-				// v19: a switch that has to wait is REMEMBERED and retried when the match ends - the
-				// old code just returned, so the session kept the old era's classes in memory while
-				// era::current() was the new one, and mpdata_path() refused every write for the rest
-				// of the session (the class edits and the presets were never saved).
-				scheduler::once([next]()
-				{
-					if (game::SV_Loaded() && !game::VirtualLobby_Loaded())
-					{
-						console::info("[era] classes: in a match, the classes switch after it\n");
-						pending_switch = next;
-						return;
-					}
-
-					switch_blob(next);
-				}, scheduler::pipeline::main);
+				scheduler::once([]() { reconcile(); }, scheduler::pipeline::main);
 			});
 
-			// v19: the retry for a switch that was deferred in a match
-			scheduler::loop([]()
-			{
-				if (pending_switch.empty() || (game::SV_Loaded() && !game::VirtualLobby_Loaded()))
-				{
-					return;
-				}
-
-				const auto next = pending_switch;
-				pending_switch.clear();
-				console::info("[era] classes: the deferred switch to \"%s\" runs now\n", next.c_str());
-				switch_blob(next);
-			}, scheduler::pipeline::main, 2s);
+			// a game started with +set mwx_era mwr finds its file on the first read
+			scheduler::once([]() { reconcile(); }, scheduler::pipeline::main);
+			scheduler::loop([]() { reconcile(); }, scheduler::pipeline::main, 250ms);
 
 			command::add("mwx_era_classes", []()
 			{

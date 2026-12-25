@@ -100,36 +100,25 @@ local function replacement_for(ref, side, data)
 	return nil, nil
 end
 
-local function get(controller, group, slot, field)
-	local args = { controller, group, "customClasses", slot }
+local function get(controller, group, key, slot, field)
+	local args = { controller, group, key, slot }
 	for _, part in ipairs(field) do args[#args + 1] = part end
 	local ok, value = pcall(Engine.GetPlayerData, unpack(args))
 	if ok then return value end
 	return nil
 end
 
-local function set(controller, group, slot, field, value)
-	local args = { controller, group, "customClasses", slot }
+local function set(controller, group, key, slot, field, value)
+	local args = { controller, group, key, slot }
 	for _, part in ipairs(field) do args[#args + 1] = part end
 	args[#args + 1] = value
 	return pcall(Engine.SetPlayerData, unpack(args))
 end
 
-local function memory_is_this_era(name)
-	local ok, loaded = pcall(function() return Engine.GetDvarString("mwx_era_classes_loaded") end)
-	if not ok or type(loaded) ~= "string" or loaded == "" then
-		return false, "memory era unknown"
-	end
-	if loaded ~= name then
-		return false, ("memory holds \"%s\""):format(loaded)
-	end
-	return true, "ok"
-end
-
 -- one weapon slot of one class: returns true when it was rewritten
-local function fix_weapon(controller, group, slot, side, data, name, log)
+local function fix_weapon(controller, group, key, slot, side, data, name, log)
 	local index = side == "primary" and 0 or 1
-	local weapon = get(controller, group, slot, { "weaponSetups", index, "weapon" })
+	local weapon = get(controller, group, key, slot, { "weaponSetups", index, "weapon" })
 	if not is_ref(weapon) then
 		return false
 	end
@@ -146,11 +135,11 @@ local function fix_weapon(controller, group, slot, side, data, name, log)
 		return false
 	end
 
-	set(controller, group, slot, { "weaponSetups", index, "weapon" }, replacement)
-	set(controller, group, slot, { "weaponSetups", index, "camo" }, "none")
-	set(controller, group, slot, { "weaponSetups", index, "reticle" }, "none")
-	set(controller, group, slot, { "weaponSetups", index, "kit", "attachKit" }, "none")
-	set(controller, group, slot, { "weaponSetups", index, "kit", "furnitureKit" }, "none")
+	set(controller, group, key, slot, { "weaponSetups", index, "weapon" }, replacement)
+	set(controller, group, key, slot, { "weaponSetups", index, "camo" }, "none")
+	set(controller, group, key, slot, { "weaponSetups", index, "reticle" }, "none")
+	set(controller, group, key, slot, { "weaponSetups", index, "kit", "attachKit" }, 0)
+	set(controller, group, key, slot, { "weaponSetups", index, "kit", "furnitureKit" }, 0)
 
 	log[#log + 1] = ("slot %d %s: %s -> %s (%s)"):format(slot, side, weapon, replacement, tostring(why))
 	return true
@@ -160,39 +149,22 @@ function MWX.Apply()
 	local name = era()
 	if name == "hmw" then return "era hmw" end
 
-	local ready, why = memory_is_this_era(name)
-	if not ready then
-		MWX.log = "not applied: " .. why
-		print("mwx era: class data " .. MWX.log)
-		return MWX.log
-	end
-
-	-- the presets own a slot whose primary is not an era gun (they write the whole class: guns,
-	-- perks, equipment). They run first, so this script only fixes what they left - otherwise the
-	-- single gun swap here would make the slot look "era-owned" and the preset would never be written.
-	if type(LUI.MWXEraPresets) == "table" and type(LUI.MWXEraPresets.Apply) == "function" then
-		local ok, result = pcall(LUI.MWXEraPresets.Apply)
-		if ok and type(result) == "string" and string.find(result, "not applied", 1, true) then
-			MWX.log = "not applied: presets not ready (" .. result .. ")"
-			print("mwx era: class data " .. MWX.log)
-			return MWX.log
-		end
-	end
-
 	local data = era_data(name)
 	if data == nil then
 		return "no era data for " .. name
 	end
 
-	local group = CoD.StatsGroup.Ranked
-	if group == nil then return "no ranked group" end
-
 	local controller = 0
 	local log = {}
 	local changed = 0
-	for slot = 0, MWX.slots - 1 do
-		if fix_weapon(controller, group, slot, "primary", data, name, log) then changed = changed + 1 end
-		if fix_weapon(controller, group, slot, "secondary", data, name, log) then changed = changed + 1 end
+	for _, target in ipairs({ { "Ranked", "customClasses" }, { "Private", "privateMatchCustomClasses" } }) do
+		local group, key = CoD.StatsGroup[target[1]], target[2]
+		if group ~= nil then
+			for slot = 0, MWX.slots - 1 do
+				if fix_weapon(controller, group, key, slot, "primary", data, name, log) then changed = changed + 1 end
+				if fix_weapon(controller, group, key, slot, "secondary", data, name, log) then changed = changed + 1 end
+			end
+		end
 	end
 
 	for _, line in ipairs(log) do
@@ -210,44 +182,29 @@ function MWX.SelfTest()
 	return "MWXEraClassFix era=" .. tostring(name) .. " last=" .. tostring(MWX.log)
 end
 
--- the same retry as era_presets: the blob switch runs on the main thread after era::set, so this
--- script can load while the memory still belongs to the old era
-function MWX.ApplyWithRetry(attempt)
-	attempt = attempt or 1
-	local name = era()
-	if name == "hmw" then return end
+-- C++ (era_classes.cpp) calls this once each time an era's profile has come into memory. An answer
+-- that starts with "ok" lets it save the result and drop the "new era" marker.
+function MWX.OnLoaded(name, fresh)
+	if era() ~= name then return "another era now" end
 
-	local result = MWX.Apply()
-	if type(result) == "string" and string.find(result, "not applied", 1, true) and attempt <= 6 then
-		local token = (MWX.retry_token or 0) + 1
-		MWX.retry_token = token
-		-- v23 point 3: close the previous retry timer before the next one is added - two timers with
-		-- the same id made LUI throw "Element has duplicate id mwx_era_class_fix_retry_timer" (and the era change
-		-- callback failed). The id carries the token as well.
-		if MWX.retry_timer ~= nil then
-			pcall(function() MWX.retry_timer:close() end)
-			MWX.retry_timer = nil
-		end
-		local timer = LUI.UITimer.new(500, "mwx_era_class_fix_retry", nil, true)
-		timer.id = "mwx_era_class_fix_retry_timer_" .. token
-		MWX.retry_timer = timer
-		local root = Engine.GetLuiRoot()
-		if root ~= nil then
-			root:addElement(timer)
-			root:registerEventHandler("mwx_era_class_fix_retry", function()
-				if MWX.retry_token ~= token then return true end
-				pcall(function() timer:close() end)
-				if MWX.retry_timer == timer then MWX.retry_timer = nil end
-				MWX.ApplyWithRetry(attempt + 1)
-				return true
-			end)
+	-- the engine answers nil for the whole profile until PLAY ONLINE was opened once
+	for _, target in ipairs({ { "Ranked", "customClasses" }, { "Private", "privateMatchCustomClasses" } }) do
+		if get(0, CoD.StatsGroup[target[1]], target[2], 0, { "weaponSetups", 0, "weapon" }) == nil then
+			return "wait"
 		end
 	end
-end
 
-if type(MWXEra) == "table" and type(MWXEra.OnChange) == "function" then
-	pcall(function() MWXEra.OnChange(function() MWX.ApplyWithRetry(1) end) end)
-end
-if era() ~= "hmw" then
-	pcall(function() MWX.ApplyWithRetry(1) end)
+	-- the presets own a whole slot (guns, perks, equipment), so they come first
+	local presets = "no preset script"
+	if type(LUI.MWXEraPresets) == "table" and type(LUI.MWXEraPresets.Apply) == "function" then
+		local ok, result = pcall(LUI.MWXEraPresets.Apply, fresh)
+		presets = tostring(result)
+		if not ok then return "presets failed: " .. presets end
+	elseif fresh then
+		return presets
+	end
+
+	local ok, result = pcall(MWX.Apply)
+	if not ok then return "class fix failed: " .. tostring(result) end
+	return "ok: " .. presets .. " / " .. tostring(result)
 end

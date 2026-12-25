@@ -6,7 +6,11 @@
 -- (mp_hud\charselectmenu.dec.lua createClassTable) stops at the first locked slot. A fresh era profile
 -- starts at prestige 0, so slots 6-10 came up locked (the picture). The user wants all ten open in
 -- every era, so the gate answers "not locked" and the count is raised to ten.
-if not Engine.InFrontend() or not Engine.IsMultiplayer() then
+if not Engine.IsMultiplayer() then
+	return
+end
+-- the class list of a match locks slots 6-10 the same way (era hmw stays as it was there)
+if not Engine.InFrontend() and (type(MWXEra) ~= "table" or MWXEra.Name() == "hmw") then
 	return
 end
 if Cac == nil then

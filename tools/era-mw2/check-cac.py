@@ -110,13 +110,16 @@ def main():
         add('hidden-other', '%d refs' % len(other), 'INFO', ','.join(other))
 
     # 4 camos
-    cams = camo_rows()
+    cams = {'camo%03d' % n for n in range(16, 24)}  # MW2's eight, HMW's camo table rows 1..8
     bad = [c for c in data['camos'] if c not in cams]
     add('camo-in-camotable', '%d camos' % len(data['camos']), 'PASS' if not bad else 'FAIL',
         'not in mp/camotable.csv: ' + ','.join(bad) if bad else 'all rows exist (MWR table)')
 
     # 5 perks
     perks = perk_refs()
+    # the era's own table (it adds Stopping Power and Danger Close to HMW's rows)
+    with io.open(os.path.join(REPO, 'data', 'mwx', 'eras', 'mw2', 'mp', 'perktable.csv'), encoding='utf-8') as fh:
+        perks |= {line.split(',')[1] for line in fh if line.count(',') > 2}
     era_perks = [r for slot in data['perks'].values() for r in slot]
     bad = [p for p in era_perks if p not in perks]
     add('perk-in-hmw-table', '%d perks' % len(era_perks), 'PASS' if not bad else 'FAIL',

@@ -47,6 +47,23 @@ local function add_tab(args)
     args.subCategories[#args.subCategories + 1] = TAB
 end
 
+-- another era: a tab without a gun of that era goes (MW2 has no primary shotguns, no melee weapons)
+local function drop_empty_tabs(args)
+    if type(MWXEra) ~= "table" or MWXEra.Name() == "hmw" then return end
+    if type(args) ~= "table" or type(args.subCategories) ~= "table" then return end
+    local kept = {}
+    for _, tab in ipairs(args.subCategories) do
+        local rows = nil
+        for _, category in ipairs({ args.storageCategory, "Primary", "Secondary" }) do
+            local group = Cac.Weapons[category]
+            rows = rows or (type(group) == "table" and group[tab.weaponCategory]) or nil
+        end
+        if type(rows) ~= "table" or #rows > 0 then kept[#kept + 1] = tab end
+    end
+    -- a new list: the menu script keeps its own one for the next open
+    if #kept > 0 then args.subCategories = kept end
+end
+
 local function install()
     local types = LUI and LUI.MenuBuilder and LUI.MenuBuilder.m_types_build
     if types == nil or types.__mwx_shotgun_tab then return false end
@@ -63,6 +80,7 @@ local function install()
         end
         -- v27: our tab insert must never break the menu (a throw in a builder closes the menu)
         pcall(add_tab, args)
+        pcall(drop_empty_tabs, args)
         return base(...)
     end
     types.__mwx_shotgun_tab = true

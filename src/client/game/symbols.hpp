@@ -87,6 +87,9 @@ namespace game
 	WEAK symbol<void(msg_t* buf, const void* data, int length)> MSG_WriteData { 0x4EBF50 };
 
 	WEAK symbol<__int64(int controller)> LiveStorage_GetActiveStatsSource { 0x19C7B0 };
+	// the stats memory is kept scrambled with a random key; the names are ours
+	WEAK symbol<void(int controller, int type, int source)> LiveStorage_ScrambleStats { 0x19E9D0 };
+	WEAK symbol<void(int controller, int type, int source)> LiveStorage_UnscrambleStats { 0x19EDD0 };
 	WEAK symbol<unsigned int(const char* omnvar)> Omnvar_GetIndexByName{ 0x5A44A0 };
 	WEAK symbol<OmnvarDef*(unsigned int omnvarIndex)> Omnvar_GetDef{ 0x5A4460 };
 	WEAK symbol<OmnvarData*(unsigned int controllerIndex, unsigned int omnvarIndex)> CG_Omnvar_GetData{ 0x5A4250 };

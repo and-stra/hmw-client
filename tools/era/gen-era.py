@@ -28,7 +28,7 @@ import sys
 
 ERAS = ["hmw", "mwr", "mw2"]
 GUN_CLASSES = ["assault", "smg", "lmg", "sniper", "shotgun", "marksman", "launcher", "special",
-               "pistol"]
+               "pistol", "machine_pistol", "melee"]
 MODE_STATES = ["original", "adapted", "hidden"]
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

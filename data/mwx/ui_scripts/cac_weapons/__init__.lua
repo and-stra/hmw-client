@@ -167,6 +167,12 @@ local function sync_cac_weapons(cleanup)
         return
     end
 
+    -- any other era: ui_scripts\era_cac built the lists from the era's data; adding and removing rows
+    -- of HMW's table here would only mix the eras again
+    if type(MWXEra) == "table" and MWXEra.Name() ~= "hmw" then
+        return
+    end
+
     -- v27 (MAIN: era mwr's CAC showed UMP45 / MP412): `era_sets` was read ONCE when this chunk
     -- loaded - in era hmw, i.e. nil - so the era filter did nothing after a switch to mwr and HMW's
     -- MW2 guns stayed in Cac.Weapons. Read the era again on every sync (MWXEraLists caches per era).

@@ -17,6 +17,7 @@
 #include "attach_kits.hpp"
 #include "attach_probe.hpp"
 #include "era.hpp"
+#include "era_tables.hpp"
 #include "ph_props.hpp"
 #include "load_timing.hpp"
 #include "scheduler.hpp"
@@ -300,7 +301,17 @@ namespace fastfiles
 				if (*kind && era::overrides(kind, name))
 				{
 					const auto key = to_lower_copy(name);
-					auto era_result = find_era_copy(type, key);
+					auto era_result = game::XAssetHeader{};
+					if (type == game::ASSET_TYPE_STRINGTABLE)
+					{
+						era_result.stringTable = era_tables::find(era::current(), key, result.stringTable);
+					}
+
+					if (!era_result.data)
+					{
+						era_result = find_era_copy(type, key);
+					}
+
 					if (!era_result.data)
 					{
 						const auto era_name = era::lookup_name(kind, name);
@@ -425,7 +436,9 @@ namespace fastfiles
 						result.stringTable = factions::patch_stringtable(result.stringTable);
 						result.stringTable = armies::patch_stringtable(result.stringTable);
 
-						const auto override_stringtable = db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, override_asset_name.data(), 0);
+						// our override tables replace HMW's, never the era's own
+						const auto override_stringtable = era_answered ? game::XAssetHeader{} :
+							db_find_xasset_header_hook.invoke<game::XAssetHeader>(type, override_asset_name.data(), 0);
 						if (override_stringtable.stringTable)
 						{
 							result.stringTable = override_stringtable.stringTable;

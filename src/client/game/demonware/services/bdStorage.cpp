@@ -168,7 +168,7 @@ namespace demonware
 		buffer->read_blob(&data);
 		buffer->read_uint64(&owner);
 
-		era_classes::set_access(era_classes::access::write);
+		era_classes::set_access(era_classes::access::write, &data);
 		const auto path = get_user_file_path(filename);
 		if (path.empty())
 		{
@@ -225,7 +225,8 @@ namespace demonware
 		if (name == "h2mdta")
 		{
 			const auto path = era_classes::mpdata_path();
-			if (!path.empty())
+			// a refused write must not fall through to the live (era hmw) file below
+			if (!path.empty() || era_classes::current_access() == era_classes::access::write)
 			{
 				return path;
 			}
@@ -281,7 +282,7 @@ namespace demonware
 			buffer->read_uint32(&unk);
 			buffer->read_bool(&priv);
 
-			era_classes::set_access(era_classes::access::write);
+			era_classes::set_access(era_classes::access::write, &data);
 			const auto path = get_user_file_path(filename);
 			if (!path.empty())
 			{
@@ -383,7 +384,8 @@ namespace demonware
 					// The engine leaves the memory as it was, so the era of the blob in memory is
 					// unknown now - every write is refused until a read succeeds (era_classes), and
 					// the seed (era_classes::seed_era_file) makes sure a miss cannot happen again.
-					era_classes::set_loaded_era("");
+					// With no stats in memory the engine starts a default profile: that one is this era's.
+					era_classes::set_loaded_era(era_classes::memory_loaded() ? "" : era::current());
 					era_classes::log_access("read-miss", era_classes::era_profile(era::current()),
 						era::current(), 0);
 				}
@@ -422,7 +424,7 @@ namespace demonware
 			buffer->read_uint32(&version);
 			buffer->read_bool(&priv);
 
-			era_classes::set_access(era_classes::access::write);
+			era_classes::set_access(era_classes::access::write, &data);
 			const auto path = get_user_file_path(filename);
 			if (!path.empty())
 			{
