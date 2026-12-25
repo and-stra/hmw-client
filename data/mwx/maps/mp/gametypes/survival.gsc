@@ -948,7 +948,8 @@ mwx_surv_summary(wave, spawned)
 
     if (level.mwx_surv.placeholder.size > 0)
     {
-        text = text + " | ";
+        // no "|" in a field of the HUD string: the Lua splits on it
+        text = text + " / ";
         foreach (type in level.mwx_surv.placeholder)
             text = text + type + " (placeholder) ";
     }

@@ -31,7 +31,7 @@ local function update()
     if hud == nil or hud == "" then return nil end
 
     local state, wave, total, enemies, timer, summary, elapsed =
-        string.match(hud, "^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
+        string.match(hud, "^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)|([^|]*)$")
     if state == nil then return nil end
 
     local lines = {}
