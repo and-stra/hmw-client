@@ -46,6 +46,7 @@ Index of the project documentation, one line per document. [backlog.md](backlog.
 | [subsystems/weapons/icons.md](subsystems/weapons/icons.md) | the MWR-style weapon icon renderer |
 | [subsystems/weapons/hmw-reference.md](subsystems/weapons/hmw-reference.md) | HMW weapon/perk reference tables |
 | [subsystems/weapons/scope.md](subsystems/weapons/scope.md) | weapon scope rules: what is in CAC, attachments, icons |
+| [subsystems/weapons/riot-shield.md](subsystems/weapons/riot-shield.md) | Riot Shield: what ships, what is missing, where it could come from (findings only) |
 
 ## Map ports
 

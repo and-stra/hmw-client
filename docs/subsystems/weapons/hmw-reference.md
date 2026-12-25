@@ -377,7 +377,8 @@ name - Slasher does exactly that with `h1_colt45` and `h1_meleeshovel`
 - `h2_scavenger_bag` is a script model that shows to players with `specialty_scavenger`, not a gun
   [HMW-GSC/maps/mp/gametypes/_weapons.gsc:1-16].
 - `h2_riotshield_mp` is referenced by the weapons code but **excluded from precache**, and it has
-  no row in the runtime statstable pool - the content is not in this install. See 2.5.
+  no row in the runtime statstable pool - the content is not in this install. See 2.5, and
+  [riot-shield.md](riot-shield.md) for what would be needed to port it (findings only).
 - `airstrike_mp`, `helicopter_mp`, `radar_mp` are killstreak/script refs, not handheld weapons
   (H1 dump `statstable.csv` class `weapon_other`/empty; they are used by the killstreak scripts,
   e.g. HMW-GSC/maps/mp/h2_killstreaks/_airstrike.gsc).
