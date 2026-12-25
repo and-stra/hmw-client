@@ -69,6 +69,12 @@ MWX.fallback = {
 }
 
 local function color(rgb)
+	if type(rgb) == "string" then -- "#rrggbb"
+		local red, green, blue = string.match(rgb, "^#(%x%x)(%x%x)(%x%x)$")
+		if red ~= nil then
+			return { r = tonumber(red, 16) / 255, g = tonumber(green, 16) / 255, b = tonumber(blue, 16) / 255 }
+		end
+	end
 	if type(rgb) ~= "table" then return Colors.white end
 	return { r = rgb[1] or 1, g = rgb[2] or 1, b = rgb[3] or 1 }
 end
@@ -569,24 +575,7 @@ function MWX.Step(delta, controller)
 	if MWX.loading then return true end
 	if not main_menu_open() or in_lobby() then return false end
 
-	-- I (REPLY-ERA-SHOTS-1): the era is read fresh at every press. With MWX.shown the index could be
-	-- stale (the era changed while a submenu was open) and the step landed on the same era - the press
-	-- did nothing after the CAC had been opened once.
-	local current = MWX.Current()
-	local index = nil
-	for i = 1, #MWX.order do
-		if MWX.order[i] == current then index = i end
-	end
-	local next_index
-	if index == nil then
-		next_index = delta > 0 and 1 or #MWX.order
-	else
-		next_index = index + delta
-		if next_index < 1 then next_index = #MWX.order end
-		if next_index > #MWX.order then next_index = 1 end
-	end
-	if MWX.order[next_index] == current then return false end
-	MWX.Switch(MWX.order[next_index])
+	MWX.OpenPicker(delta)
 	return true
 end
 
@@ -679,11 +668,169 @@ function MWX.Switch(era)
 	end
 end
 
+-- The era picker (user, 25 Dec): LB/RB opens it on the neighbour of the present era, moving costs
+-- nothing, only A loads. So an era far down the list is one load away, not one per step.
+local PICKER = "mwx_era_picker"
+local CARD_W, CARD_H, CARD_GAP, MAX_CARDS = 230, 120, 16, 5
+
+local function era_index(era)
+	for i = 1, #MWX.order do
+		if MWX.order[i] == era then return i end
+	end
+	return 1
+end
+
+local function build_picker()
+	local cover = CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All)
+	cover.alpha = 1
+	local screen = LUI.UIElement.new(cover)
+	screen.id = PICKER
+
+	local back = CoD.CreateState(0, 0, 0, 0, CoD.AnchorTypes.All)
+	back.material = register("white")
+	back.color = Colors.black
+	back.alpha = 0.82
+	screen:addElement(LUI.UIImage.new(back))
+
+	local current = MWX.Current()
+	local picker = { index = MWX.picker_start or era_index(current), cards = {} }
+	MWX.picker = picker
+
+	local function text(parent, value, left, top, right, height, tint, alpha, font)
+		local state = CoD.CreateState(left, top, right, nil, CoD.AnchorTypes.None)
+		state.height = height
+		state.font = font or CoD.TextSettings.TitleFontSmallBold.Font
+		state.alignment = LUI.Alignment.Center
+		state.color = tint
+		state.alpha = alpha
+		local element = LUI.UIText.new(state)
+		element:setText(value)
+		parent:addElement(element)
+		element.mwx_state = state
+		return element
+	end
+
+	-- setColor does nothing on these elements: the colour is a state, like the alpha
+	local function paint(element, tint, alpha)
+		local state = {}
+		for key, value in pairs(element.mwx_state) do state[key] = value end
+		state.color, state.alpha = tint, alpha
+		element:registerAnimationState("mwx_paint", state)
+		element:animateToState("mwx_paint", 0)
+	end
+
+	text(screen, "CHOOSE ERA", -400, -130, 400, 26, Colors.white, 1)
+
+	-- the cards that fit; with more eras than cards the row slides so that the choice is always in it
+	local count = math.min(#MWX.order, MAX_CARDS)
+	local width = count * CARD_W + (count - 1) * CARD_GAP
+	for slot = 1, count do
+		local left = -width / 2 + (slot - 1) * (CARD_W + CARD_GAP)
+		local card = { left = left }
+
+		local frame = CoD.CreateState(left - 2, -CARD_H / 2 - 2, left + CARD_W + 2, CARD_H / 2 + 2, CoD.AnchorTypes.None)
+		frame.material = register("white")
+		frame.alpha = 0
+		card.frame = LUI.UIImage.new(frame)
+		card.frame.mwx_state = frame
+		screen:addElement(card.frame)
+
+		local fill = CoD.CreateState(left, -CARD_H / 2, left + CARD_W, CARD_H / 2, CoD.AnchorTypes.None)
+		fill.material = register("white")
+		fill.color = { r = 0.07, g = 0.07, b = 0.08 }
+		fill.alpha = 1
+		screen:addElement(LUI.UIImage.new(fill))
+
+		card.short = text(screen, "", left, -26, left + CARD_W, 32, Colors.white, 1)
+		card.title = text(screen, "", left + 6, 14, left + CARD_W - 6, 11, Colors.white, 0.7)
+		card.state = text(screen, "", left, 36, left + CARD_W, 10, Colors.white, 0.6)
+
+		-- the mouse: over = choose, click = take it
+		local area = CoD.CreateState(left, -CARD_H / 2, left + CARD_W, CARD_H / 2, CoD.AnchorTypes.None)
+		local button = LUI.UIButton.new(area)
+		button.id = "mwx_era_card_" .. slot
+		button:registerEventHandler("button_over", function()
+			picker.index = picker.first + slot - 1
+			picker.show()
+		end)
+		button:registerEventHandler("button_action", function() picker.take() end)
+		screen:addElement(button)
+		picker.cards[slot] = card
+	end
+
+	picker.show = function()
+		picker.first = math.max(1, math.min(picker.index - math.floor(count / 2), #MWX.order - count + 1))
+		for slot, card in ipairs(picker.cards) do
+			local era = MWX.order[picker.first + slot - 1]
+			local data = MWX.Data(era) or {}
+			local accent = color(data.colors and data.colors.accent) or Colors.white
+			local chosen = picker.first + slot - 1 == picker.index
+			card.short:setText(string.upper(data.short or era))
+			card.title:setText((string.gsub(string.upper(data.title or data.name or ""), "^CALL OF DUTY:%s*", "")))
+			card.state:setText(era == current and "PLAYING NOW" or "")
+			paint(card.short, chosen and accent or Colors.white, chosen and 1 or 0.55)
+			paint(card.frame, accent, chosen and 1 or 0)
+		end
+	end
+
+	picker.move = function(delta)
+		picker.index = (picker.index - 1 + delta) % #MWX.order + 1
+		picker.show()
+	end
+
+	picker.close = function()
+		MWX.picker = nil
+		LUI.FlowManager.RequestLeaveMenu(screen)
+	end
+
+	picker.take = function()
+		local era = MWX.order[picker.index]
+		picker.close()
+		if era ~= MWX.Current() then MWX.Switch(era) end
+	end
+
+	local keys = LUI.UIBindButton.new()
+	keys.id = "mwx_era_picker_keys"
+	keys.handlePrimary = true
+	local function on(event, action)
+		keys:registerEventHandler(event, function()
+			action()
+			return true
+		end)
+	end
+	on("button_action", function() picker.take() end)
+	on("button_secondary", function() picker.close() end)
+	on("button_left", function() picker.move(-1) end)
+	on("button_right", function() picker.move(1) end)
+	on("button_shoulderl", function() picker.move(-1) end)
+	on("button_shoulderr", function() picker.move(1) end)
+	screen:addElement(keys)
+
+	text(screen, gamepad() and "LB / RB  CHOOSE     A  LOAD     B  BACK" or "Q / E  CHOOSE     ENTER  LOAD     ESC  BACK",
+		-400, 92, 400, 11, Colors.white, 0.6)
+
+	picker.show()
+	return screen
+end
+
+pcall(function()
+	LUI.MenuBuilder.registerPopupType(PICKER, build_picker)
+end)
+
+function MWX.OpenPicker(delta)
+	MWX.picker_start = (era_index(MWX.Current()) - 1 + delta) % #MWX.order + 1
+	LUI.FlowManager.RequestPopupMenu(nil, PICKER, true, 0, false)
+end
+
 function MWX.WrapKeys()
 	if type(LUI.MWXMenuKeys) ~= "table" or type(LUI.MWXMenuKeys.OnKey) ~= "function" then return false end
 	if LUI.MWXMenuKeys.OnKey == MWX.wrapped_onkey then return true end
 	local original = LUI.MWXMenuKeys.OnKey
 	MWX.wrapped_onkey = function(direction)
+		if MWX.picker ~= nil then
+			MWX.picker.move(direction == "next" and 1 or -1)
+			return
+		end
 		if MWX.block ~= nil and main_menu_open() and not in_lobby() then
 			if MWX.Step(direction == "next" and 1 or -1, 0) then return end
 		end
@@ -742,8 +889,13 @@ local function on_open(menu)
 				return MWX.Step(delta, controller)
 			end
 		end
-		menu:registerEventHandler("button_shoulderr", era_key(1))
-		menu:registerEventHandler("button_shoulderl", era_key(-1))
+		-- 25 Dec: a handler on the menu itself never fires - only a UIBindButton turns the pad's raw
+		-- "gamepad_button" into button_shoulderr / button_shoulderl, and then only for itself
+		local bumpers = LUI.UIBindButton.new()
+		bumpers.id = "mwx_era_bumpers"
+		bumpers:registerEventHandler("button_shoulderr", era_key(1))
+		bumpers:registerEventHandler("button_shoulderl", era_key(-1))
+		menu:addElement(bumpers)
 	end)
 
 	-- B: after every script that adds a button has run, put the back/quit button last

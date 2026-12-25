@@ -391,6 +391,8 @@ namespace era
 		// LUI restart we know from vid_restart, without the renderer restart); no zone is unloaded.
 		// Only in the frontend: in a match the era is read at the next start anyway (GSC loads per
 		// match) and a LUI restart there would be wrong.
+		std::atomic<bool> g_switching = false;
+
 		void reload_menu_soon()
 		{
 			if (game::environment::is_dedi())
@@ -398,16 +400,19 @@ namespace era
 				return;
 			}
 
+			g_switching = true;
 			scheduler::once([]()
 			{
 				if (!ui_scripting::lui_running() || ui_scripting::is_loading())
 				{
+					g_switching = false;
 					console::info("[era] no menu to reload (LUI is not running)\n");
 					return;
 				}
 
 				if (game::CL_IsCgameInitialized() && !game::VirtualLobby_Loaded())
 				{
+					g_switching = false;
 					console::info("[era] in a match: the menu takes the era at the next start\n");
 					return;
 				}
@@ -417,6 +422,7 @@ namespace era
 				{
 					ui_scripting::restart([start]()
 					{
+						g_switching = false;
 						console::info("[era] the menu took the era in %i ms\n",
 							game::Sys_Milliseconds() - start);
 					});
@@ -530,6 +536,11 @@ namespace era
 			}
 		}
 		return false;
+	}
+
+	bool switching()
+	{
+		return g_switching;
 	}
 
 	const std::string& current()

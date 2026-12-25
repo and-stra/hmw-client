@@ -3,6 +3,7 @@
 
 #include "splitscreen.hpp"
 #include "splitscreen_input.hpp"
+#include "splitscreen_link.hpp"
 #include "command.hpp"
 #include "era.hpp"
 #include "console.hpp"
@@ -55,7 +56,7 @@ namespace splitscreen
 			HANDLE job = nullptr;
 			HANDLE child = nullptr;
 			DWORD child_pid = 0;
-			int guest_retries = 0;
+			std::vector<std::chrono::steady_clock::time_point> guest_restarts{};
 			RECT guest_rect{};
 			int host_port = 0;
 			std::chrono::steady_clock::time_point guest_started{};
@@ -843,6 +844,22 @@ namespace splitscreen
 				return;
 			}
 
+			// player 1 owns the era. Its files are loaded and the menu is rebuilt BEFORE any join: a
+			// guest with the other era's guns ends in a checksum error or in the wrong weapons
+			if (const auto host_era = link::host_era();
+				!s.connecting && era::valid(host_era) && host_era != era::current())
+			{
+				console::info("[ss] player 1 plays era %s, following\n", host_era.data());
+				push_state("menu", "", "");
+				era::set(host_era, true);
+				return;
+			}
+
+			if (era::switching())
+			{
+				return;
+			}
+
 			if (!answered)
 			{
 				s.connecting = false;
@@ -1062,6 +1079,7 @@ namespace splitscreen
 
 			s.child = nullptr;
 			s.child_pid = 0;
+			link::host_close();
 
 			notify_role();
 			console::info("[ss] splitscreen off\n");
@@ -1070,9 +1088,11 @@ namespace splitscreen
 		void watch_guest(const HANDLE process)
 		{
 			WaitForSingleObject(process, INFINITE);
+			DWORD exit_code = 0;
+			GetExitCodeProcess(process, &exit_code);
 			CloseHandle(process);
 
-			scheduler::once([]
+			scheduler::once([exit_code]
 			{
 				auto& s = state();
 				if (s.current != role::host)
@@ -1080,15 +1100,18 @@ namespace splitscreen
 					return;
 				}
 
-				// the first start of a second instance is known to fail now and then
-				// (the same cold-start flakiness the test runners retry once, STAB-16):
-				// a guest that dies within 20 s is started once more
-				const auto lived = std::chrono::steady_clock::now() - s.guest_started;
-				if (s.guest_retries < 1 && lived < std::chrono::seconds(20))
+				// Player 2 left by herself (exit code 0): back to full screen. Anything else is a crash
+				// or a hang: her game starts again and joins the running match, player 1 plays on.
+				// More than three times in ten minutes is no accident any more.
+				const auto now = std::chrono::steady_clock::now();
+				const auto lived = now - s.guest_started;
+				std::erase_if(s.guest_restarts, [now](const auto time) { return now - time > 10min; });
+				if (exit_code != 0 && s.guest_restarts.size() < 3)
 				{
-					s.guest_retries++;
-					console::warn("[ss] player 2 exited after %i ms, retrying once\n",
-						static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(lived).count()));
+					s.guest_restarts.push_back(now);
+					console::warn("[ss] player 2's game ended with 0x%08lX after %i s, starting it again (%zu of 3)\n",
+						exit_code, static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(lived).count()),
+						s.guest_restarts.size());
 
 					if (s.job)
 					{
@@ -1105,6 +1128,29 @@ namespace splitscreen
 				console::info("[ss] player 2 exited, going back to full screen\n");
 				restore_host();
 			}, scheduler::pipeline::main);
+		}
+
+		// host: tells player 2 the era and looks after her game
+		void host_tick()
+		{
+			auto& s = state();
+			if (s.current != role::host)
+			{
+				return;
+			}
+
+			link::host_publish(era::current());
+
+			// a map load blocks her main thread for half a minute and more; a start takes up to two
+			constexpr auto hang_limit_ms = 120000;
+			const auto age = link::guest_age_ms();
+			const auto started = std::chrono::steady_clock::now() - s.guest_started;
+			if (s.child && s.child_pid && started > 180s && (age < 0 || age > hang_limit_ms))
+			{
+				console::error("[ss] no sign of life from player 2 for %lld s, ending her game\n", age / 1000);
+				TerminateProcess(s.child, 0xDEAD); // watch_guest starts it again
+				s.child_pid = 0;
+			}
 		}
 
 		int own_debug_port()
@@ -1128,6 +1174,12 @@ namespace splitscreen
 		bool spawn_guest(const RECT& rect, const int host_port)
 		{
 			auto& s = state();
+
+			if (!link::host_open(host_port))
+			{
+				console::error("[ss] no shared memory for player 2 (error %lu)\n", GetLastError());
+			}
+			link::host_publish(era::current());
 
 			const auto exe = guest_executable();
 			const auto farm = utils::nt::library{}.get_folder() / guest_folder;
@@ -1281,6 +1333,20 @@ namespace splitscreen
 				guard_tick();
 				return state().window_ready ? scheduler::cond_end : scheduler::cond_continue;
 			}, scheduler::pipeline::main, 50ms);
+			if (!link::guest_open(s.peer))
+			{
+				console::error("[ss] no line to player 1 (error %lu)\n", GetLastError());
+			}
+			scheduler::loop([]
+			{
+				const auto& guest = state();
+				const auto step = in_game() ? link::guest_step::ingame
+					: guest.connecting ? link::guest_step::joining
+					: era::switching() ? link::guest_step::switching
+					: link::host_era() == era::current() ? link::guest_step::ready : link::guest_step::menu;
+				link::guest_publish(step, era::current());
+			}, scheduler::pipeline::main, 500ms);
+
 			if (!utils::flags::has_flag("ss_no_link"))
 			{
 				scheduler::loop(link_tick, scheduler::pipeline::network, 2s);
@@ -1493,7 +1559,7 @@ namespace splitscreen
 
 		s.guest_rect = guest_rect;
 		s.host_port = host_port;
-		s.guest_retries = 0;
+		s.guest_restarts.clear();
 		s.target = host_rect;
 		s.target_valid = true;
 		s.current = role::host;
@@ -1689,6 +1755,16 @@ namespace splitscreen
 				{
 					restore_saved_window();
 				}
+
+				scheduler::loop(host_tick, scheduler::pipeline::main, 1s);
+				// both games: one line with the state of the line between them (bin\ss-gate reads it)
+				command::add("mwx_ss_link", []
+				{
+					console::info("[ss] link role=%i era=%s host_era=%s guest_era=%s guest_step=%i guest_age=%lld restarts=%zu\n",
+						static_cast<int>(state().current), era::current().data(), link::host_era().data(),
+						link::guest_era().data(), static_cast<int>(link::guest_state()), link::guest_age_ms(),
+						state().guest_restarts.size());
+				});
 
 				notify_role();
 			}, scheduler::pipeline::main);

@@ -38,7 +38,13 @@ namespace era
 	// Switch. Unknown name or the current era: no switch (false / true with no callback). The dvar
 	// mwx_era follows, every callback runs, and the menu Lua is reloaded (reload_menu false when the
 	// caller is already rebuilding the frontend, e.g. a LAN join). Callable at run time, any thread.
+	// true from the moment a menu reload is ordered until the menu of the new era is open
+	bool switching();
+
 	bool set(const std::string& name, bool reload_menu = true);
+
+	// true from the moment a menu reload is ordered until the menu of the new era is open
+	bool switching();
 
 	// Called after every real switch with the new era name. Returns a token for remove().
 	int on_change(std::function<void(const std::string&)> callback);

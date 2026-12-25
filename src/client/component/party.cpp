@@ -446,8 +446,21 @@ namespace party
 					const auto host_era = info.get("mwx_era");
 					if (era::valid(host_era) && host_era != era::current())
 					{
-						console::info("[era] the host runs era \"%s\"\n", host_era.c_str());
-						era::set(host_era, false);
+						// The era is more than a name: its gun files have to be loaded and the menu is
+						// rebuilt. So this join ends here and starts again when the era is ready.
+						console::info("[era] the host runs era \"%s\", loading it before the join\n", host_era.c_str());
+						connecting_to_server = false;
+						era::set(host_era, true);
+						scheduler::schedule([target, started = std::chrono::steady_clock::now()]
+						{
+							if (era::switching() && std::chrono::steady_clock::now() - started < 60s)
+							{
+								return scheduler::cond_continue;
+							}
+							party::connect(target);
+							return scheduler::cond_end;
+						}, scheduler::pipeline::main, 500ms);
+						return;
 					}
 				}
 
