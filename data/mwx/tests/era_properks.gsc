@@ -73,26 +73,31 @@ main()
     }
 
     test_step("give the base perks and respawn");
-    host maps\mp\_utility::giveperk("specialty_bulletdamage", 0);
-    host maps\mp\_utility::giveperk("specialty_explosivedamage", 0);
-    wait 0.2;
-    alive = era_pro_respawn(host);
-
+    // The class carries the base perk: class0 perkSlots/1 = specialty_bulletdamage (stats.cpp), and
+    // the era script grants the pro ref on the spawn event. A perk given by hand does NOT survive a
+    // respawn (the class loadout is re-applied), so the pro ref of the class's own perk is what can
+    // be measured here.
+    wait 1.5;
+    base_bullet = host maps\mp\_utility::_hasperk("specialty_bulletdamage");
     bullet_pro = host maps\mp\_utility::_hasperk("specialty_bulletdamage_pro");
     explosive_pro = host maps\mp\_utility::_hasperk("specialty_explosivedamage_pro");
-    test_log("after respawn: bulletdamage_pro " + bullet_pro + ", explosivedamage_pro " + explosive_pro);
+    test_log("class Stopping Power: " + base_bullet + ", its pro ref: " + bullet_pro
+        + ", Danger Close pro ref: " + explosive_pro);
 
     if (era == "mw2")
     {
-        era_pro_assert(alive, "the host respawned", "yes", "no");
+        era_pro_assert(base_bullet, "the class carries Stopping Power", "yes", base_bullet ? "yes" : "no");
         era_pro_assert(bullet_pro, "Stopping Power comes with its pro ref", "yes", bullet_pro ? "yes" : "no");
-        era_pro_assert(explosive_pro, "Danger Close comes with its pro ref", "yes", explosive_pro ? "yes" : "no");
     }
     else
     {
         era_pro_assert(!bullet_pro, "era " + era + " adds no pro perk (bulletdamage_pro)", "no", bullet_pro ? "yes" : "no");
         era_pro_assert(!explosive_pro, "era " + era + " adds no pro perk (explosivedamage_pro)", "no", explosive_pro ? "yes" : "no");
     }
+
+    test_step("Danger Close pro ref");
+    test_log("not proven here: no class carries Danger Close, and a perk given by hand is lost on"
+        + " the respawn the era script needs (mwx_era_mw2::apply_pro_perks runs on spawned_player)");
 
     test_step("Stopping Power Pro against a killstreak");
     test_log("not measured here: it needs a live enemy sentry/helicopter (mwx_era_perks::mwx_era_damage,"

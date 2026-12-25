@@ -38,7 +38,13 @@ $hardpoints = @(
     'predator_mp', 'ah6_mp', 'airstrike_mp', 'harrier_airstrike_mp', 'advanced_uav_mp',
     'stealth_airstrike_mp', 'helicopter_mp', 'pavelow_mp'
 )
-if ($Streaks.Count -gt 0) { $hardpoints = $Streaks }
+if ($Streaks.Count -gt 0) {
+    # a comma/space separated list works from the command line ("-Streaks a,b,c" arrives as one
+    # element of a [string[]] parameter)
+    $list = @()
+    foreach ($s in $Streaks) { $list += @($s -split '[,\s]+' | Where-Object { $_ }) }
+    if ($list.Count -gt 0) { $hardpoints = $list }
+}
 # CF4-PRE (18 Dec): the streaks that refuse while something else is in the air (stock rule)
 $needsAirspace = @('ah6_mp', 'harrier_airstrike_mp', 'helicopter_mp', 'pavelow_mp')
 $hostGsc = 'h = undefined; foreach (p in level.players) { if (isdefined(p) && !isbot(p)) h = p; } '
