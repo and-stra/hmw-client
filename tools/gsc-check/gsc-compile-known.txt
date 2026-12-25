@@ -1,0 +1,62 @@
+# GSC compile: the failures of the real compiler that are NOT our faults (25 Dec 2026).
+# file<TAB>class<TAB># why   - see tools\gsc-check\gsc-compile-classify.py for the classes.
+# A new failure is red. An entry whose class changes is red. Remove an entry when the
+# file compiles again. "real" never belongs here.
+#
+# Sorted once, by hand and by machine (48 of 394 files): 15 tool:replacefunc (gsc-tool has no
+# replacefunc), 9 tool:client-builtin (mwx_test_log / mwx_event / mwx_result / mwx_movespeedscale are
+# ours, not the stock H1 table's), 1 tool:transitive-include (survival.gsc calls a function of
+# survival_dogs.gsc through survival_enemy.gsc; gsc-tool only resolves direct includes) and 23
+# reference (the F:\cod-gsc-source dump of common_scripts/_createfx.gsc lost two backslashes, so every
+# maps/createfx/*_fx.gsc fails while the game's own copy compiles). Proof that no REAL fault hides
+# behind the first error of these files: a shadow compile with all four limitations neutralized
+# (replacefunc stubbed, client builtins stubbed, the dump's two lines repaired) compiles all 48
+# (F:\hmw-workspace\tmp\modesame-shadow.py, 0 of 48 still failing, 25 Dec).
+maps/createfx/mp_waw_airfield_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_asylum_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_bgate_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_castle_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_courtyard_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_docks_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_dome_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_downfall_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_drum_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_hangar_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_kneedeep_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_kwai_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_makin_day_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_makin_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_nachtfeuer_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_outskirts_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_roundhouse_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_seelow_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_shrine_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_stalingrad_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_suburban_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_subway_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/createfx/mp_waw_vodka_fx	reference	# the error is in a reference source (common_scripts/_createfx), not in our files
+maps/mp/gametypes/survival	tool:transitive-include	# mwx_surv_dogs_precache is defined in an #include of an #include; gsc-tool checks direct includes only
+scripts/mp/mwr_weapons	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_armies	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_bots_loadout	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_bots_objectives	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_era_class	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_era_gun	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_hodgepodge	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_hp_aw	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_mw3_vision	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_sab_aw	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp/mwx_sentry_outline	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp_patches/aw_weapons	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/mp_patches/custom_teams	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/vlobby_patches/mwx_vl_cac_base_kit	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+scripts/vlobby_patches/mwx_vl_cac_framing	tool:replacefunc	# gsc-tool has no replacefunc (the game and HMW's own scripts use it)
+tests/_debug	tool:client-builtin	# mwx_result is registered by the client, not in gsc-tool's H1 table
+tests/_test	tool:client-builtin	# mwx_event is registered by the client, not in gsc-tool's H1 table
+tests/infect	tool:client-builtin	# mwx_movespeedscale is registered by the client, not in gsc-tool's H1 table
+tests/mode_reset	tool:client-builtin	# mwx_test_log is registered by the client, not in gsc-tool's H1 table
+tests/mprops	tool:client-builtin	# mwx_test_log is registered by the client, not in gsc-tool's H1 table
+tests/mugger	tool:client-builtin	# mwx_test_log is registered by the client, not in gsc-tool's H1 table
+tests/ph	tool:client-builtin	# mwx_test_log is registered by the client, not in gsc-tool's H1 table
+tests/reinforce	tool:client-builtin	# mwx_test_log is registered by the client, not in gsc-tool's H1 table
+tests/srescue	tool:client-builtin	# mwx_test_log is registered by the client, not in gsc-tool's H1 table

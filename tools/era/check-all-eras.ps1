@@ -67,7 +67,7 @@ try {
     Run-Step 'no new field on a module table (check-lua-module-writes.py)' @($python, 'tools\era\check-lua-module-writes.py')
     Run-Step 'era mw2 CAC order (check-mw2-order.py)' @($python, 'tools\era\check-mw2-order.py')
     Run-Step 'no console:: in post_load (check-console-phase.py)' @($python, 'tools\era\check-console-phase.py')
-    Run-Step 'GSC compiles (check-gsc-compile.ps1)' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\era\check-gsc-compile.ps1') -Skip:$Quick
+    Run-Step 'GSC compiles (check-compile.ps1, known list)' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools\gsc-check\check-compile.ps1') -Skip:$Quick
 
     if (-not $Quick) {
         Write-Host '[run ] GSC cross-file calls + reference lint (gsc-check)' -ForegroundColor Cyan

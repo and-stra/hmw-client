@@ -25,6 +25,9 @@ param(
   [string]$Root = "",
   [switch]$Quiet,
   [switch]$SkipRefs,
+  # the real GSC compile (tools\gsc-check\check-compile.ps1, ~7 minutes): on by default, this is the
+  # gate that catches a file the game's compiler rejects. -SkipCompile for a quick run while working.
+  [switch]$SkipCompile,
   # extra .gsc tree to check (e.g. the pipeline's scripts dir of the WaW ports, outside the repo)
   [string]$ExtraRoot = ""
 )
@@ -230,6 +233,31 @@ if ($calls -and $python -and (Test-Path $calls) -and (Test-Path $python)) {
   }
 } elseif (-not $Quiet) {
   "calls: skipped (no check-calls.py or python)"
+}
+
+# GSC compile gate (MODESAME, 25 Dec 2026): gsc-check above only resolves cross-file calls, it never
+# compiles - survival_dogs.gsc stopped every match while it was green. check-compile.ps1 runs the real
+# compiler (gsc-tool, h1) over every .gsc we ship and sorts its failures with a known list
+# (gsc-compile-known.txt): a new failure, a known entry whose class changed, or any real fault is red.
+# The classes and the reasons are documented in gsc-compile-classify.py.
+if (-not $SkipCompile) {
+  $compile = Join-Path $PSScriptRoot "check-compile.ps1"
+  if (Test-Path $compile) {
+    $compileOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $compile -Root $Root 2>&1
+    $compileExit = $LASTEXITCODE
+    if ($compileExit -ne 0) {
+      $errors++
+      $compileOut | Where-Object { $_ -match 'REAL|not on the known|known as|compile gate|compile:' } |
+        ForEach-Object { $_ }
+      "the GSC compile gate is red (tools\gsc-check\check-compile.ps1)"
+    }
+    elseif (-not $Quiet) {
+      $compileOut | Where-Object { $_ -match 'compile:' } | ForEach-Object { $_ }
+    }
+  }
+  elseif (-not $Quiet) {
+    "compile: skipped (no tools\gsc-check\check-compile.ps1)"
+  }
 }
 
 # W0 reference lint (CLEANUP-PLAN.md): names our content references that no loaded zone
