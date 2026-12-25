@@ -1,45 +1,57 @@
--- MWX survival HUD (24 Dec 2026, MODES): wave, enemies left, money, the between-waves timer and the
--- wave summary, per player (one per split-screen half), drawn from the dvars the
--- mode writes (mwx_surv_hud = "state|wave|total|enemies|timer|summary", mwx_surv_money_0/1).
+-- MWX survival HUD (24 Dec 2026, MODES; layout from the reference 25 Dec, SURVPORT).
+--
+-- The layout follows the reference's own HUD (h2-survival-mod: survival_ui\hud\score.lua,
+-- wavesummary.lua, laststand.lua), adapted to H1's LUI: wave counter and wave time, enemies left
+-- (singular/plural), the credits counter with its "+N" splash, the wave summary panel, the partner
+-- down prompt and the armour line. The mode writes the state into dvars:
+--   mwx_surv_hud        "state|wave|total|enemies|timer|summary|elapsed"
+--   mwx_surv_money      this client's money (setclientdvar), fallback mwx_surv_money_<half>
+--   mwx_surv_reward     this client's last wave reward (the splash)
+--   mwx_surv_armor      this client's armour points (0 = none)
+--   mwx_surv_partnerdown 1 while the partner is down
 --
 -- Every step is inside pcall: a HUD that cannot be built must leave the stock HUD alone.
 if Engine == nil or Engine.InFrontend == nil then return end
 
--- ui_scripts load once, in the frontend: the client installs the HUD when the mode runs (below).
+local SPLASH_TICKS = 8     -- 8 x 250 ms: the "+$N" splash stays two seconds
+local SUMMARY_TICKS = 20   -- 20 x 250 ms: the wave summary panel stays five seconds
 
 local function update()
     local hud = Engine.GetDvarString("mwx_surv_hud")
-    if hud == nil or hud == "" then return end
+    if hud == nil or hud == "" then return nil end
 
-    local state, wave, total, enemies, timer, summary = string.match(hud, "^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|(.*)$")
-    if state == nil then return end
+    local state, wave, total, enemies, timer, summary, elapsed =
+        string.match(hud, "^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
+    if state == nil then return nil end
 
     local lines = {}
+    local endless = tostring(total) == "0"
 
     if state == "wait" then
-        lines[#lines + 1] = "SURVIVAL"
+        lines.title = "SURVIVAL"
+        lines.detail = "GET READY"
     elseif state == "break" then
-        -- total 0 = endless (wave 16+), no "x / 15" any more
-        local waveText = "WAVE " .. tostring(wave)
-
-        if tostring(total) ~= "0" then
-            waveText = waveText .. " / " .. tostring(total)
-        end
-
-        lines[#lines + 1] = waveText
-        lines[#lines + 1] = "NEXT WAVE IN " .. tostring(timer)
+        lines.title = endless and ("WAVE " .. tostring(wave)) or ("WAVE " .. tostring(wave) .. " / " .. tostring(total))
+        lines.detail = "NEXT WAVE IN " .. tostring(timer)
     elseif state == "cleared" then
-        lines[#lines + 1] = summary ~= "" and summary or "WAVE CLEARED"
+        lines.title = "WAVE " .. tostring(wave) .. " CLEARED"
+        lines.detail = summary ~= "" and summary or ""
+        lines.summary = true
     elseif state == "end" then
-        lines[#lines + 1] = summary ~= "" and summary or "SURVIVAL OVER"
+        lines.title = summary ~= "" and summary or "SURVIVAL OVER"
+        lines.detail = ""
     else
-        -- total 0 = endless (wave 16+), no "x / 15" any more
-        if tostring(total) == "0" then
-            lines[#lines + 1] = "WAVE " .. tostring(wave)
+        lines.title = endless and ("WAVE " .. tostring(wave)) or ("WAVE " .. tostring(wave) .. " / " .. tostring(total))
+        -- the reference's SO_SURVIVAL_ENEMY_LEFT / SO_SURVIVAL_ENEMIES_LEFT
+        local left = tonumber(enemies) or 0
+        if left == 1 then
+            lines.detail = "1 ENEMY LEFT"
         else
-            lines[#lines + 1] = "WAVE " .. tostring(wave) .. " / " .. tostring(total)
+            lines.detail = tostring(left) .. " ENEMIES LEFT"
         end
-        lines[#lines + 1] = "ENEMIES " .. tostring(enemies)
+        if tonumber(elapsed) ~= nil and tonumber(elapsed) > 0 then
+            lines.clock = tostring(elapsed) .. " S"
+        end
     end
 
     return lines
@@ -53,7 +65,7 @@ local function build_hud(index)
     root.id = "mwx_survival_hud"
 
     local column = LUI.UIElement.new({
-        topAnchor = true, top = 40, rightAnchor = true, right = -60, width = 420, height = 110,
+        topAnchor = true, top = 40, rightAnchor = true, right = -60, width = 460, height = 150,
     })
     column.id = "mwx_survival_hud_column"
 
@@ -71,8 +83,11 @@ local function build_hud(index)
     end
 
     local wave = line(0, 26, 1, 1, 1)
-    local enemies = line(30, 22, 0.85, 0.85, 0.85)
+    local detail = line(30, 22, 0.85, 0.85, 0.85)
     local money = line(56, 26, 0.55, 0.95, 0.45)
+    local splash = line(84, 20, 0.55, 0.95, 0.45)
+    local armor = line(106, 20, 0.45, 0.7, 1.0)
+    local partner = line(126, 20, 1.0, 0.35, 0.3)
     root:addElement(column)
 
     local shown = {}
@@ -82,6 +97,11 @@ local function build_hud(index)
             element:setText(text)
         end
     end
+
+    local splash_left = 0
+    local last_money = nil
+    local summary_left = 0
+    local last_reward = 0
 
     root:registerEventHandler("mwx_survival_tick", function(element, _)
         pcall(function()
@@ -96,8 +116,11 @@ local function build_hud(index)
 
             if not visible then
                 set(wave, "wave", "")
-                set(enemies, "enemies", "")
+                set(detail, "detail", "")
                 set(money, "money", "")
+                set(splash, "splash", "")
+                set(armor, "armor", "")
+                set(partner, "partner", "")
                 return
             end
 
@@ -107,9 +130,47 @@ local function build_hud(index)
             if cash == nil or cash == "" then
                 cash = Engine.GetDvarString("mwx_surv_money_" .. index)
             end
-            set(wave, "wave", lines[1] or "")
-            set(enemies, "enemies", lines[2] or "")
-            set(money, "money", (cash ~= nil and cash ~= "") and ("$" .. cash) or "")
+
+            local value = tonumber(cash)
+
+            -- the reference's credit splash: "+N" for two seconds after the money went up
+            if value ~= nil then
+                if last_money ~= nil and value > last_money then
+                    splash_left = SPLASH_TICKS
+                    set(splash, "splash", "+$" .. tostring(value - last_money))
+                end
+                last_money = value
+            end
+
+            if splash_left > 0 then
+                splash_left = splash_left - 1
+                if splash_left == 0 then set(splash, "splash", "") end
+            end
+
+            -- the wave reward splash (the reference's wave summary: "+N" credits)
+            local reward = tonumber(Engine.GetDvarString("mwx_surv_reward") or "0") or 0
+            if reward > 0 and reward ~= last_reward then
+                last_reward = reward
+                summary_left = SUMMARY_TICKS
+                set(splash, "splash", "+$" .. tostring(reward))
+            end
+
+            if summary_left > 0 then
+                summary_left = summary_left - 1
+                if summary_left == 0 then
+                    set(splash, "splash", "")
+                    last_reward = 0
+                end
+            end
+
+            local armor_points = tonumber(Engine.GetDvarString("mwx_surv_armor") or "0") or 0
+            local partner_down = Engine.GetDvarString("mwx_surv_partnerdown") == "1"
+
+            set(wave, "wave", lines.title or "")
+            set(detail, "detail", lines.detail or "")
+            set(money, "money", (value ~= nil) and ("$" .. tostring(value)) or "")
+            set(armor, "armor", armor_points > 0 and ("ARMOUR " .. tostring(armor_points)) or "")
+            set(partner, "partner", partner_down and "PARTNER DOWN - REVIVE" or "")
         end)
     end)
     root:addElement(LUI.UITimer.new(250, "mwx_survival_tick", nil, false))

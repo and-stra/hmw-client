@@ -1,8 +1,11 @@
--- MWX survival shop (24 Dec 2026, MODES): the popup the mode opens when a player uses a station.
+-- MWX survival shop (24 Dec 2026, MODES; layout from the reference 25 Dec, SURVPORT).
 --
--- The mode writes the state into dvars and reads the answer back:
+-- The reference's armory popup (h2-survival-mod: survival_ui\popups\specops_ui_weaponstore.lua and
+-- storemenu.lua) is a store menu with the station's title, the player's credits, one row per item
+-- with its price and its class, the credit share row and a back button. This is that layout in H1's
+-- LUI (same LUI family, our own ids and the dvars the mode writes):
 --   mwx_shop_open   "1" while the shop is open
---   mwx_shop_title  the station's name key
+--   mwx_shop_title  the station's name key (MWX_SURV_STATION_*)
 --   mwx_shop_money  that player's money
 --   mwx_shop_items  "ref|price|kind;ref|price|kind;..."
 --   mwx_shop_buy    <- the ref the player picked (the mode buys and clears it)
@@ -29,13 +32,72 @@ local function parse_items(text)
     return items
 end
 
+-- The reference's item names (survival_armories.csv name strings). Our refs are the same names, so
+-- the label is a small table plus a fallback that reads the ref (h2_ak47_mp -> AK47).
+local names = {
+    ammo = "AMMO REFILL",
+    armor = "BODY ARMOUR",
+    laststand = "SELF-REVIVE",
+    sentry = "SENTRY GUN",
+    rpg = "RPG",
+    fraggrenade = "FRAG GRENADE",
+    flash_grenade = "FLASH GRENADE",
+    claymore = "CLAYMORE",
+    c4 = "C4",
+    remote_missile = "PREDATOR MISSILE",
+    precision_airstrike = "PRECISION AIRSTRIKE",
+    friendly_support_delta = "DELTA SQUAD",
+    friendly_support_riotshield = "RIOT SHIELD SQUAD",
+    specialty_fastreload = "SLEIGHT OF HAND",
+    specialty_bulletaccuracy = "STEADY AIM",
+    specialty_longersprint = "LONGER SPRINT",
+    share = "SHARE $500 WITH YOUR PARTNER",
+}
+
+local kinds = {
+    weapon = "WEAPON",
+    lethal = "EQUIPMENT",
+    tactical = "EQUIPMENT",
+    armor = "ARMOUR",
+    revive = "SELF-REVIVE",
+    ammo = "AMMO",
+    sentry = "KILLSTREAK",
+    missile = "KILLSTREAK",
+    airstrike = "KILLSTREAK",
+    ally_delta = "FRIENDLY SQUAD",
+    ally_riot = "FRIENDLY SQUAD",
+    perk = "PERK",
+    share = "CREDITS",
+}
+
 local function item_label(item)
-    local name = item.ref
-    -- a readable name: the ref without its _mp and prefix
-    name = string.gsub(name, "_mp$", "")
-    name = string.gsub(name, "^h1_", "")
-    name = string.gsub(name, "^h2_", "")
-    return string.upper(name) .. "   $" .. tostring(item.price)
+    local name = names[item.ref]
+    if name == nil then
+        name = string.gsub(item.ref, "_mp$", "")
+        name = string.gsub(name, "^h1_", "")
+        name = string.gsub(name, "^h2_", "")
+        name = string.upper(name)
+    end
+
+    if item.kind == "share" then
+        return name
+    end
+
+    return name .. "   $" .. tostring(item.price)
+end
+
+local function item_desc(item)
+    return kinds[item.kind] or string.upper(item.kind or "")
+end
+
+-- a name key the mode wrote (MWX_SURV_STATION_WEAPONS) through the engine's localizer
+local function localize(text)
+    if type(text) ~= "string" or text == "" then return "" end
+    if string.match(text, "^[A-Z][A-Z0-9_]+$") then
+        local ok, value = pcall(function() return Engine.Localize("@" .. text) end)
+        if ok and value ~= nil and value ~= "" then return value end
+    end
+    return text
 end
 
 local function buy(item)
@@ -45,13 +107,13 @@ end
 
 LUI.MenuBuilder.registerType("mwx_survival_shop", function(root)
     local menu = LUI.MenuTemplate.new(root, {
-        menu_title = Engine.GetDvarString("mwx_shop_title"),
-        menu_width = 520,
+        menu_title = localize(Engine.GetDvarString("mwx_shop_title")),
+        menu_width = 560,
         showTopRightSmallBar = true,
         uppercase_title = true,
     })
 
-    local money = Engine.GetDvarString("mwx_shop_money")
+    local money = tonumber(Engine.GetDvarString("mwx_shop_money") or "0") or 0
     local header = LUI.UIText.new({
         leftAnchor = true, rightAnchor = true, topAnchor = true, top = 0,
         height = 24, alignment = LUI.Alignment.Left, color = Colors.white,
@@ -66,11 +128,13 @@ LUI.MenuBuilder.registerType("mwx_survival_shop", function(root)
     end
 
     for _, item in ipairs(items) do
+        -- every row stays selectable (the proven AddButton call); the mode refuses a purchase the
+        -- player cannot pay for, with the "not enough money" hint
         menu:AddButton(item_label(item), function()
             buy(item)
             open_menu = nil
             pcall(function() LUI.FlowManager.RequestLeaveMenu(menu) end)
-        end, nil, true, nil, { desc_text = item.kind })
+        end, nil, true, nil, { desc_text = item_desc(item) })
     end
 
     menu:AddBackButton(function(m)

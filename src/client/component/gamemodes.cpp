@@ -1805,11 +1805,20 @@ namespace gamemodes
 				// the HUD and the shop talk to the Lua through these (string dvars: register in the
 				// main pipeline, never in post_unpack - AGENTS.md)
 				dvars::register_string("mwx_surv_hud", "", game::DVAR_FLAG_NONE,
-					"Survival HUD: state|wave|total|enemies|timer|summary");
+					"Survival HUD: state|wave|total|enemies|timer|summary|elapsed");
 				dvars::register_string("mwx_surv_money_0", "", game::DVAR_FLAG_NONE,
 					"Survival money of split-screen player 1");
 				dvars::register_string("mwx_surv_money_1", "", game::DVAR_FLAG_NONE,
 					"Survival money of split-screen player 2");
+				// per client (setclientdvar): the HUD root of that player reads its own copy
+				dvars::register_string("mwx_surv_money", "", game::DVAR_FLAG_NONE,
+					"Survival: this client's player money");
+				dvars::register_string("mwx_surv_reward", "", game::DVAR_FLAG_NONE,
+					"Survival: this client's last wave reward (the HUD splash)");
+				dvars::register_string("mwx_surv_armor", "", game::DVAR_FLAG_NONE,
+					"Survival: this client's armour points (0 = none)");
+				dvars::register_string("mwx_surv_partnerdown", "", game::DVAR_FLAG_NONE,
+					"Survival: 1 while the partner is down (the HUD prompt)");
 				dvars::register_string("mwx_shop_open", "", game::DVAR_FLAG_NONE,
 					"Survival shop: 1 while the popup is open");
 				dvars::register_string("mwx_shop_open_client", "", game::DVAR_FLAG_NONE,
@@ -1874,12 +1883,16 @@ namespace gamemodes
 
 					if (on)
 					{
-						set("mwx_surv_hud", "wave|3|15|7|12|");
+						set("mwx_surv_hud", "wave|3|21|7|12||42");
 						set("mwx_surv_money_0", "2750");
 						set("mwx_surv_money_1", "1250");
+						set("mwx_surv_money", "2750");
+						set("mwx_surv_reward", "485");
+						set("mwx_surv_armor", "0");
+						set("mwx_surv_partnerdown", "0");
 						set("mwx_shop_title", "MWX_SURV_STATION_WEAPONS");
 						set("mwx_shop_money", "2750");
-						set("mwx_shop_items", "h2_ak47|3000|weapon;h2_mp5k|2000|weapon;h2_m40a3|2000|weapon");
+						set("mwx_shop_items", "ammo|750|ammo;h2_ak47|3000|weapon;h2_mp5k|2000|weapon;h2_m40a3|2000|weapon");
 						set("mwx_shop_player", "0");
 						set("mwx_shop_open", "1");
 						console::info("[survival] HUD demo on (wave 3, $2750/$1250, shop with 3 weapons)\n");

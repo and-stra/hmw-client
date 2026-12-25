@@ -1753,9 +1753,15 @@ mwx_surv_hud()
     if (!isdefined(total))
         total = 0;
 
-    // "state|wave|total|enemies|timer|summary"
+    // the wave's own clock (the reference's SO_SURVIVAL_WAVE_TIME / SO_SURVIVAL_SURVIVE_TIME)
+    elapsed = 0;
+
+    if (state == "wave" && isdefined(level.mwx_surv.wavestart) && level.mwx_surv.wavestart > 0)
+        elapsed = int((gettime() - level.mwx_surv.wavestart) / 1000);
+
+    // "state|wave|total|enemies|timer|summary|elapsed"
     text = state + "|" + wave + "|" + total + "|" + mwx_surv_count_alive() + "|" + level.mwx_surv.timer
-        + "|" + level.mwx_surv.summary;
+        + "|" + level.mwx_surv.summary + "|" + elapsed;
 
     setdvar("mwx_surv_hud", text);
 
@@ -1772,14 +1778,52 @@ mwx_surv_hud()
     }
 
     // ... and one per client: this splitscreen runs two clients, each with its own HUD root and the
-    // same index 0, so the shared dvar above would show player 1's money on both screens
+    // same index 0, so the shared dvar above would show player 1's money on both screens. The same
+    // per-client dvars carry the wave's reward, the armour and whether the partner is down.
     foreach (player in mwx_surv_active_humans())
     {
         if (!isdefined(player.pers["team"]) || player.pers["team"] == "spectator")
             continue;
 
+        id = player getentitynumber();
+
         player setclientdvar("mwx_surv_money", mwx_surv_money(player));
+
+        if (isdefined(level.mwx_surv.reward) && isdefined(level.mwx_surv.reward[id]))
+            player setclientdvar("mwx_surv_reward", level.mwx_surv.reward[id]);
+        else
+            player setclientdvar("mwx_surv_reward", 0);
+
+        if (isdefined(player.maxhealth) && player.maxhealth > 100)
+            player setclientdvar("mwx_surv_armor", int(player.health));
+        else
+            player setclientdvar("mwx_surv_armor", 0);
+
+        if (mwx_surv_partner_down(player))
+            player setclientdvar("mwx_surv_partnerdown", 1);
+        else
+            player setclientdvar("mwx_surv_partnerdown", 0);
     }
+}
+
+// is another human down (the reference's partner revive prompt)?
+mwx_surv_partner_down(player)
+{
+    foreach (other in mwx_surv_active_humans())
+    {
+        if (other == player)
+            continue;
+
+        id = other getentitynumber();
+
+        if (isalive(other) && isdefined(other.inlaststand) && other.inlaststand)
+            return 1;
+
+        if (isdefined(level.mwx_surv.down[id]) && level.mwx_surv.down[id])
+            return 1;
+    }
+
+    return 0;
 }
 
 mwx_surv_hud_loop()
