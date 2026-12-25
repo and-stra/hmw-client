@@ -1,0 +1,363 @@
+#!/usr/bin/env python
+"""factions-transients - build the character transient files of the port armies and the engine's
+transient rows for them (ZONES S2: a map pulls only the bodies, heads and hands of its two armies).
+
+    py -3 tools\\zone\\factions-transients.py --write-list        # (re)write tools\\zone\\factions-transients.csv
+    py -3 tools\\zone\\factions-transients.py --dry-run            # plan + sizes, nothing built
+    py -3 tools\\zone\\factions-transients.py --armies delta,pmcmw3 --scratch <root> --build
+
+Why a file per model: the engine keeps a character model in a fixed pool slot
+(`mp_char_shirt` 18, `mp_char_head` 18, `mp_viewarm` 4) and evicts whole files, so one model per
+file is the stock shape (mp_shirt_004_tr ...). The file must fit the stock slot
+(shirt 8,613,888 / head 4,960,256 / arms 2,404,352 bytes); a bigger one grows the pool by
+slots x the difference and more than +3 MB is an ERR_DROP at startup (ZONE-SPLIT-STEP1 1d).
+
+What the file carries (stock shape, see ZONE-SPLIT-STEP1 3): the xmodel + its surfaces, `material,,`
+and `techset,,` REFERENCE rows and the marker rawfile named after the zone. No images: a body's
+textures are 20-80 MB, far over the slot, and stock `_tr` files carry none either. The materials
+and their images therefore stay in `mwx_factions`, where they belong to the always-loaded art -
+stream them (tools\\zone\\mk-streamed-image.py --zone mwx_factions) so the pixels live in the .pak.
+
+Names: our own numbers, no stock file uses them (stock: mp_shirt_003..138, mp_head_003..2482,
+mp_viewarm_003..011) - shirt 900+, head 9000+, arms 950+. The engine maps an XMODEL hash to the
+file that provides it, never a name to an army (proven with the guns, REPLY-Z4-3).
+
+The list goes into `transient/common_core_mp.asslist` (our free slot, read by the engine) and is
+MERGED with what is there (the gun pools of transients.py stay). The manifest
+`factions-exclude.tsv` is what repack.ps1 must drop from mwx_factions: the xmodel and xmodelsurfs
+rows of every model that now lives in a transient file. The materials stay.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import asslist  # noqa: E402
+import transients  # noqa: E402  (model_closure, closure_size, stage_zone, build_zone)
+
+TYPE_XMODEL = 7
+GAME = os.environ.get("HMW_GAME_DIR") or r"F:\games\Call of Duty Modern Warfare Remastered"
+CLIENT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "factions-transients.csv")
+# the stock pool slots, from the stock asslist (transients.STOCK_SLOTS)
+SLOTS = {"shirt": transients.STOCK_SLOTS["mp_char_shirt"],
+         "head": transients.STOCK_SLOTS["mp_char_head"],
+         "arms": transients.STOCK_SLOTS["mp_viewarm"]}
+POOL = {"shirt": "mp_char_shirt", "head": "mp_char_head", "arms": "mp_viewarm"}
+POOL_INV = {v: k for k, v in POOL.items()}
+PREFIX = {"shirt": "mp_shirt", "head": "mp_head", "arms": "mp_viewarm"}
+FIRST = {"shirt": 900, "head": 9000, "arms": 950}
+KIND_OF_ROW = {"body": "shirt", "head": "head", "hands": "arms"}
+
+
+def read_port_armies():
+    """The 13 port armies from the generated table (armies_port_data.hpp)."""
+    path = os.path.join(CLIENT, "src", "client", "component", "armies_port_data.hpp")
+    import io
+    import re
+    text = io.open(path, encoding="utf-8", errors="replace").read()
+    armies = []
+    for block in re.finditer(r'\{"(\w+)",\s*\{([^}]*)\},\s*\{([^}]*)\},\s*"([^"]+)"\}', text):
+        name, bodies, heads, hands = block.groups()
+        split = lambda s: [x.strip().strip('"') for x in s.split(",") if x.strip().strip('"')]
+        armies.append({"army": name, "body": split(bodies), "head": split(heads),
+                       "hands": hands})
+    if len(armies) != 13:
+        raise SystemExit("expected 13 port armies in armies_port_data.hpp, found %d" % len(armies))
+    return armies
+
+
+def zone_owner(name, owners):
+    return owners.get(name, "")
+
+
+def write_list(path, owners):
+    """Assign a number to every unique model: one file per model, first army that names it."""
+    used = {"shirt": set(), "head": set(), "arms": set()}
+    rows = []
+    for army in read_port_armies():
+        for kind, names in (("shirt", army["body"]), ("head", army["head"]),
+                            ("arms", [army["hands"]])):
+            for model in dict.fromkeys(names):
+                if model in used[kind]:
+                    continue
+                used[kind].add(model)
+                rows.append([None, kind, army["army"], model, zone_owner(model, owners)])
+    counters = dict(FIRST)
+    for row in rows:
+        kind = row[1]
+        row[0] = counters[kind]
+        counters[kind] += 1
+    out = ["# OC-FACTIONS: the character transient files of the port armies (ZONES S2).",
+           "# Generated by tools\\zone\\factions-transients.py --write-list from",
+           "# src\\client\\component\\armies_port_data.hpp (the costume rows armies.cpp adds).",
+           "#",
+           "#   number  our own file number: mp_shirt_<n>_tr / mp_head_<n>_tr / mp_viewarm_<n>_tr",
+           "#           (stock uses mp_shirt_003..138, mp_head_003..2482, mp_viewarm_003..011)",
+           "#   kind    shirt = 3P body (mp_char_shirt, 18 slots), head = 3P head (mp_char_head, 18),",
+           "#           arms = 1P hands (mp_viewarm, 4)",
+           "#   army    the port army of armies_port_data.hpp that names the model first",
+           "#   model   the xmodel; several armies may share it (one file, one row here)",
+           "#   zone    the zone that defines the model today - mwx_factions is ours to move; a model",
+           "#           of mwx_gameplay needs that zone dumped first; hmw_post_gfx is HMW's (not ours)",
+           "#",
+           "# number,kind,army,model,zone"]
+    for row in rows:
+        out.append("%d,%s,%s,%s,%s" % tuple(row))
+    import io
+    io.open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+    return rows
+
+
+def read_list(path):
+    rows = []
+    import io
+    for line in io.open(path, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        p = [x.strip() for x in line.split(",")]
+        if len(p) != 5:
+            raise SystemExit("bad row (number,kind,army,model,zone): " + line)
+        rows.append({"number": int(p[0]), "kind": p[1], "army": p[2], "model": p[3], "zone": p[4]})
+    return rows
+
+
+def file_name(row):
+    return "%s_%d_tr" % (PREFIX[row["kind"]], row["number"])
+
+
+def model_techsets(dump_zone, materials):
+    """The techsets the closure's materials name (a stock character transient lists them as refs)."""
+    out = set()
+    for m in materials:
+        path = os.path.join(dump_zone, "materials", m + ".json")
+        if not os.path.exists(path):
+            continue
+        doc = json.load(open(path, encoding="utf-8", errors="replace"))
+        if doc.get("techniqueSet->name"):
+            out.add(doc["techniqueSet->name"])
+        for sub in doc.get("subMaterials") or []:
+            if sub.get("techniqueSet->name"):
+                out.add(sub["techniqueSet->name"])
+    return sorted(out)
+
+
+def stage_zone(game, zone_name, closure, dump_zone):
+    """Stage one character transient: geometry built, materials + techsets referenced.
+
+    The shape is the stock one (dumped mp_shirt_004_tr / mp_head_008_tr / mp_viewarm_003_tr:
+    techset,, x n, material,, x n, xmodelsurfs, xmodel, rawfile).
+    """
+    stage = os.path.join(game, "zonetool", zone_name)
+    if os.path.isdir(stage):
+        shutil.rmtree(stage)
+    os.makedirs(os.path.join(stage, "xmodel"))
+    os.makedirs(os.path.join(stage, "xsurface"))
+    for m in closure["models"]:
+        shutil.copy2(os.path.join(dump_zone, "xmodel", m + ".xmb"),
+                     os.path.join(stage, "xmodel", m + ".xmb"))
+    for s in sorted(closure["surfaces"]):
+        shutil.copy2(os.path.join(dump_zone, "xsurface", s + ".xsb"),
+                     os.path.join(stage, "xsurface", s + ".xsb"))
+    rows = ["techset,,%s" % t for t in model_techsets(dump_zone, closure["materials"])]
+    rows += ["material,,%s" % m for m in sorted(closure["materials"])]
+    rows += ["xmodelsurfs,%s" % s for s in sorted(closure["surfaces"])]
+    rows += ["xmodel,%s" % m for m in closure["models"]]
+    rows += ["rawfile,%s" % zone_name]
+    os.makedirs(os.path.join(game, "zone_source"), exist_ok=True)
+    with open(os.path.join(game, "zone_source", zone_name + ".csv"), "w",
+              encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(rows) + "\n")
+    return stage
+
+
+def merge_list(path, entries, slots):
+    """Add/replace the character pools in an existing asslist (the gun pools stay)."""
+    if os.path.exists(path):
+        doc = asslist.parse(path)
+    else:
+        doc = {"version": 0xFE, "tail": [0xFF], "pools": []}
+    by_name = {p["name"]: p for p in doc["pools"]}
+    for name, files in entries.items():
+        sizes = [f["size"] for f in files]
+        order = sorted(range(len(files)), key=lambda i: -sizes[i])
+        slot = slots[name]
+        need = (max(sizes) + 0xFFFF) & ~0xFFFF if sizes else 0
+        pool = {"name": name, "slot": max(slot, need),
+                "sizes": [sizes[i] for i in order],
+                "files": [{"name": files[i]["name"], "entries": files[i]["entries"]}
+                          for i in order]}
+        by_name[name] = pool
+    order = [p for p in transients.POOLS if p in by_name]
+    doc["pools"] = [by_name[n] for n in order] + [p for p in doc["pools"] if p["name"] not in order]
+    return doc
+
+
+def build_zone(game, tool, zone_name, log_dir):
+    """buildzone + verifyzone in the given root (a scratch root needs -game/-path; repack.ps1
+    runs the tool inside the game folder without them)."""
+    log = os.path.join(log_dir, "factions-%s.log" % zone_name)
+    with open(log, "wb") as out:
+        p = subprocess.run([tool, "-game", "h1", "-path", game, "-target_path", game,
+                            "buildzone", zone_name],
+                           cwd=game, stdout=out, stderr=subprocess.STDOUT)
+    built = os.path.join(game, "zone", zone_name + ".ff")
+    if not os.path.exists(built):
+        text = open(log, "rb").read().decode("latin1", "replace")[-2000:]
+        raise SystemExit("x64zt did not build %s (exit %d, log %s):\n%s"
+                         % (zone_name, p.returncode, log, text))
+    text = open(log, "rb").read().decode("latin1", "replace")
+    if "probably look messed up" in text:
+        raise SystemExit("%s: an image was not found in the build (log %s)" % (zone_name, log))
+    vlog = os.path.join(log_dir, "factions-%s-verify.log" % zone_name)
+    with open(vlog, "wb") as out:
+        subprocess.run([tool, "-game", "h1", "-path", game, "-target_path", game,
+                        "verifyzone", zone_name],
+                       cwd=game, stdout=out, stderr=subprocess.STDOUT)
+    vtext = open(vlog, "rb").read().decode("latin1", "replace")
+    if "passed" not in vtext:
+        raise SystemExit("%s: verifyzone did not pass (log %s)" % (zone_name, vlog))
+    return built
+
+
+def main(argv):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--list", default=LIST)
+    ap.add_argument("--write-list", action="store_true")
+    ap.add_argument("--dump", default=os.path.join(GAME, "zonetool"),
+                    help="the zonetool input trees (xmodel/xsurface/materials), one dir per zone")
+    ap.add_argument("--zone", default="mwx_factions", help="the zone the models come from")
+    ap.add_argument("--armies", default="", help="only these armies (comma separated)")
+    ap.add_argument("--scratch", default="", help="build root: <scratch>\\zonetool, \\zone_source, "
+                                                  "\\zone (never GAME)")
+    ap.add_argument("--build", action="store_true")
+    ap.add_argument("--out", default="", help="where the built .ff files go "
+                                              "(default <scratch>\\zone)")
+    ap.add_argument("--list-out", default="", help="the asslist to merge into (default: the "
+                                                   "mwx_gameplay zonetool tree of --scratch)")
+    ap.add_argument("--manifest", default=os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                       "factions-exclude.tsv"),
+                    help="the rows repack.ps1 -FactionsTransients drops from mwx_factions")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args(argv[1:])
+
+    if args.write_list:
+        owners = zone_owners(args.dump)
+        rows = write_list(args.list, owners)
+        print("wrote %s (%d rows)" % (args.list, len(rows)))
+        return 0
+
+    rows = read_list(args.list)
+    if args.armies:
+        keep = set(args.armies.split(","))
+        rows = [r for r in rows if r["army"] in keep]
+    dump_zone = os.path.join(args.dump, args.zone)
+    if not os.path.isdir(dump_zone):
+        raise SystemExit("missing " + dump_zone)
+    entries = {POOL[k]: [] for k in SLOTS}
+    exclude = []
+    outside = {}
+    plan = []
+    for row in rows:
+        if row["zone"] != args.zone:
+            outside.setdefault(row["zone"] or "?", []).append(row["model"])
+            continue
+        closure = transients.model_closure(dump_zone, row["model"])
+        size = transients.closure_size(dump_zone, closure)
+        name = file_name(row)
+        slot = SLOTS[row["kind"]]
+        plan.append((row, name, closure, size, slot))
+        if size > slot:
+            raise SystemExit("%s is %.2f MB, over the %.2f MB %s slot"
+                             % (name, size / 1048576.0, slot / 1048576.0, row["kind"]))
+        exclude += ["xmodel,%s" % m for m in closure["models"]]
+        exclude += ["xmodelsurfs,%s" % s for s in sorted(closure["surfaces"])]
+        entries[POOL[row["kind"]]].append(
+            {"name": name, "size": size,
+             "entries": [asslist.hash_asset(TYPE_XMODEL, m) for m in closure["models"]]})
+
+    for row, name, closure, size, slot in plan:
+        print("  %-22s %-6s %-46s %6.2f MB / %5.2f MB slot  %d surf %d mat"
+              % (name, row["kind"], row["model"], size / 1048576.0, slot / 1048576.0,
+                 len(closure["surfaces"]), len(closure["materials"])))
+    total = sum(s for _, _, _, s, _ in plan)
+    print("%d file(s), %.1f MB of geometry in the pools, %d model+surface row(s) leave %s"
+          % (len(plan), total / 1048576.0, len(exclude), args.zone))
+    for zone, models in sorted(outside.items()):
+        what = ("a stock transient, nothing to do" if zone.startswith(("mp_shirt_", "mp_head_",
+                                                                     "mp_viewarm_"))
+                else "needs a dump of that zone first")
+        print("not in %s (%d models, %s): %s"
+              % (zone, len(models), what, ", ".join(sorted(set(models)))))
+    if args.dry_run or not args.build:
+        print("dry run: nothing built" if args.dry_run else "nothing built (pass --build)")
+        return 0
+
+    if not args.scratch:
+        raise SystemExit("--build needs --scratch (a root with zonetool\\, zone_source\\, zone\\)")
+    game = args.scratch
+    tool = os.path.join(GAME, "x64zt.exe")
+    if not os.path.exists(tool):
+        raise SystemExit("missing " + tool)
+    os.makedirs(os.path.join(game, "zone"), exist_ok=True)
+    os.makedirs(os.path.join(game, "zone_source"), exist_ok=True)
+    log_dir = os.path.join(game, "logs")
+    os.makedirs(log_dir, exist_ok=True)
+    out_dir = args.out or os.path.join(game, "zone")
+    built = 0
+    for row, name, closure, size, slot in plan:
+        stage_zone(game, name, closure, dump_zone)
+        ff = build_zone(game, tool, name, log_dir)
+        if os.path.abspath(os.path.dirname(ff)) != os.path.abspath(out_dir):
+            os.makedirs(out_dir, exist_ok=True)
+            shutil.move(ff, os.path.join(out_dir, name + ".ff"))
+        built += 1
+        print("  built %s (%.2f MB)" % (name, os.path.getsize(os.path.join(out_dir, name + ".ff"))
+                                        / 1048576.0))
+    list_out = args.list_out or os.path.join(game, "zonetool", "transients",
+                                             "common_core_mp.asslist")
+    os.makedirs(os.path.dirname(list_out), exist_ok=True)
+    doc = merge_list(list_out, entries, {POOL[k]: v for k, v in SLOTS.items()})
+    asslist.write(doc, list_out)
+    print("wrote %s (%d file(s) in the character pools)"
+          % (list_out, sum(len(v) for v in entries.values())))
+    manifest = args.manifest
+    with open(manifest, "w", encoding="utf-8", newline="\n") as f:
+        f.write("# rows to drop from %s: the models that now live in transient files\n" % args.zone)
+        f.write("\n".join(exclude) + "\n")
+    print("wrote %s (%d rows)" % (manifest, len(exclude)))
+    print("built %d file(s)" % built)
+    return 0
+
+
+def zone_owners(dump):
+    """xmodel -> defining zone, our zones first (same order as factions-inventory.py)."""
+    folder = os.path.join(GAME, "asset_listing", "h1")
+    order = ["mwx_factions", "mwx_gameplay", "mwx_weapons", "mwx_ui", "mwx_attachments",
+             "mwx_killstreaks", "mwx_mw2_rifles", "mwx_mw2_secondaries", "mwx_mw2_smg_lmg_sniper",
+             "mwx_factions_waw_bodies", "mwx_factions_waw"]
+    rank = {z: i for i, z in enumerate(order)}
+    owners = {}
+    for fn in sorted(os.listdir(folder)):
+        if not fn.endswith(".zone"):
+            continue
+        zone = fn[:-5]
+        r = rank.get(zone, 1000)
+        for line in open(os.path.join(folder, fn), encoding="utf-8", errors="replace"):
+            line = line.strip()
+            if not line.startswith("xmodel,"):
+                continue
+            p = line.split(",")
+            if len(p) != 2:
+                continue
+            if p[1] not in owners or r < owners[p[1]][0]:
+                owners[p[1]] = (r, zone)
+    return {n: z for n, (r, z) in owners.items()}
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
