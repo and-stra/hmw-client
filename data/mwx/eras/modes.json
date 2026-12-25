@@ -8,7 +8,7 @@
       "modes": {
         "dm": "original", "war": "original", "sd": "original", "dom": "original",
         "conf": "original", "sab": "original", "koth": "original", "hp": "original",
-        "dz": "original", "infect": "original", "gun": "original", "slasher": "original",
+        "dd": "hidden", "dz": "original", "infect": "original", "gun": "original", "slasher": "original",
         "rpg": "original", "oic": "original", "aon": "original", "cranked": "original",
         "sharpshooter": "original", "reinforce": "original", "srescue": "original",
         "mugger": "original", "arena": "original", "gunfight": "original",
@@ -57,7 +57,7 @@
       "modes": {
         "dm": "original", "war": "original", "sd": "original", "dom": "original",
         "conf": "original", "sab": "original", "koth": "original", "hp": "original",
-        "dz": "adapted", "infect": "original", "gun": "original", "slasher": "original",
+        "dd": "hidden", "dz": "adapted", "infect": "original", "gun": "original", "slasher": "original",
         "rpg": "original", "oic": "adapted", "aon": "hidden", "cranked": "adapted",
         "sharpshooter": "adapted", "reinforce": "adapted", "srescue": "original",
         "mugger": "original", "arena": "adapted", "gunfight": "adapted",
@@ -97,7 +97,7 @@
     "mw2": {
       "modes": {
         "dm": "original", "war": "original", "sd": "original", "dom": "original",
-        "conf": "adapted", "sab": "original", "koth": "original", "hp": "adapted",
+        "dd": "original", "conf": "adapted", "sab": "original", "koth": "original", "hp": "adapted",
         "dz": "adapted", "infect": "adapted", "gun": "adapted", "slasher": "adapted",
         "rpg": "adapted", "oic": "adapted", "aon": "adapted", "cranked": "adapted",
         "sharpshooter": "adapted", "reinforce": "adapted", "srescue": "adapted",
@@ -148,7 +148,11 @@
   },
 
   "hidden_because": {
+    "hmw": {
+      "dd": "Demolition is MW2 content (era mw2 only); era hmw stays exactly as it is"
+    },
     "mwr": {
+      "dd": "Demolition is MW2 content (era mw2 only); MWR shipped the script but not the mode in its playlist",
       "aon": "MWR has no throwing knife (the mode is an empty pistol plus a throwing knife)",
       "hunted": "MWR has no throwing knife (the mode's only weapon next to the pistol and the melee weapon)",
       "sas": "MWR has no crossbow and no throwing knife; the user's rule (24 Dec 16:45): the three modes stay hidden, a find is only reported"

@@ -454,3 +454,30 @@ browser Type column keep the Phase 2e/2f wrappers.
 
 Test gate: `oic` test step `one hit kills` - 1 damage from another player kills a full-health
 bot (a normal player would survive it).
+
+## Demolition (dd) - MW2-GAPS (25 Dec 2026)
+
+MW2's Demolition, era mw2 only. H1 ships the gametype (`patch_common_mp`,
+`maps\mp\gametypes\dd.gsc`) and H1's own bot think (`maps\mp\bots\_bots_gametype_dd.gsc`,
+installed for ref `dd` by `scripts\mp\mwx_bots_objectives.gsc`); HMW's `mp/gametypestable.csv`
+carries the `dd` row with `h1_ui_icon_gamemode_dd`, and `MPUI_DD`/`MENU_DD_DESC` ship as localize
+assets. What was missing is that the mode cannot run on the maps era mw2 plays.
+
+- **The map side.** H1's `dd.gsc` reads `dd_bombzone` gameobjects and `mp_dd_spawn*` spawns. The
+  MW3/AW port trees have them; the MW2 maps (HMW's own ports, the maps era mw2 plays) carry the
+  S&D sites instead - `targetname "bombzone"`, `script_label _a/_b`, `target` -> the site's
+  trigger chain (checked in the entity lump of `hmw-usermaps\mp_afghan\mp_afghan.ff`:
+  `bombzone` -> `pf489_auto1` -> `pf489_auto2`; no `dd_bombzone` on that map).
+- **The override.** `data\mwx\maps\mp\gametypes\dd.gsc` is our port of H1's script: dd's rules
+  (both sites must be destroyed, +2 minutes after the first, unlimited respawns, the sides change
+  once, first to two destroyed rounds) on top of sd's site chain (`common_sd_sr.gsc`'s
+  createbombzoneobject + the parked defuse trigger + a defuse object at the bomb model) and
+  srescue's spawn setup. `gsc\script_loading.cpp::find_script` loads a loose `mwx/<name>.gsc`
+  before the zone's scriptfile, so our file is what runs for `dd`.
+- **Era.** `eras\modes.json`: `dd` = original in mw2, hidden in hmw and mwr (era hmw stays exactly
+  as it was). The mode sits in the private match's Standard list (not Party), `mode_rules.dd` in
+  `ui_scripts\gamemodes` gives the 3 minute / unlimited lives options page.
+
+Not proven in game (no run in this task): the plant/defuse cycle on the MW2 maps, the +2 minutes,
+the side switch, and the dd bot think on those maps. Check with `mwx_modes_debug 1`: the mode logs
+`[mwx-dd] <map>: N site(s)` (0 = the map has no bomb site, the mode cannot be played there).

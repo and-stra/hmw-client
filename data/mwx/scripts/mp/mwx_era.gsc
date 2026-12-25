@@ -57,7 +57,7 @@ mwx_era_list_hmw(what)
     switch (what)
     {
         case "modes":
-            return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
+            return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dd", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];
     }
     return [];
@@ -98,7 +98,7 @@ mwx_era_list_mwr(what)
         case "guns_secondary_melee":
             return ["h1_meleeapr1", "h1_meleeapr2", "h1_meleeapr3", "h1_meleeapr4", "h1_meleeaug1", "h1_meleeaug2", "h1_meleeaug3", "h1_meleeaug4", "h1_meleebayonet", "h1_meleeblade", "h1_meleebottle", "h1_meleefeb1", "h1_meleefeb2", "h1_meleefeb3", "h1_meleefeb4", "h1_meleefeb5", "h1_meleegladius", "h1_meleehatchet", "h1_meleeicepick", "h1_meleejun1", "h1_meleejun2", "h1_meleejun3", "h1_meleejun4", "h1_meleejun5", "h1_meleejun6", "h1_meleepaddle", "h1_meleeshovel", "h1_meleesickle"];
         case "modes":
-            return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
+            return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dd", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];
     }
     return [];
@@ -141,7 +141,7 @@ mwx_era_list_mw2(what)
         case "guns_secondary_machine_pistol":
             return ["h2_pp2000", "h2_glock", "h2_beretta393", "h2_tmp"];
         case "modes":
-            return ["dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
+            return ["dm", "war", "sd", "dom", "dd", "conf", "sab", "koth", "hp", "dz", "infect", "gun", "slasher", "rpg", "oic", "aon", "cranked", "sharpshooter", "reinforce", "srescue", "mugger", "arena", "gunfight", "gridiron", "hunted", "ph", "mprops", "sas"];
         default: return [];
     }
     return [];
@@ -340,6 +340,7 @@ mwx_era_mode_state_hmw(mode)
         case "sab": return "original";
         case "koth": return "original";
         case "hp": return "original";
+        case "dd": return "hidden";
         case "dz": return "original";
         case "infect": return "original";
         case "gun": return "original";
@@ -376,6 +377,7 @@ mwx_era_mode_state_mwr(mode)
         case "sab": return "original";
         case "koth": return "original";
         case "hp": return "original";
+        case "dd": return "hidden";
         case "dz": return "adapted";
         case "infect": return "original";
         case "gun": return "original";
@@ -408,6 +410,7 @@ mwx_era_mode_state_mw2(mode)
         case "war": return "original";
         case "sd": return "original";
         case "dom": return "original";
+        case "dd": return "original";
         case "conf": return "adapted";
         case "sab": return "original";
         case "koth": return "original";

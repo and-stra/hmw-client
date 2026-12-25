@@ -95,8 +95,10 @@ local LIVES = {
 }
 -- per mode: defaults (time, score, lives) and which of them the host may change (score/lives lists)
 local mode_rules = {
-    ph = { time = 4, score = 0, lives = 1 },
-    mprops = { time = 4, score = 0, lives = 4 },
+    -- MW2-GAPS (25 Dec): Demolition, MW2's own numbers (3 minutes a side, unlimited respawns,
+    -- both sites, +2 minutes after the first; dd.gsc registers the same)
+    dd = { time = 3, score = 0, lives = 0 },
+    ph = { time = 4, score = 0, lives = 1 },    mprops = { time = 4, score = 0, lives = 4 },
     slasher = { time = 10, score = 0, lives = 1 },
     rpg = { time = 10, score = 75, lives = 0, scores = { UNLIMITED, P(25), P(50), P(75), P(100), P(150) }, lives_menu = true },
     cranked = { time = 10, score = 75, lives = 0, scores = { UNLIMITED, P(25), P(50), P(75), P(100), P(150) } },
@@ -402,7 +404,7 @@ if Cac.GameModes.Data.Standard then
     -- ERA-CONTRACT E5b (MODES): the same hidden filter as the party list, lazily: the engine call
     -- (mwx_hidden_modes) must not run at load (M2, see the top of this file)
     local standard = Cac.GameModes.Data.Standard
-    local base_standard = { "dm", "war", "sd", "dom", "conf", "sab", "koth", "hp", "dz" }
+    local base_standard = { "dm", "war", "sd", "dd", "dom", "conf", "sab", "koth", "hp", "dz" }
     rawset(standard, "List", nil)
     setmetatable(standard, {
         __index = function(t, key)

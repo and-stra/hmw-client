@@ -68,6 +68,12 @@ namespace gamemodes
 
 		constexpr extra_gametype extra_gametypes[] =
 		{
+			// MW2-GAPS (25 Dec): Demolition. H1 ships the gametype script (patch_common_mp,
+			// maps/mp/gametypes/dd.gsc) and H1's own bot think for it; our data\mwx copy of dd.gsc
+			// reads the maps' S&D sites, which the MW2 maps carry (the loose file wins over the
+			// zone's scriptfile). The table row, its name and its icon are H1's own (MPUI_DD,
+			// MENU_DD_DESC, h1_ui_icon_gamemode_dd all ship); the era list offers it in era mw2 only.
+			{"dd", "sd", "MPUI_DD", "MENU_DD_DESC"},
 			{"infect", "war", "MPUI_INFECT", "MENU_INFECT_DESC"},
 			{"dz", "koth", "MPUI_DZ", "MWX_GAMETYPE_DZ_DESC"},
 			{"oic", "dm", "MWX_GAMETYPE_OIC", "MWX_GAMETYPE_OIC_DESC", "0"},
@@ -1564,6 +1570,12 @@ namespace gamemodes
 				"One player is the Slasher with a shovel and a pistol. Survive until time runs out or take the Slasher down.");
 			localized_strings::override("MWX_GAMETYPE_RPG", "RPGs Only");
 			localized_strings::override("MWX_GAMETYPE_RPG_DESC", "Team Deathmatch with RPGs only.");
+			// MW2-GAPS (25 Dec): Demolition, the name and description of H1's own dd row (both keys
+			// ship in HMW's zones; the override keeps the text ours and MW2's).
+			localized_strings::override("MPUI_DD", "Demolition");
+			localized_strings::override("MENU_DD_DESC",
+				"Attackers must destroy both bomb sites, defenders must run the clock down. "
+				"Unlimited respawns, two minutes added when the first site goes up, sides switch once.");
 			localized_strings::override("MWX_GAMETYPE_OIC", "One in the Chamber");
 			localized_strings::override("MWX_GAMETYPE_OIC_DESC",
 				"Free-for-all with a single revolver round. Every kill gives one more round. Three lives.");
