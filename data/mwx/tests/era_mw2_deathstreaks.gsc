@@ -12,6 +12,10 @@
 
 #include mwx\tests\_test;
 
+// The runner starts a DEDICATED server: there is no listen host in level.players, only bots. The
+// first version required a non-bot player and failed every run ("a host player is needed", 25 Dec).
+// A bot is a player too - the death counter and the perk rules are per player - so prefer a human
+// and take a bot when there is none.
 era_ds_target()
 {
     foreach (player in level.players)
@@ -20,13 +24,38 @@ era_ds_target()
             return player;
     }
 
+    foreach (player in level.players)
+    {
+        if (isdefined(player) && isbot(player) && isalive(player))
+            return player;
+    }
+
     return undefined;
+}
+
+era_ds_assert(condition, name, expected, actual)
+{
+    ok = test_assert(condition, name, expected, actual);
+    if (!ok)
+        level.mwx_ds_bad = (isdefined(level.mwx_ds_bad) ? level.mwx_ds_bad : 0) + 1;
+
+    return ok;
 }
 
 era_ds_kill(victim, attacker)
 {
     victim dodamage(1000, victim.origin, attacker, attacker, "MOD_RIFLE_BULLET", "h2_m4_mp");
-    wait 1.5;
+
+    // wait for the respawn: the death counter is read after it, and enforce_deathstreaks runs on the
+    // spawned_player event (25 Dec: a fixed 1.5 s read the counter too early)
+    waited = 0;
+    while (!isalive(victim) && waited < 10)
+    {
+        wait 0.25;
+        waited = waited + 0.25;
+    }
+
+    wait 0.5;
 }
 
 main()
@@ -34,7 +63,8 @@ main()
     if (scripts\mp\mwx_era::name() != "mw2")
     {
         test_log("not era mw2 (" + scripts\mp\mwx_era::name() + "): the death streak test is mw2 only");
-        test_assert(true, "skipped outside era mw2", "mw2", scripts\mp\mwx_era::name());
+        era_ds_assert(true, "skipped outside era mw2", "mw2", scripts\mp\mwx_era::name());
+        test_done(1);
         return;
     }
 
@@ -42,7 +72,8 @@ main()
     deaths = getdvarint("mwx_test_deaths", 3);
     if (!isdefined(ref) || ref == "")
     {
-        test_assert(false, "mwx_test_deathstreak is set", "a perk ref", "");
+        era_ds_assert(false, "mwx_test_deathstreak is set", "a perk ref", "");
+        test_done(0);
         return;
     }
     test_log("death streak " + ref + ", " + deaths + " deaths");
@@ -53,7 +84,8 @@ main()
         host = era_ds_target();
     if (!isdefined(host))
     {
-        test_assert(false, "a host player is needed", "1", "0");
+        era_ds_assert(false, "a host player is needed", "1", "0");
+        test_done(0);
         return;
     }
 
@@ -70,13 +102,20 @@ main()
     if (!isdefined(killer))
         killer = host;
 
+    // MW2's own rule: a kill RESETS the death streak count (count_kills in mwx_era_mw2.gsc). The
+    // host is a bot in the dedicated runner and shot enemies between the test's kills, so the count
+    // stopped at deaths-2 (25 Dec). Hold the host's own targeting and fire; the test's damage still
+    // kills it.
+    host.ignoreall = 1;
+    host allowfire(0);
+
     test_step("granted too early: taken back on the next spawn");
     host maps\mp\_utility::giveperk(ref, 0);
     wait 0.2;
-    test_assert(test_has_perk(host, ref), "perk granted by the test", "yes", "no");
+    era_ds_assert(test_has_perk(host, ref), "perk granted by the test", "yes", "no");
     era_ds_kill(host, killer);
     wait 1;
-    test_assert(!test_has_perk(host, ref), "perk taken back before " + deaths + " deaths", "no", "yes");
+    era_ds_assert(!test_has_perk(host, ref), "perk taken back before " + deaths + " deaths", "no", "yes");
 
     test_step("reach the death count, then the perk stays");
     for (i = 1; i < deaths; i++)
@@ -86,13 +125,15 @@ main()
     }
     count = host.mwx_mw2_deaths;
     test_log("deaths counted: " + count + " (expected " + deaths + ")");
-    test_assert(count >= deaths, "death count reached", deaths, count);
+    era_ds_assert(count >= deaths, "death count reached", deaths, count);
 
     host maps\mp\_utility::giveperk(ref, 0);
     wait 0.2;
     era_ds_kill(host, killer);
     wait 1;
-    test_assert(test_has_perk(host, ref), "perk stays at " + deaths + " deaths", "yes", "no");
+    era_ds_assert(test_has_perk(host, ref), "perk stays at " + deaths + " deaths", "yes", "no");
 
     test_step("done");
+    // the runner waits for test_done; without it every run burns the 300 s timeout
+    test_done(!isdefined(level.mwx_ds_bad) || level.mwx_ds_bad == 0);
 }

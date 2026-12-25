@@ -17,7 +17,12 @@ param(
     [int]$WaitS = 3,
     [int]$StayS = 30,
     [string]$Out = '',
-    [string]$GameDir = ''
+    [string]$GameDir = '',
+    # ERA (OC-TESTS): the era of the run; empty = the client's default (hmw). Set on the command
+    # line, before any zone loads (a dvar change later is too late for the map).
+    [string]$Era = '',
+    # the hardpoints of that era (era mwr 3, era mw2 15); default: H1's 13
+    [string[]]$Streaks = @()
 )
 $ErrorActionPreference = 'Stop'
 if (-not $GameDir) {
@@ -33,6 +38,7 @@ $hardpoints = @(
     'predator_mp', 'ah6_mp', 'airstrike_mp', 'harrier_airstrike_mp', 'advanced_uav_mp',
     'stealth_airstrike_mp', 'helicopter_mp', 'pavelow_mp'
 )
+if ($Streaks.Count -gt 0) { $hardpoints = $Streaks }
 # CF4-PRE (18 Dec): the streaks that refuse while something else is in the air (stock rule)
 $needsAirspace = @('ah6_mp', 'harrier_airstrike_mp', 'helicopter_mp', 'pavelow_mp')
 $hostGsc = 'h = undefined; foreach (p in level.players) { if (isdefined(p) && !isbot(p)) h = p; } '
@@ -84,9 +90,10 @@ foreach ($run in 1..$Runs) {
     $before = @(Get-ChildItem (Join-Path $GameDir 'minidumps') -Filter '*.zip' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
     $result = [ordered]@{ run = $run; map = $Map; in_game = $false; granted = 0; triggered = 0
         died = $false; exit_code = $null; crash_dump = $null; errors = @(); notes = @(); problems = '' }
-    $proc = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -ArgumentList @(
+    $proc = Start-Process -FilePath $Exe -WorkingDirectory $GameDir -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -ArgumentList (@(
         '-mwx-test', '+set', 'mwx_test_mode', '1', '-debugport', "$Port", '+set', 'r_mode', '-1',
-        '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', "$NetPort")
+        '+set', 'r_customwidth', '1280', '+set', 'r_customheight', '720', '+set', 'net_port', "$NetPort") +
+        $(if ($Era) { @('+set', 'mwx_era', $Era) } else { @() }))
     $script:proc = $proc
     try {
         $menu = $false

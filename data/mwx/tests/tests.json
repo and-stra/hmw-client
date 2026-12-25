@@ -1038,6 +1038,32 @@
         }
     },
     {
+        "script": "era_properks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 2,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10",
+            "mwx_era": "mw2"
+        },
+        "name": "era_mw2_properks"
+    },
+    {
+        "script": "era_properks",
+        "gametype": "war",
+        "map": "mp_shipment",
+        "timeout_s": 300,
+        "dvars": {
+            "mwx_test_bots": 2,
+            "scr_war_scorelimit": "200",
+            "scr_war_timelimit": "10",
+            "mwx_era": "hmw"
+        },
+        "name": "era_hmw_properks_off"
+    },
+    {
         "name": "survival",
         "script": "survival",
         "gametype": "survival",

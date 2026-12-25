@@ -53,21 +53,35 @@ era_perks_hit(attacker, victim, damage, mod, weapon)
     return taken;
 }
 
-era_perks_check(attacker, victim, perk, damage, mod, weapon, factor, label)
+// One measurement PAIR: the same hit without the perk, then with it, so the number does not depend
+// on what the class carries. It does: stats.cpp seeds class0 perkSlots/1 = specialty_bulletdamage
+// (Stopping Power), so a bare 30 damage hit measures 42 (25 Dec: era_mwr_perks read baseline 42,
+// stopping power 58 = 42x1.4, juggernaut 42, sonic boom 42 - every number x1.4 off).
+// Juggernaut is a perk of the player who TAKES the damage (on_victim), the others are the attacker's.
+era_perks_measure(attacker, victim, perk, damage, mod, weapon, factor, label, on_victim)
 {
-    if (isdefined(perk))
-        attacker maps\mp\_utility::giveperk(perk, 0);
+    base = era_perks_hit(attacker, victim, damage, mod, weapon);
 
+    target = on_victim ? victim : attacker;
+    target maps\mp\_utility::giveperk(perk, 0);
     wait 0.1;
     taken = era_perks_hit(attacker, victim, damage, mod, weapon);
-    expected = damage * factor;
-    pass = abs(taken - expected) <= 2;
+    target maps\mp\_utility::_unsetperk(perk);
+    wait 0.1;
 
-    test_assert(pass, label, expected, taken);
-    test_log(label + ": " + taken + " of " + damage + " expected " + expected);
+    expected = base * factor;
+    era_perks_assert(abs(taken - expected) <= 2, label, expected, taken);
+    test_log(label + ": " + taken + " with the perk of " + base + " without it (" + damage + " raw, x"
+        + factor + ")");
+}
 
-    if (isdefined(perk))
-        attacker maps\mp\_utility::_unsetperk(perk);
+era_perks_assert(condition, name, expected, actual)
+{
+    ok = test_assert(condition, name, expected, actual);
+    if (!ok)
+        level.mwx_perks_bad = (isdefined(level.mwx_perks_bad) ? level.mwx_perks_bad : 0) + 1;
+
+    return ok;
 }
 
 main()
@@ -98,30 +112,31 @@ main()
     }
     if (!isdefined(host) || !isdefined(victim))
     {
-        test_assert(false, "a host and a target bot are needed", "2 players", "0");
+        era_perks_assert(false, "a host and a target bot are needed", "2 players", "0");
         return;
     }
 
-    // baseline: no perk
+    // baseline: no perk added by the test. What the class carries is logged, not assumed.
     test_step("baseline damage (no perk)");
     taken = era_perks_hit(host, victim, 30, "MOD_RIFLE_BULLET", "h1_m4_mp");
-    test_assert(abs(taken - 30) <= 1, "baseline: 30 damage -> 30", 30, taken);
+    test_log("baseline bullet: " + taken + " of 30 raw (the class carries its own perk)");
+    era_perks_assert(taken >= 20 && taken <= 60, "baseline is a sane number", "20..60", taken);
 
     if (era == "mw2")
     {
         test_step("Stopping Power (MW2: x1.4 bullet damage)");
-        era_perks_check(host, victim, "specialty_bulletdamage", 30, "MOD_RIFLE_BULLET", "h2_m4_mp", 1.4,
+        era_perks_measure(host, victim, "specialty_bulletdamage", 30, "MOD_RIFLE_BULLET", "h2_m4_mp", 1.4,
             "stopping power");
 
         test_step("Danger Close (MW2: x1.4 explosive damage)");
-        era_perks_check(host, victim, "specialty_explosivedamage", 30, "MOD_EXPLOSIVE", "h2_semtex_mp", 1.4,
+        era_perks_measure(host, victim, "specialty_explosivedamage", 30, "MOD_EXPLOSIVE", "h2_semtex_mp", 1.4,
             "danger close");
 
         test_step("Lightweight (MW2: x1.07 move speed)");
         host maps\mp\_utility::giveperk("specialty_lightweight", 0);
         wait 0.2;
         scaler = host.movespeedscaler;
-        test_assert(isdefined(scaler) && abs(scaler - 1.07) <= 0.02, "lightweight scaler", 1.07, scaler);
+        era_perks_assert(isdefined(scaler) && abs(scaler - 1.07) <= 0.02, "lightweight scaler", 1.07, scaler);
         host maps\mp\_utility::_unsetperk("specialty_lightweight");
 
         test_step("Marathon (MW2: unlimited sprint)");
@@ -129,22 +144,22 @@ main()
         // whether the sprint still runs after 10 s of sprinting (the number MAIN needs)
         host maps\mp\_utility::giveperk("specialty_longersprint", 0);
         wait 0.2;
-        test_assert(host maps\mp\_utility::_hasperk("specialty_longersprint"), "marathon is on the player",
+        era_perks_assert(host maps\mp\_utility::_hasperk("specialty_longersprint"), "marathon is on the player",
             "yes", "no");
         host maps\mp\_utility::_unsetperk("specialty_longersprint");
     }
     else
     {
         test_step("Stopping Power (CoD4/MWR: x1.4 bullet damage)");
-        era_perks_check(host, victim, "specialty_bulletdamage", 30, "MOD_RIFLE_BULLET", "h1_m4_mp", 1.4,
+        era_perks_measure(host, victim, "specialty_bulletdamage", 30, "MOD_RIFLE_BULLET", "h1_m4_mp", 1.4,
             "stopping power");
 
         test_step("Juggernaut (CoD4/MWR: damage taken x0.66)");
-        era_perks_check(victim, host, "specialty_armorvest", 30, "MOD_RIFLE_BULLET", "h1_m4_mp", 0.66,
-            "juggernaut");
+        era_perks_measure(victim, host, "specialty_armorvest", 30, "MOD_RIFLE_BULLET", "h1_m4_mp", 0.66,
+            "juggernaut", 1);
 
         test_step("Sonic Boom (CoD4/MWR: explosive x1.25)");
-        era_perks_check(host, victim, "specialty_explosivedamage", 30, "MOD_EXPLOSIVE", "h1_fraggrenade_mp", 1.25,
+        era_perks_measure(host, victim, "specialty_explosivedamage", 30, "MOD_EXPLOSIVE", "h1_fraggrenade_mp", 1.25,
             "sonic boom");
     }
 
@@ -160,6 +175,7 @@ main()
     }
 
     given = 0;
+    missing = [];
     foreach (ref in perks)
     {
         if (isdefined(ref) && ref != "specialty_null")
@@ -168,18 +184,27 @@ main()
             wait 0.02;
             if (test_has_perk(host, ref))
                 given = given + 1;
+            else
+                missing[missing.size] = ref;
             host maps\mp\_utility::_unsetperk(ref);
         }
     }
 
-    test_assert(given == perks.size, "all era perks can be given", perks.size, given);
-    test_log("era perks given: " + given + " of " + perks.size);
+    era_perks_assert(given == perks.size, "all era perks can be given", perks.size, given);
+    notgiven = "";
+    foreach (ref in missing)
+        notgiven = notgiven + " " + ref;
+    test_log("era perks given: " + given + " of " + perks.size
+        + (notgiven != "" ? ", not given:" + notgiven : ""));
 
     test_step("feel of the era: health, speed, jump");
     test_log("feel " + era + ": maxhealth " + host.maxhealth + ", health " + host.health
         + ", g_speed " + getdvarint("g_speed") + ", jump_height " + getdvar("jump_height"));
-    test_assert(host.maxhealth == 100, "max health 100 in every era (mp/recipes maxHealth)", 100, host.maxhealth);
-    test_assert(getdvarint("g_speed") > 0, "g_speed is set (engine movement, dvars::g_speed)", "> 0", getdvarint("g_speed"));
+    era_perks_assert(host.maxhealth == 100, "max health 100 in every era (mp/recipes maxHealth)", 100, host.maxhealth);
+    era_perks_assert(getdvarint("g_speed") > 0, "g_speed is set (engine movement, dvars::g_speed)", "> 0", getdvarint("g_speed"));
 
     test_step("done");
+    // the runner waits for test_done; without it every run burned the 300 s timeout
+    // ("ERROR: timeout waiting for test_done", era_mwr_perks 25 Dec)
+    test_done(!isdefined(level.mwx_perks_bad) || level.mwx_perks_bad == 0);
 }
