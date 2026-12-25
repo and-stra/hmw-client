@@ -51,7 +51,13 @@ param(
     [switch]$Transients,
     # Z4 step 3 (Z3c): an image/xanim that several of the given zones build lives in the earliest
     # one; the later zones keep a reference row. Leaves only (no dependency closure).
-    [switch]$DedupLeaves
+    [switch]$DedupLeaves,
+    # S2 (25 Dec): the port armies' bodies, heads and hands as character transients - build them
+    # with tools\zone\factions-transients.py, merge their rows into the engine list and drop the
+    # resident copies from mwx_factions (tools\zone\factions-exclude.tsv).
+    [switch]$FactionsTransients,
+    # S2 pilot: only these armies get files (delta,pmcmw3), the others stay resident.
+    [string]$FactionsArmies = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -940,6 +946,50 @@ if ($UseTransients)
            extra = @('rawfile,transient/common_core_mp.asslist')
            note = 'Z4: the engine transient list (built by tools\zone\transients.py -Transients)' }
     )
+}
+
+# S2 (OC-FACTIONS, 25 Dec): the port armies' bodies, heads and hands as character transients. One
+# small file per model (mp_shirt_<n>_tr / mp_head_<n>_tr / mp_viewarm_<n>_tr, our own numbers no
+# stock file uses), merged into the same engine list as the gun pools; `factions-exclude.tsv` drops
+# the resident copies from mwx_factions (the materials and their images stay, they are the art the
+# map's two armies use). The file list is tools\zone\factions-transients.csv, generated from
+# src\client\component\armies_port_data.hpp by `factions-transients.py --write-list`.
+# Order matters: -Transients writes the gun list first, this script merges the character pools in.
+$factionsExclude = Join-Path $PSScriptRoot 'factions-exclude.tsv'
+if ($FactionsTransients)
+{
+    $py = Get-Command py -ErrorAction SilentlyContinue
+    if ($env:PYTHON) { $python = @($env:PYTHON) }
+    elseif ($py) { $python = @($py.Source, '-3') }
+    else { $python = @('python') }
+    $pyArgs = @((Join-Path $PSScriptRoot 'factions-transients.py'), '--build',
+        '--dump', $zonetoolRoot, '--scratch', $game, '--out', (Join-Path $game 'mwx\zone'),
+        '--list-out', $transientStage, '--manifest', $factionsExclude)
+    if ($FactionsArmies) { $pyArgs += @('--armies', $FactionsArmies) }
+    if ($DryRun) { $pyArgs += '--dry-run' }
+    Say ("factions transients: " + ($python -join ' ') + " " + ($pyArgs -join ' '))
+    & $python[0] @($python | Select-Object -Skip 1) @pyArgs
+    if ($LASTEXITCODE -ne 0) { throw "factions-transients.py failed ($LASTEXITCODE)" }
+    # the list must reach the zone even when -Transients did not run in this invocation
+    if (-not $UseTransients)
+    {
+        $PARTS['mwx_gameplay'] = @($PARTS['mwx_gameplay']) + @(
+            @{ part = 'transient_list'; source = 'hmw_killstreak'; filter = 'all'; include = '^$'
+               extra = @('rawfile,transient/common_core_mp.asslist')
+               note = 'S2: the engine transient list (guns + the port armies)' }
+        )
+        $UseTransients = $true
+    }
+    if ((Test-Path $factionsExclude) -and -not $DryRun)
+    {
+        foreach ($line in [IO.File]::ReadAllLines($factionsExclude))
+        {
+            $line = $line.Trim()
+            if (-not $line -or $line.StartsWith('#')) { continue }
+            $TransientExclude[$line] = $true
+        }
+        Say ("factions transients: {0} mwx_factions row(s) excluded" -f $TransientExclude.Count)
+    }
 }
 
 function Install-TransientList
