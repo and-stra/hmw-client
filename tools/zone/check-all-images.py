@@ -1,4 +1,4 @@
-﻿"""check-all-images - the D3D11 rules for EVERY image of a zone, in memory (ZONES v6 item 1).
+"""check-all-images - the D3D11 rules for EVERY image of a zone, in memory (ZONES v6 item 1).
 
 For each `images/<name>.h1Image` of the game's zone sources: split it with the fixed splitter,
 build the streamed header, and apply the same rules `image-check.py` applies (mip count, BC on
@@ -13,7 +13,7 @@ import os
 import struct
 import sys
 
-HERE = r"F:\hmw-client-era-zones\tools\zone"
+HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import importlib.util
 
