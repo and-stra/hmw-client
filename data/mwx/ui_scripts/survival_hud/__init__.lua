@@ -16,6 +16,16 @@ if Engine == nil or Engine.InFrontend == nil then return end
 local SPLASH_TICKS = 8     -- 8 x 250 ms: the "+$N" splash stays two seconds
 local SUMMARY_TICKS = 20   -- 20 x 250 ms: the wave summary panel stays five seconds
 
+-- the reference's own HUD phrases are localized strings; ours are keys the client registers
+-- (gamemodes.cpp localized_strings::override). A key that is not registered falls back to the text.
+local function L(key, fallback)
+    local ok, value = pcall(function() return Engine.Localize("@" .. key) end)
+    if ok and value ~= nil and value ~= "" and value ~= "@" .. key and value ~= key then
+        return value
+    end
+    return fallback
+end
+
 local function update()
     local hud = Engine.GetDvarString("mwx_surv_hud")
     if hud == nil or hud == "" then return nil end
@@ -26,28 +36,31 @@ local function update()
 
     local lines = {}
     local endless = tostring(total) == "0"
+    local waveword = L("MWX_SURV_WAVE_TITLE", "WAVE")
 
     if state == "wait" then
-        lines.title = "SURVIVAL"
-        lines.detail = "GET READY"
+        lines.title = L("SURVIVAL", "SURVIVAL")
+        lines.detail = L("MWX_SURV_GET_READY", "GET READY")
     elseif state == "break" then
-        lines.title = endless and ("WAVE " .. tostring(wave)) or ("WAVE " .. tostring(wave) .. " / " .. tostring(total))
-        lines.detail = "NEXT WAVE IN " .. tostring(timer)
+        lines.title = endless and (waveword .. " " .. tostring(wave))
+            or (waveword .. " " .. tostring(wave) .. " / " .. tostring(total))
+        lines.detail = L("MWX_SURV_NEXT_WAVE", "NEXT WAVE IN") .. " " .. tostring(timer)
     elseif state == "cleared" then
-        lines.title = "WAVE " .. tostring(wave) .. " CLEARED"
+        lines.title = waveword .. " " .. tostring(wave) .. " " .. L("MWX_SURV_CLEARED", "CLEARED")
         lines.detail = summary ~= "" and summary or ""
         lines.summary = true
     elseif state == "end" then
-        lines.title = summary ~= "" and summary or "SURVIVAL OVER"
+        lines.title = summary ~= "" and summary or L("MWX_SURV_OVER", "SURVIVAL OVER")
         lines.detail = ""
     else
-        lines.title = endless and ("WAVE " .. tostring(wave)) or ("WAVE " .. tostring(wave) .. " / " .. tostring(total))
+        lines.title = endless and (waveword .. " " .. tostring(wave))
+            or (waveword .. " " .. tostring(wave) .. " / " .. tostring(total))
         -- the reference's SO_SURVIVAL_ENEMY_LEFT / SO_SURVIVAL_ENEMIES_LEFT
         local left = tonumber(enemies) or 0
         if left == 1 then
-            lines.detail = "1 ENEMY LEFT"
+            lines.detail = L("MWX_SURV_ENEMY_LEFT", "1 ENEMY LEFT")
         else
-            lines.detail = tostring(left) .. " ENEMIES LEFT"
+            lines.detail = tostring(left) .. " " .. L("MWX_SURV_ENEMIES_LEFT", "ENEMIES LEFT")
         end
         if tonumber(elapsed) ~= nil and tonumber(elapsed) > 0 then
             lines.clock = tostring(elapsed) .. " S"
@@ -169,8 +182,8 @@ local function build_hud(index)
             set(wave, "wave", lines.title or "")
             set(detail, "detail", lines.detail or "")
             set(money, "money", (value ~= nil) and ("$" .. tostring(value)) or "")
-            set(armor, "armor", armor_points > 0 and ("ARMOUR " .. tostring(armor_points)) or "")
-            set(partner, "partner", partner_down and "PARTNER DOWN - REVIVE" or "")
+            set(armor, "armor", armor_points > 0 and (L("MWX_SURV_ARMOUR", "ARMOUR") .. " " .. tostring(armor_points)) or "")
+            set(partner, "partner", partner_down and L("MWX_SURV_PARTNER_DOWN", "PARTNER DOWN - REVIVE") or "")
         end)
     end)
     root:addElement(LUI.UITimer.new(250, "mwx_survival_tick", nil, false))

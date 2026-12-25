@@ -1633,6 +1633,16 @@ namespace gamemodes
 			localized_strings::override("MWX_SURV_REVIVED_SELF", "Your partner revived you.");
 			localized_strings::override("MWX_SURV_USE", "Use the station");
 			localized_strings::override("MWX_SURV_REVIVE", "Revive your partner");
+			// the HUD's own phrases (the reference's SO_SURVIVAL_* strings, our keys)
+			localized_strings::override("MWX_SURV_WAVE_TITLE", "WAVE");
+			localized_strings::override("MWX_SURV_ENEMIES_LEFT", "ENEMIES LEFT");
+			localized_strings::override("MWX_SURV_ENEMY_LEFT", "1 ENEMY LEFT");
+			localized_strings::override("MWX_SURV_NEXT_WAVE", "NEXT WAVE IN");
+			localized_strings::override("MWX_SURV_GET_READY", "GET READY");
+			localized_strings::override("MWX_SURV_CLEARED", "CLEARED");
+			localized_strings::override("MWX_SURV_OVER", "SURVIVAL OVER");
+			localized_strings::override("MWX_SURV_ARMOUR", "ARMOUR");
+			localized_strings::override("MWX_SURV_PARTNER_DOWN", "PARTNER DOWN - REVIVE");
 			localized_strings::override("MWX_SURV_CHOPPER_DOWN", "Chopper destroyed: $250");
 			localized_strings::override("MWX_SURV_WAVE", "Survive the wave.");
 			localized_strings::override("GUNFIGHT", "GUNFIGHT");

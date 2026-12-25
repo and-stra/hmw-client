@@ -389,6 +389,51 @@ mwx_surv_ally_count(kind)
     return 3;
 }
 
+// --- sounds (H1's own aliases; the reference's own sounds are MW2CR's and are not copied) --------
+// The reference plays one alias per event (survival_purchase, semtex_warning_so, ...). H1's zones
+// ship these instead, all verified in the asset index (reports\asset-index.tsv):
+//   wave_start      ui_mp_timer_countdown   (common_mp)
+//   wave_cleared    mp_challenge_complete   (common_mp)
+//   defeat          mp_war_objective_lost   (common_mp)
+//   victory         mp_level_up             (common_mp)
+//   purchase        h1_ui_menu_accept       (code_post_gfx)
+//   no_money        mp_hit_armor            (common_mp)
+//   last_stand      mp_last_stand           (common_mp)
+//   revive          h1_mp_flag_grab         (common_mp)
+//   share           ui_pulse_text_type      (common_mp)
+//   kill            scavenger_pack_pickup   (common_mp, the streak pack pickup)
+//   c4_warn         semtex_warning          (common_mp)
+//   explosion       grenade_explode_default (common_mp)
+//   chopper_down    mp_killstreak_heli      (common_mp)
+//   gas             wpn_smoke_grenade_exp   (common)
+//   claymore_plant  claymore_plant_concrete (common)
+// Not available: MW3's mp_juggernaut_breath_1..3 are loaded_sound files in common_mp with no sound
+// alias, so GSC cannot play them (needs a soundalias entry in one of our zones - listed in the
+// report). The reference's own names (survival_purchase, semtex_warning_so, martyrdom_*) are in
+// MW2CR's zones only.
+mwx_surv_sound_alias(event)
+{
+    switch (event)
+    {
+    case "wave_start": return "ui_mp_timer_countdown";
+    case "wave_cleared": return "mp_challenge_complete";
+    case "defeat": return "mp_war_objective_lost";
+    case "victory": return "mp_level_up";
+    case "purchase": return "h1_ui_menu_accept";
+    case "no_money": return "mp_hit_armor";
+    case "last_stand": return "mp_last_stand";
+    case "revive": return "h1_mp_flag_grab";
+    case "share": return "ui_pulse_text_type";
+    case "kill": return "scavenger_pack_pickup";
+    case "c4_warn": return "semtex_warning";
+    case "explosion": return "grenade_explode_default";
+    case "chopper_down": return "mp_killstreak_heli";
+    case "gas": return "wpn_smoke_grenade_exp";
+    case "claymore_plant": return "claymore_plant_concrete";
+    }
+    return "";
+}
+
 // --- the three stations ------------------------------------------------------------------------
 // [key, name key, unlock wave] - the CSV's armory types: weapon, equipment, airsupport. The unlock
 // wave is the wave whose END opens the station (survival_armories.gsc: ARMORY_UNLOCK_WEAPON 0,

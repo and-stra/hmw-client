@@ -99,6 +99,16 @@ main()
     precachestring(&"MWX_SURV_REVIVED");
     precachestring(&"MWX_SURV_REVIVED_SELF");
     precachestring(&"MWX_SURV_CHOPPER_DOWN");
+    // the HUD's own phrases (the client registers them: gamemodes.cpp localized_strings::override)
+    precachestring(&"MWX_SURV_WAVE_TITLE");
+    precachestring(&"MWX_SURV_ENEMIES_LEFT");
+    precachestring(&"MWX_SURV_ENEMY_LEFT");
+    precachestring(&"MWX_SURV_NEXT_WAVE");
+    precachestring(&"MWX_SURV_GET_READY");
+    precachestring(&"MWX_SURV_CLEARED");
+    precachestring(&"MWX_SURV_OVER");
+    precachestring(&"MWX_SURV_ARMOUR");
+    precachestring(&"MWX_SURV_PARTNER_DOWN");
 
     // the mode's own hooks, only while it runs: money per kill, and the killing blow of a human with
     // a living partner becomes the engine's downed state (last stand)
@@ -332,7 +342,7 @@ mwx_surv_pay_kill(attacker, enemy)
     attacker maps\mp\_utility::incpersstat("kills", 1);
     attacker.kills = attacker maps\mp\_utility::getpersstat("kills");
     attacker thread maps\mp\gametypes\_rank::xppointspopup("kill", money);
-    attacker playlocalsound("scavenger_pack_pickup");
+    attacker playlocalsound(mwx_surv_sound_alias("kill"));
 }
 
 // the agent type's on_killed (survival_agents.gsc) calls this: an agent is not a player, so the
@@ -417,7 +427,7 @@ mwx_surv_modifydamage(victim, attacker, damage, mod, weapon, dir, point, hitloc)
     if (!self_revive)
         level.mwx_surv.inlaststandpoint[id] = mwx_surv_revive_point(victim, victim.origin);
 
-    victim playlocalsound("mp_hit_kill");
+    victim playlocalsound(mwx_surv_sound_alias("last_stand"));
 
     if (self_revive)
     {
@@ -730,7 +740,7 @@ mwx_surv_tryrevive(player, downed)
 
     // the money reward for the reviver
     mwx_surv_addmoney(player, 100);
-    player playlocalsound("h1_mp_flag_grab");
+    player playlocalsound(mwx_surv_sound_alias("revive"));
     print("[survival] " + player.name + " revived " + downed.name);
     return 1;
 }
@@ -842,7 +852,7 @@ mwx_surv_main()
             level.mwx_surv.wavecount = 0;
 
         mwx_surv_hud();
-        mwx_surv_sound("ui_mp_timer_countdown");
+        mwx_surv_sound("wave_start");
 
         extra = mwx_surv_active_humans().size - 1;
         if (extra < 0)
@@ -897,7 +907,7 @@ mwx_surv_main()
         level.mwx_surv.summary = mwx_surv_summary(wave, spawned);
         level.mwx_surv.state = "cleared";
         mwx_surv_hud();
-        mwx_surv_sound("mp_challenge_complete");
+        mwx_surv_sound("wave_cleared");
 
         // the wave's reward (the reference's reward_calculation) and its station unlock
         mwx_surv_wave_reward_all(wave);
@@ -917,10 +927,16 @@ mwx_surv_main()
     }
 }
 
-// one of H1's own sound aliases for every human (the aliases H1's scripts play, so they are in the
-// zones a match already loads; the mode never names an asset of its own)
-mwx_surv_sound(alias)
+// one of H1's own sound aliases for every human (survival_data.gsc mwx_surv_sound_alias: the
+// aliases H1's scripts play, so they are in the zones a match already loads; the mode never names an
+// asset of its own)
+mwx_surv_sound(event)
 {
+    alias = mwx_surv_sound_alias(event);
+
+    if (alias == "")
+        return;
+
     foreach (player in mwx_surv_active_humans())
         player playlocalsound(alias);
 }
@@ -1400,7 +1416,7 @@ mwx_surv_shop_open(station, player)
     setdvar("mwx_shop_player", half);
 
     setdvar("mwx_shop_open", 1);
-    player playlocalsound("ui_pulse_text_type");
+    player playlocalsound(mwx_surv_sound_alias("share"));
 
     // two clients: only the client of the player who used the station opens the popup (a global
     // dvar opened it on both screens and the other player was stuck in a menu he did not ask for);
@@ -1556,7 +1572,7 @@ mwx_surv_buy(player, ref)
     // checks can_give first: armour while armoured, a sentry over the limit)
     if (!mwx_surv_can_give(player, ref, kind))
     {
-        player playlocalsound("mp_hit_armor");
+        player playlocalsound(mwx_surv_sound_alias("no_money"));
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_HAVE");
         return;
     }
@@ -1565,7 +1581,7 @@ mwx_surv_buy(player, ref)
     if (kind == "share")
     {
         mwx_surv_share_credits(player);
-        player playlocalsound("ui_pulse_text_type");
+        player playlocalsound(mwx_surv_sound_alias("share"));
         setdvar("mwx_shop_money", mwx_surv_money(player));
         mwx_surv_hud();
         return;
@@ -1573,7 +1589,7 @@ mwx_surv_buy(player, ref)
 
     if (!mwx_surv_spend(player, price))
     {
-        player playlocalsound("mp_hit_armor");
+        player playlocalsound(mwx_surv_sound_alias("no_money"));
         player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_NOMONEY");
         return;
     }
@@ -1666,7 +1682,7 @@ mwx_surv_buy(player, ref)
         }
     }
 
-    player playlocalsound("grenade_pickup");
+    player playlocalsound(mwx_surv_sound_alias("purchase"));
     player maps\mp\gametypes\_hud_message::hintmessage(&"MWX_SURV_SHOP_BOUGHT");
     setdvar("mwx_shop_money", mwx_surv_money(player));
     mwx_surv_hud();
@@ -1869,9 +1885,9 @@ mwx_surv_end(result)
     mwx_surv_hud();
 
     if (result == "victory")
-        mwx_surv_sound("mp_level_up");
+        mwx_surv_sound("victory");
     else
-        mwx_surv_sound("mp_war_objective_lost");
+        mwx_surv_sound("defeat");
 
     // teardown: no shop and no stale HUD in the next match
     setdvar("mwx_shop_open", "0");
