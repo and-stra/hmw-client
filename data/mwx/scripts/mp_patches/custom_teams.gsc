@@ -998,13 +998,47 @@ playercostume_stub(weapon, team, environment)
 
     self setcostumemodels( self.costume, weapon, team, mwx_costume_environment( environment, team ) );
 
-    // a stock MWR map keeps what the costume table gave it: MWR's own army and its own hands
+    // a stock MWR map keeps the bodies of the costume table: MWR's own army. The hands do not come
+    // from there (a player's gloves costume is 0): without a script call the game shows its default
+    // pair, whose glove is solid red (25 Dec)
     if ( mwx_stock_mwr_map() )
+    {
+        self thread mwx_stock_hands( team );
         return 1;
+    }
 
     self thread apply_iw4_costumes();
 
     return 1;
+}
+
+mwx_stock_hands( team )
+{
+    self endon( "disconnect" );
+    level endon( "game_ended" );
+
+    if ( !isdefined( team ) || !isdefined( game[team] ) )
+        return;
+
+    // MWR's own scripts do not notify "player_model_set" (HMW's do): the hands go on after the spawn
+    // function has set the models, and once more for a slow class change
+    wait 0.05;
+    self mwx_set_hands( game[team] );
+    wait 0.5;
+    if ( isalive( self ) )
+        self mwx_set_hands( game[team] );
+}
+
+mwx_set_hands( army )
+{
+    if ( issubstr( army, "sas" ) )
+        self setviewmodel( "viewhands_sas" );
+    else if ( issubstr( army, "opfor" ) || issubstr( army, "arab" ) )
+        self setviewmodel( "viewhands_h1_arab_desert_mp_camo" );
+    else if ( issubstr( army, "russian" ) || issubstr( army, "spetsnaz" ) )
+        self setviewmodel( "globalViewhands_mw2_airborne" );
+    else
+        self setviewmodel( "viewhands_rangers" ); // the marines
 }
 
 apply_iw4_costumes()

@@ -380,21 +380,6 @@ namespace armies
 					"", "", false});
 			}
 
-			// MWR's own hands for MWR's own maps (they stream in with the costume, zones mp_viewarm_*)
-			struct stock_hands_row { const char* environment; const char* side; const char* hands; };
-			constexpr stock_hands_row stock_hands[] = {
-				{"desert", "ally", "viewhands_h1_usmc_desert_mp_camo"},
-				{"snow", "ally", "viewhands_h1_usmc_desert_mp_camo"},
-				{"woodland", "ally", "viewhands_h1_sas_woodland_mp_camo"},
-				{"woodland", "!ally", "viewhands_h1_spetsnaz_mp_camo"},
-				{"urban", "ally", "viewhands_h1_sas_ct_mp_camo"},
-				{"urban", "!ally", "viewhands_h1_spetsnaz_urban_mp_camo"},
-			};
-			for (const auto& row : stock_hands)
-			{
-				rows.push_back({"tag_origin", "gloves", row.hands, row.environment, row.side, "!sniper", "", false});
-			}
-
 			return rows;
 		}
 
@@ -490,30 +475,13 @@ namespace armies
 			};
 
 			constexpr const char* stock_environments[] = {"desert", "urban", "woodland", "snow"};
-
-			const auto is_mw2_army_hands = [](const char* viewmodel)
-			{
-				for (const auto* hands : {"viewhands_rangers", "viewhands_udt", "viewhands_tf141",
-					"globalViewhands_mw2_airborne", "globalViewhands_mw2_militia"})
-				{
-					if (equals_ignore_case(viewmodel, hands))
-					{
-						return true;
-					}
-				}
-
-				return false;
-			};
 			constexpr const char* costume_classes[] = {"assault", "smg", "lmg", "shotgun", "sniper"};
 
 			// every row that is an MW2 army row in a stock environment moves to mw2_<env>
 			std::vector<int> retagged;
 			for (auto r = 0; r < old_rows; ++r)
 			{
-				// the hands too: HMW gives MWR's own maps the hands of its MW2 armies (Crash: Rangers on a
-				// USMC body, drawn with torn textures), 25 Dec
-				if (is_stock_environment(cell_text(r, col_group1)) && (is_mw2_army_model(cell_text(r, col_model))
-					|| is_mw2_army_hands(cell_text(r, col_viewmodel))))
+				if (is_stock_environment(cell_text(r, col_group1)) && is_mw2_army_model(cell_text(r, col_model)))
 				{
 					retagged.push_back(r);
 				}
