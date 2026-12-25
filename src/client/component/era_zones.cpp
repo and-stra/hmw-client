@@ -91,6 +91,45 @@ namespace era_zones
 			return client_memory.data + start;
 		}
 
+		bool virtual_lobby_starting()
+		{
+			return *reinterpret_cast<const bool*>(0x2E6EC9C_b);
+		}
+
+		// The engine's exit from the virtual lobby (the call party.cpp makes before every match), then its way
+		// back into the frontend (0x17C63E): every map zone goes, the streamed models are reset. The lobby's map
+		// has to be loaded anew before it can start again - a second start of the same loaded map ended the
+		// game without a word, and without the engine's request for it PLAY ONLINE stayed black (25 Dec).
+		bool lobby_wanted = false;
+
+		void leave_virtual_lobby()
+		{
+			auto& map_ready = *reinterpret_cast<bool*>(0x2E6EC9E_b);
+			auto& map_requested = *reinterpret_cast<bool*>(0x2E6EC9F_b);
+			const auto had_map = map_ready || game::VirtualLobby_Loaded();
+			lobby_wanted |= had_map || map_requested || virtual_lobby_starting();
+
+			if (game::VirtualLobby_Loaded() || virtual_lobby_starting())
+			{
+				utils::hook::invoke<void>(0x13C9C0_b, 1);
+			}
+			map_ready = false;
+			map_requested = false;
+
+			if (had_map)
+			{
+				utils::hook::invoke<void>(0x399D20_b);
+				utils::hook::invoke<void>(0x75350_b); // the pools of the streamed models
+				static game::XZoneInfo info{};
+				info.name = nullptr;
+				info.allocFlags = 0;
+				info.freeFlags = 0x15C; // as the engine, without the menu's own zones (2)
+				game::DB_LoadXAssets(&info, 1, game::DBSyncMode::DB_LOAD_SYNC);
+				utils::hook::invoke<void>(0x39A4E0_b);
+				utils::hook::invoke<void>(0x399AA0_b);
+			}
+		}
+
 		// the engine frees a zone by setting the stack back to its start: nothing may lie above the set
 		std::string above_set()
 		{
@@ -391,6 +430,18 @@ namespace era_zones
 		}
 	}
 
+	void allow_virtual_lobby()
+	{
+		if (lobby_wanted)
+		{
+			// what the engine sets when the menu's zones are in (0x17C6BB): load the lobby's map
+			lobby_wanted = false;
+			*reinterpret_cast<bool*>(0x2E6EC9F_b) = true;
+			*reinterpret_cast<bool*>(0x2E6ED58_b) = true;
+			*reinterpret_cast<bool*>(0x2E6ED59_b) = true;
+		}
+	}
+
 	void apply(const std::string& era, std::function<void()> done)
 	{
 		if (busy)
@@ -426,6 +477,19 @@ namespace era_zones
 					return scheduler::cond_continue;
 				}
 
+				// The soldier's gun streams its textures out of the era's .pak: a read that is still on its way
+				// when the zone goes is fatal ("Disc read error 'mwx_mw2_rifles.pak'", 25 Dec). With the scene
+				// gone nothing new is asked for; what is under way needs a moment.
+				static auto closed_at = 0;
+				if (!closed_at || closed_at < asked)
+				{
+					closed_at = game::Sys_Milliseconds();
+				}
+				if (game::Sys_Milliseconds() - closed_at < 1500)
+				{
+					return scheduler::cond_continue;
+				}
+
 				busy = false;
 				load_timing::log_line(utils::string::va("[era zones] virtual lobby %s after %i ms",
 					game::VirtualLobby_Loaded() ? "STILL RUNNING" : "closed", waited));
@@ -441,6 +505,8 @@ namespace era_zones
 			}, scheduler::pipeline::main, 250ms);
 			return;
 		}
+
+		leave_virtual_lobby();
 
 		const auto above = above_set();
 		if (!above.empty())
@@ -478,6 +544,10 @@ namespace era_zones
 			fastfiles::enum_assets(game::ASSET_TYPE_ATTACHMENT, [&names](game::XAssetHeader) { ++names; }, false);
 			load_timing::log_line(utils::string::va("[era zones] attachments: %i of %i places, %i different (limit 255)",
 				entries, game::g_poolSize[game::ASSET_TYPE_ATTACHMENT], names));
+			if (!game::VirtualLobby_Loaded())
+			{
+				leave_virtual_lobby(); // a start that was cut off by this load
+			}
 			weapon::patch_frontend_defs();
 			memory::log_zone_memory("after");
 			load_timing::log_line(utils::string::va("[era zones] %s ready: %i ms, zone slots %u",
@@ -532,11 +602,7 @@ namespace era_zones
 
 			command::add("mwx_vlobby_close", []
 			{
-				// the engine's exit from the virtual lobby, the call party.cpp makes before every match
-				if (game::VirtualLobby_Loaded())
-				{
-					utils::hook::invoke<void>(0x13C9C0_b, 1);
-				}
+				leave_virtual_lobby();
 			});
 
 			// once, when the start is through and no map is loaded yet
