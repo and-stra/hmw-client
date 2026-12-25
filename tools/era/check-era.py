@@ -34,8 +34,8 @@ EXPECT = {
         "ref_prefix": "h1_", "skip_required": True, "lua_stock_min": 159,
     },
     "mw2": {
-        "primary": {"assault": 9, "smg": 6, "lmg": 4, "sniper": 4},
-        "secondary": {"shotgun": 6, "machine_pistol": 4, "pistol": 5, "launcher": 5},
+        "primary": {"assault": 9, "smg": 6, "lmg": 5, "sniper": 4},
+        "secondary": {"shotgun": 6, "machine_pistol": 4, "pistol": 4, "launcher": 5},
         "perks": {"1": 5, "2": 5, "3": 5},
         "killstreaks": 15, "deathstreaks": 4,
         "camos": 8, "camos_original": 8,

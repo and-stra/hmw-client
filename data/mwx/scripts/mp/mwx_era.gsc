@@ -129,7 +129,7 @@ mwx_era_list_mw2(what)
         case "guns_primary_smg":
             return ["h2_mp5k", "h2_ump45", "h2_kriss", "h2_p90", "h2_uzi", "h2_ak74u"];
         case "guns_primary_lmg":
-            return ["h2_sa80", "h2_rpd", "h2_mg4", "h2_aug"];
+            return ["h2_sa80", "h2_rpd", "h2_mg4", "h2_aug", "h2_m240"];
         case "guns_primary_sniper":
             return ["h2_cheytac", "h2_barrett", "h2_wa2000", "h2_m21"];
         case "guns_secondary_shotgun":
@@ -137,7 +137,7 @@ mwx_era_list_mw2(what)
         case "guns_secondary_launcher":
             return ["at4", "h2_m79", "h2_rpg", "stinger", "javelin"];
         case "guns_secondary_pistol":
-            return ["h2_usp", "h2_m9", "h2_coltanaconda", "h2_deserteagle", "h2_colt45"];
+            return ["h2_usp", "h2_m9", "h2_coltanaconda", "h2_deserteagle"];
         case "guns_secondary_machine_pistol":
             return ["h2_pp2000", "h2_glock", "h2_beretta393", "h2_tmp"];
         case "modes":
@@ -642,6 +642,8 @@ mwx_era_attachments_mw2(gun)
             return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
         case "h2_aug":
             return ["foregrip", "reflex", "silencerlmg", "acogh2", "augscope", "fmj", "holo", "thermal", "xmag"];
+        case "h2_m240":
+            return ["foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"];
         case "h2_cheytac":
             return ["silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"];
         case "h2_barrett":
@@ -678,8 +680,6 @@ mwx_era_attachments_mw2(gun)
             return ["fmj", "tacknifecolt44", "akimbo", "xmag"];
         case "h2_deserteagle":
             return ["fmj", "silencerpistol", "tacknifedeagle", "akimbo", "xmag"];
-        case "h2_colt45":
-            return ["fmj", "silencerpistol", "akimbo", "tacknifecolt45", "xmag"];
         default: return [];
     }
     return [];

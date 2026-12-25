@@ -54,6 +54,8 @@ PRIMARY = [
     ('lmg', 'RPD', 'h2_rpd', ''),
     ('lmg', 'MG4', 'h2_mg4', ''),
     ('lmg', 'AUG HBAR', 'h2_aug', ''),
+    ('lmg', 'M240', 'h2_m240', '25 Dec: was missing from the era list although HMW ships the row, '
+                               'the assets and the CAC kit (Primary|5|h2_m240)'),
     ('sniper', 'Intervention', 'h2_cheytac', 'HMW ref is the model name (CheyTac)'),
     ('sniper', 'Barrett .50cal', 'h2_barrett', ''),
     ('sniper', 'WA2000', 'h2_wa2000', ''),
@@ -76,7 +78,6 @@ SECONDARY = [
     ('pistol', 'M9', 'h2_m9', ''),
     ('pistol', '.44 Magnum', 'h2_coltanaconda', 'HMW ref names the model (Colt Anaconda)'),
     ('pistol', 'Desert Eagle', 'h2_deserteagle', ''),
-    ('pistol', 'M1911 .45', 'h2_colt45', ''),
     ('launcher', 'AT4', 'at4', 'shared engine ref, no prefix'),
     ('launcher', 'Thumper (M79)', 'h2_m79', ''),
     ('launcher', 'RPG-7', 'h2_rpg', ''),
@@ -98,6 +99,8 @@ OUT_OF_LIST = [
     ('sniper', 'D-25S', 'h2_d25s', 'MW3 (DLC row)'),
     ('sniper', 'USR', 'h2_usr', 'MW3 (DLC row)'),
     ('launcher', 'M320 GLM', 'h2_m320', 'MW3'),
+    ('pistol', 'M1911 .45', 'h2_colt45', 'MW2 campaign/Spec Ops only - MW2 multiplayer had no M1911 '
+                                         '(CoD6 Weapons template marks it SP); 25 Dec: out of the era list'),
     ('shotgun', 'KSG', 'h2_ksg', 'MW3'),
     ('melee', 'Shovel', 'h2_shovel', 'MW3 (MW2 has no melee weapon slot)'),
     ('melee', 'Ice Pick', 'h2_icepick', 'MW3'),

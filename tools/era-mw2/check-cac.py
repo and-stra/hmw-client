@@ -91,10 +91,10 @@ def main():
     bad = [r for r in hidden if r.startswith('h2_') and r in
            ('h2_m4', 'h2_famas', 'h2_scar', 'h2_tavor', 'h2_fal', 'h2_m16', 'h2_masada',
             'h2_fn2000', 'h2_ak47', 'h2_mp5k', 'h2_ump45', 'h2_kriss', 'h2_p90', 'h2_uzi',
-            'h2_ak74u', 'h2_sa80', 'h2_rpd', 'h2_mg4', 'h2_aug', 'h2_cheytac', 'h2_barrett',
+            'h2_ak74u', 'h2_sa80', 'h2_rpd', 'h2_mg4', 'h2_aug', 'h2_m240', 'h2_cheytac', 'h2_barrett',
             'h2_wa2000', 'h2_m21', 'h2_spas12', 'h2_aa12', 'h2_striker', 'h2_m1014',
             'h2_model1887', 'h2_ranger', 'h2_pp2000', 'h2_glock', 'h2_beretta393', 'h2_tmp',
-            'h2_usp', 'h2_m9', 'h2_coltanaconda', 'h2_deserteagle', 'h2_colt45', 'h2_m79',
+            'h2_usp', 'h2_m9', 'h2_coltanaconda', 'h2_deserteagle', 'h2_m79',
             'h2_rpg')]
     add('mw2-gun-not-hidden', '%d hidden refs' % len(hidden),
         'PASS' if not bad else 'FAIL', ','.join(bad) if bad else 'none of them is an MW2 gun')

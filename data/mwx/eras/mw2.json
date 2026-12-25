@@ -53,7 +53,8 @@
 					"h2_sa80",
 					"h2_rpd",
 					"h2_mg4",
-					"h2_aug"
+					"h2_aug",
+					"h2_m240"
 				],
 				"sniper": [
 					"h2_cheytac",
@@ -81,8 +82,7 @@
 					"h2_usp",
 					"h2_m9",
 					"h2_coltanaconda",
-					"h2_deserteagle",
-					"h2_colt45"
+					"h2_deserteagle"
 				],
 				"launcher": [
 					"at4",
@@ -300,6 +300,16 @@
 				"thermal",
 				"xmag"
 			],
+			"h2_m240": [
+				"foregrip",
+				"reflex",
+				"silencerlmg",
+				"acogh2",
+				"fmj",
+				"holo",
+				"thermal",
+				"xmag"
+			],
 			"h2_cheytac": [
 				"silencersniper",
 				"acogh2",
@@ -434,13 +444,6 @@
 				"tacknifedeagle",
 				"akimbo",
 				"xmag"
-			],
-			"h2_colt45": [
-				"fmj",
-				"silencerpistol",
-				"akimbo",
-				"tacknifecolt45",
-				"xmag"
 			]
 		},
 		"camos": [
@@ -490,8 +493,6 @@
 			]
 		},
 		"perk_pro": {
-			"specialty_bulletdamage": "specialty_bulletdamage_pro",
-			"specialty_explosivedamage": "specialty_explosivedamage_pro",
 			"specialty_longersprint": "specialty_fastmantle",
 			"specialty_fastreload": "specialty_quickswap",
 			"specialty_scavenger": "specialty_extraammo",
@@ -504,7 +505,9 @@
 			"specialty_bulletaccuracy": "specialty_holdbreath",
 			"specialty_autospot": "specialty_fastsprintrecovery",
 			"specialty_quieter": "specialty_delaymine",
-			"specialty_detectexplosive": "specialty_selectivehearing"
+			"specialty_detectexplosive": "specialty_selectivehearing",
+			"specialty_bulletdamage": "specialty_bulletdamage_pro",
+			"specialty_explosivedamage": "specialty_explosivedamage_pro"
 		},
 		"killstreaks": [
 			{

@@ -125,6 +125,7 @@ def main():
                  'answer with; the Lua side filters the CAC weapon rows only.',
         'name': 'Modern Warfare 2',
         'short': 'MW2',
+        'title': 'MODERN WARFARE 2',
         'logo': 'mwx_era_logo_mw2',
         'colors': {
             'accent': [0.95, 0.55, 0.10],

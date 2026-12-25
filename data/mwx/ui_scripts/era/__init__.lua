@@ -522,7 +522,7 @@ MWXEra.data = {
                 primary = {
                     assault = {"h2_m4", "h2_famas", "h2_scar", "h2_tavor", "h2_fal", "h2_m16", "h2_masada", "h2_fn2000", "h2_ak47"},
                     smg = {"h2_mp5k", "h2_ump45", "h2_kriss", "h2_p90", "h2_uzi", "h2_ak74u"},
-                    lmg = {"h2_sa80", "h2_rpd", "h2_mg4", "h2_aug"},
+                    lmg = {"h2_sa80", "h2_rpd", "h2_mg4", "h2_aug", "h2_m240"},
                     sniper = {"h2_cheytac", "h2_barrett", "h2_wa2000", "h2_m21"},
                     shotgun = {},
                     marksman = {},
@@ -532,7 +532,7 @@ MWXEra.data = {
                 secondary = {
                     shotgun = {"h2_spas12", "h2_aa12", "h2_striker", "h2_m1014", "h2_model1887", "h2_ranger"},
                     machine_pistol = {"h2_pp2000", "h2_glock", "h2_beretta393", "h2_tmp"},
-                    pistol = {"h2_usp", "h2_m9", "h2_coltanaconda", "h2_deserteagle", "h2_colt45"},
+                    pistol = {"h2_usp", "h2_m9", "h2_coltanaconda", "h2_deserteagle"},
                     launcher = {"at4", "h2_m79", "h2_rpg", "stinger", "javelin"},
                     special = {},
                 },
@@ -557,6 +557,7 @@ MWXEra.data = {
                 h2_rpd = {"foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"},
                 h2_mg4 = {"foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"},
                 h2_aug = {"foregrip", "reflex", "silencerlmg", "acogh2", "augscope", "fmj", "holo", "thermal", "xmag"},
+                h2_m240 = {"foregrip", "reflex", "silencerlmg", "acogh2", "fmj", "holo", "thermal", "xmag"},
                 h2_cheytac = {"silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"},
                 h2_barrett = {"silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"},
                 h2_wa2000 = {"silencersniper", "acogh2", "fmj", "thermal", "xmag", "heartbeat"},
@@ -575,7 +576,6 @@ MWXEra.data = {
                 h2_m9 = {"fmj", "silencerpistol", "akimbo", "tacknifem9", "xmag"},
                 h2_coltanaconda = {"fmj", "tacknifecolt44", "akimbo", "xmag"},
                 h2_deserteagle = {"fmj", "silencerpistol", "tacknifedeagle", "akimbo", "xmag"},
-                h2_colt45 = {"fmj", "silencerpistol", "akimbo", "tacknifecolt45", "xmag"},
             },
             camos = {"camo016", "camo017", "camo018", "camo019", "camo020", "camo021", "camo022", "camo023"},
             lethal = {"h1_fraggrenade", "h2_semtex", "iw9_throwknife", "h1_c4", "h1_claymore"},
@@ -769,8 +769,6 @@ MWXEra.data = {
             _note = "MW2 colours = HMW's own accent (the era mw2 menu look is today's HMW look, v11; same values as frame hmw in eras.json) - MW2 (2009) was dark with orange-gold accents, not green. The logo is our own text plate (assets\\ui\\era): no MW2 wordmark exists in HMW's or our zones (checked the asset listings; only mw2_main_background, in common_ignore). perk_pro is not in MAIN's frame schema yet: base perk -> pro ref, the era mw2 script carries the same table. camos / perks / equipment rows are table-level (mp/camotable.csv, mp/perktable.csv, mp/customweapons.csv): the era lists below are what MAIN's lookup filter must answer with; the Lua side filters the CAC weapon rows only.",
             title = "MODERN WARFARE 2",
             perk_pro = {
-                specialty_bulletdamage = "specialty_bulletdamage_pro",
-                specialty_explosivedamage = "specialty_explosivedamage_pro",
                 specialty_longersprint = "specialty_fastmantle",
                 specialty_fastreload = "specialty_quickswap",
                 specialty_scavenger = "specialty_extraammo",
@@ -784,6 +782,8 @@ MWXEra.data = {
                 specialty_autospot = "specialty_fastsprintrecovery",
                 specialty_quieter = "specialty_delaymine",
                 specialty_detectexplosive = "specialty_selectivehearing",
+                specialty_bulletdamage = "specialty_bulletdamage_pro",
+                specialty_explosivedamage = "specialty_explosivedamage_pro",
             },
             presets = {
                 {
