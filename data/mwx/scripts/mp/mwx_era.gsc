@@ -86,15 +86,15 @@ mwx_era_list_mwr(what)
         case "guns_primary_smg":
             return ["h1_ak74u", "h1_aprsmg", "h1_augsmg", "h1_febsmg", "h1_mp5", "h1_p90", "h1_skorpion", "h1_uzi"];
         case "guns_primary_lmg":
-            return ["h1_feblmg", "h1_junlmg", "h1_m60e4", "h1_rpd", "h1_saw"];
+            return ["h1_junlmg", "h1_m60e4", "h1_rpd", "h1_saw"];
         case "guns_primary_sniper":
-            return ["h1_barrett", "h1_dragunov", "h1_febsnp", "h1_junsnp", "h1_m21", "h1_m40a3", "h1_remington700"];
+            return ["h1_barrett", "h1_dragunov", "h1_junsnp", "h1_m21", "h1_m40a3", "h1_remington700"];
         case "guns_primary_shotgun":
-            return ["h1_junsho", "h1_kam12", "h1_m1014", "h1_winchester1200"];
+            return ["h1_kam12", "h1_m1014", "h1_winchester1200"];
         case "guns_secondary_launcher":
             return ["h1_rpg"];
         case "guns_secondary_pistol":
-            return ["h1_aprpst", "h1_augpst", "h1_beretta", "h1_colt45", "h1_deserteagle", "h1_deserteagle55", "h1_janpst", "h1_usp"];
+            return ["h1_aprpst", "h1_augpst", "h1_beretta", "h1_colt45", "h1_deserteagle", "h1_deserteagle55", "h1_usp"];
         case "guns_secondary_melee":
             return ["h1_meleeapr1", "h1_meleeapr2", "h1_meleeapr3", "h1_meleeapr4", "h1_meleeaug1", "h1_meleeaug2", "h1_meleeaug3", "h1_meleeaug4", "h1_meleebayonet", "h1_meleeblade", "h1_meleebottle", "h1_meleefeb1", "h1_meleefeb2", "h1_meleefeb3", "h1_meleefeb4", "h1_meleefeb5", "h1_meleegladius", "h1_meleehatchet", "h1_meleeicepick", "h1_meleejun1", "h1_meleejun2", "h1_meleejun3", "h1_meleejun4", "h1_meleejun5", "h1_meleejun6", "h1_meleepaddle", "h1_meleeshovel", "h1_meleesickle"];
         case "modes":
@@ -214,7 +214,7 @@ mwx_era_role_mwr(r)
 {
     switch (r)
     {
-        case "oic_weapon": return "h1_janpst";
+        case "oic_weapon": return "h1_deserteagle";
         case "infect_primary": return "h1_m1014";
         case "infect_secondary": return "h1_usp";
         case "infect_lethal": return "h1_fraggrenade_mp";

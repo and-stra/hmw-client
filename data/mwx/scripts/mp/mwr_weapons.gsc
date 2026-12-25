@@ -117,7 +117,7 @@ mwx_custom_buildweaponname(ref, attach1, furniture, camo, perks, unused)
         }
 
         built = scripts\mp_patches\custom_weapons::h2_buildweaponname(name, attach1, furniture, camo, perks);
-        return mwx_add_pre_attachment(built);
+        return mwx_add_base_kit(mwx_add_pre_attachment(built));
     }
 
     name = ref;
@@ -133,6 +133,29 @@ mwx_custom_buildweaponname(ref, attach1, furniture, camo, perks, unused)
     }
 
     return name;
+}
+
+// 25 Dec: the front part of the MWR MP5 and the default sights of the MP5 and the Mini-Uzi are not in
+// the gun model but in its furniture kit "base" (without it the MP5 ends behind the hand guard).
+// Kits have their own slot in a stock weapon name: h1_mp5_mp_a#reflexmwr_f#base
+mwx_add_base_kit(name)
+{
+    if (!isdefined(name) || issubstr(name, "#"))
+        return name;
+
+    if (!issubstr(name, "h1_mp5_mp") && !issubstr(name, "h1_uzi_mp"))
+        return name;
+
+    tokens = strtok(name, "_");
+    attachment = "none";
+
+    if (tokens.size > 4)
+        return name;
+
+    if (tokens.size == 4)
+        attachment = tokens[3];
+
+    return tokens[0] + "_" + tokens[1] + "_" + tokens[2] + "_a#" + attachment + "_f#base";
 }
 
 // 6 Dec: the MWR grenade launcher and masterkey are two attachments each (glmwr + glpremwr,
@@ -357,6 +380,11 @@ mwx_isvalidprimary(weapon, flag)
         case "h1_junlmg":
         case "h1_kam12":
         case "h1_junsnp":
+        // out of HMW's mix (4 Dec), but part of era mwr (25 Dec): PKM, Ranger, D-25S, .44 Magnum
+        case "h1_feblmg":
+        case "h1_junsho":
+        case "h1_febsnp":
+        case "h1_janpst":
         // MWR CoD4 (8)
         case "h1_g3":
         case "h1_m14":
